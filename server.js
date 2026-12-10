@@ -27,6 +27,19 @@ try {
   console.error('[bank] FAILED to load bundled questions:', e.message);
 }
 
+// ---------- Real ministry model exams (separate file, never mixed into the bank) ----------
+const MODELS_PATH = fs.existsSync(path.join(DIST, 'model_exams.json'))
+  ? path.join(DIST, 'model_exams.json')
+  : path.join(PUBLIC, 'model_exams.json');
+let models = [];
+try {
+  models = JSON.parse(fs.readFileSync(MODELS_PATH, 'utf-8')).models || [];
+  const mq = models.reduce((n, m) => n + m.questions.length, 0);
+  console.log(`[models] loaded ${models.length} real models, ${mq} questions`);
+} catch (e) {
+  console.log('[models] no model_exams.json — models section empty');
+}
+
 // ---------- Optional Postgres (Altare Connect) ----------
 // If DATABASE_URL is present and `pg` is installed, create tables with
 // CREATE TABLE IF NOT EXISTS only. No data is ever deleted.
@@ -106,7 +119,7 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   if (p === '/api/health') {
-    return sendJson(res, 200, { ok: bank.length > 0, bankTotal: bank.length, subjects: bankBySubject, db: pgPool ? 'postgres' : 'file', teacher: teacherConfigured() });
+    return sendJson(res, 200, { ok: bank.length > 0, bankTotal: bank.length, subjects: bankBySubject, modelExams: models.length, modelQuestions: models.reduce((n, m) => n + m.questions.length, 0), db: pgPool ? 'postgres' : 'file', teacher: teacherConfigured() });
   }
   if (p === '/api/bank') {
     return sendJson(res, 200, { total: bank.length, subjects: bankBySubject });

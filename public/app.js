@@ -3,7 +3,7 @@ const SUBJECTS = { eng:'اللغة الإنجليزية', arabic:'اللغة ا�
 const LS = 'amalqa_v1';
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
-let BANK = [], BY_ID = {};
+let BANK = [], BY_ID = {}; let MODELS = [];
 let state = load();
 let quiz = null, timerInt = null;
 
@@ -90,8 +90,8 @@ function screenHome(){
   <div class="section-label">الاختبار</div>
   <div class="grid2">
     <button class="tile" onclick="go('shamel')"><span class="ic">🏆</span><b>الشوامل</b><span>شامل لكل مادة، وتهيئة قبل الشامل</span></button>
-    <button class="tile" onclick="go('models')"><span class="ic">📚</span><b>النماذج الاسترشادية</b><span>نماذج كاملة بأسئلة وصور من بنكك</span></button>
-    <button class="tile" onclick="go('past')"><span class="ic">🗓️</span><b>امتحانات السنين السابقة</b><span>نماذج محاكاة مولدة من بنكك الحقيقي</span></button>
+    <button class="tile" onclick="go('models')"><span class="ic">📚</span><b>النماذج الاسترشادية</b><span>19 نموذج وزاري رسمي 2026 بالصور والإجابات</span></button>
+    <button class="tile" onclick="go('past')"><span class="ic">🗓️</span><b>امتحانات السنين السابقة</b><span>لسه مفيش أوراق رسمية مضافة — النماذج في القسم اللي قبله</span></button>
     <button class="tile" onclick="go('mistakes')"><span class="ic">⭐</span><b>مراجعة الأخطاء</b><span>تكرار متباعد: 1 و 3 و 7 و 14 يوم</span></button>
     <button class="tile" onclick="go('mistake-exam')"><span class="ic">🎯</span><b>امتحان من غلطك</b><span>ورقة بتتبني من أسئلتك اللي غلطت فيها</span></button>
     <button class="tile" onclick="go('catchup')"><span class="ic">📅</span><b>لم المتراكم</b><span>خطة 30 يوم على شعبتك</span></button>
@@ -163,8 +163,9 @@ function screenExam(){
   app.innerHTML = `<div class="card">
   <div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(quiz.title)}</b><span class="timer" id="timer">${quiz.totalTime?fmtTime(quiz.left):'بدون وقت'}</span></div>
   <div class="progress"><i style="width:${((quiz.idx+1)/quiz.questions.length*100)}%"></i></div>
-  <p class="muted">سؤال ${quiz.idx+1} من ${quiz.questions.length} — ${SUBJECTS[quiz.subject]||''} — درس ${esc(q.lesson)}</p>
+  <p class="muted">سؤال ${quiz.idx+1} من ${quiz.questions.length} — ${SUBJECTS[quiz.subject]||''}${q.lesson ? ' — درس '+esc(q.lesson) : (q.topic ? ' — '+(q.topic==='geology'?'جيولوجيا':q.topic==='bio'?'أحياء':esc(q.topic)) : '')}</p>
   <h2 style="line-height:1.9">${esc(q.q)}</h2>
+  ${q.image ? `<img src="${esc(q.image)}" alt="رسم توضيحي للسؤال" style="max-width:100%;border-radius:12px;margin:8px 0;display:block">` : ''}
   ${q.options.map((o,i)=>`<button class="opt ${quiz.answers[quiz.idx]===i?'sel':''}" onclick="answerQ(${i})">${'أبجده'[i]}. ${esc(o)}</button>`).join('')}
   <div class="nav-grid">${quiz.questions.map((_,i)=>`<button class="${quiz.answers[i]!==undefined?'ans':''} ${i===quiz.idx?'cur':''}" onclick="gotoQ(${i})">${i+1}</button>`).join('')}</div>
   <div style="display:flex;gap:8px">
@@ -219,6 +220,7 @@ function screenResult(){
   ${quiz.results.map((r,i)=>`<div class="review-q ${r.ok?'correct':'wrong'}">
     <b>سؤال ${i+1} — ${r.ok?'✅ صح':'❌ غلط'}</b>
     <p style="margin:8px 0;line-height:1.9">${esc(r.q.q)}</p>
+    ${r.q.image ? `<img src="${esc(r.q.image)}" alt="رسم توضيحي للسؤال" style="max-width:100%;border-radius:12px;margin:8px 0;display:block">` : ''}
     <p>إجابتك: <b>${r.mine===undefined?'— لم تجب —':esc(r.q.options[r.mine])}</b></p>
     <p>الإجابة الصح: <b>${esc(r.q.options[r.q.answer])}</b></p>
     <div class="expl">${esc(r.q.explanation||'لا يوجد تفسير لهذا السؤال.')}</div>
@@ -256,36 +258,48 @@ window.startShamel = ()=>{
   startExam({ title:`امتحان شامل — ${SUBJECTS[sh.subject]}`, questions: seededPick(pool, sh.count, Date.now()%100000), timePerQ: 90, subject: sh.subject, source:'shamel' });
 };
 
-/* ---------- النماذج الاسترشادية ---------- */
-function modelList(subject){
-  const pool = BANK.filter(q=>q.subject===subject && q.type==='mcq');
-  const n = Math.max(1, Math.min(10, Math.ceil(pool.length/44)));
-  return Array.from({length:n},(_,i)=>({ name:`${SUBJECTS[subject]} — النموذج ${['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر'][i]}`, count: Math.min(44, pool.length), seed: 1000+i*37+subject.length }));
-}
+/* ---------- النماذج الاسترشادية — نماذج وزارية رسمية حقيقية ---------- */
+/* مصدرها: 4 ملفات PDF أرسلها صاحب المنصة — نماذج الوزارة الاسترشادية
+   الرسمية 2026 (كيمياء) ونماذج تدريبية 2025–2026 (أحياء/جيولوجيا)،
+   والإجابات من موقع الدكتور محمد رزق التعليمي. لا نماذج مولدة هنا. */
+function modelEssays(m){ return m.questions.filter(q=>q.type==='essay'); }
+function modelMcq(m){ return m.questions.filter(q=>q.type==='mcq'); }
 function screenModels(){
-  const subs = Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s));
-  app.innerHTML = `<h1>النماذج الاسترشادية</h1><p class="muted">نماذج كاملة زي ما جت من الوزارة، بأسئلتها — من بنكك الحقيقي، والنموذج الثابت بيطلع نفس الأسئلة كل مرة.</p>
-  ${subs.map(s=>`<div class="card"><h3>${SUBJECTS[s]} (${BANK.filter(q=>q.subject===s).length} سؤال)</h3>
-  ${modelList(s).map((m,i)=>`<div class="list-row"><div><b>${m.name}</b><br><span>${m.count} سؤال — موقوت</span></div><button class="btn btn-sm" onclick="startModel('${s}',${i})">ابدأ</button></div>`).join('')}</div>`).join('')}`;
+  if(!MODELS.length){
+    app.innerHTML = `<h1>النماذج الاسترشادية</h1><div class="card"><p>لسه مفيش نماذج استرشادية مضافة. النماذج الرسمية بتتضاف من لوحة المطور.</p></div>`;
+    return;
+  }
+  app.innerHTML = `<h1>النماذج الاسترشادية</h1><p class="muted">نماذج وزارية رسمية كاملة — 19 نموذج (10 أحياء + 9 كيمياء)، 46 سؤال لكل نموذج، بالصور والإجابات الرسمية. الامتحان الموقوت بيشمل الـ 44 سؤال الاختياري (180 دقيقة)، والأسئلة المقالية معروضة مع نموذج إجابتها.</p>
+  ${['chem','bio'].map(s=>{ const ms=MODELS.filter(m=>m.subject===s); if(!ms.length) return '';
+    return `<div class="card"><h3>${SUBJECTS[s]} (${ms.length} نماذج)</h3>
+    ${ms.map(m=>`<div class="list-row"><div><b>${esc(m.title)}</b><br><span>46 سؤال (44 اختياري + 2 مقالي) — 180 دقيقة</span></div><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="startModel('${m.id}')">ابدأ الامتحان</button><button class="btn btn-sm btn-ghost" onclick="showModelEssays('${m.id}')">المقالي</button></div></div>`).join('')}</div>`; }).join('')}
+  <div id="essayBox"></div>
+  <p class="muted" style="margin-top:10px">المصدر: نماذج الوزارة الاسترشادية الرسمية 2026 (حقوق النشر لوزارة التربية والتعليم والتعليم الفني)؛ الإجابات: موقع الدكتور محمد رزق التعليمي.</p>`;
 }
-window.startModel = (s,i)=>{
-  const pool = BANK.filter(q=>q.subject===s && q.type==='mcq');
-  const m = modelList(s)[i];
-  startExam({ title:m.name, questions: seededPick(pool, m.count, m.seed), timePerQ: 90, subject:s, source:'model' });
+window.startModel = (id)=>{
+  const m = MODELS.find(x=>x.id===id); if(!m) return;
+  startExam({ title:m.title, questions: modelMcq(m), timePerQ: 240, subject:m.subject, source:'model' });
+};
+window.showModelEssays = (id)=>{
+  const m = MODELS.find(x=>x.id===id); if(!m) return;
+  const box=$('#essayBox'); if(!box) return;
+  box.innerHTML = `<div class="card"><h3>${esc(m.title)} — الأسئلة المقالية</h3>` + modelEssays(m).map(q=>`<div class="review-q"><b>سؤال ${q.no} — ${q.marks||2} درجات</b>
+    ${q.image?`<img src="${esc(q.image)}" style="max-width:100%;border-radius:12px;margin:8px 0;display:block">`:''}
+    <p style="line-height:1.9">${esc(q.q)}</p>
+    <button class="btn btn-sm" onclick="this.nextElementSibling.classList.remove('hidden')">شوف نموذج الإجابة</button>
+    <div class="expl hidden">${esc(q.model_answer||'لا يوجد نموذج إجابة.')}</div></div>`).join('') + `</div>`;
+  box.scrollIntoView({behavior:'smooth'});
 };
 
-/* ---------- امتحانات السنين السابقة (نماذج مولدة — ليست أوراقاً رسمية) ---------- */
+/* ---------- امتحانات السنين السابقة ---------- */
+/* لا أوراق رسمية مضافة بعد — ولا نماذج محاكاة مولدة هنا، حتى لا تُعرض
+   على الطالب على أنها أوراق حقيقية. */
 function screenPast(){
-  const subs = Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s));
   app.innerHTML = `<h1>امتحانات السنين السابقة</h1>
-  <div class="note">⚠️ بنك البوت مفيهوش بيانات السنة والورقة، فالامتحانات هنا <b>نماذج محاكاة مولدة من بنكك الحقيقي</b> بنفس عدد الأسئلة والوقت، وليست أوراق امتحانات رسمية. لو بعت أوراق السنين ببياناتها هنضيفها كأوراق حقيقية.</div>
-  ${subs.map(s=>{ const pool=BANK.filter(q=>q.subject===s && q.type==='mcq'); return `<div class="card"><h3>${SUBJECTS[s]}</h3>
-  ${[2026,2025,2024,2023,2022,2021].map(y=>`<div class="list-row"><div><b>${SUBJECTS[s]} — نموذج محاكاة ${y}</b><br><span>${Math.min(45,pool.length)} سؤال • 180 دقيقة • مقالي 2</span></div><button class="btn btn-sm" onclick="startPast('${s}',${y})">ابدأ الامتحان</button></div>`).join('')}</div>`; }).join('')}`;
+  <div class="card"><p>لسه مفيش أوراق امتحانات رسمية للسنين السابقة مضافة للمنصة.</p>
+  <p class="muted">النماذج الاسترشادية الرسمية (19 نموذج وزاري 2026) موجودة في قسم «النماذج الاسترشادية». لما تتبعت أوراق السنين ببياناتها (السنة والمادة والنموذج) هتتضاف هنا كأوراق حقيقية.</p>
+  <button class="btn btn-grad" onclick="go('models')">فتح النماذج الاسترشادية</button></div>`;
 }
-window.startPast = (s,y)=>{
-  const pool = BANK.filter(q=>q.subject===s && q.type==='mcq');
-  startExam({ title:`نموذج محاكاة ${y} — ${SUBJECTS[s]}`, questions: seededPick(pool, Math.min(45,pool.length), y*100+s.length), timePerQ: 240, subject:s, source:'past' });
-};
 
 /* ---------- مراجعة الأخطاء + امتحان من غلطك ---------- */
 function screenMistakes(){
@@ -444,7 +458,7 @@ function screenProfile(){
 async function boot(){
   try{
     const res = await fetch('/api/health'); const h = await res.json();
-    if (h.bankTotal && h.bankTotal !== 9369) console.warn('bank total from server:', h.bankTotal);
+    if (h.bankTotal && h.bankTotal !== 10404) console.warn('bank total from server:', h.bankTotal);
   }catch(e){ /* server health optional on static preview */ }
   try{
     BANK = await (await fetch('/questions.json')).json();
@@ -453,8 +467,15 @@ async function boot(){
     return;
   }
   BANK.forEach(q=>BY_ID[q.id]=q);
+  // Real ministry model exams (separate collection — never mixed into the bank)
+  try{
+    const mj = await (await fetch('/model_exams.json')).json();
+    MODELS = mj.models || [];
+    for (const m of MODELS) for (const q of m.questions){ q.subject = m.subject; BY_ID[q.id]=q; }
+    console.log('[amalqa] model exams loaded:', MODELS.length, 'models,', MODELS.reduce((n,m)=>n+m.questions.length,0), 'questions');
+  }catch(e){ console.warn('[amalqa] model_exams.json not found — models section will be empty'); }
   console.log('[amalqa] bank loaded:', BANK.length);
-  if (BANK.length === 0) { app.innerHTML = '<div class="card"><h1>بنك الأسئلة فاضي</h1><p>دي مشكلة — البنك لازم يكون 9369 سؤال. لا تبدأ مزامنة فاضية.</p></div>'; return; }
+  if (BANK.length === 0) { app.innerHTML = '<div class="card"><h1>بنك الأسئلة فاضي</h1><p>دي مشكلة — البنك لازم يكون 10404 سؤال. لا تبدأ مزامنة فاضية.</p></div>'; return; }
   render();
 }
 boot();
