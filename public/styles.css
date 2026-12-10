@@ -25,7 +25,7 @@ input,select,textarea{font-family:inherit}
 .side-menu{position:fixed;top:60px;right:10px;z-index:60;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:8px;display:flex;flex-direction:column;max-height:75vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.5);width:250px}
 .side-menu button{background:none;border:0;color:var(--text);text-align:right;padding:10px;border-radius:10px;font-size:15px}
 .side-menu button:hover{background:var(--surface2)}
-#app{max-width:900px;margin:0 auto;padding:16px 14px 30px}
+#app{max-width:760px;margin:0 auto;padding:16px 14px 30px}
 .loading{text-align:center;padding:60px 10px;color:var(--muted)}
 .card{background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,#facc15,#ec4899,#a855f7) border-box;border:1px solid transparent;border-radius:var(--radius);padding:18px;margin-bottom:14px}
 .card h2{font-size:20px;margin-bottom:6px}
@@ -94,7 +94,7 @@ table{width:100%;border-collapse:collapse}
 td,th{padding:8px;border-bottom:1px solid var(--border);text-align:right;font-size:14px}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr 1fr}.brand{font-size:16px}.theme-btn{font-size:12px;padding:7px 9px}}
 
-/* ---------- Premium additions, QuizMaster palette ---------- */
+/* ---------- Premium additions, palette ---------- */
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
 .points-card{background:var(--grad);border-radius:var(--radius);padding:16px 18px;color:#fff;display:flex;align-items:center;gap:12px;margin:14px 0;cursor:pointer;box-shadow:0 8px 22px rgba(168,85,247,.35);transition:transform .15s}
 .points-card:active{transform:scale(.98)}
@@ -111,7 +111,7 @@ td,th{padding:8px;border-bottom:1px solid var(--border);text-align:right;font-si
 .hero-stats b{display:block;font-size:20px;font-weight:700}
 .tile .ic.gold{background:rgba(250,204,21,.15)}
 .tile .ic.ok{background:rgba(34,197,94,.15)}
-/* Question figure: large WHITE card between question text and options (QuizMaster pattern) */
+/* Question figure: large WHITE card between question text and options (pattern) */
 .q-fig{background:#fff;border-radius:14px;padding:10px;margin:12px 0;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .q-fig img{max-width:100%;display:block;border-radius:8px;margin:0 auto}
 .fig-missing{background:rgba(250,204,21,.12);border:1px dashed var(--gold);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px;line-height:1.8;color:var(--gold)}
@@ -151,3 +151,36 @@ td,th{padding:8px;border-bottom:1px solid var(--border);text-align:right;font-si
 .opt{transition:transform .12s,border-color .15s,background .15s}
 .opt:active{transform:translateY(2px)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* ---------- Literal copy additions ---------- */
+.tagline{text-align:center;color:var(--muted);font-size:13px;padding:8px 10px 0}
+.back-link{background:none;border:0;color:var(--muted);font-size:15px;padding:6px 2px;cursor:pointer}
+.tile{position:relative;padding-left:34px}
+.tile::after{content:'‹';position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:22px;color:var(--muted)}
+.tile-badge{position:absolute;top:10px;left:34px;background:var(--grad);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:2px 9px}
+.cta-main{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.cta-chev{font-size:24px}
+.float-btns{position:fixed;left:12px;bottom:96px;z-index:55;display:flex;flex-direction:column;gap:8px}
+.float-btn{background:var(--grad);color:#fff;border:0;border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;box-shadow:0 8px 22px rgba(168,85,247,.4);cursor:pointer}
+.subj-avatar{flex:none;width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800}
+.model-card{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin:10px 0;cursor:pointer}
+.model-txt{flex:1}
+.model-txt b{display:block;font-size:16px}
+.model-txt span{display:block;color:var(--muted);font-size:13px;line-height:1.7}
+.model-txt .badge{display:inline-block;background:rgba(168,85,247,.18);color:var(--purple);border-radius:999px;padding:1px 10px;font-size:12px;font-weight:700;margin:4px 0}
+.model-count{text-align:center;color:var(--muted);font-size:12px}
+.model-count b{display:block;font-size:22px;color:var(--text)}
+.exam-card b{line-height:1.8}
+.exam-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.day-strip{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.day-chip{width:38px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:700}
+.day-chip.cur{outline:2px solid var(--pink)}
+.day-chip.done{background:var(--grad);color:#fff;border-color:transparent}
+.backlog-row{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--text)}
+.backlog-row span{flex:1}
+.backlog-row input{width:80px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px;text-align:center}
+.print-area{display:none}
+body.printing #app,body.printing .topbar,body.printing .tagline,body.printing .bottom-nav,body.printing .float-btns,body.printing .side-menu{display:none!important}
+body.printing .print-area{display:block;max-width:760px;margin:0 auto;padding:20px;color:#000;background:#fff}
+body.printing .print-area p{line-height:1.9;margin:10px 0}
+@media print{body.printing #app,body.printing .topbar,body.printing .tagline,body.printing .bottom-nav,body.printing .float-btns{display:none!important}body.printing .print-area{display:block;color:#000}}

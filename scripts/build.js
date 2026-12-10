@@ -22,4 +22,12 @@ if (total !== 120383 || idx.total !== 120383) console.warn(`[build] WARNING: exp
 const mj = JSON.parse(fs.readFileSync(path.join(dist, 'model_exams.json'), 'utf-8'));
 const mq = mj.models.reduce((n, m) => n + m.questions.length, 0);
 console.log(`[build] model exams bundled: ${mj.models.length} models, ${mq} questions`);
+const pm = JSON.parse(fs.readFileSync(path.join(dist, 'papers_models.json'), 'utf-8'));
+const pe = JSON.parse(fs.readFileSync(path.join(dist, 'papers_exams.json'), 'utf-8'));
+const ls = JSON.parse(fs.readFileSync(path.join(dist, 'lessons.json'), 'utf-8'));
+const es = JSON.parse(fs.readFileSync(path.join(dist, 'essays.json'), 'utf-8'));
+const vc = JSON.parse(fs.readFileSync(path.join(dist, 'vocab.json'), 'utf-8'));
+console.log(`[build] paper models: ${pm.total_groups} papers, ${pm.total_questions} questions; past exams: ${pe.total_groups} papers, ${pe.total_questions} questions; lessons: ${ls.total}; essays: ${es.length}; vocab: ${vc.length}`);
+if (pm.total_groups !== 61 || pe.total_groups !== 67) console.warn('[build] WARNING: expected 61 model papers / 67 exam papers');
+if (es.length !== 3194 || vc.length !== 1160) console.warn('[build] WARNING: expected 3194 essays / 1160 vocab words');
 if (mj.models.length !== 19 || mq !== 874) console.warn(`[build] WARNING: expected 19 models / 874 questions, found ${mj.models.length} / ${mq}`);

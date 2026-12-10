@@ -43,6 +43,15 @@ try {
   } catch (e2) { console.error('[bank] FAILED to load any bank:', e2.message); }
 }
 
+const SUBJECT_NAMES = { eng:'اللغة الإنجليزية', arabic:'اللغة العربية', bio:'الأحياء', phys:'الفيزياء', chem:'الكيمياء', az_nahw:'النحو (أزهر)', math_gen:'الرياضيات', geology:'الجيولوجيا', hist:'التاريخ', geo:'الجغرافيا', french:'اللغة الفرنسية', stat_lit:'الإحصاء', german:'اللغة الألمانية', az_hadith:'الحديث (أزهر)', az_tawheed:'التوحيد (أزهر)', az_sarf:'الصرف (أزهر)', az_balagha:'البلاغة (أزهر)', az_adab:'الأدب (أزهر)', az_tafseer:'التفسير (أزهر)', az_fiqh_maliki:'الفقه المالكي (أزهر)', az_fiqh_hanafi:'الفقه الحنفي (أزهر)', az_fiqh_shafii:'الفقه الشافعي (أزهر)', az_mawareeth:'المواريث (أزهر)', az_quran:'القرآن الكريم (أزهر)', az_logic:'المنطق (أزهر)', az_glimpse:'معارف أزهرية (لمحة)' };
+function countJson(rel, key){
+  try { const f = fs.existsSync(path.join(DIST, rel)) ? path.join(DIST, rel) : path.join(PUBLIC, rel); const d = JSON.parse(fs.readFileSync(f, 'utf-8')); return key ? (d[key] ?? (Array.isArray(d) ? d.length : 0)) : (Array.isArray(d) ? d.length : (d.total ?? 0)); } catch { return 0; }
+}
+let papersModelsCount = 0, papersExamsCount = 0, papersModelsQ = 0, papersExamsQ = 0, lessonsTotal = 0, essaysTotal = 0;
+try { const f = fs.existsSync(path.join(DIST, 'papers_models.json')) ? path.join(DIST, 'papers_models.json') : path.join(PUBLIC, 'papers_models.json'); const d = JSON.parse(fs.readFileSync(f, 'utf-8')); papersModelsCount = d.total_groups; papersModelsQ = d.total_questions; } catch {}
+try { const f = fs.existsSync(path.join(DIST, 'papers_exams.json')) ? path.join(DIST, 'papers_exams.json') : path.join(PUBLIC, 'papers_exams.json'); const d = JSON.parse(fs.readFileSync(f, 'utf-8')); papersExamsCount = d.total_groups; papersExamsQ = d.total_questions; } catch {}
+try { lessonsTotal = countJson('lessons.json', 'total'); essaysTotal = countJson('essays.json'); } catch {}
+
 // ---------- Real ministry model exams (separate file, never mixed into the bank) ----------
 const MODELS_PATH = fs.existsSync(path.join(DIST, 'model_exams.json'))
   ? path.join(DIST, 'model_exams.json')
@@ -83,9 +92,9 @@ function teacherConfigured() {
   return 'none';
 }
 
-async function askGemini(message, imageBase64) {
+async function askGemini(message, imageBase64, subjectName) {
   const key = process.env.GEMINI_API_KEY;
-  const parts = [{ text: `أنت مدرس ذكي لمنصة تعليمية مصرية (ثانوية عامة وأزهر 2027). اشرح بالعربية وبأسلوب بسيط وخطوة بخطوة. سؤال الطالب:\n${message}` }];
+  const parts = [{ text: `أنت مساعد الطالب في منصة تعليمية مصرية (ثانوية عامة وأزهر 2027). أجب من منهج مادة ${subjectName||'عامة'} فقط، ولا تخلط بمواد أخرى. اشرح بالعربية وبأسلوب بسيط وخطوة بخطوة. سؤال الطالب:\n${message}` }];
   if (imageBase64) {
     const m = imageBase64.match(/^data:(image\/[a-z]+);base64,(.+)$/);
     if (m) parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
@@ -99,14 +108,14 @@ async function askGemini(message, imageBase64) {
   return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || 'لم يصل رد من المدرس الذكي، حاول مرة أخرى.';
 }
 
-async function askMeta(message) {
+async function askMeta(message, subjectName) {
   const key = process.env.MODEL_API_KEY;
   const res = await fetch('https://api.meta.ai/v1/responses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model: 'muse-spark-1.0',
-      input: `أنت مدرس ذكي لمنصة تعليمية مصرية (ثانوية عامة وأزهر 2027). اشرح بالعربية وبأسلوب بسيط وخطوة بخطوة. سؤال الطالب:\n${message}`,
+      input: `أنت مساعد الطالب في منصة تعليمية مصرية (ثانوية عامة وأزهر 2027). أجب من منهج مادة ${subjectName||'عامة'} فقط، ولا تخلط بمواد أخرى. اشرح بالعربية وبأسلوب بسيط وخطوة بخطوة. سؤال الطالب:\n${message}`,
     }),
   });
   if (!res.ok) throw new Error(`Meta Model API HTTP ${res.status}`);
@@ -135,7 +144,7 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   if (p === '/api/health') {
-    return sendJson(res, 200, { ok: bank.length > 0, bankTotal: bank.length, subjects: bankBySubject, modelExams: models.length, modelQuestions: models.reduce((n, m) => n + m.questions.length, 0), db: pgPool ? 'postgres' : 'file', teacher: teacherConfigured() });
+    return sendJson(res, 200, { ok: bank.length > 0, bankTotal: bank.length, subjects: bankBySubject, modelExams: models.length, modelQuestions: models.reduce((n, m) => n + m.questions.length, 0), papersModels: papersModelsCount, papersModelsQuestions: papersModelsQ, papersExams: papersExamsCount, papersExamsQuestions: papersExamsQ, lessonsTotal, essaysTotal, db: pgPool ? 'postgres' : 'file', teacher: teacherConfigured() });
   }
   if (p === '/api/bank') {
     return sendJson(res, 200, { total: bank.length, subjects: bankBySubject });
@@ -143,12 +152,13 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/teacher' && req.method === 'POST') {
     const body = await readBody(req);
     const message = String(body.message || '').slice(0, 4000);
+    const subjectName = SUBJECT_NAMES[body.subject] || 'عامة';
     if (!message && !body.imageBase64) return sendJson(res, 400, { ok: false, error: 'اكتب سؤالك أولاً.' });
     try {
       let reply;
-      if (process.env.GEMINI_API_KEY) reply = await askGemini(message || 'اشرح هذا السؤال من الصورة.', body.imageBase64);
-      else if (process.env.MODEL_API_KEY) reply = await askMeta(message || 'اشرح هذا السؤال.');
-      else return sendJson(res, 200, { ok: false, noKey: true, reply: 'المدرس الذكي غير مفعّل بعد: لم يتم ضبط مفتاح ذكاء اصطناعي على الخادم. أضف GEMINI_API_KEY أو MODEL_API_KEY في Secrets من لوحة Altare ثم أعد النشر.' });
+      if (process.env.GEMINI_API_KEY) reply = await askGemini(message || 'اشرح هذا السؤال من الصورة.', body.imageBase64, subjectName);
+      else if (process.env.MODEL_API_KEY) reply = await askMeta(message || 'اشرح هذا السؤال.', subjectName);
+      else return sendJson(res, 200, { ok: false, noKey: true, reply: 'مساعد الطالب غير مفعّل بعد: لم يتم ضبط مفتاح ذكاء اصطناعي على الخادم. أضف GEMINI_API_KEY أو MODEL_API_KEY في Secrets من لوحة Altare ثم أعد النشر. ملاحظة: نص الكتاب لسه مجاش، فالإجابات من المنهج العام لمادة ' + subjectName + '.' });
       return sendJson(res, 200, { ok: true, reply });
     } catch (e) {
       return sendJson(res, 200, { ok: false, reply: 'تعذر الوصول للمدرس الذكي الآن، تأكد من مفتاح الـ API في Secrets وحاول مرة أخرى.' });

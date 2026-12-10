@@ -10,14 +10,14 @@ let quiz = null, timerInt = null;
 
 function load(){ try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } }
 function save(){ localStorage.setItem(LS, JSON.stringify(state)); }
-function def(){ state.profile ||= { name:'', track:'عام', id: 1 }; state.stats ||= { points:0, answered:0, correct:0, streak:0, lastDay:'' }; state.mistakes ||= {}; state.attempts ||= []; state.plan ||= null; state.schedule ||= []; state.chat ||= []; save(); }
+function def(){ state.profile ||= { name:'', track:'عام', id: 1, branch:'علمي علوم', lang2:'الفرنسية', botUrl:'', showSupport:true, showBot:true }; state.profile.branch ||= 'علمي علوم'; state.profile.lang2 ||= 'الفرنسية'; state.profile.botUrl ||= ''; if(state.profile.showSupport===undefined) state.profile.showSupport=true; if(state.profile.showBot===undefined) state.profile.showBot=true; state.stats ||= { points:0, answered:0, correct:0, streak:0, lastDay:'' }; state.mistakes ||= {}; state.attempts ||= []; state.plan ||= null; state.schedule ||= []; state.chat ||= []; save(); }
 def();
 
-/* ---------- Theme: DARK by default (QuizMaster look), light/dark toggle persisted ---------- */
+/* ---------- Theme: DARK by default, light/dark toggle persisted ---------- */
 function applyTheme(){
   const t = localStorage.getItem('amalqa-theme') || 'dark';
   document.documentElement.setAttribute('data-theme', t);
-  const b = $('#themeBtn'); if (b) b.textContent = t === 'dark' ? '☀️ الوضع النهاري' : '🌙 الوضع الليلي';
+  const b = $('#themeBtn'); if (b) b.textContent = t === 'dark' ? '◐ الوضع النهاري' : '◐ الوضع الليلي';
 }
 $('#themeBtn').onclick = () => {
   const cur = document.documentElement.getAttribute('data-theme');
@@ -59,16 +59,21 @@ function chipRow(items, current, fn){ return `<div class="chips">${items.map(([v
 
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { $('#sideMenu').classList.add('hidden'); go(b.dataset.go); });
 $('#menuBtn').onclick = () => $('#sideMenu').classList.toggle('hidden');
+const _fs = document.getElementById('floatSupport'); if(_fs) _fs.onclick = () => go('teacher');
+const _fb = document.getElementById('floatBot'); if(_fb) _fb.onclick = () => { if(state.profile.botUrl){ window.open(state.profile.botUrl, '_blank'); } else { alert('حط رابط البوت من الملف الشخصي الأول.'); go('profile'); } };
 
 /* ---------- Router ---------- */
 window.addEventListener('hashchange', render);
 function render(){
   clearInterval(timerInt);
   const s = (location.hash || '#/home').replace('#/','').split('?')[0];
-  const fn = { home:screenHome, quiz:screenQuizBuilder, shamel:screenShamel, models:screenModels, past:screenPast, mistakes:screenMistakes, 'mistake-exam':screenMistakeExam, teacher:screenTeacher, catchup:screenCatchup, essay:screenEssay, ideas:screenIdeas, lesson:screenLesson, summaries:screenSummaries, schedule:screenSchedule, stats:screenStats, leaderboard:screenLeaderboard, profile:screenProfile, exam:screenExam, result:screenResult, books:screenBooks, rewards:screenRewards, vocab:screenVocab }[s] || screenHome;
+  const fn = { home:screenHome, quiz:screenQuizBuilder, shamel:screenShamel, models:screenModels, past:screenPast, mistakes:screenMistakes, 'mistake-exam':screenMistakeExam, teacher:screenTeacher, catchup:screenCatchup, essay:screenEssay, ideas:screenIdeas, lesson:screenLesson, summaries:screenSummaries, schedule:screenSchedule, stats:screenStats, leaderboard:screenLeaderboard, profile:screenProfile, exam:screenExam, result:screenResult, books:screenBooks, rewards:screenRewards, vocab:screenVocab, zat:screenZat }[s] || screenHome;
   document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.toggle('on', b.dataset.go === s || (s==='home'&&b.dataset.go==='home')));
   $('#pointsTop').textContent = state.stats.points;
   fn();
+  if (s !== 'home' && state.profile.name) app.insertAdjacentHTML('afterbegin', backLink());
+  const fb = $('#floatBtns');
+  if (fb) { fb.style.display = state.profile.name ? 'flex' : 'none'; const fs=$('#floatSupport'), fbo=$('#floatBot'); if(fs) fs.style.display = state.profile.showSupport===false ? 'none' : ''; if(fbo) fbo.style.display = state.profile.showBot===false ? 'none' : ''; }
   animateCounters();
   window.scrollTo(0,0);
 }
@@ -77,6 +82,7 @@ function render(){
 function screenHome(){
   if (!state.profile.name) return screenWelcome();
   const due = Object.values(state.mistakes).filter(m => m.next <= todayStr()).length;
+  const wrongs = Object.keys(state.mistakes).length;
   const acc = state.stats.answered ? Math.round(state.stats.correct/state.stats.answered*100) : 0;
   app.innerHTML = `
   <h1>أهلاً يا ${esc(state.profile.name)} 👋</h1>
@@ -87,43 +93,36 @@ function screenHome(){
     <div class="stat"><b class="streak">🔥 ${state.stats.streak}</b><span>أيام متتالية</span></div>
     <div class="stat"><b data-count="${due}">0</b><span>مراجعة مستحقة</span></div>
   </div>
-  <button class="btn btn-grad btn-block" style="font-size:20px;padding:18px;margin:6px 0 14px" onclick="go('quiz')">🚀 ابدأ كويز</button>
+  <button class="btn btn-grad btn-block cta-main" onclick="go('quiz')">ابدأ كويز — مادة وفصل وعدد أسئلة ووقت <span class="cta-chev">‹</span></button>
   <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b>${BANK.length.toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p>
   <div class="hero-stats"><div><b>${BANK.length.toLocaleString('en')}</b>سؤال</div><div><b>${Object.keys(SUBJECTS).length}</b>مادة</div><div><b>19</b>نموذج وزاري</div></div></div><div class="hero-art">🎓📚</div></div>
   <div class="points-card" onclick="go('rewards')"><span class="pc-ic">👤</span><span class="pc-txt">مرحباً يا بطل 👋<br><small>أنت الآن تملك</small></span><b class="pc-points">⭐ ${state.stats.points} نقطة</b><span class="pc-arrow">‹</span></div>
+  <div class="section-label">اختبار</div>
   <div class="grid2">
-    <button class="tile" onclick="go('quiz')"><span class="ic">🏆</span><b>الاختبارات</b></button>
-    <button class="tile" onclick="go('lesson')"><span class="ic">📖</span><b>المذاكرة</b></button>
-    <button class="tile" onclick="go('models')"><span class="ic">📚</span><b>النماذج</b></button>
-    <button class="tile" onclick="go('rewards')"><span class="ic">🎁</span><b>المكافآت</b></button>
-    <button class="tile" onclick="go('stats')"><span class="ic">📊</span><b>إحصائياتي</b></button>
-    <button class="tile" onclick="go('teacher')"><span class="ic">🎧</span><b>الدعم الفني</b></button>
+    ${homeTile('shamel','🏆','الشوامل','شامل لكل مادة، وتهيئة قبل الشامل')}
+    ${homeTile('models','📚','النماذج الاسترشادية','أوراق كاملة زي ما جت من الوزارة، بأسئلتها وصورها')}
+    ${homeTile('past','🗓️','امتحانات السنين السابقة','أوراق امتحانات سابقة: بالوقت أو سؤال سؤال')}
+    ${homeTile('mistakes','⭐','مراجعة الأخطاء','تكرار متباعد: 1 و 3 و 7 و 14 يوم', wrongs||'')}
+    ${homeTile('mistake-exam','🎯','امتحان من غلطك','ورقة بتتبني من أسئلتك اللي غلطت فيها', wrongs||'')}
+    ${homeTile('vocab','🔤','تسميع كلمات','تسميع بالكتاب في الاتجاهين، والكلمة اللي تغلط فيها ترجع', VOCAB.length||'')}
+    ${homeTile('catchup','📅','لم المتراكم','خطة 20 يوم على شعبتك')}
   </div>
-  <div class="cta-strip"><span>🚀 <b>استعد لاختبار جديد</b><br><small>اختبار على الفصل الأول</small></span><button class="btn btn-grad" onclick="go('quiz')">ابدأ الآن ‹</button></div>
-  <div class="section-label">الاختبار</div>
+  <div class="section-label">مذاكرة</div>
   <div class="grid2">
-    <button class="tile" onclick="go('shamel')"><span class="ic">🏆</span><b>الشوامل</b><span>شامل لكل مادة، وتهيئة قبل الشامل</span></button>
-    <button class="tile" onclick="go('models')"><span class="ic">📚</span><b>النماذج الاسترشادية</b><span>19 نموذج وزاري رسمي 2026 بالصور والإجابات</span></button>
-    <button class="tile" onclick="go('past')"><span class="ic">🗓️</span><b>امتحانات السنين السابقة</b><span>لسه مفيش أوراق رسمية مضافة — النماذج في القسم اللي قبله</span></button>
-    <button class="tile" onclick="go('mistakes')"><span class="ic">⭐</span><b>مراجعة الأخطاء</b><span>تكرار متباعد: 1 و 3 و 7 و 14 يوم</span></button>
-    <button class="tile" onclick="go('mistake-exam')"><span class="ic">🎯</span><b>امتحان من غلطك</b><span>ورقة بتتبني من أسئلتك اللي غلطت فيها</span></button>
-    <button class="tile" onclick="go('catchup')"><span class="ic">📅</span><b>لم المتراكم</b><span>خطة 30 يوم على شعبتك</span></button>
+    ${homeTile('summaries','📘','ملخصات','قوانين وقواعد كل مادة')}
+    ${homeTile('teacher','🤖','مساعد الطالب','اسأل عن أي نقطة في المنهج — نص أو صورة')}
+    ${homeTile('zat','✨','زتونة المنهج','خلاصة كل درس في سطور')}
+    ${homeTile('schedule','🗓️','جدول مذاكرة','جدولك على أيامك وساعاتك')}
+    ${homeTile('books','📖','كتب خارجية','الامتحان، مندليف، التفوق، كيان، المعاصر — بوسم الكتاب')}
+    ${homeTile('ideas','💡','أهم الأفكار','أسئلة متكررة، إجابتها محلولة مش من مفتاح الوزارة')}
+    ${homeTile('essay','✍️','أسئلة مقالية','بنك مقالي بتصحيح على درجة السؤال')}
+    ${homeTile('lesson','📖','درس بدرس','أسئلة كل درس لوحده')}
   </div>
-  <div class="section-label">المذاكرة</div>
+  <div class="section-label">متابعة</div>
   <div class="grid2">
-    <button class="tile" onclick="go('summaries')"><span class="ic">📘</span><b>ملخصات</b><span>قوانين وقواعد كل مادة</span></button>
-    <button class="tile" onclick="go('teacher')"><span class="ic">🤖</span><b>المدرس الذكي</b><span>اسأل عن أي نقطة في المنهج — نص أو صورة</span></button>
-    <button class="tile" onclick="go('ideas')"><span class="ic">💡</span><b>أهم الأفكار</b><span>أسئلة متكررة في الامتحانات</span></button>
-    <button class="tile" onclick="go('schedule')"><span class="ic">🗓️</span><b>جدول مذاكرة</b><span>أسبوعي حسب أيامك وساعاتك</span></button>
-    <button class="tile" onclick="go('books')"><span class="ic">📖</span><b>كتب خارجية</b><span>فهرس الكتب الخارجية</span></button>
-    <button class="tile" onclick="go('essay')"><span class="ic">✍️</span><b>أسئلة مقالية</b><span>بنك مقالي بتصحيح آلي على درجة السؤال</span></button>
-    <button class="tile" onclick="go('lesson')"><span class="ic">📖</span><b>درس بدرس</b><span>أسئلة كل درس لوحده</span></button>
-  </div>
-  <div class="section-label">المتابعة</div>
-  <div class="grid2">
-    <button class="tile" onclick="go('stats')"><span class="ic">📊</span><b>إحصائياتي</b><span>تقدمك في كل مادة</span></button>
-    <button class="tile" onclick="go('leaderboard')"><span class="ic">🏆</span><b>لوحة الشرف</b><span>ترتيبك بين الطلاب</span></button>
-    <button class="tile" onclick="go('profile')"><span class="ic">👤</span><b>الملف الشخصي</b><span>اسمك ومسارك ومذهبك</span></button>
+    ${homeTile('stats','📊','إحصائياتي','تقدمك في كل مادة')}
+    ${homeTile('leaderboard','🏆','لوحة الشرف','ترتيبك بين الطلاب')}
+    ${homeTile('profile','👤','الملف الشخصي','اسمك ومسارك وشعبتك')}
   </div>`;
 }
 function screenWelcome(){
@@ -140,27 +139,49 @@ function screenWelcome(){
 }
 
 /* ---------- Quiz builder ---------- */
-let qb = { subject:'phys', lesson:'all', diff:'all', count:10, time:30 };
+const QB_BRANCHES = [
+  ['phys','فيزياء'],['chem','كيمياء'],['bio','أحياء'],
+  ['ar-nahw','عربي نحو وصرف'],['ar-read','عربي قراءة'],['ar-adab','عربي أدب وبلاغة ونقد']
+];
+function qbBranchTest(b){
+  if (b==='ar-nahw') return q => q.subject==='arabic' && (/نحو|صرف/.test(q.lesson||'') || /^(1\.1|1\.2|1\.3)\./.test(q.lesson||''));
+  if (b==='ar-read') return q => q.subject==='arabic' && (/قراءة|الموضوع|قصة/.test(q.lesson||'') || /^(1\.4|1\.5|1\.6)\./.test(q.lesson||''));
+  if (b==='ar-adab') return q => q.subject==='arabic' && (/أدب|بلاغة|نصوص/.test(q.lesson||'') || /^2\./.test(q.lesson||''));
+  return q => q.subject===b;
+}
+let qb = { branch:'phys', chapter:'all', lesson:'all', diff:'all', count:10, time:10 };
+function qbPool(){
+  const test = qbBranchTest(qb.branch);
+  return BANK.filter(q=>test(q) && q.type==='mcq' && (qb.chapter==='all' || (q.lesson||'').split('.')[0]===qb.chapter || (q.lesson||'')===qb.chapter) && (qb.lesson==='all'||q.lesson===qb.lesson) && (qb.diff==='all'||q.difficulty===qb.diff));
+}
+function qbChapters(){
+  const test = qbBranchTest(qb.branch);
+  const set = new Set();
+  BANK.filter(q=>test(q)).forEach(q=>{ const l=q.lesson||''; set.add(/^\d+\./.test(l) ? l.split('.')[0] : 'عام'); });
+  return [...set].sort((a,b)=> (a==='عام'?1:0)-(b==='عام'?1:0) || (parseInt(a)||99)-(parseInt(b)||99));
+}
 function screenQuizBuilder(){
-  const subs = Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s));
-  const lessons = lessonsOf(qb.subject);
-  const avail = BANK.filter(q=>q.subject===qb.subject && (qb.lesson==='all'||q.lesson===qb.lesson) && (qb.diff==='all'||q.difficulty===qb.diff)).length;
-  app.innerHTML = `<h1>كويز جديد</h1><p class="muted">اضبط المحتوى، وبعده طريقة الكويز.</p>
-  <div class="card"><h3>المحتوى</h3><div class="field"><label>المادة</label>
-  <div class="chips">${subs.map(s=>`<button class="chip ${qb.subject===s?'on':''}" onclick="setQb('subject','${s}')">${SUBJECTS[s]} (${BANK.filter(q=>q.subject===s).length})</button>`).join('')}</div></div>
-  <div class="field"><label>الفصل / الدرس</label><select id="qbLesson" onchange="setQb('lesson',this.value)"><option value="all">كل الفصول</option>${lessons.map(l=>`<option ${qb.lesson===l?'selected':''} value="${l}">درس ${l}</option>`).join('')}</select></div></div>
+  const pool = qbPool();
+  const chapters = qbChapters();
+  const lessons = [...new Set(BANK.filter(q=>qbBranchTest(qb.branch)(q) && (qb.chapter==='all' || (q.lesson||'').split('.')[0]===qb.chapter || (q.lesson||'')===qb.chapter)).map(q=>q.lesson))].sort();
+  const avail = pool.length;
+  app.innerHTML = `<h1>كويز جديد</h1><p class="muted">اختار المادة والفصل وعدد الأسئلة والوقت، وبعدين ابدأ.</p>
+  <div class="card"><h3>المادة</h3><div class="chips">${QB_BRANCHES.map(([v,l])=>{ const n=BANK.filter(qbBranchTest(v)).length; return `<button class="chip ${qb.branch===v?'on':''}" onclick="setQb('branch','${v}')">${l} (${n.toLocaleString('en')})</button>`; }).join('')}</div>
+  <div class="field"><label>الفصل</label><div class="chips"><button class="chip ${qb.chapter==='all'?'on':''}" onclick="setQb('chapter','all')">كل الفصول</button>${chapters.map(c=>`<button class="chip ${qb.chapter===c?'on':''}" onclick="setQb('chapter','${c}')">${c==='عام'?'عام':'الباب '+c}</button>`).join('')}</div></div>
+  <div class="field"><label>الدرس</label><select id="qbLesson" onchange="setQb('lesson',this.value)"><option value="all">كل الدروس</option>${lessons.map(l=>`<option ${qb.lesson===l?'selected':''} value="${esc(l)}">درس ${esc(l)}</option>`).join('')}</select></div></div>
   <div class="card"><h3>طريقة الكويز</h3>
   <div class="field"><label>مستوى الصعوبة</label><div class="chips">${[['all','الكل'],['easy','سهل'],['med','متوسط'],['hard','صعب']].map(([v,l])=>`<button class="chip ${qb.diff===v?'on':''}" onclick="setQb('diff','${v}')">${l}</button>`).join('')}</div></div>
-  <div class="field"><label>عدد الأسئلة</label><div class="chips">${[5,10,15,20].map(n=>`<button class="chip ${qb.count===n?'on':''}" onclick="setQb('count',${n})">${n}</button>`).join('')}</div></div>
-  <div class="field"><label>الوقت لكل سؤال</label><div class="chips">${[[0,'بدون'],[15,'15 ث'],[30,'30 ث'],[45,'45 ث'],[60,'60 ث']].map(([v,l])=>`<button class="chip ${qb.time===v?'on':''}" onclick="setQb('time',${v})">${l}</button>`).join('')}</div></div>
-  <div class="note">المتاح بهذه الإعدادات: <b>${avail} سؤال</b>.</div>
-  <button class="btn btn-grad btn-block" onclick="startCustomQuiz()">ابدأ (${qb.count} سؤال) ←</button></div>`;
+  <div class="field"><label>عدد الأسئلة</label><div class="chips">${[5,10,15,20,30].map(n=>`<button class="chip ${qb.count===n?'on':''}" onclick="setQb('count',${n})">${n}</button>`).join('')}</div></div>
+  <div class="field"><label>الوقت لكل سؤال</label><div class="chips">${[5,10,15,20,30].map(n=>`<button class="chip ${qb.time===n?'on':''}" onclick="setQb('time',${n})">${n} ث</button>`).join('')}</div></div>
+  <div class="note">المتاح بهذه الإعدادات: <b>${avail.toLocaleString('en')} سؤال</b>.</div>
+  <button class="btn btn-grad btn-block" onclick="startCustomQuiz()">ابدأ الكويز (${qb.count}) ‹</button></div>`;
 }
-window.setQb = (k,v)=>{ qb[k]=v; if(k==='subject') qb.lesson='all'; render(); };
+window.setQb = (k,v)=>{ qb[k]=v; if(k==='branch'){ qb.chapter='all'; qb.lesson='all'; } if(k==='chapter') qb.lesson='all'; render(); };
 window.startCustomQuiz = ()=>{
-  const pool = BANK.filter(q=>q.subject===qb.subject && q.type==='mcq' && (qb.lesson==='all'||q.lesson===qb.lesson) && (qb.diff==='all'||q.difficulty===qb.diff));
+  const pool = qbPool();
   if(!pool.length) return alert('مفيش أسئلة بالإعدادات دي، جرّب توسّع الاختيار.');
-  startExam({ title:`كويز ${SUBJECTS[qb.subject]}`, questions: seededPick(pool, qb.count, Date.now()%100000), timePerQ: qb.time, subject: qb.subject });
+  const label = QB_BRANCHES.find(b=>b[0]===qb.branch)[1];
+  startExam({ title:`كويز ${label}`, questions: seededPick(pool, qb.count, Date.now()%100000), timePerQ: qb.time, subject: qb.branch.startsWith('ar')?'arabic':qb.branch });
 };
 
 /* ---------- Exam engine — DEFERRED grading ---------- */
@@ -178,7 +199,7 @@ function screenExam(){
   <div class="wave-progress"><div class="wave-track"><div class="wave-fill" style="width:${((quiz.idx+1)/quiz.questions.length*100)}%"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M0 7 Q12.5 0 25 7 T50 7 T75 7 T100 7 V14 H0 Z"/></svg></div></div></div>
   <p class="muted">سؤال ${quiz.idx+1} من ${quiz.questions.length} — ${SUBJECTS[quiz.subject]||''}${q.lesson ? ' — درس '+esc(q.lesson) : (q.topic ? ' — '+(q.topic==='geology'?'جيولوجيا':q.topic==='bio'?'أحياء':esc(q.topic)) : '')}</p>
   <h2 style="line-height:1.9">${esc(q.q)}</h2>
-  ${q.image ? `<div class="q-fig"><img src="${esc(q.image)}" alt="شكل السؤال"></div>` : (FIG_MISSING.has(q.id) ? `<div class="fig-missing">⚠️ السؤال ده كان برسمة في الورقة الأصلية، والرسمة مش موجودة في الملفات اللي اتبعتت.</div>` : '')}
+  ${q.image ? `<div class="q-fig"><img src="${esc(q.image)}" alt="شكل السؤال"></div>` : ((FIG_MISSING.has(q.id)||q.has_figure) ? `<div class="fig-missing">⚠️ السؤال ده كان برسمة في الورقة الأصلية، والرسمة مش موجودة في الملفات اللي اتبعتت.</div>` : '')}
   ${q.options.map((o,i)=>`<button class="opt ${quiz.answers[quiz.idx]===i?'sel':''}" onclick="answerQ(${i})">${'أبجده'[i]}. ${esc(o)}</button>`).join('')}
   <div class="nav-grid">${quiz.questions.map((_,i)=>`<button class="${quiz.answers[i]!==undefined?'ans':''} ${i===quiz.idx?'cur':''}" onclick="gotoQ(${i})">${i+1}</button>`).join('')}</div>
   <div class="exam-actions">
@@ -269,60 +290,81 @@ window.askTeacherAbout = (id)=>{
 };
 
 /* ---------- الشوامل ---------- */
-let sh = { subject:'phys', scope:'chapter', lesson:'', count:20 };
-function screenShamel(){
-  const subs = Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s));
-  const lessons = lessonsOf(sh.subject);
-  if(!sh.lesson) sh.lesson = lessons[0]||'';
-  const pool = BANK.filter(q=>q.subject===sh.subject && q.type==='mcq' && (sh.scope==='full'||q.lesson===sh.lesson));
-  app.innerHTML = `<h1>الشوامل</h1><p class="muted">شامل لكل مادة من بنك الأسئلة، وتهيئة قبل الشامل. الامتحان موقوت ومصحح في الآخر.</p>
-  <div class="card"><div class="field"><label>المادة</label><div class="chips">${subs.map(s=>`<button class="chip ${sh.subject===s?'on':''}" onclick="setSh('subject','${s}')">${SUBJECTS[s]}</button>`).join('')}</div></div>
-  <div class="field"><label>نطاق الامتحان</label><div class="chips"><button class="chip ${sh.scope==='chapter'?'on':''}" onclick="setSh('scope','chapter')">شامل على فصل</button><button class="chip ${sh.scope==='full'?'on':''}" onclick="setSh('scope','full')">شامل على المنهج كامل</button></div></div>
-  ${sh.scope==='chapter'?`<div class="field"><label>الفصل</label><select onchange="setSh('lesson',this.value)">${lessons.map(l=>`<option ${sh.lesson===l?'selected':''} value="${l}">درس ${l}</option>`).join('')}</select></div>`:''}
-  <div class="field"><label>عدد الأسئلة</label><div class="chips">${[10,20,30].map(n=>`<button class="chip ${sh.count===n?'on':''}" onclick="setSh('count',${n})">${n}</button>`).join('')}</div></div>
-  <div class="note">المتاح في النطاق ده: <b>${pool.length} سؤال</b> — الامتحان بيتبني من البنك وبيتجنب الأسئلة اللي جتلك في آخر امتحانين.</div>
-  <button class="btn btn-grad btn-block" onclick="startShamel()">ابدأ الامتحان ←</button></div>
-  <div class="card"><h2>تهيئة قبل الشامل 🗓️</h2><p>خطة يومية بدورات تركيز لحد يوم الامتحان: راجع درس، حل 20 سؤال، راجع أخطائك، وارتاح. فعّلها من «لم المتراكم».</p><button class="btn btn-ghost" onclick="go('catchup')">فتح لم المتراكم</button></div>`;
+const SHAMEL_SUBJECTS = [['phys','فيزياء'],['chem','كيمياء'],['bio','أحياء'],['arabic','اللغة العربية'],['eng','اللغة الإنجليزية'],['math_gen','الرياضيات'],['hist','التاريخ'],['geo','الجغرافيا']];
+let shm = { subject:'phys', scope:'full', chapter:'all', size:'full', count:20 };
+function shamelCounts(){
+  const pool = BANK.filter(q=>q.subject===shm.subject && (shm.scope==='full' || (q.lesson||'').split('.')[0]===shm.chapter));
+  return { mcq: pool.filter(q=>q.type==='mcq').length, essay: pool.filter(q=>q.type==='essay').length };
 }
-window.setSh = (k,v)=>{ sh[k]=v; if(k==='subject'){ sh.lesson=''; } render(); };
-window.startShamel = ()=>{
-  const pool = BANK.filter(q=>q.subject===sh.subject && q.type==='mcq' && (sh.scope==='full'||q.lesson===sh.lesson));
+function screenShamel(){
+  const c = shamelCounts();
+  const chapters = [...new Set(BANK.filter(q=>q.subject===shm.subject).map(q=>{ const l=q.lesson||''; return /^\d+\./.test(l)?l.split('.')[0]:'عام'; }))].sort((a,b)=> (a==='عام'?1:0)-(b==='عام'?1:0) || (parseInt(a)||99)-(parseInt(b)||99));
+  const size = shm.size==='full' ? {mcq:30, essay:15, label:'كامل (30 اختياري + 15 مقالي)'} : {mcq:15, essay:7, label:'مختصر (15 اختياري + 7 مقالي)'};
+  app.innerHTML = `<h1>الشوامل</h1><p class="muted">شامل لكل مادة من بنك الأسئلة — ${SHAMEL_SUBJECTS.length} مواد، تقدر تطلع حوالي ٤٥ شامل كامل. اختار المادة والنطاق والحجم، واطبع الورقة PDF أو حلها جوه المنصة.</p>
+  <div class="card"><h3>الشامل PDF — للطباعة</h3>
+  <div class="field"><label>المادة</label><div class="chips">${SHAMEL_SUBJECTS.map(([v,l])=>`<button class="chip ${shm.subject===v?'on':''}" onclick="setShm('subject','${v}')">${l}</button>`).join('')}</div></div>
+  <div class="field"><label>النطاق</label><div class="chips"><button class="chip ${shm.scope==='full'?'on':''}" onclick="setShm('scope','full')">المنهج كامل</button><button class="chip ${shm.scope==='chapter'?'on':''}" onclick="setShm('scope','chapter')">فصل واحد</button></div></div>
+  ${shm.scope==='chapter'?`<div class="field"><label>الفصل</label><div class="chips">${chapters.map(ch=>`<button class="chip ${shm.chapter===ch?'on':''}" onclick="setShm('chapter','${ch}')">${ch==='عام'?'عام':'الباب '+ch}</button>`).join('')}</div></div>`:''}
+  <div class="field"><label>حجم الشامل</label><div class="chips"><button class="chip ${shm.size==='full'?'on':''}" onclick="setShm('size','full')">كامل (30 اختياري + 15 مقالي)</button><button class="chip ${shm.size==='short'?'on':''}" onclick="setShm('size','short')">مختصر (15 اختياري + 7 مقالي)</button></div></div>
+  <div class="note">المتاح في النطاق ده: <b>${c.mcq.toLocaleString('en')} اختياري</b> + <b>${c.essay.toLocaleString('en')} مقالي</b>.</div>
+  <button class="btn btn-grad btn-block" onclick="printShamel()">📄 تحميل الشامل PDF — ${size.label}</button>
+  <p class="muted" style="margin-top:8px">الـ PDF بيتفتح كصفحة طباعة — منها تقدر تحفظه PDF من المتصفح.</p></div>
+  <div class="card"><h3>امتحان شامل جوه المنصة</h3>
+  <div class="field"><label>النطاق</label><div class="chips"><button class="chip ${shm.scope==='full'?'on':''}" onclick="setShm('scope','full')">المنهج كامل</button><button class="chip ${shm.scope==='chapter'?'on':''}" onclick="setShm('scope','chapter')">فصل واحد</button></div></div>
+  <div class="field"><label>المادة</label><div class="chips">${SHAMEL_SUBJECTS.map(([v,l])=>`<button class="chip ${shm.subject===v?'on':''}" onclick="setShm('subject','${v}')">${l}</button>`).join('')}</div></div>
+  <div class="field"><label>الفصل</label><select onchange="setShm('chapter',this.value)"><option value="all">كل الفصول</option>${chapters.map(ch=>`<option ${shm.chapter===ch?'selected':''} value="${ch}">${ch==='عام'?'عام':'الباب '+ch}</option>`).join('')}</select></div>
+  <div class="field"><label>عدد الأسئلة</label><div class="chips">${[10,20,30].map(n=>`<button class="chip ${shm.count===n?'on':''}" onclick="setShm('count',${n})">${n}</button>`).join('')}</div></div>
+  <button class="btn btn-grad btn-block" onclick="startShamelExam()">ابدأ الامتحان ‹</button></div>
+  <div class="card"><h2>تهيئة قبل الشامل 🗓️</h2><p>خطة يومية بدورات تركيز لحد يوم الامتحان: راجع درس، حل 20 سؤال، راجع أخطائك، وارتاح. فعّلها من «لم المتراكم».</p><button class="btn btn-ghost" onclick="go('catchup')">فتح لم المتراكم</button></div>
+  <div id="printArea" class="print-area"></div>`;
+}
+window.setShm = (k,v)=>{ shm[k]=v; if(k==='subject'){ shm.chapter='all'; } render(); };
+window.startShamelExam = ()=>{
+  const pool = BANK.filter(q=>q.subject===shm.subject && q.type==='mcq' && (shm.scope==='full' || shm.chapter==='all' || (q.lesson||'').split('.')[0]===shm.chapter));
   if(!pool.length) return alert('مفيش أسئلة في النطاق ده.');
-  startExam({ title:`امتحان شامل — ${SUBJECTS[sh.subject]}`, questions: seededPick(pool, sh.count, Date.now()%100000), timePerQ: 90, subject: sh.subject, source:'shamel' });
+  startExam({ title:`امتحان شامل — ${SUBJECTS[shm.subject]}`, questions: seededPick(pool, shm.count, Date.now()%100000), timePerQ: 90, subject: shm.subject, source:'shamel' });
+};
+window.printShamel = ()=>{
+  const size = shm.size==='full' ? {mcq:30, essay:15} : {mcq:15, essay:7};
+  const pool = BANK.filter(q=>q.subject===shm.subject && (shm.scope==='full' || shm.chapter==='all' || (q.lesson||'').split('.')[0]===shm.chapter));
+  const mcq = seededPick(pool.filter(q=>q.type==='mcq'), size.mcq, Date.now()%100000);
+  const essay = seededPick(pool.filter(q=>q.type==='essay'), size.essay, Date.now()%100000);
+  const area = $('#printArea'); if(!area) return;
+  area.innerHTML = `<h2>منصة العمالقة التعليمية — امتحان شامل — ${SUBJECTS[shm.subject]} (${shm.size==='full'?'كامل':'مختصر'})</h2>
+  <h3>أولاً: الأسئلة الاختيارية (${mcq.length})</h3>` + mcq.map((q,i)=>`<p><b>${i+1}.</b> ${esc(q.q)}<br>${q.options.map((o,j)=>`(${'أبجده'[j]}) ${esc(o)} `).join('')}</p>`).join('') +
+  `<h3>ثانياً: الأسئلة المقالية (${essay.length})</h3>` + essay.map((q,i)=>`<p><b>${i+1}.</b> ${esc(q.q)}</p>`).join('');
+  document.body.classList.add('printing');
+  setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('printing'), 500); }, 50);
 };
 
-/* ---------- النماذج الاسترشادية — نماذج وزارية رسمية حقيقية ---------- */
-/* مصدرها: 4 ملفات PDF أرسلها صاحب المنصة — نماذج الوزارة الاسترشادية
-   الرسمية 2026 (كيمياء) ونماذج تدريبية 2025–2026 (أحياء/جيولوجيا)،
-   والإجابات من موقع الدكتور محمد رزق التعليمي. لا نماذج مولدة هنا. */
-function modelEssays(m){ return m.questions.filter(q=>q.type==='essay'); }
-function modelMcq(m){ return m.questions.filter(q=>q.type==='mcq'); }
+/* ---------- النماذج الاسترشادية — 19 نموذج وزاري + نماذج الأوراق ---------- */
 let mf = { subject:'all', imagesOnly:false };
 function screenModels(){
-  if(!MODELS.length){
-    app.innerHTML = `<h1>النماذج الاسترشادية</h1><div class="card"><p>لسه مفيش نماذج استرشادية مضافة. النماذج الرسمية بتتضاف من لوحة المطور.</p></div>`;
-    return;
-  }
   const withImg = m => m.questions.some(q=>q.image);
-  let list = MODELS.filter(m => (mf.subject==='all' || m.subject===mf.subject) && (!mf.imagesOnly || withImg(m)));
-  app.innerHTML = `<h1>النماذج الاسترشادية</h1><p class="muted">نماذج وزارية رسمية كاملة — ${MODELS.length} نموذج (10 أحياء + 9 كيمياء)، 46 سؤال لكل نموذج، بالصور والإجابات الرسمية. الامتحان الموقوت بيشمل الـ 44 سؤال الاختياري (180 دقيقة)، والأسئلة المقالية معروضة مع نموذج إجابتها.</p>
+  const paperList = PAPERS_MODELS.filter(m => (mf.subject==='all' || m.key===mf.subject) && (!mf.imagesOnly || m.figs>0));
+  const subjects = [...new Set(PAPERS_MODELS.map(m=>m.key))];
+  const subjName = k => (PAPERS_MODELS.find(m=>m.key===k)||{}).subject || SUBJECTS[k] || k;
+  app.innerHTML = `<h1>النماذج الاسترشادية</h1><p class="muted">أوراق كاملة زي ما جت من الوزارة، بأسئلتها وصورها.</p>
+  <h3>نماذج الوزارة الرسمية — 19 نموذج</h3>
+  <p class="muted">نماذج وزارية رسمية كاملة — ${MODELS.length} نموذج (10 أحياء + 9 كيمياء)، 46 سؤال لكل نموذج، بالصور والإجابات الرسمية. الامتحان الموقوت بيشمل الـ 44 سؤال الاختياري (180 دقيقة)، والأسئلة المقالية معروضة مع نموذج إجابتها.</p>
+  ${MODELS.length ? MODELS.map(m=>{ const imgs=m.questions.filter(q=>q.image).length; return `<div class="model-card" onclick="startModel('${m.id}')">${subjAvatar(m.subject, avatarLetter(SUBJECTS[m.subject]||m.subject))}<div class="model-txt"><b>${esc(m.title)}</b><span class="badge">كتاب الوزارة</span><span>46 سؤال (44 اختياري + 2 مقالي) — 180 دقيقة — 📷 ${imgs} رسمة</span></div><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="event.stopPropagation();startModel('${m.id}')">ابدأ النموذج</button><button class="btn btn-sm btn-ghost" onclick="event.stopPropagation();showModelEssays('${m.id}')">المقالي</button></div></div>`; }).join('') : '<div class="card"><p>لسه مفيش نماذج وزارية مضافة.</p></div>'}
+  <div id="essayBox"></div>
+  <h3>نماذج استرشادية من الأوراق — ${PAPERS_MODELS.length} نموذج (${PAPERS_MODELS.reduce((n,m)=>n+m.questions.length,0).toLocaleString('en')} سؤال)</h3>
   <div class="chips">
     <button class="chip ${mf.subject==='all'?'on':''}" onclick="setMf('subject','all')">كل المواد</button>
-    <button class="chip ${mf.subject==='chem'?'on':''}" onclick="setMf('subject','chem')">الكيمياء</button>
-    <button class="chip ${mf.subject==='bio'?'on':''}" onclick="setMf('subject','bio')">الأحياء</button>
+    ${subjects.map(k=>`<button class="chip ${mf.subject===k?'on':''}" onclick="setMf('subject','${k}')">${esc(subjName(k))}</button>`).join('')}
     <button class="chip ${mf.imagesOnly?'on':''}" onclick="setMf('imagesOnly',!mf.imagesOnly)">📷 عرض النماذج اللي فيها صور بس</button>
   </div>
   <button class="btn btn-grad" onclick="randomModel()">🎲 عشوائي</button>
-  <p class="muted" style="margin-top:10px">${list.length} نموذج معروض من ${MODELS.length}</p>
-  ${list.map(m=>{ const imgs=m.questions.filter(q=>q.image).length; return `<div class="list-row"><div><b>${esc(m.title)}</b><br><span>46 سؤال (44 اختياري + 2 مقالي) — 180 دقيقة — 📷 ${imgs} رسمة</span></div><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="startModel('${m.id}')">ابدأ النموذج</button><button class="btn btn-sm btn-ghost" onclick="showModelEssays('${m.id}')">المقالي</button></div></div>`; }).join('') || '<div class="card"><p>مفيش نماذج مطابقة للفلتر ده.</p></div>'}
-  <div id="essayBox"></div>
-  <p class="muted" style="margin-top:10px">المصدر: نماذج الوزارة الاسترشادية الرسمية 2026 (حقوق النشر لوزارة التربية والتعليم والتعليم الفني)؛ الإجابات: موقع الدكتور محمد رزق التعليمي.</p>`;
+  <p class="muted" style="margin-top:10px">${paperList.length} نموذج معروض من ${PAPERS_MODELS.length}</p>
+  ${paperList.map(m=>{ return `<div class="model-card" onclick="startPaperExam('${m.slug}','timed')">${subjAvatar(m.key, avatarLetter(m.subject))}<div class="model-txt"><b>${esc(m.subject)} — ${esc(m.name)}</b><span class="badge">استرشادي</span><span>${m.total||m.questions.length} سؤال${m.figs?` — 📷 ${m.figs} رسمة`:''}${m.essay?` — ${m.essay} مقالي`:''}</span></div><span class="model-count"><b>${m.total||m.questions.length}</b>سؤال</span></div>`; }).join('') || '<div class="card"><p>مفيش نماذج مطابقة للفلتر ده.</p></div>'}
+  <p class="muted" style="margin-top:10px">المصدر: نماذج الوزارة الاسترشادية الرسمية 2026 (حقوق النشر لوزارة التربية والتعليم والتعليم الفني)؛ الإجابات: موقع الدكتور محمد رزق التعليمي. الأسئلة اللي كان لها رسمة في الورقة الأصلية والرسمة مش موجودة في الملفات بتظهر عليها ملاحظة بدل الصورة.</p>`;
 }
 window.setMf = (k,v)=>{ mf[k]=v; render(); };
 window.randomModel = ()=>{
-  const pool = MODELS.filter(m => (mf.subject==='all' || m.subject===mf.subject) && (!mf.imagesOnly || m.questions.some(q=>q.image)));
+  const pool = PAPERS_MODELS.filter(m => (mf.subject==='all' || m.key===mf.subject) && (!mf.imagesOnly || m.figs>0));
   if(!pool.length) return;
-  startModel(pool[Math.floor(Math.random()*pool.length)].id);
+  startPaperExam(pool[Math.floor(Math.random()*pool.length)].slug, 'timed');
 };
 window.startModel = (id)=>{
   const m = MODELS.find(x=>x.id===id); if(!m) return;
@@ -339,15 +381,26 @@ window.showModelEssays = (id)=>{
   box.scrollIntoView({behavior:'smooth'});
 };
 
-/* ---------- امتحانات السنين السابقة ---------- */
-/* لا أوراق رسمية مضافة بعد — ولا نماذج محاكاة مولدة هنا، حتى لا تُعرض
-   على الطالب على أنها أوراق حقيقية. */
+/* ---------- امتحانات السنين السابقة — أوراق حقيقية من الملفات ---------- */
+let pf = { subject:'all' };
 function screenPast(){
-  app.innerHTML = `<h1>امتحانات السنين السابقة</h1>
-  <div class="card"><div class="empty-state"><span class="empty-art">🗓️</span><h3>لسه مفيش أوراق رسمية هنا</h3><p>امتحانات السنين السابقة لسه مفيش أوراق رسمية مضافة للمنصة.</p></div>
-  <p class="muted">النماذج الاسترشادية الرسمية (19 نموذج وزاري 2026) موجودة في قسم «النماذج الاسترشادية». لما تتبعت أوراق السنين ببياناتها (السنة والمادة والنموذج) هتتضاف هنا كأوراق حقيقية.</p>
-  <button class="btn btn-grad" onclick="go('models')">فتح النماذج الاسترشادية</button></div>`;
+  if(!PAPERS_EXAMS.length){
+    app.innerHTML = `<h1>امتحانات السنين السابقة</h1><div class="card"><p>لسه مفيش أوراق رسمية مضافة. لما تتبعت أوراق السنين ببياناتها هتتضاف هنا كأوراق حقيقية.</p><button class="btn btn-grad" onclick="go('models')">فتح النماذج الاسترشادية</button></div>`;
+    return;
+  }
+  const subjects = [...new Set(PAPERS_EXAMS.map(m=>m.subject))];
+  const list = PAPERS_EXAMS.filter(m => pf.subject==='all' || m.subject===pf.subject);
+  app.innerHTML = `<h1>امتحانات السنين السابقة</h1><p class="muted">أوراق امتحانات سابقة كاملة — ${PAPERS_EXAMS.length} ورقة (${PAPERS_EXAMS.reduce((n,m)=>n+m.total,0).toLocaleString('en')} سؤال): كيمياء 2021–2024، فيزياء وأحياء 2023، رياضيات 2026، وأوراق أزهرية 1447هـ.</p>
+  <div class="chips"><button class="chip ${pf.subject==='all'?'on':''}" onclick="setPf('subject','all')">كل المواد</button>${subjects.map(k=>`<button class="chip ${pf.subject===k?'on':''}" onclick="setPf('subject','${k}')">${esc(k)}</button>`).join('')}</div>
+  ${subjects.filter(k=>pf.subject==='all'||pf.subject===k).map(sub=>{
+    const papers = list.filter(m=>m.subject===sub);
+    if(!papers.length) return '';
+    return `<h3>${esc(sub)}</h3>` + papers.map(m=>`<div class="card exam-card"><b style="font-size:18px">${esc(m.subject)} — ${m.year?m.year+' — ':''}${esc(m.round)}</b><br><span class="muted">${esc(m.name)}</span><p class="muted">${m.year||''} · ${esc(m.round)} · ${m.total} سؤال · من ${m.total} · ${m.duration} دقيقة</p>
+    <div class="exam-btns"><button class="btn btn-grad btn-sm" onclick="startPaperExam('${m.slug}','timed')">ابدأ بالوقت (${m.duration} دقيقة)</button><button class="btn btn-ghost btn-sm" onclick="startPaperExam('${m.slug}','qbyq')">سؤال سؤال</button>${m.essay?`<button class="btn btn-ghost btn-sm" onclick="showPaperEssays('${m.slug}')">المقالي بس (${m.essay})</button>`:''}</div></div>`).join('');
+  }).join('') || '<div class="card"><p>مفيش أوراق مطابقة للفلتر ده.</p></div>'}
+  <div id="essayBox"></div>`;
 }
+window.setPf = (k,v)=>{ pf[k]=v; render(); };
 
 /* ---------- مراجعة الأخطاء + امتحان من غلطك ---------- */
 function screenMistakes(){
@@ -368,19 +421,37 @@ window.reviewMistakes = (onlyDue)=>{
   startExam({ title:'مراجعة الأخطاء', questions: seededPick(qs, Math.min(20,qs.length), Date.now()%100000), timePerQ: 60, subject: qs[0].subject, source:'mistakes' });
 };
 function screenMistakeExam(){
-  const qs = Object.keys(state.mistakes).map(id=>BY_ID[id]).filter(q=>q && q.type==='mcq');
+  const accBySub = {};
+  for(const a of state.attempts){ accBySub[a.subject] ||= {t:0,c:0}; accBySub[a.subject].t+=a.total; accBySub[a.subject].c+=a.correct; }
+  const weak = q => { const v=accBySub[q.subject]; return v? (1 - v.c/v.t) : 1; };
+  const qs = Object.keys(state.mistakes).map(id=>BY_ID[id]).filter(q=>q && q.type==='mcq')
+    .sort((a,b)=> (weak(b)-weak(a)) || ((state.mistakes[b.id].streak||0)-(state.mistakes[a.id].streak||0)));
   app.innerHTML = `<h1>امتحان من غلطك</h1>
-  ${qs.length?`<p class="muted">ورقة بتتبني من أسئلتك اللي غلطت فيها، وتصفر كل ما تتقن.</p><button class="btn btn-grad btn-block" onclick="startExam({title:'امتحان من غلطك',questions:seededPick(${JSON.stringify(qs.map(q=>q.id))}.map(id=>BY_ID[id]),20,Date.now()%100000),timePerQ:60,subject:'${qs[0].subject}',source:'mistake-exam'})">ابدأ ورقة الغلط (${Math.min(20,qs.length)} سؤال)</button>`
-  :`<div class="card"><p>مفيش أسئلة غلط مسجلة لحد دلوقتي. أول ما تحل ورقة وتغلط، الأسئلة دي هتتجمع هنا وتتبني منها ورقة.</p><button class="btn btn-grad" onclick="go('models')">جرّب نموذج استرشادي</button></div>`}`;
+  ${qs.length?`<p class="muted">ورقة بتتبني من أسئلتك اللي غلطت فيها — الأضعف الأول — وتصفر كل ما تتقن. عندك <b>${qs.length} سؤال غلط</b> مسجل.</p><button class="btn btn-grad btn-block" onclick="startMistakeExamRun()">ابدأ ورقة الغلط (${Math.min(20,qs.length)} سؤال)</button>
+  ${qs.slice(0,20).map(q=>`<div class="list-row"><div><b>${esc(q.q.slice(0,90))}…</b><br><span>${SUBJECTS[q.subject]||q.subjectName||''} — صح متتالي: ${state.mistakes[q.id].streak||0}/4</span></div></div>`).join('')}`
+  :`<div class="card"><div class="empty-state"><span class="empty-art">🎯</span><h3>مفيش أسئلة غلط لسه</h3><p>مفيش أسئلة غلط مسجلة لحد دلوقتي. أول ما تحل ورقة وتغلط، الأسئلة دي هتتجمع هنا وتتبني منها ورقة — الأضعف الأول.</p></div><button class="btn btn-grad" onclick="go('models')">جرّب نموذج استرشادي</button></div>`}`;
 }
+window.startMistakeExamRun = ()=>{
+  const accBySub = {};
+  for(const a of state.attempts){ accBySub[a.subject] ||= {t:0,c:0}; accBySub[a.subject].t+=a.total; accBySub[a.subject].c+=a.correct; }
+  const weak = q => { const v=accBySub[q.subject]; return v? (1 - v.c/v.t) : 1; };
+  const qs = Object.keys(state.mistakes).map(id=>BY_ID[id]).filter(q=>q && q.type==='mcq')
+    .sort((a,b)=> (weak(b)-weak(a)) || ((state.mistakes[b.id].streak||0)-(state.mistakes[a.id].streak||0)));
+  if(!qs.length) return alert('مفيش أسئلة غلط مسجلة.');
+  startExam({ title:'امتحان من غلطك', questions: qs.slice(0,20), timePerQ:60, subject: qs[0].subject, source:'mistake-exam' });
+};
 
-/* ---------- المدرس الذكي ---------- */
+/* ---------- مساعد الطالب — اختار المادة الأول ---------- */
 function screenTeacher(){
-  app.innerHTML = `<h1>المدرس الذكي 🤖</h1><p class="muted">اسأل عن أي نقطة في المنهج — نص أو صورة سؤال — وهيشرح لك خطوة بخطوة. المدرس بيشتغل بمفتاح ذكاء اصطناعي من إعدادات الخادم (Gemini أو Meta)، ولو مفيش مفتاح هيقولك كده.</p>
-  <div class="card"><div class="chat" id="chatBox">${state.chat.map(m=>`<div class="msg ${m.role}">${esc(m.text)}</div>`).join('') || '<div class="msg ai">أهلاً! أنا المدرس الذكي. اسألني أي سؤال في المنهج، أو ارفع صورة سؤال.</div>'}</div>
+  const subj = state.teacherSubject || 'chem';
+  const subs = Object.keys(SUBJECTS).filter(k=>BANK.some(q=>q.subject===k));
+  app.innerHTML = `<h1>مساعد الطالب 🤖</h1><p class="muted">اختار المادة الأول، وبعدين اسأل — المدرس بيجاوب من منهج المادة دي بس. اسأل عن أي نقطة — نص أو صورة سؤال — وهيشرح لك خطوة بخطوة.</p>
+  <div class="card"><div class="field"><label>المادة</label><div class="chips">${subs.map(k=>`<button class="chip ${subj===k?'on':''}" onclick="setTeacherSub('${k}')">${SUBJECTS[k]}</button>`).join('')}</div></div>
+  <p class="note">📖 نص الكتاب لسه مجاش — المدرس بيجاوب من منهج ${SUBJECTS[subj]} العام لحد ما نص الكتاب يترفع.</p>
+  <div class="chat" id="chatBox">${state.chat.map(m=>`<div class="msg ${m.role}">${esc(m.text)}</div>`).join('') || '<div class="msg ai">أهلاً! أنا مساعد الطالب. اختار المادة واسألني أي سؤال في المنهج، أو ارفع صورة سؤال.</div>'}</div>
   <div class="field"><textarea id="tInput" rows="3" placeholder="اكتب سؤالك هنا…"></textarea></div>
   <div class="field"><label>📷 صورة سؤال (اختياري)</label><input type="file" id="tImg" accept="image/*"></div>
-  <button class="btn btn-grad btn-block" id="tSend">ابعت للمدرس الذكي ←</button></div>`;
+  <button class="btn btn-grad btn-block" id="tSend">ابعت لمساعد الطالب ←</button></div>`;
   const box=$('#chatBox'); box.scrollTop=box.scrollHeight;
   $('#tSend').onclick = async ()=>{
     const txt = $('#tInput').value.trim();
@@ -389,20 +460,24 @@ function screenTeacher(){
     let img=null;
     if(file){ img = await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.readAsDataURL(file); }); }
     state.chat.push({role:'user', text: txt || 'اشرح السؤال اللي في الصورة.'}); save();
-    state.chat.push({role:'ai', text:'⏳ المدرس بيجهز الشرح…'}); save(); screenTeacher();
+    state.chat.push({role:'ai', text:'⏳ المساعد بيجهز الشرح…'}); save(); screenTeacher();
     try{
-      const res = await fetch('/api/teacher',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:txt, imageBase64:img})});
+      const res = await fetch('/api/teacher',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:txt, subject: state.teacherSubject||'chem', imageBase64:img})});
       const data = await res.json();
       state.chat[state.chat.length-1] = {role:'ai', text: data.reply || 'لم يصل رد.'};
-    }catch(e){ state.chat[state.chat.length-1] = {role:'ai', text:'تعذر الاتصال بالمدرس الذكي، حاول مرة أخرى.'}; }
+    }catch(e){ state.chat[state.chat.length-1] = {role:'ai', text:'تعذر الاتصال بمساعد الطالب، حاول مرة أخرى.'}; }
     save(); screenTeacher();
   };
 }
+window.setTeacherSub = (k)=>{ state.teacherSubject=k; save(); render(); };
 
-/* ---------- لم المتراكم: خطة 30 يوم ---------- */
+/* ---------- لم المتراكم: خطة 20 يوم ---------- */
 function screenCatchup(){
+  if(state.plan && state.plan.tasks && state.plan.tasks.length!==20){
+    state.plan.tasks = state.plan.tasks.slice(0,20); state.plan.done = (state.plan.done||[]).slice(0,20); save();
+  }
   if(!state.plan){
-    app.innerHTML = `<h1>لم المتراكم</h1><p class="muted">خطة 30 يوم على شعبتك، ومواضيعها، وتايمر مذاكرة وحل. الانضمام من التطبيق بيوصلك لنفس الخطة في البوت والجروب.</p>
+    app.innerHTML = `<h1>لم المتراكم</h1><p class="muted">خطة 20 يوم على شعبتك — كل يوم مهمة بمادتها: دقائق مذاكرة + عدد أسئلة تحلها. الانضمام من التطبيق بيوصلك لنفس الخطة في البوت والجروب.</p>
     <div class="card"><div class="field"><label>شعبتك</label><div class="chips" id="cpTrack">${['علمي علوم','علمي رياضة','أدبي'].map(t=>`<button class="chip" onclick="pickCp('${t}',this)">${t}</button>`).join('')}</div></div>
     <div class="field"><label>نظامك</label><div class="chips"><button class="chip on" id="cpS1" onclick="pickSys('البداية',this)">نظام البداية</button><button class="chip" id="cpS2" onclick="pickSys('الإنقاذ',this)">نظام الإنقاذ</button></div></div>
     <button class="btn btn-grad btn-block" onclick="joinPlan()">انضم للخطة ←</button></div>`;
@@ -410,62 +485,115 @@ function screenCatchup(){
     return;
   }
   const p=state.plan;
+  const doneCount = p.done.filter(Boolean).length;
+  const todayIdx = p.done.findIndex(d=>!d); const cur = todayIdx===-1?19:todayIdx;
+  const t = p.tasks[cur];
   app.innerHTML = `<h1>لم المتراكم — ${esc(p.track)} (${esc(p.sys)})</h1>
-  <p class="muted">اليوم ${p.done.filter(Boolean).length} من 30 — كل يوم مهمة بمادتها.</p>
-  <div class="progress"><i style="width:${p.done.filter(Boolean).length/30*100}%"></i></div>
-  ${p.tasks.map((t,i)=>`<div class="list-row"><div><b>اليوم ${i+1}: ${esc(t)}</b></div><button class="btn btn-sm ${p.done[i]?'':'btn-ghost'}" onclick="toggleDay(${i})">${p.done[i]?'✅ تم':'إنجاز'}</button></div>`).join('')}
+  <p class="muted">اليوم ${doneCount} من 20 — كل يوم مهمة بمادتها.</p>
+  <div class="progress"><i style="width:${doneCount/20*100}%"></i></div>
+  <div class="day-strip">${p.tasks.map((_,i)=>`<button class="day-chip ${i===cur?'cur':''} ${p.done[i]?'done':''}" onclick="gotoCatchDay(${i})">${i+1}</button>`).join('')}</div>
+  <div class="card"><h3>📅 مهمة اليوم ${cur+1}</h3>
+  <p><b>${esc(t.subjectName)}</b> — درس ${esc(t.lesson)}</p>
+  <div class="stats"><div class="stat"><b>${t.studyMin}</b><span>دقيقة مذاكرة</span></div><div class="stat"><b>${t.solveN}</b><span>سؤال تحله</span></div><div class="stat"><b>${t.studyMin+t.solveN*2}</b><span>دقيقة تقريباً</span></div></div>
+  <button class="btn btn-grad btn-block" onclick="startCatchDay(${cur})">ابدأ حل أسئلة اليوم (${t.solveN} سؤال) ←</button>
+  <button class="btn ${p.done[cur]?'':'btn-ghost'} btn-block" onclick="toggleDay(${cur})">${p.done[cur]?'✅ تم — إلغاء الإنجاز':'✔️ علّم اليوم كمُنجز'}</button></div>
+  ${p.tasks.map((tk,i)=>`<div class="list-row"><div><b>اليوم ${i+1}: ${esc(tk.subjectName)} — درس ${esc(tk.lesson)}</b><br><span>مذاكرة ${tk.studyMin} دقيقة + حل ${tk.solveN} سؤال</span></div><button class="btn btn-sm ${p.done[i]?'':'btn-ghost'}" onclick="toggleDay(${i})">${p.done[i]?'✅ تم':'إنجاز'}</button></div>`).join('')}
   <button class="btn btn-ghost btn-block" onclick="state.plan=null;save();render()">إلغاء الخطة</button>`;
 }
 window.pickCp = (t,el)=>{ window._cpTrack=t; el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('on')); el.classList.add('on'); };
 window.pickSys = (t,el)=>{ window._cpSys=t; el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('on')); el.classList.add('on'); };
 window.joinPlan = ()=>{
   const subs = window._cpTrack==='أدبي' ? ['arabic','eng','hist','geo','french'] : window._cpTrack==='علمي رياضة' ? ['phys','chem','math_gen','arabic','eng'] : ['bio','chem','phys','arabic','eng'];
-  const tasks = Array.from({length:30},(_,i)=>{ const s=subs[i%subs.length]; const lessons=lessonsOf(s); return `${SUBJECTS[s]} — درس ${lessons[i%lessons.length]}: مذاكرة 45 دقيقة + حل 10 أسئلة`; });
-  state.plan = { track: window._cpTrack||'علمي علوم', sys: window._cpSys||'البداية', tasks, done: Array(30).fill(false) };
+  const tasks = Array.from({length:20},(_,i)=>{ const s=subs[i%subs.length]; const lessons=lessonsOf(s); const l=lessons[i%lessons.length]; return { subject:s, subjectName:SUBJECTS[s], lesson:l, studyMin:45, solveN:10 }; });
+  state.plan = { track: window._cpTrack||'علمي علوم', sys: window._cpSys||'البداية', tasks, done: Array(20).fill(false) };
   save(); render();
 };
 window.toggleDay = i => { state.plan.done[i]=!state.plan.done[i]; save(); render(); };
-
-/* ---------- أسئلة مقالية ---------- */
-function screenEssay(){
-  const subs = Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s && q.type==='essay'));
-  const allSubs = Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s));
-  app.innerHTML = `<h1>أسئلة مقالية</h1><p class="muted">بنك أسئلة مقالية لكل مادة. اختار المادة وبعدين الفصل، واكتب إجابتك وتتصحح آلياً على درجة السؤال (نموذج الإجابة موجود في المراجعة).</p>
-  <div class="chips">${allSubs.map(s=>{ const n=BANK.filter(q=>q.subject===s&&q.type==='essay').length; return `<button class="chip" onclick="showEssay('${s}')">${SUBJECTS[s]} (${n})</button>`; }).join('')}</div>
-  <div id="essayBox">${subs.length?'':'<div class="card"><p>الأسئلة المقالية المتاحة حالياً في بنكك: <b>2,861 سؤال</b> في 14 مادة. بعض الأسئلة بلا نموذج إجابة مخزّن — اكتب إجابتك وقارنها مع أستاذك.</p></div>'}</div>`;
-  if(subs.length) showEssay(subs[0]);
-}
-window.showEssay = (s)=>{
-  const qs = BANK.filter(q=>q.subject===s && q.type==='essay');
-  const box=$('#essayBox'); if(!box) return;
-  box.innerHTML = qs.length ? qs.map(q=>`<div class="review-q"><b>${esc(q.q)}</b><p class="muted">درس ${esc(q.lesson)} — لحد 6 درجات</p><div class="field"><textarea id="ea-${q.id}" rows="3" placeholder="اكتب إجابتك هنا…"></textarea></div><button class="btn btn-sm" onclick="revealEssay(${q.id})">شوف نموذج الإجابة</button><div class="expl hidden" id="ex-${q.id}">${esc(q.explanation||'لا يوجد نموذج إجابة مخزّن لهذا السؤال — اكتب إجابتك وقارنها مع أستاذك.')}</div></div>`).join('')
-  : `<div class="card"><p>مفيش أسئلة مقالية في ${SUBJECTS[s]} لسه.</p></div>`;
+window.gotoCatchDay = i => { const d = state.plan.done.findIndex(x=>!x); state.plan.done = state.plan.done.map((v,j)=> j<i ? true : v); save(); render(); };
+window.startCatchDay = i => {
+  const t = state.plan.tasks[i];
+  const pool = BANK.filter(q=>q.subject===t.subject && q.lesson===t.lesson && q.type==='mcq');
+  const qs = pool.length ? pool : BANK.filter(q=>q.subject===t.subject && q.type==='mcq');
+  startExam({ title:`لم المتراكم — اليوم ${i+1}: ${t.subjectName}`, questions: seededPick(qs, Math.min(t.solveN, qs.length), Date.now()%100000), timePerQ:60, subject:t.subject, source:'catchup' });
 };
-window.revealEssay = id => { $('#ex-'+id).classList.remove('hidden'); };
+
+/* ---------- أسئلة مقالية — من ملف المقاليات الحقيقي (3,194) ---------- */
+const ESSAY_ORDER = [['ar','اللغة العربية'],['chem','الكيمياء'],['chm','الكيمياء (بنك إضافي)'],['phy','الفيزياء'],['bio','الأحياء'],['en','اللغة الإنجليزية'],['hist','التاريخ'],['geo','الجغرافيا'],['nh','الثانوية الأزهرية | النحو'],['sf','الثانوية الأزهرية | الصرف'],['hd','الثانوية الأزهرية | الحديث الشريف'],['tw','الثانوية الأزهرية | التوحيد'],['tf','الثانوية الأزهرية | التفسير'],['fh','الثانوية الأزهرية | الفقه'],['fm','فقه مالكي'],['fs','فقه شافعي']];
+let essaySub = 'chem', essayShown = 20;
+function screenEssay(){
+  app.innerHTML = `<h1>أسئلة مقالية</h1><p class="muted">بنك أسئلة مقالية حقيقي — ${ESSAYS.length.toLocaleString('en')} سؤال بدرجاته. اكتب إجابتك وقيّمها على درجة السؤال. نموذج الإجابة مش مخزّن في الملفات — تقدر تطلبه من مساعد الطالب.</p>
+  <div class="chips">${ESSAY_ORDER.map(([k,l])=>{ const n=ESSAYS.filter(e=>e.subject_key===k).length; return n?`<button class="chip ${essaySub===k?'on':''}" onclick="setEssaySub('${k}')">${l} (${n})</button>`:''; }).join('')}</div>
+  <div id="essayBox"></div>`;
+  showEssaySub();
+}
+window.setEssaySub = (k)=>{ essaySub=k; essayShown=20; render(); };
+function showEssaySub(){
+  const box=$('#essayBox'); if(!box) return;
+  const qs = ESSAYS.filter(e=>e.subject_key===essaySub);
+  const shown = qs.slice(0, essayShown);
+  box.innerHTML = shown.map(e=>{ const g=(state.essayGrades||{})[e.id]; return `<div class="review-q"><b>سؤال ${e.number} — ${e.marks} درجات</b><p style="line-height:1.9">${esc(e.question)}</p>
+  <div class="field"><textarea id="ea-${e.id}" rows="3" placeholder="اكتب إجابتك هنا…"></textarea></div>
+  ${g!==undefined?`<p>✅ قيّمت إجابتك: <b>${g===1?'كاملة ('+e.marks+'/'+e.marks+')':g===0.5?'نصف الدرجة ('+(e.marks/2)+'/'+e.marks+')':'صفر'}</b></p>`:`<p class="muted">قيّم إجابتك على درجة السؤال:</p><div class="chips"><button class="chip" onclick="gradeEssay(${e.id},1,${e.marks})">كاملة (${e.marks})</button><button class="chip" onclick="gradeEssay(${e.id},0.5,${e.marks})">نصف الدرجة</button><button class="chip" onclick="gradeEssay(${e.id},0,${e.marks})">صفر — أعيدها</button></div>`}
+  <button class="btn btn-sm btn-ghost" onclick="askTeacherEssay(${e.id})">🤖 اطلب نموذج إجابة من مساعد الطالب</button></div>`; }).join('') +
+  (qs.length>essayShown?`<button class="btn btn-ghost btn-block" onclick="essayShown+=20;showEssaySub()">عرض المزيد (${qs.length-essayShown} باقي)</button>`:`<p class="muted">دي كل الأسئلة المقالية في ${ESSAY_ORDER.find(x=>x[0]===essaySub)[1]} (${qs.length}).</p>`);
+}
+window.gradeEssay = (id, frac, marks)=>{
+  const txt = ($('#ea-'+id)||{}).value || '';
+  if(!txt.trim()) return alert('اكتب إجابتك الأول قبل التقييم.');
+  state.essayGrades ||= {}; state.essayGrades[id]=frac;
+  state.stats.points += Math.round(10*frac); state.stats.answered++; if(frac===1) state.stats.correct++;
+  save(); showEssaySub();
+};
+window.askTeacherEssay = (id)=>{
+  const e = ESSAYS.find(x=>x.id===id); if(!e) return;
+  state.chat.push({role:'user', text:`اديني نموذج إجابة للسؤال المقالي ده (من ${e.marks} درجات):\n${e.question}`});
+  save(); go('teacher');
+};
 
 /* ---------- أهم الأفكار / درس بدرس / ملخصات / كتب ---------- */
 function screenIdeas(){
-  const rows = Object.keys(SUBJECTS).flatMap(s=>lessonsOf(s).map(l=>({s,l,n:BANK.filter(q=>q.subject===s&&q.lesson===l).length}))).sort((a,b)=>b.n-a.n).slice(0,12);
-  app.innerHTML = `<h1>أهم الأفكار 💡</h1><p class="muted">أكتر الدروس اللي عليها أسئلة في بنكك — أسئلة متكررة في الامتحانات، محلولة.</p>
-  ${rows.map(r=>`<div class="list-row"><div><b>${SUBJECTS[r.s]} — درس ${esc(r.l)}</b><br><span>${r.n} سؤال</span></div><button class="btn btn-sm" onclick="quizLesson('${r.s}','${r.l}')">حل عليها</button></div>`).join('')}`;
+  app.innerHTML = `<h1>أهم الأفكار 💡</h1><p class="muted">أسئلة متكررة، إجابتها محلولة مش من مفتاح الوزارة.</p>
+  <div class="card"><div class="empty-state"><span class="empty-art">💡</span><h3>مفيش أسئلة أفكار متاحة لسه</h3><p>مجموعات الأفكار المعروفة من الفهرس — «أهم ١٠٠ فكرة مكررة» (كيمياء، 100) و«خلاصة أفكار النماذج الاسترشادية 2025» (كيمياء، 178) — أسئلتها مش موجودة في الملفات المستخرجة لسه، فمفيش أسئلة معروضة هنا. أول ما تتوفر أسئلتها هتظهر هنا بأسئلتها المحلولة.</p></div></div>`;
 }
-window.quizLesson = (s,l)=>{
-  const pool=BANK.filter(q=>q.subject===s&&q.lesson===l&&q.type==='mcq');
-  startExam({title:`${SUBJECTS[s]} — درس ${l}`, questions: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), timePerQ:60, subject:s});
-};
+const LESSON_SUBJ_MAP = {ar:'arabic', hist:'hist', en:'eng', bio:'bio', phys:'phys', stats:'stat_lit', geo:'geo', math:'math_gen', appl:'math_gen'};
 function screenLesson(){
-  app.innerHTML = `<h1>درس بدرس</h1><p class="muted">كل أسئلة النماذج لدرس واحد، والمحورية اللي الوزارة بتعديها.</p>
-  ${Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s)).map(s=>`<div class="card"><h3>${SUBJECTS[s]}</h3>${lessonsOf(s).map(l=>{ const n=BANK.filter(q=>q.subject===s&&q.lesson===l).length; return `<div class="list-row"><div><b>درس ${esc(l)}</b><br><span>${n} سؤال</span></div><button class="btn btn-sm" onclick="quizLesson('${s}','${l}')">حل</button></div>`; }).join('')}</div>`).join('')}`;
+  if(!LESSONS){
+    app.innerHTML = `<h1>درس بدرس</h1><div class="card"><p>فهرس الدروس لسه بيتحمل…</p></div>`; return;
+  }
+  app.innerHTML = `<h1>درس بدرس</h1><p class="muted">أسئلة كل درس لوحده — من أسئلة النماذج الاسترشادية، ${LESSONS.total.toLocaleString('en')} سؤال في ${LESSONS.subjects.length} مواد.</p>
+  ${LESSONS.subjects.map(sub=>`<div class="card"><h3>${sub.name} — ${sub.n.toLocaleString('en')} سؤال</h3>${sub.lessons.map(l=>`<div class="list-row"><div><b>${esc(l.lesson)}</b><br><span>${l.n} سؤال · ${l.papers} نموذج</span></div><button class="btn btn-sm" onclick="quizLessonPaper('${sub.key}','${esc(l.lesson).replace(/'/g,"\\'")}')">حل</button></div>`).join('')}</div>`).join('')}`;
 }
+window.quizLessonPaper = (subKey, lesson)=>{
+  const pool = LESSON_QS[LESSON_SUBJ_MAP[subKey]+'|'+lesson] || [];
+  if(!pool.length) return alert('مفيش أسئلة للدرس ده في النماذج.');
+  startExam({title:`درس ${lesson}`, questions: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), timePerQ:60, subject: LESSON_SUBJ_MAP[subKey]});
+};
 function screenSummaries(){
-  app.innerHTML = `<h1>ملخصات 📘</h1><p class="muted">قوانين وقواعد كل مادة، وملخصات مركزة من الكتاب، للقراءة السريعة.</p>
-  ${Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s)).map(s=>`<div class="card"><h3>${SUBJECTS[s]}</h3><p>دروس متاحة: ${lessonsOf(s).length} — أسئلة البنك: ${BANK.filter(q=>q.subject===s).length}. الملخص التفصيلي لكل درس يضاف من لوحة المطور، والأسئلة المرتبطة بالدرس موجودة في «درس بدرس».</p><button class="btn btn-ghost btn-sm" onclick="go('lesson')">شوف الدروس</button></div>`).join('')}`;
+  app.innerHTML = `<h1>ملخصات 📘</h1>
+  <div class="card"><div class="empty-state"><span class="empty-art">📘</span><h3>مفيش ملخصات مضافة لسه.</h3><p>لما تتضاف ملخصات (قوانين وقواعد كل مادة) هتظهر هنا.</p></div>
+  <button class="btn btn-grad" onclick="go('lesson')">شوف الدروس وأسئلتها</button></div>`;
 }
 function screenBooks(){
-  app.innerHTML = `<h1>كتب خارجية 📖</h1><p class="muted">فهرس الكتب الخارجية — الامتحان، مندليف، التفوق، كيان، المعاصر، سلاح التلميذ. محتوى الكتب يضاف من لوحة المطور؛ الأسئلة المرتبطة بكل كتاب بتظهر في «درس بدرس».</p>
-  ${['الامتحان','مندليف','التفوق','كيان','المعاصر','سلاح التلميذ'].map(b=>`<div class="list-row"><div><b>${b}</b><br><span>فهرس — المحتوى يضاف لاحقاً</span></div><button class="btn btn-sm btn-ghost" onclick="go('lesson')">الدروس</button></div>`).join('')}`;
+  app.innerHTML = `<h1>كتب خارجية 📖</h1>
+  <div class="card"><div class="empty-state"><span class="empty-art">📖</span><h3>جاري التجهيز</h3><p>فهرس الكتب الخارجية — الامتحان، مندليف، التفوق، كيان، المعاصر — بوسم الكتاب، لسه بيتجهز ومفيش كتب معروضة دلوقتي.</p></div></div>`;
 }
 
+/* ---------- زتونة المنهج ---------- */
+function screenZat(){
+  const chemLessons = {};
+  BANK.filter(q=>q.subject==='chem').forEach(q=>{ chemLessons[q.lesson] = (chemLessons[q.lesson]||0)+1; });
+  const chaps = [
+    {n:'الباب الأول', lessons:['1.1','1.2','العناصر الانتقالية']},
+    {n:'الباب الثاني', lessons:['2.4','2.5','التحليل الكيميائي']},
+    {n:'الباب الثالث', lessons:['3.1','3.2','3.3','3.4','3.5','الاتزان الكيميائي']},
+    {n:'الباب الرابع', lessons:['4.1','4.2','4.3','4.4','4.5','الكيمياء الكهربية']},
+    {n:'الباب الخامس', lessons:['الكيمياء العضوية']},
+  ];
+  app.innerHTML = `<h1>زتونة المنهج ✨</h1><p class="muted">خلاصة كل درس في سطور — الكيمياء جاهزة من دروس البنك وأعداد أسئلتها. أرقام صفحات الكتاب مش موجودة في الملفات المستخرجة، فالكروت دي بتعرض الدرس وعدد أسئلته بدل رقم الصفحة.</p>
+  <h3>الكيمياء — ${Object.keys(chemLessons).length} درس</h3>
+  ${chaps.map(c=>`<div class="card"><h3>${c.n}</h3>${c.lessons.filter(l=>chemLessons[l]).map(l=>`<div class="list-row"><div><b>درس ${esc(l)}</b><br><span>${chemLessons[l]} سؤال في البنك</span></div><button class="btn btn-sm" onclick="quizLesson('chem','${esc(l).replace(/'/g,"\\'")}')">حل عليها</button></div>`).join('') || '<p class="muted">مفيش دروس في الباب ده.</p>'}</div>`).join('')}
+  <div class="card"><div class="empty-state"><span class="empty-art">✨</span><h3>باقي المواد</h3><p>زتونة باقي المواد لسه متضافتش — الكيمياء بس اللي جاهزة دلوقتي.</p></div></div>`;
+}
 
 /* ---------- المكافآت (من تصميم الصورة: قواعد النقاط) ---------- */
 function screenRewards(){
@@ -484,58 +612,111 @@ function screenRewards(){
   <button class="btn btn-grad btn-block" onclick="go('quiz')">حل اختبار واجمع نقاط ←</button>`;
 }
 
-/* ---------- تسميع كلمات (تدريب من بنك أسئلة اللغات الحقيقي) ---------- */
-/* ---------- تسميع كلمات — من قوائم المفردات الحقيقية (1,160 كلمة) ---------- */
+/* ---------- تسميع كلمات — 1,160 كلمة حقيقية في 7 قوائم ---------- */
 let vdrill = null;
-const VOCAB_DECKS = [['book','كتاب المدرسة'],['quick500','أهم 500 كلمة'],['novel','القصة'],['terms_bio','مصطلحات الأحياء'],['terms_chem','مصطلحات الكيمياء'],['terms_physics','مصطلحات الفيزياء'],['terms_math','مصطلحات الرياضيات']];
+let vdir = 'en-ar';
+const VOCAB_DECKS = [['all','كل الكلمات'],['book','كلمات الكتاب'],['novel','الرواية'],['quick500','مراجعة سريعة'],['terms_bio','مصطلحات الأحياء'],['terms_chem','مصطلحات الكيمياء'],['terms_physics','مصطلحات الفيزياء'],['terms_math','مصطلحات الرياضيات']];
+function vocabCount(deck){ return deck==='all' ? VOCAB.length : VOCAB.filter(w=>w.deck===deck).length; }
 function screenVocab(){
-  app.innerHTML = `<h1>تسميع كلمات 🔤</h1><p class="muted">تدرّب على مفردات اللغات من قوائم QuizMaster الحقيقية — اختار القائمة وابدأ 10 كلمات. الكلمة بتظهر بالإنجليزي وتختار معناها بالعربي.</p>
-  ${VOCAB.length ? VOCAB_DECKS.map(([d,l])=>{ const n=VOCAB.filter(w=>w.deck===d).length; return `<div class="list-row"><div><b>🔤 ${l}</b><br><span>${n} كلمة</span></div><button class="btn btn-sm" onclick="startVocabDeck('${d}')">ابدأ</button></div>`; }).join('') : `<div class="card"><p>قوائم المفردات لسه بتتحمل… جرّب تاني بعد ثواني، أو درّب من أسئلة اللغات:</p>
-  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s]} ${l}</b><br><span>${BANK.filter(q=>q.subject===s).length} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s}')">ابدأ</button></div>`).join('')}`}
+  const bookUnits = [1,2,3,4,5,6,7,8,9,10,11,12].map(u=>({u, n: VOCAB.filter(w=>w.deck==='book'&&w.unit===u).length}));
+  app.innerHTML = `<h1>تسميع كلمات 🔤</h1><p class="muted">تدرّب على مفردات اللغات من قوائم حقيقية — ${VOCAB.length.toLocaleString('en')} كلمة. اختار الاتجاه والقائمة وابدأ 10 كلمات. والكلمة اللي تغلط فيها ترجع لحد ما تتقنها.</p>
+  <div class="field"><label>اتجاه التسميع</label><div class="chips"><button class="chip ${vdir==='en-ar'?'on':''}" onclick="setVdir('en-ar')">إنجليزي ← عربي</button><button class="chip ${vdir==='ar-en'?'on':''}" onclick="setVdir('ar-en')">عربي ← إنجليزي</button></div></div>
+  ${VOCAB_DECKS.map(([d,l])=>`<div class="list-row"><div><b>🔤 ${l}</b><br><span>${vocabCount(d).toLocaleString('en')} كلمة</span></div><button class="btn btn-sm" onclick="startVocabDeck('${d}')">ابدأ</button></div>`).join('')}
+  <div class="card"><h3>كلمات الكتاب — الوحدات (1–12)</h3>
+  ${bookUnits.map(x=>`<div class="list-row"><div><b>الوحدة ${x.u}</b><br><span>${x.n} كلمة</span></div><button class="btn btn-sm" onclick="startVocabUnit(${x.u})">ابدأ</button></div>`).join('')}</div>
   <div class="card"><p class="muted">تدرّب كمان من أسئلة اللغات في البنك:</p>
-  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s]} ${l}</b><br><span>${BANK.filter(q=>q.subject===s).length} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s}')">ابدأ</button></div>`).join('')}</div>`;
+  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s2,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s2]} ${l}</b><br><span>${BANK.filter(q=>q.subject===s2).length} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s2}')">ابدأ</button></div>`).join('')}</div>`;
 }
+window.setVdir = (d)=>{ vdir=d; render(); };
+window.startVocabUnit = (u)=>{
+  const pool = VOCAB.filter(w=>w.deck==='book'&&w.unit===u);
+  if(!pool.length) return alert('مفيش كلمات في الوحدة دي.');
+  vdrill = { label:'الوحدة '+u, words: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), idx:0, score:0, picked:null };
+  renderVocabQ();
+};
 window.startVocabDeck = (deck)=>{
-  const pool = VOCAB.filter(w=>w.deck===deck);
+  const pool = deck==='all' ? VOCAB : VOCAB.filter(w=>w.deck===deck);
   if(!pool.length) return alert('مفيش كلمات في القائمة دي.');
-  vdrill = { deck, words: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), idx:0, score:0, picked:null };
+  vdrill = { label: VOCAB_DECKS.find(d=>d[0]===deck)[1], words: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), idx:0, score:0, picked:null };
   renderVocabQ();
 };
 function renderVocabQ(){
   const w = vdrill.words[vdrill.idx];
-  const others = VOCAB.filter(x=>x.deck===vdrill.deck && x.word!==w.word);
-  const opts = seededPick(others, 3, vdrill.idx*7+3).map(x=>x.meaning);
-  opts.push(w.meaning);
-  const shuffled = seededPick(opts.map((m,i)=>({m, ok:m===w.meaning})), 4, vdrill.idx*13+1);
+  const pool = VOCAB.filter(x=>x.word!==w.word);
+  let shown, opts;
+  if (vdir==='en-ar'){
+    shown = w.word; opts = seededPick(pool, 3, vdrill.idx*7+3).map(x=>({t:x.meaning, ok:false})); opts.push({t:w.meaning, ok:true});
+  } else {
+    shown = w.meaning; opts = seededPick(pool, 3, vdrill.idx*7+3).map(x=>({t:x.word, ok:false})); opts.push({t:w.word, ok:true});
+  }
+  const shuffled = seededPick(opts, 4, vdrill.idx*13+1);
   vdrill.opts = shuffled;
-  app.innerHTML = `<h1>تسميع كلمات 🔤</h1><p class="muted">كلمة ${vdrill.idx+1} من ${vdrill.words.length} — ${VOCAB_DECKS.find(d=>d[0]===vdrill.deck)[1]}</p>
-  <div class="card"><h2 style="text-align:center;font-size:30px">${esc(w.word)}</h2><p class="muted" style="text-align:center">اختار المعنى الصحيح بالعربي</p>
-  ${shuffled.map((o,i)=>`<button class="opt ${vdrill.picked===i?(o.ok?'correct':'wrong'):''}" onclick="pickVocab(${i})">${esc(o.m)}</button>`).join('')}
-  ${vdrill.picked!==null ? `<p style="text-align:center">${shuffled[vdrill.picked].ok?'✅ صح! +10 نقاط':'❌ غلط — المعنى الصح: <b>'+esc(w.meaning)+'</b>'}</p>
+  app.innerHTML = `<h1>تسميع كلمات 🔤</h1><p class="muted">كلمة ${vdrill.idx+1} من ${vdrill.words.length} — ${esc(vdrill.label)} — ${vdir==='en-ar'?'إنجليزي ← عربي':'عربي ← إنجليزي'}</p>
+  <div class="card"><h2 style="text-align:center;font-size:30px">${esc(shown)}</h2><p class="muted" style="text-align:center">${vdir==='en-ar'?'اختار المعنى الصحيح بالعربي':'اختار الكلمة الإنجليزية الصحيحة'}</p>
+  ${shuffled.map((o,i)=>`<button class="opt ${vdrill.picked===i?(o.ok?'correct':'wrong'):''}" onclick="pickVocab(${i})">${esc(o.t)}</button>`).join('')}
+  ${vdrill.picked!==null ? `<p style="text-align:center">${shuffled[vdrill.picked].ok?'✅ صح! +10 نقاط':'❌ غلط — الصح: <b>'+esc(vdir==='en-ar'?w.meaning:w.word)+'</b>'}</p>
   <button class="btn btn-grad btn-block" onclick="nextVocab()">${vdrill.idx < vdrill.words.length-1 ? 'الكلمة اللي بعدها ←' : 'شوف النتيجة ✓'}</button>` : ''}
   </div>`;
 }
 window.pickVocab = i => { if(vdrill.picked!==null) return; vdrill.picked=i; if(vdrill.opts[i].ok){ vdrill.score++; state.stats.points+=10; state.stats.answered++; state.stats.correct++; save(); } renderVocabQ(); };
 window.nextVocab = () => { if(vdrill.idx < vdrill.words.length-1){ vdrill.idx++; vdrill.picked=null; renderVocabQ(); } else { app.innerHTML = `<div class="card"><h1>نتيجتك في التسميع</h1><div class="score-big">${vdrill.score} / ${vdrill.words.length}</div><p style="text-align:center" class="muted">+${vdrill.score*10} نقطة</p><button class="btn btn-grad btn-block" onclick="go('vocab')">تدرّب تاني</button></div>`; } };
-
 /* ---------- جدول / إحصائيات / ترتيب / ملف ---------- */
 function screenSchedule(){
-  const days=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
-  app.innerHTML = `<h1>جدول مذاكرة 🗓️</h1><p class="muted">أسبوعي حسب أيامك وساعاتك.</p>
-  <div class="card"><div class="field"><label>اليوم</label><select id="scDay">${days.map(d=>`<option>${d}</option>`).join('')}</select></div>
-  <div class="field"><label>المادة</label><select id="scSub">${Object.keys(SUBJECTS).map(s=>`<option value="${s}">${SUBJECTS[s]}</option>`).join('')}</select></div>
-  <div class="field"><label>من — إلى</label><input id="scTime" placeholder="مثال: 5م — 7م"></div>
-  <button class="btn btn-grad" onclick="addSched()">➕ أضف للجدول</button></div>
-  ${state.schedule.length?`<table><tr><th>اليوم</th><th>المادة</th><th>الوقت</th><th></th></tr>${state.schedule.map((t,i)=>`<tr><td>${esc(t.day)}</td><td>${SUBJECTS[t.sub]||t.sub}</td><td>${esc(t.time)}</td><td><button class="btn btn-sm btn-danger" onclick="delSched(${i})">✕</button></td></tr>`).join('')}</table>`:'<div class="card"><p>جدولك فاضي — أضف أول مهمة.</p></div>'}`;
+  const trackSubs = (state.profile.track==='أزهر')
+    ? [['az_nahw','النحو'],['az_sarf','الصرف'],['az_balagha','البلاغة'],['az_adab','الأدب'],['az_tafseer','التفسير'],['az_hadith','الحديث'],['az_tawheed','التوحيد'],['arabic','اللغة العربية'],['eng','اللغة الإنجليزية']]
+    : [['phys','الفيزياء'],['chem','الكيمياء'],['bio','الأحياء'],['math_gen','الرياضيات'],['arabic','اللغة العربية'],['eng','اللغة الإنجليزية'],['hist','التاريخ'],['geo','الجغرافيا']];
+  const plan = state.tablePlan;
+  app.innerHTML = `<h1>جدول مذاكرة 🗓️</h1><p class="muted">ابنِ جدولك: مسارك وشعبتك والمحاضرات المتبقية في كل مادة، وعدد الأيام، وموعد أول امتحان.</p>
+  <div class="card">
+  <div class="field"><label>المسار</label><div class="chips"><button class="chip ${state.profile.track==='عام'?'on':''}" onclick="setProfileTrack('عام')">عام</button><button class="chip ${state.profile.track==='أزهر'?'on':''}" onclick="setProfileTrack('أزهر')">أزهر</button></div></div>
+  <div class="field"><label>الشعبة</label><div class="chips">${['علمي علوم','علمي رياضة','أدبي'].map(b=>`<button class="chip ${state.profile.branch===b?'on':''}" onclick="setProfileBranch('${b}')">${b}</button>`).join('')}</div></div>
+  <div class="field"><label>المحاضرات المتبقية في كل مادة (0 = مفيش)</label>
+  ${trackSubs.map(([k,l])=>`<div class="backlog-row"><span>${l}</span><input type="number" min="0" max="30" value="${(state.backlog||{})[k]??0}" data-backlog="${k}" style="width:80px"> محاضرة</div>`).join('')}</div>
+  <div class="field"><label>طول المحاضرة (ساعة)</label><div class="chips">${[1,2,3,4].map(n=>`<button class="chip ${(state.tableCfg?.lecH||2)===n?'on':''}" onclick="setTableCfg('lecH',${n})">${n} ساعة</button>`).join('')}</div></div>
+  <div class="field"><label>عدد أيام الجدول</label><input type="number" id="tbDays" min="1" max="30" value="${state.tableCfg?.days||14}"> <span class="muted">(1–30 يوم)</span></div>
+  <div class="field"><label>ساعات النوم</label><div class="chips">${[4,5,6,7,8,9].map(n=>`<button class="chip ${(state.tableCfg?.sleep||7)===n?'on':''}" onclick="setTableCfg('sleep',${n})">${n} ساعات</button>`).join('')}</div></div>
+  <div class="field"><label>نظام اليوم</label><div class="chips"><button class="chip ${(state.tableCfg?.shift||'صباحي')==='صباحي'?'on':''}" onclick="setTableCfg('shift','صباحي')">☀️ صباحي</button><button class="chip ${(state.tableCfg?.shift||'صباحي')==='ليلي'?'on':''}" onclick="setTableCfg('shift','ليلي')">🌙 ليلي</button></div></div>
+  <div class="field"><label>محاضرات جديدة كل أسبوع</label><input type="number" id="tbWeekly" min="0" max="20" value="${state.tableCfg?.weekly??5}"></div>
+  <div class="field"><label>وقت بداية المذاكرة</label><input type="time" id="tbStart" value="${state.tableCfg?.start||'16:00'}"></div>
+  <div class="field"><label>تاريخ أول امتحان</label><input type="date" id="tbExam" value="${state.tableCfg?.exam||'2027-06-20'}"></div>
+  <button class="btn btn-grad btn-block" onclick="buildTable()">اعمل الجدول ←</button></div>
+  ${plan?`<div class="card"><h3>جدولك — ${plan.days} يوم (${plan.shift}) — أول امتحان ${plan.exam}</h3><p class="muted">بداية المذاكرة ${plan.start} كل يوم — ${plan.sleep} ساعات نوم — ${plan.totalLec} محاضرة متبقية موزعة على ${plan.days} يوم.</p>${plan.rows.map(r=>`<div class="list-row"><div><b>اليوم ${r.day}: ${esc(r.subject)}</b><br><span>${r.lectures} محاضرة × ${plan.lecH} ساعة = ${r.lectures*plan.lecH} ساعات مذاكرة</span></div></div>`).join('')}</div>`:'<div class="card"><p>لسه معملتش جدول — املأ البيانات فوق ودوس «اعمل الجدول».</p></div>'}`;
 }
-window.addSched = ()=>{ state.schedule.push({day:$('#scDay').value, sub:$('#scSub').value, time:$('#scTime').value||'—'}); save(); render(); };
-window.delSched = i => { state.schedule.splice(i,1); save(); render(); };
+window.setProfileTrack = (t)=>{ state.profile.track=t; save(); render(); };
+window.setProfileBranch = (b)=>{ state.profile.branch=b; save(); render(); };
+window.setTableCfg = (k,v)=>{ state.tableCfg ||= {}; state.tableCfg[k]=v; save(); render(); };
+window.buildTable = ()=>{
+  state.backlog ||= {};
+  document.querySelectorAll('[data-backlog]').forEach(inp=>{ state.backlog[inp.dataset.backlog]=Math.max(0,Math.min(30,parseInt(inp.value)||0)); });
+  state.tableCfg ||= {};
+  const days = Math.max(1,Math.min(30,parseInt($('#tbDays').value)||14));
+  const weekly = parseInt($('#tbWeekly').value)||0;
+  const start = $('#tbStart').value||'16:00';
+  const exam = $('#tbExam').value||'2027-06-20';
+  const lecH = state.tableCfg.lecH||2, sleep = state.tableCfg.sleep||7, shift = state.tableCfg.shift||'صباحي';
+  const subs = Object.entries(state.backlog).filter(([k,v])=>v>0);
+  const totalLec = subs.reduce((n,[,v])=>n+v,0);
+  if(!totalLec) return alert('حط عدد المحاضرات المتبقية في مادة واحدة على الأقل.');
+  const rows=[]; let day=1; let qi=0;
+  const queue=[]; for(const [k,v] of subs) for(let i=0;i<v;i++) queue.push(k);
+  const perDay = Math.max(1, Math.ceil(queue.length/days));
+  while(queue.length && day<=days){
+    const chunk = queue.splice(0, perDay);
+    const bySub={}; chunk.forEach(k=>bySub[k]=(bySub[k]||0)+1);
+    for(const [k,n] of Object.entries(bySub)) rows.push({day, subject:SUBJECTS[k]||k, lectures:n});
+    day++;
+  }
+  state.tableCfg = {days, weekly, start, exam, lecH, sleep, shift};
+  state.tablePlan = {days, weekly, start, exam, lecH, sleep, shift, totalLec, rows};
+  save(); render();
+};
 function screenStats(){
   const per = {};
   for(const a of state.attempts){ per[a.subject] ||= {t:0,c:0}; per[a.subject].t+=a.total; per[a.subject].c+=a.correct; }
   app.innerHTML = `<h1>إحصائياتي 📊</h1><p class="muted">تقدمك في كل مادة — من محاولاتك المحفوظة على جهازك.</p>
   <div class="stats"><div class="stat"><b>${state.stats.points}</b><span>نقطة</span></div><div class="stat"><b>${state.stats.answered}</b><span>سؤال محلول</span></div><div class="stat"><b>${state.stats.answered?Math.round(state.stats.correct/state.stats.answered*100):0}%</b><span>نسبة الصح</span></div><div class="stat"><b>${state.attempts.length}</b><span>امتحان</span></div></div>
-  ${Object.keys(per).length?Object.entries(per).map(([s,v])=>`<div class="card"><b>${SUBJECTS[s]}</b><div class="progress"><i style="width:${Math.round(v.c/v.t*100)}%"></i></div><span class="muted">${v.c} صح من ${v.t} (${Math.round(v.c/v.t*100)}%)</span></div>`).join(''):'<div class="card"><p>لسه محلتش أي امتحان — ابدأ كويز وهتظهر إحصائياتك هنا.</p></div>'}
+  ${Object.keys(per).length?Object.entries(per).map(([s,v])=>{ const mis = Object.keys(state.mistakes).filter(id=>BY_ID[id]&&BY_ID[id].subject===s).length; return `<div class="card"><b>${SUBJECTS[s]||s}</b><div class="progress"><i style="width:${Math.round(v.c/v.t*100)}%"></i></div><span class="muted">${v.c} صح من ${v.t} (${Math.round(v.c/v.t*100)}%) — ${mis} خطأ مسجل</span></div>`; }).join(''):'<div class="card"><p>لسه محلتش أي امتحان — ابدأ كويز وهتظهر إحصائياتك هنا.</p></div>'}
+  <p class="muted">إجمالي الأخطاء المسجلة: <b>${Object.keys(state.mistakes).length}</b> — المقاليات المقيّمة ذاتياً: <b>${Object.keys(state.essayGrades||{}).length}</b></p>
   <h3>آخر المحاولات</h3>${state.attempts.slice(-5).reverse().map(a=>`<div class="list-row"><div><b>${esc(a.title)}</b><br><span>${a.date} — ${a.correct}/${a.total} — +${a.points} نقطة</span></div></div>`).join('')}`;
 }
 function screenLeaderboard(){
@@ -550,13 +731,78 @@ function screenLeaderboard(){
 }
 function screenProfile(){
   app.innerHTML = `<h1>الملف الشخصي 👤</h1><div class="card">
-  <p><b>الاسم:</b> ${esc(state.profile.name||'—')}</p><p><b>المسار:</b> ${esc(state.profile.track)}</p><p><b>رقم الطالب:</b> ${state.profile.id}</p>
+  <p><b>الاسم:</b> ${esc(state.profile.name||'—')}</p><p><b>المسار:</b> ${esc(state.profile.track)} — <b>الشعبة:</b> ${esc(state.profile.branch||'—')}</p><p><b>اللغة الثانية:</b> ${esc(state.profile.lang2||'—')}</p><p><b>رقم الطالب:</b> ${state.profile.id}</p>
   <p><b>النقاط:</b> ${state.stats.points} — <b>الصح:</b> ${state.stats.correct} من ${state.stats.answered}</p>
-  <div class="field"><label>تغيير الاسم</label><input id="pfName" value="${esc(state.profile.name)}"></div>
+  <div class="field"><label>الاسم</label><input id="pfName" value="${esc(state.profile.name)}"></div>
   <div class="field"><label>المسار</label><select id="pfTrack"><option ${state.profile.track==='عام'?'selected':''}>عام</option><option ${state.profile.track==='أزهر'?'selected':''}>أزهر</option></select></div>
-  <button class="btn btn-grad" onclick="state.profile.name=document.querySelector('#pfName').value.trim()||state.profile.name;state.profile.track=document.querySelector('#pfTrack').value;save();render();alert('تم الحفظ ✓')">حفظ</button>
+  <div class="field"><label>الشعبة</label><select id="pfBranch">${['علمي علوم','علمي رياضة','أدبي'].map(b=>`<option ${state.profile.branch===b?'selected':''}>${b}</option>`).join('')}</select></div>
+  <div class="field"><label>اللغة الثانية</label><select id="pfLang2">${['الفرنسية','الألمانية','الإيطالية','الإسبانية'].map(b=>`<option ${state.profile.lang2===b?'selected':''}>${b}</option>`).join('')}</select></div>
+  <div class="field"><label>رابط بوت التليجرام (اختياري — بيفتح من زر «البوت» العائم)</label><input id="pfBot" value="${esc(state.profile.botUrl||'')}" placeholder="https://t.me/..." dir="ltr"></div>
+  <div class="field"><label>الأزرار العائمة</label>
+  <label><input type="checkbox" id="pfSup" ${state.profile.showSupport!==false?'checked':''}> إظهار زر «الدعم الفني هنا»</label><br>
+  <label><input type="checkbox" id="pfBotBtn" ${state.profile.showBot!==false?'checked':''}> إظهار زر «البوت»</label></div>
+  <button class="btn btn-grad" onclick="saveProfile()">حفظ</button>
   <button class="btn btn-ghost" onclick="if(confirm('هتمسح كل تقدمك المحفوظ على الجهاز؟')){localStorage.removeItem(LS);location.reload()}">مسح بياناتي</button></div>`;
 }
+window.saveProfile = ()=>{
+  state.profile.name=document.querySelector('#pfName').value.trim()||state.profile.name;
+  state.profile.track=document.querySelector('#pfTrack').value;
+  state.profile.branch=document.querySelector('#pfBranch').value;
+  state.profile.lang2=document.querySelector('#pfLang2').value;
+  state.profile.botUrl=document.querySelector('#pfBot').value.trim();
+  state.profile.showSupport=document.querySelector('#pfSup').checked;
+  state.profile.showBot=document.querySelector('#pfBotBtn').checked;
+  save(); render(); alert('تم الحفظ ✓');
+};
+
+/* ---------- Shared: back link, avatars, paper data ---------- */
+function backLink(){ return `<button class="back-link" onclick="go('home')">‹ الرئيسية</button>`; }
+const AVATAR_COLORS = {phys:'#059669',chem:'#7c3aed',bio:'#16a34a',arabic:'#db2777',eng:'#2563eb',stat_lit:'#0891b2',hist:'#b45309',geo:'#0d9488',math_gen:'#4f46e5',other:'#6b7280',azhar:'#0f766e'};
+function subjAvatar(key, letter){ const c = AVATAR_COLORS[key]||'#6b7280'; return `<span class="subj-avatar" style="background:${c}26;color:${c}">${esc(letter)}</span>`; }
+function avatarLetter(name){ return (name||'؟').trim().charAt(0); }
+let PAPERS_MODELS = [], PAPERS_EXAMS = [], LESSONS = null, ESSAYS = [];
+let LESSON_QS = {};
+function paperToBank(q, paper){
+  return { id:q.id, q:q.q, options:q.o||[], answer:(q.a===null||q.a===undefined)?-1:q.a, explanation:q.e||'', lesson:q.l||'', type:(q.t==='mcq'||q.t==='tf')?'mcq':q.t, subject:paper.key, subjectName:paper.subject, image:null, has_figure:!!q.f, paper:paper.slug };
+}
+function registerPapers(list){
+  for (const paper of list) for (const q of paper.questions){
+    const b = paperToBank(q, paper); BY_ID[b.id] = b;
+    if (b.type==='mcq'){ const k = paper.key+'|'+(q.l||'عام'); (LESSON_QS[k] ||= []).push(b); }
+  }
+}
+function paperMcq(paper){ return paper.questions.filter(q=>q.t==='mcq'||q.t==='tf').map(q=>paperToBank(q, paper)); }
+function paperEssays(paper){ return paper.questions.filter(q=>q.t==='essay'||q.t==='short'||q.t==='fill').map(q=>paperToBank(q, paper)); }
+window.startPaperExam = (slug, mode)=>{
+  const paper = [...PAPERS_MODELS, ...PAPERS_EXAMS].find(x=>x.slug===slug); if(!paper) return;
+  const qs = paperMcq(paper); if(!qs.length) return alert('الورقة دي مفيهاش أسئلة اختيار من متعدد.');
+  const perQ = mode==='timed' ? Math.max(30, Math.round(180*60/qs.length)) : 0;
+  startExam({ title:`${paper.subject} — ${paper.name}`, questions: qs, timePerQ: perQ, subject: paper.key, source:'paper' });
+};
+window.showPaperEssays = (slug)=>{
+  const paper = [...PAPERS_MODELS, ...PAPERS_EXAMS].find(x=>x.slug===slug); if(!paper) return;
+  const es = paperEssays(paper);
+  const box = $('#essayBox'); if(!box) return;
+  box.innerHTML = `<div class="card"><h3>${esc(paper.subject)} — ${esc(paper.name)} — الأسئلة المقالية (${es.length})</h3>` + (es.length ? es.map(q=>`<div class="review-q"><b>${esc(q.q)}</b><p class="muted">${q.lesson?('درس '+esc(q.lesson)+' — '):''}اكتب إجابتك وقارنها مع المدرس الذكي</p><div class="field"><textarea rows="3" placeholder="اكتب إجابتك هنا…"></textarea></div><button class="btn btn-sm" onclick="askTeacherAbout('${q.id}')">🤖 اطلب نموذج إجابة من المدرس الذكي</button></div>`).join('') : '<p>الورقة دي مفيهاش أسئلة مقالية.</p>') + `</div>`;
+  box.scrollIntoView({behavior:'smooth'});
+};
+function homeTile(goTo, ic, title, desc, badge){
+  return `<button class="tile" onclick="go('${goTo}')"><span class="ic">${ic}</span><b>${title}</b><span>${desc}</span>${badge?`<span class="tile-badge">${badge}</span>`:''}</button>`;
+}
+
+/* ---------- Restored helpers ---------- */
+function modelEssays(m){ return m.questions.filter(q=>q.type==='essay'); }
+function modelMcq(m){ return m.questions.filter(q=>q.type==='mcq'); }
+window.quizLesson = (s,l)=>{
+  const pool=BANK.filter(q=>q.subject===s&&q.lesson===l&&q.type==='mcq');
+  if(!pool.length) return alert('مفيش أسئلة للدرس ده.');
+  startExam({title:`${SUBJECTS[s]} — درس ${l}`, questions: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), timePerQ:60, subject:s});
+};
+window.startVocab = (s2)=>{
+  const pool=BANK.filter(q=>q.subject===s2&&q.type==='mcq');
+  if(!pool.length) return alert('مفيش أسئلة في المادة دي.');
+  startExam({title:`تسميع — ${SUBJECTS[s2]}`, questions: seededPick(pool, 10, Date.now()%100000), timePerQ:30, subject:s2});
+};
 
 /* ---------- Boot: load bank, never reset to zero ---------- */
 async function boot(){
@@ -578,6 +824,10 @@ async function boot(){
   }
   BANK.forEach(q=>BY_ID[q.id]=q);
   try{ VOCAB = await (await fetch('/vocab.json')).json(); }catch(e){ console.warn('[amalqa] vocab.json not found'); }
+  try{ const pm = await (await fetch('/papers_models.json')).json(); PAPERS_MODELS = pm.papers||[]; registerPapers(PAPERS_MODELS); console.log('[amalqa] paper models loaded:', PAPERS_MODELS.length, 'papers'); }catch(e){ console.warn('[amalqa] papers_models.json not found'); }
+  try{ const pe = await (await fetch('/papers_exams.json')).json(); PAPERS_EXAMS = pe.papers||[]; registerPapers(PAPERS_EXAMS); console.log('[amalqa] past exam papers loaded:', PAPERS_EXAMS.length, 'papers'); }catch(e){ console.warn('[amalqa] papers_exams.json not found'); }
+  try{ LESSONS = await (await fetch('/lessons.json')).json(); }catch(e){ console.warn('[amalqa] lessons.json not found'); }
+  try{ ESSAYS = await (await fetch('/essays.json')).json(); }catch(e){ console.warn('[amalqa] essays.json not found'); }
   try{ FIG_MISSING = new Set(await (await fetch('/fig_missing.json')).json()); }catch(e){ /* optional */ }
   // Real ministry model exams (separate collection — never mixed into the bank)
   try{
