@@ -69,6 +69,7 @@ function render(){
   document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.toggle('on', b.dataset.go === s || (s==='home'&&b.dataset.go==='home')));
   $('#pointsTop').textContent = state.stats.points;
   fn();
+  animateCounters();
   window.scrollTo(0,0);
 }
 
@@ -81,12 +82,13 @@ function screenHome(){
   <h1>أهلاً يا ${esc(state.profile.name)} 👋</h1>
   <p class="muted">جاهز تذاكر؟ اختار اللي يناسبك. بنك الأسئلة فيه <b>${BANK.length.toLocaleString('en')}</b> سؤال حقيقي.</p>
   <div class="stats">
-    <div class="stat"><b>${state.stats.points}</b><span>نقطة</span></div>
-    <div class="stat"><b>${acc}%</b><span>نسبة الصح</span></div>
-    <div class="stat"><b>🔥 ${state.stats.streak}</b><span>أيام متتالية</span></div>
-    <div class="stat"><b>${due}</b><span>مراجعة مستحقة</span></div>
+    <div class="stat"><b data-count="${state.stats.points}">0</b><span>نقطة</span></div>
+    <div class="stat"><b data-count="${acc}">0</b><span>% نسبة الصح</span></div>
+    <div class="stat"><b class="streak">🔥 ${state.stats.streak}</b><span>أيام متتالية</span></div>
+    <div class="stat"><b data-count="${due}">0</b><span>مراجعة مستحقة</span></div>
   </div>
-  <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b>${BANK.length.toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p></div><div class="hero-art">🎓📚</div></div>
+  <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b>${BANK.length.toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p>
+  <div class="hero-stats"><div><b>${BANK.length.toLocaleString('en')}</b>سؤال</div><div><b>${Object.keys(SUBJECTS).length}</b>مادة</div><div><b>19</b>نموذج وزاري</div></div></div><div class="hero-art">🎓📚</div></div>
   <div class="points-card" onclick="go('rewards')"><span class="pc-ic">👤</span><span class="pc-txt">مرحباً يا بطل 👋<br><small>أنت الآن تملك</small></span><b class="pc-points">⭐ ${state.stats.points} نقطة</b><span class="pc-arrow">‹</span></div>
   <div class="grid3">
     <button class="tile" onclick="go('quiz')"><span class="ic">🏆</span><b>الاختبارات</b></button>
@@ -172,13 +174,13 @@ function screenExam(){
   const q = quiz.questions[quiz.idx];
   app.innerHTML = `<div class="card">
   <div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(quiz.title)}</b><span class="timer" id="timer">${quiz.totalTime?fmtTime(quiz.left):'بدون وقت'}</span></div>
-  <div class="progress"><i style="width:${((quiz.idx+1)/quiz.questions.length*100)}%"></i></div>
+  <div class="wave-progress"><div class="wave-track"><div class="wave-fill" style="width:${((quiz.idx+1)/quiz.questions.length*100)}%"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M0 7 Q12.5 0 25 7 T50 7 T75 7 T100 7 V14 H0 Z"/></svg></div></div></div>
   <p class="muted">سؤال ${quiz.idx+1} من ${quiz.questions.length} — ${SUBJECTS[quiz.subject]||''}${q.lesson ? ' — درس '+esc(q.lesson) : (q.topic ? ' — '+(q.topic==='geology'?'جيولوجيا':q.topic==='bio'?'أحياء':esc(q.topic)) : '')}</p>
   <h2 style="line-height:1.9">${esc(q.q)}</h2>
   ${q.image ? `<img src="${esc(q.image)}" alt="رسم توضيحي للسؤال" style="max-width:100%;border-radius:12px;margin:8px 0;display:block">` : ''}
   ${q.options.map((o,i)=>`<button class="opt ${quiz.answers[quiz.idx]===i?'sel':''}" onclick="answerQ(${i})">${'أبجده'[i]}. ${esc(o)}</button>`).join('')}
   <div class="nav-grid">${quiz.questions.map((_,i)=>`<button class="${quiz.answers[i]!==undefined?'ans':''} ${i===quiz.idx?'cur':''}" onclick="gotoQ(${i})">${i+1}</button>`).join('')}</div>
-  <div style="display:flex;gap:8px">
+  <div class="exam-actions">
     <button class="btn btn-ghost" style="flex:1" onclick="prevQ()">→ السابق</button>
     ${quiz.idx < quiz.questions.length-1 ? `<button class="btn" style="flex:1" onclick="nextQ()">التالي ←</button>` : `<button class="btn btn-grad" style="flex:1" onclick="finishExam()">إنهاء وتصحيح ✓</button>`}
   </div>
@@ -190,6 +192,25 @@ function screenExam(){
   }
 }
 function fmtTime(s){ const m=Math.floor(s/60), r=s%60; return `${m}:${String(r).padStart(2,'0')}`; }
+/* Premium: animated counters + confetti (celebration only, reduced-motion safe) */
+function animateCounters(){
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll('[data-count]').forEach(el=>{
+    const target = Number(el.dataset.count)||0, start = performance.now(), dur = 700;
+    (function tick(t){ const k = Math.min(1,(t-start)/dur), e = 1-Math.pow(1-k,3);
+      el.textContent = Math.round(target*e).toLocaleString('en');
+      if(k<1) requestAnimationFrame(tick); })(start);
+  });
+}
+function confettiBurst(){
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors=['#7c3aed','#a855f7','#f59e0b','#58cc02','#1cb0f6'];
+  const box=document.createElement('div'); box.className='confetti';
+  for(let i=0;i<48;i++){ const c=document.createElement('i');
+    c.style.cssText=`right:${Math.random()*100}%;background:${colors[i%colors.length]};animation-delay:${(Math.random()*.5).toFixed(2)}s;transform:rotate(${Math.random()*360}deg)`;
+    box.appendChild(c); }
+  document.body.appendChild(box); setTimeout(()=>box.remove(),2600);
+}
 window.answerQ = i => { quiz.answers[quiz.idx]=i; screenExam(); };
 window.gotoQ = i => { quiz.idx=i; screenExam(); };
 window.nextQ = () => { if(quiz.idx<quiz.questions.length-1){ quiz.idx++; screenExam(); } };
@@ -223,6 +244,7 @@ window.finishExam = (auto=false)=>{
 function screenResult(){
   if(!quiz || !quiz.results) return go('home');
   const total=quiz.questions.length, pct=Math.round(quiz.correct/total*100);
+  if (pct>=80) setTimeout(confettiBurst, 150);
   app.innerHTML = `<div class="card"><h1>نتيجتك</h1>
   <div class="score-big">${quiz.correct} / ${total} <small>(${pct}%)</small></div>
   <p style="text-align:center" class="muted">+${quiz.points} نقطة ${quiz.auto?'— انتهى الوقت وتم التصحيح تلقائياً':''}</p>
@@ -306,7 +328,7 @@ window.showModelEssays = (id)=>{
    على الطالب على أنها أوراق حقيقية. */
 function screenPast(){
   app.innerHTML = `<h1>امتحانات السنين السابقة</h1>
-  <div class="card"><p>لسه مفيش أوراق امتحانات رسمية للسنين السابقة مضافة للمنصة.</p>
+  <div class="card"><div class="empty-state"><span class="empty-art">🗓️</span><h3>لسه مفيش أوراق رسمية هنا</h3><p>امتحانات السنين السابقة لسه مفيش أوراق رسمية مضافة للمنصة.</p></div>
   <p class="muted">النماذج الاسترشادية الرسمية (19 نموذج وزاري 2026) موجودة في قسم «النماذج الاسترشادية». لما تتبعت أوراق السنين ببياناتها (السنة والمادة والنموذج) هتتضاف هنا كأوراق حقيقية.</p>
   <button class="btn btn-grad" onclick="go('models')">فتح النماذج الاسترشادية</button></div>`;
 }
@@ -433,7 +455,10 @@ function screenBooks(){
 function screenRewards(){
   app.innerHTML = `<h1>المكافآت 🎁</h1>
   <div class="hero"><div><h2>اجمع النقاط</h2><p>واحصل على مكافآت رائعة</p></div><div class="hero-art">🎁</div></div>
-  <div class="card"><p>رصيدك الحالي</p><div class="score-big">⭐ ${state.stats.points} <small>نقطة</small></div>
+  <div class="card"><p>رصيدك الحالي</p><div class="ring-wrap">
+  <svg class="ring" viewBox="0 0 96 96"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
+  <circle class="ring-bg" cx="48" cy="48" r="40"/><circle class="ring-fg" cx="48" cy="48" r="40" stroke-dasharray="251.3" stroke-dashoffset="${(251.3*(1-Math.min(1,state.stats.points/5000))).toFixed(1)}"/></svg>
+  <div class="ring-label"><b>⭐ ${state.stats.points}</b><p class="muted">نقطة — ${Math.max(0,5000-state.stats.points).toLocaleString('en')} نقطة للوصول إلى 5000</p></div></div>
   <p class="muted">كل إجابة صحيحة في أي اختبار = 10 نقاط. النقاط بتتحسب من محاولاتك المحفوظة على جهازك.</p></div>
   <h3>طرق الحصول على النقاط:</h3>
   <div class="list-row"><div><b>حل اختبار</b></div><span class="points-plus">+50 ⭐</span></div>
@@ -477,9 +502,9 @@ function screenStats(){
 function screenLeaderboard(){
   app.innerHTML = `<h1>لوحة الشرف 🏆</h1><p class="muted">ترتيبك بين الطلاب.</p>
   <div class="podium">
-    <div class="podium-col second"><span class="podium-medal">🥈</span><b>—</b><span>— نقطة</span></div>
-    <div class="podium-col first"><span class="podium-medal">🥇</span><b>${esc(state.profile.name||'أنت')}</b><span>${state.stats.points} نقطة</span></div>
-    <div class="podium-col third"><span class="podium-medal">🥉</span><b>—</b><span>— نقطة</span></div>
+    <div class="podium-col second"><span class="podium-medal">🥈</span><b>—</b><span>— نقطة</span><div class="podium-rank">المركز الثاني</div></div>
+    <div class="podium-col first"><span class="podium-medal">🥇</span><b>${esc(state.profile.name||'أنت')}</b><span>${state.stats.points} نقطة</span><div class="podium-rank">المركز الأول — أنت</div></div>
+    <div class="podium-col third"><span class="podium-medal">🥉</span><b>—</b><span>— نقطة</span><div class="podium-rank">المركز الثالث</div></div>
   </div>
   <div class="list-row"><div><b>1 — ${esc(state.profile.name||'أنت')}</b><br><span>${state.stats.points} نقطة — ${state.stats.correct} إجابة صحيحة</span></div><span>🥇</span></div>
   <div class="card"><p class="muted">الترتيب المشترك بين كل الطلاب بيظهر بعد النشر، لما تتربط قاعدة البيانات (Postgres) في Altare — دلوقتي الترتيب محفوظ على جهازك، ومفيش أسماء طلاب تانية معروضة لأنها مش بيانات حقيقية.</p></div>`;

@@ -32,7 +32,7 @@ try {
   bank = loaded.list;
   for (const q of bank) bankBySubject[q.subject] = (bankBySubject[q.subject] || 0) + 1;
   console.log(`[bank] loaded ${bank.length} questions from ${Object.keys(bankBySubject).length} subject shards`);
-  if (bank.length !== 120383) console.warn(`[bank] WARNING: expected 104505 questions, found ${bank.length}`);
+  if (bank.length !== 120383) console.warn(`[bank] WARNING: expected 120383 questions, found ${bank.length}`);
 } catch (e) {
   console.error('[bank] FAILED to load bundled shards, trying legacy questions.json:', e.message);
   try {
