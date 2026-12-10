@@ -11,7 +11,7 @@ const HOST = '0.0.0.0';
 
 // ---------- Question bank: sharded by subject, NEVER wiped ----------
 // The bank lives in public/bank/index.json + one JSON shard per subject
-// (26 shards, 104,505 questions total, each file < 6 MB so it fits GitHub's
+// (32 shards, 120,383 questions total, each file < 4 MB so it fits GitHub's
 // 25 MB per-file limit). It is loaded from the bundled files on every boot.
 // A redeploy must never reset it to zero: we never delete, never accept an
 // "empty full resync", and never wipe on a sync signal.
@@ -32,7 +32,7 @@ try {
   bank = loaded.list;
   for (const q of bank) bankBySubject[q.subject] = (bankBySubject[q.subject] || 0) + 1;
   console.log(`[bank] loaded ${bank.length} questions from ${Object.keys(bankBySubject).length} subject shards`);
-  if (bank.length !== 104505) console.warn(`[bank] WARNING: expected 104505 questions, found ${bank.length}`);
+  if (bank.length !== 120383) console.warn(`[bank] WARNING: expected 104505 questions, found ${bank.length}`);
 } catch (e) {
   console.error('[bank] FAILED to load bundled shards, trying legacy questions.json:', e.message);
   try {

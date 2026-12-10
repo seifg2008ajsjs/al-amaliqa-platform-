@@ -1,195 +1,225 @@
 {
- "total": 104505,
+ "total": 120383,
  "subjects": {
-  "arabic": 6023,
-  "az_adab": 2872,
-  "az_balagha": 3090,
-  "az_fiqh_hanafi": 2470,
-  "az_fiqh_maliki": 2495,
-  "az_fiqh_shafii": 2460,
+  "arabic": 7238,
+  "az_adab": 3549,
+  "az_balagha": 3106,
+  "az_fiqh_hanafi": 2849,
+  "az_fiqh_maliki": 2995,
+  "az_fiqh_shafii": 2960,
   "az_glimpse": 1642,
-  "az_hadith": 3350,
+  "az_hadith": 3963,
   "az_logic": 1848,
   "az_mawareeth": 2438,
-  "az_nahw": 3831,
+  "az_nahw": 6743,
   "az_quran": 2250,
-  "az_sarf": 3096,
-  "az_tafseer": 2650,
-  "az_tawheed": 3110,
-  "bio": 4706,
-  "chem": 7056,
-  "eng": 7141,
+  "az_sarf": 3710,
+  "az_tafseer": 3150,
+  "az_tawheed": 3610,
+  "bio": 6307,
+  "chem": 8866,
+  "eng": 8339,
   "french": 2376,
-  "geo": 1626,
+  "geo": 2066,
   "geology": 6875,
   "german": 1833,
-  "hist": 2015,
-  "math_gen": 10922,
-  "phys": 11112,
-  "stat_lit": 5218
+  "hist": 2948,
+  "math_gen": 11177,
+  "phys": 12080,
+  "stat_lit": 5465
  },
  "shards": [
   {
+   "file": "bank/arabic-p2.json",
+   "subject": "arabic",
+   "count": 3619,
+   "bytes": 2572378
+  },
+  {
    "file": "bank/arabic.json",
    "subject": "arabic",
-   "count": 6023,
-   "bytes": 4461133
+   "count": 3619,
+   "bytes": 2698665
   },
   {
    "file": "bank/az_adab.json",
    "subject": "az_adab",
-   "count": 2872,
-   "bytes": 1692477
+   "count": 3549,
+   "bytes": 2056603
   },
   {
    "file": "bank/az_balagha.json",
    "subject": "az_balagha",
-   "count": 3090,
-   "bytes": 1758806
+   "count": 3106,
+   "bytes": 1834662
   },
   {
    "file": "bank/az_fiqh_hanafi.json",
    "subject": "az_fiqh_hanafi",
-   "count": 2470,
-   "bytes": 1424715
+   "count": 2849,
+   "bytes": 1636813
   },
   {
    "file": "bank/az_fiqh_maliki.json",
    "subject": "az_fiqh_maliki",
-   "count": 2495,
-   "bytes": 1436302
+   "count": 2995,
+   "bytes": 1678642
   },
   {
    "file": "bank/az_fiqh_shafii.json",
    "subject": "az_fiqh_shafii",
-   "count": 2460,
-   "bytes": 1408587
+   "count": 2960,
+   "bytes": 1645355
   },
   {
    "file": "bank/az_glimpse.json",
    "subject": "az_glimpse",
    "count": 1642,
-   "bytes": 688563
+   "bytes": 723044
   },
   {
    "file": "bank/az_hadith.json",
    "subject": "az_hadith",
-   "count": 3350,
-   "bytes": 2076522
+   "count": 3963,
+   "bytes": 2390752
   },
   {
    "file": "bank/az_logic.json",
    "subject": "az_logic",
    "count": 1848,
-   "bytes": 1168102
+   "bytes": 1206909
   },
   {
    "file": "bank/az_mawareeth.json",
    "subject": "az_mawareeth",
    "count": 2438,
-   "bytes": 1160921
+   "bytes": 1212118
   },
   {
    "file": "bank/az_nahw.json",
    "subject": "az_nahw",
-   "count": 3831,
-   "bytes": 2223793
+   "count": 6743,
+   "bytes": 3319261
   },
   {
    "file": "bank/az_quran.json",
    "subject": "az_quran",
    "count": 2250,
-   "bytes": 1123249
+   "bytes": 1170498
   },
   {
    "file": "bank/az_sarf.json",
    "subject": "az_sarf",
-   "count": 3096,
-   "bytes": 1762894
+   "count": 3710,
+   "bytes": 2034409
   },
   {
    "file": "bank/az_tafseer.json",
    "subject": "az_tafseer",
-   "count": 2650,
-   "bytes": 1513955
+   "count": 3150,
+   "bytes": 1751556
   },
   {
    "file": "bank/az_tawheed.json",
    "subject": "az_tawheed",
-   "count": 3110,
-   "bytes": 1766296
+   "count": 3610,
+   "bytes": 2006620
+  },
+  {
+   "file": "bank/bio-p2.json",
+   "subject": "bio",
+   "count": 3154,
+   "bytes": 1505195
   },
   {
    "file": "bank/bio.json",
    "subject": "bio",
-   "count": 4706,
-   "bytes": 3165261
+   "count": 3153,
+   "bytes": 2547537
+  },
+  {
+   "file": "bank/chem-p2.json",
+   "subject": "chem",
+   "count": 4433,
+   "bytes": 2285148
   },
   {
    "file": "bank/chem.json",
    "subject": "chem",
-   "count": 7056,
-   "bytes": 3285139
+   "count": 4433,
+   "bytes": 2218164
+  },
+  {
+   "file": "bank/eng-p2.json",
+   "subject": "eng",
+   "count": 4170,
+   "bytes": 1974545
   },
   {
    "file": "bank/eng.json",
    "subject": "eng",
-   "count": 7141,
-   "bytes": 3670107
+   "count": 4169,
+   "bytes": 2407384
   },
   {
    "file": "bank/french.json",
    "subject": "french",
    "count": 2376,
-   "bytes": 678138
+   "bytes": 728033
   },
   {
    "file": "bank/geo.json",
    "subject": "geo",
-   "count": 1626,
-   "bytes": 919689
+   "count": 2066,
+   "bytes": 1310577
   },
   {
    "file": "bank/geology.json",
    "subject": "geology",
    "count": 6875,
-   "bytes": 3629246
+   "bytes": 3773620
   },
   {
    "file": "bank/german.json",
    "subject": "german",
    "count": 1833,
-   "bytes": 531830
+   "bytes": 570322
   },
   {
    "file": "bank/hist.json",
    "subject": "hist",
-   "count": 2015,
-   "bytes": 1147244
+   "count": 2948,
+   "bytes": 2001889
+  },
+  {
+   "file": "bank/math_gen-p2.json",
+   "subject": "math_gen",
+   "count": 5589,
+   "bytes": 2337325
   },
   {
    "file": "bank/math_gen.json",
    "subject": "math_gen",
-   "count": 10922,
-   "bytes": 4029320
+   "count": 5588,
+   "bytes": 2127751
   },
   {
    "file": "bank/phys-p1.json",
    "subject": "phys",
-   "count": 4101,
-   "bytes": 2814637
+   "count": 5069,
+   "bytes": 3536408
   },
   {
    "file": "bank/phys-p2.json",
    "subject": "phys",
    "count": 7011,
-   "bytes": 3130440
+   "bytes": 3277670
   },
   {
    "file": "bank/stat_lit.json",
    "subject": "stat_lit",
-   "count": 5218,
-   "bytes": 2040877
+   "count": 5465,
+   "bytes": 2289299
   }
  ],
  "source": "thanawya_bank.db (2026-12-10)",

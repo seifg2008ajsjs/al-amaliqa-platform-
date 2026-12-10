@@ -18,7 +18,7 @@ for (const sh of idx.shards) {
   total += arr.length;
 }
 console.log(`[build] copied public/ to dist/ — ${total} questions bundled in ${idx.shards.length} subject shards`);
-if (total !== 104505 || idx.total !== 104505) console.warn(`[build] WARNING: expected 104505 questions, found ${total} (index ${idx.total})`);
+if (total !== 120383 || idx.total !== 120383) console.warn(`[build] WARNING: expected 120383 questions, found ${total} (index ${idx.total})`);
 const mj = JSON.parse(fs.readFileSync(path.join(dist, 'model_exams.json'), 'utf-8'));
 const mq = mj.models.reduce((n, m) => n + m.questions.length, 0);
 console.log(`[build] model exams bundled: ${mj.models.length} models, ${mq} questions`);

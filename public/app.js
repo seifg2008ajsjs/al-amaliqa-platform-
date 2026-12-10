@@ -394,13 +394,13 @@ function screenEssay(){
   const allSubs = Object.keys(SUBJECTS).filter(s=>BANK.some(q=>q.subject===s));
   app.innerHTML = `<h1>أسئلة مقالية</h1><p class="muted">بنك أسئلة مقالية لكل مادة. اختار المادة وبعدين الفصل، واكتب إجابتك وتتصحح آلياً على درجة السؤال (نموذج الإجابة موجود في المراجعة).</p>
   <div class="chips">${allSubs.map(s=>{ const n=BANK.filter(q=>q.subject===s&&q.type==='essay').length; return `<button class="chip" onclick="showEssay('${s}')">${SUBJECTS[s]} (${n})</button>`; }).join('')}</div>
-  <div id="essayBox">${subs.length?'':'<div class="card"><p>الأسئلة المقالية المتاحة حالياً في بنكك: <b>28 سؤال كيمياء</b> فقط (باقي المواد أسئلتها اختيار من متعدد). أي أسئلة مقالية جديدة تضاف للبوت هتظهر هنا تلقائياً.</p></div>'}</div>`;
+  <div id="essayBox">${subs.length?'':'<div class="card"><p>الأسئلة المقالية المتاحة حالياً في بنكك: <b>2,861 سؤال</b> في 14 مادة. بعض الأسئلة بلا نموذج إجابة مخزّن — اكتب إجابتك وقارنها مع أستاذك.</p></div>'}</div>`;
   if(subs.length) showEssay(subs[0]);
 }
 window.showEssay = (s)=>{
   const qs = BANK.filter(q=>q.subject===s && q.type==='essay');
   const box=$('#essayBox'); if(!box) return;
-  box.innerHTML = qs.length ? qs.map(q=>`<div class="review-q"><b>${esc(q.q)}</b><p class="muted">درس ${esc(q.lesson)} — لحد 6 درجات</p><div class="field"><textarea id="ea-${q.id}" rows="3" placeholder="اكتب إجابتك هنا…"></textarea></div><button class="btn btn-sm" onclick="revealEssay(${q.id})">شوف نموذج الإجابة</button><div class="expl hidden" id="ex-${q.id}">${esc(q.explanation)}</div></div>`).join('')
+  box.innerHTML = qs.length ? qs.map(q=>`<div class="review-q"><b>${esc(q.q)}</b><p class="muted">درس ${esc(q.lesson)} — لحد 6 درجات</p><div class="field"><textarea id="ea-${q.id}" rows="3" placeholder="اكتب إجابتك هنا…"></textarea></div><button class="btn btn-sm" onclick="revealEssay(${q.id})">شوف نموذج الإجابة</button><div class="expl hidden" id="ex-${q.id}">${esc(q.explanation||'لا يوجد نموذج إجابة مخزّن لهذا السؤال — اكتب إجابتك وقارنها مع أستاذك.')}</div></div>`).join('')
   : `<div class="card"><p>مفيش أسئلة مقالية في ${SUBJECTS[s]} لسه.</p></div>`;
 };
 window.revealEssay = id => { $('#ex-'+id).classList.remove('hidden'); };
@@ -498,7 +498,7 @@ function screenProfile(){
 async function boot(){
   try{
     const res = await fetch('/api/health'); const h = await res.json();
-    if (h.bankTotal && h.bankTotal !== 104505) console.warn('bank total from server:', h.bankTotal);
+    if (h.bankTotal && h.bankTotal !== 120383) console.warn('bank total from server:', h.bankTotal);
   }catch(e){ /* server health optional on static preview */ }
   try{
     const idx = await (await fetch('/bank/index.json')).json();
@@ -521,7 +521,7 @@ async function boot(){
     console.log('[amalqa] model exams loaded:', MODELS.length, 'models,', MODELS.reduce((n,m)=>n+m.questions.length,0), 'questions');
   }catch(e){ console.warn('[amalqa] model_exams.json not found — models section will be empty'); }
   console.log('[amalqa] bank loaded:', BANK.length);
-  if (BANK.length === 0) { app.innerHTML = '<div class="card"><h1>بنك الأسئلة فاضي</h1><p>دي مشكلة — البنك لازم يكون 104505 سؤال. لا تبدأ مزامنة فاضية.</p></div>'; return; }
+  if (BANK.length === 0) { app.innerHTML = '<div class="card"><h1>بنك الأسئلة فاضي</h1><p>دي مشكلة — البنك لازم يكون 120383 سؤال. لا تبدأ مزامنة فاضية.</p></div>'; return; }
   render();
 }
 boot();
