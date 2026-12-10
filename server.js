@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, 'dist');
 const PUBLIC = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3000);
+const APP_VERSION = '20261211a'; // bump on every deploy — must match app.js/index.html
 const HOST = '0.0.0.0';
 
 // ---------- Question bank: sharded by subject, NEVER wiped ----------
@@ -144,7 +145,7 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   if (p === '/api/health') {
-    return sendJson(res, 200, { ok: bank.length > 0, bankTotal: bank.length, subjects: bankBySubject, modelExams: models.length, modelQuestions: models.reduce((n, m) => n + m.questions.length, 0), papersModels: papersModelsCount, papersModelsQuestions: papersModelsQ, papersExams: papersExamsCount, papersExamsQuestions: papersExamsQ, lessonsTotal, essaysTotal, db: pgPool ? 'postgres' : 'file', teacher: teacherConfigured() });
+    return sendJson(res, 200, { ok: bank.length > 0, version: APP_VERSION, bankTotal: bank.length, subjects: bankBySubject, modelExams: models.length, modelQuestions: models.reduce((n, m) => n + m.questions.length, 0), papersModels: papersModelsCount, papersModelsQuestions: papersModelsQ, papersExams: papersExamsCount, papersExamsQuestions: papersExamsQ, lessonsTotal, essaysTotal, db: pgPool ? 'postgres' : 'file', teacher: teacherConfigured() });
   }
   if (p === '/api/bank') {
     return sendJson(res, 200, { total: bank.length, subjects: bankBySubject });
@@ -171,7 +172,13 @@ const server = http.createServer(async (req, res) => {
   if (!filePath.startsWith(DIST)) return sendJson(res, 403, { ok: false });
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) filePath = path.join(filePath, 'index.html');
   if (!fs.existsSync(filePath)) filePath = path.join(DIST, 'index.html'); // SPA fallback
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+  // Cache policy (Dec 2026 fix): index.html is NEVER cached, so a phone can
+  // never serve a stale app after a deploy. Versioned assets (?v=...) are
+  // immutable for a year; unversioned assets are not cached.
+  const isHtml = filePath.endsWith('.html') || p === '/';
+  const cacheControl = isHtml ? 'no-cache, no-store, must-revalidate'
+    : url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache';
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream', 'Cache-Control': cacheControl });
   fs.createReadStream(filePath).pipe(res);
 });
 

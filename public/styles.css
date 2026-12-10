@@ -112,8 +112,12 @@ td,th{padding:8px;border-bottom:1px solid var(--border);text-align:right;font-si
 .tile .ic.gold{background:rgba(250,204,21,.15)}
 .tile .ic.ok{background:rgba(34,197,94,.15)}
 /* Question figure: large WHITE card between question text and options (pattern) */
-.q-fig{background:#fff;border-radius:14px;padding:10px;margin:12px 0;box-shadow:0 6px 18px rgba(0,0,0,.35)}
-.q-fig img{max-width:100%;display:block;border-radius:8px;margin:0 auto}
+.q-fig{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 6px 18px rgba(0,0,0,.35);overflow:hidden;box-sizing:border-box}
+.q-fig img{max-width:100%;width:100%;height:auto;object-fit:contain;display:block;border-radius:8px;margin:0 auto}
+.bank-progress{margin:12px 0}
+.bp-bar{height:8px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden}
+.bp-bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#ec4899,#a855f7);width:0%;transition:width .3s}
+#bankProgressText{display:block;margin-top:6px}
 .fig-missing{background:rgba(250,204,21,.12);border:1px dashed var(--gold);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px;line-height:1.8;color:var(--gold)}
 /* Wavy quiz progress (premium, QM gradient) */
 .wave-progress{position:relative;height:14px;margin:12px 0}

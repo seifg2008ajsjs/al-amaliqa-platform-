@@ -3,13 +3,73 @@ const SUBJECTS = { eng:'اللغة الإنجليزية', arabic:'اللغة ا�
 const SUBJECT_ICONS = { eng:'🇬🇧', arabic:'ع', bio:'🌿', phys:'⚛️', chem:'🧪', az_nahw:'📖', math_gen:'🔢', geology:'⛰️', hist:'🏛️', geo:'🌍', french:'🇫🇷', stat_lit:'📊', german:'🇩🇪', az_hadith:'📜', az_tawheed:'☪️', az_sarf:'🔤', az_balagha:'✒️', az_adab:'📚', az_tafseer:'📖', az_fiqh_maliki:'⚖️', az_fiqh_hanafi:'⚖️', az_fiqh_shafii:'⚖️', az_mawareeth:'📋', az_quran:'📖', az_logic:'🧠', az_glimpse:'💡' };
 const LS = 'amalqa_v1';
 const $ = (s) => document.querySelector(s);
+/* ---------- Cache busting + lazy bank loading (Dec 2026 fix) ----------
+   Old behaviour: boot() fetched ALL 32 shards (~62 MB) with Promise.all
+   before the first render, so a phone on mobile data hung forever on
+   "جارٍ تحميل بنك الأسئلة…". New behaviour: fetch tiny bank/index.json
+   first, render the home IMMEDIATELY with the total from the index, then
+   load shards in the background (2 at a time) and on demand per subject.
+   Every asset fetch carries ?v=APP_VERSION so a phone never serves a
+   stale index.html/app.js after a deploy. Bump APP_VERSION on each deploy. */
+const APP_VERSION = '20261211a';
+const vurl = p => p + (p.includes('?') ? '&' : '?') + 'v=' + APP_VERSION;
+let BANK_INDEX = null; let BANK_TOTAL = 0;
+let LOADED_SHARDS = new Set(); const SHARD_PROMISES = {};
+let bankProgress = { loaded: 0, total: 32 };
+async function fetchJSON(p){ const r = await fetch(vurl(p)); if(!r.ok) throw new Error('HTTP '+r.status+' '+p); return r.json(); }
+function currentScreen(){ return (location.hash || '#/home').replace('#/','').split('?')[0]; }
+function updateBankProgress(){
+  const el = document.getElementById('bankProgressText');
+  if (el) el.textContent = bankProgress.loaded >= bankProgress.total
+    ? `✅ بنك الأسئلة جاهز — ${BANK_TOTAL.toLocaleString('en')} سؤال (${bankProgress.loaded}/${bankProgress.total} ملف)`
+    : `⏳ جارٍ تحميل بنك الأسئلة… ${bankProgress.loaded}/${bankProgress.total} ملف — ${BANK.length.toLocaleString('en')} سؤال جاهز من ${BANK_TOTAL.toLocaleString('en')}`;
+  const bar = document.getElementById('bankProgressBar');
+  if (bar) bar.style.width = (bankProgress.total ? Math.round(bankProgress.loaded/bankProgress.total*100) : 0) + '%';
+  document.querySelectorAll('[data-bank-total]').forEach(e=>{ e.textContent = BANK_TOTAL.toLocaleString('en'); });
+}
+function loadShard(sh){
+  if (LOADED_SHARDS.has(sh.file)) return Promise.resolve();
+  if (SHARD_PROMISES[sh.file]) return SHARD_PROMISES[sh.file];
+  const p = fetchJSON('/'+sh.file).then(arr=>{
+    for (const q of arr) BY_ID[q.id]=q;
+    BANK.push(...arr);
+    LOADED_SHARDS.add(sh.file);
+    bankProgress.loaded++;
+    updateBankProgress();
+  }).catch(e=>{ delete SHARD_PROMISES[sh.file]; console.warn('[amalqa] shard failed:', sh.file, e); throw e; });
+  SHARD_PROMISES[sh.file]=p; return p;
+}
+async function ensureSubject(subject){
+  if (!BANK_INDEX) return;
+  const todo = BANK_INDEX.shards.filter(sh=>sh.subject===subject && !LOADED_SHARDS.has(sh.file));
+  await Promise.allSettled(todo.map(loadShard));
+}
+async function ensureBranch(b){
+  const map = { phys:['phys'], chem:['chem'], bio:['bio'], 'ar-nahw':['arabic'], 'ar-read':['arabic'], 'ar-adab':['arabic'] };
+  for (const sub of (map[b]||[b])) await ensureSubject(sub);
+}
+async function ensureAll(){
+  if (!BANK_INDEX) return;
+  const todo = BANK_INDEX.shards.filter(sh=>!LOADED_SHARDS.has(sh.file));
+  for (let i=0;i<todo.length;i+=2) await Promise.allSettled(todo.slice(i,i+2).map(loadShard));
+}
+function subjectLoaded(subject){
+  return !!BANK_INDEX && BANK_INDEX.shards.filter(sh=>sh.subject===subject).every(sh=>LOADED_SHARDS.has(sh.file));
+}
+function branchLoaded(b){
+  const map = { phys:['phys'], chem:['chem'], bio:['bio'], 'ar-nahw':['arabic'], 'ar-read':['arabic'], 'ar-adab':['arabic'] };
+  return (map[b]||[b]).every(subjectLoaded);
+}
+function maybeRerender(screen){
+  if (currentScreen()===screen) render();
+}
 const app = $('#app');
 let BANK = [], BY_ID = {}; let MODELS = []; let VOCAB = []; let FIG_MISSING = new Set();
 let FIGDATA = {};
 /* Figures embedded as base64 data-URIs in /figs/<model_id>.json (text files, so they
    can be pushed to GitHub) — used when the binary models/ folder is not on GitHub yet. */
 function figSrc(q){ if(!q || !q.image) return null; const key = q.image.replace(/^models\//,'').replace(/\.png$/,''); return FIGDATA[key] || q.image; }
-async function loadFigs(modelId){ if(!modelId || FIGDATA._model===modelId) return; try { const d = await (await fetch('/figs/'+modelId+'.json')).json(); FIGDATA = d; FIGDATA._model = modelId; } catch(e){ /* no embedded figures for this model */ } }
+async function loadFigs(modelId){ if(!modelId || FIGDATA._model===modelId) return; try { const d = await fetchJSON('/figs/'+modelId+'.json'); FIGDATA = d; FIGDATA._model = modelId; } catch(e){ /* no embedded figures for this model */ } }
 let state = load();
 let quiz = null, timerInt = null;
 
@@ -90,7 +150,8 @@ function screenHome(){
   const acc = state.stats.answered ? Math.round(state.stats.correct/state.stats.answered*100) : 0;
   app.innerHTML = `
   <h1>أهلاً يا ${esc(state.profile.name)} 👋</h1>
-  <p class="muted">جاهز تذاكر؟ اختار اللي يناسبك. بنك الأسئلة فيه <b>${BANK.length.toLocaleString('en')}</b> سؤال حقيقي.</p>
+  <p class="muted">جاهز تذاكر؟ اختار اللي يناسبك. بنك الأسئلة فيه <b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b> سؤال حقيقي.</p>
+  <div class="bank-progress"><div class="bp-bar"><i id="bankProgressBar" style="width:0%"></i></div><span id="bankProgressText" class="muted">⏳ جارٍ تحميل بنك الأسئلة…</span></div>
   <div class="stats">
     <div class="stat"><b data-count="${state.stats.points}">0</b><span>نقطة</span></div>
     <div class="stat"><b data-count="${acc}">0</b><span>% نسبة الصح</span></div>
@@ -98,8 +159,8 @@ function screenHome(){
     <div class="stat"><b data-count="${due}">0</b><span>مراجعة مستحقة</span></div>
   </div>
   <button class="btn btn-grad btn-block cta-main" onclick="go('quiz')">ابدأ كويز — مادة وفصل وعدد أسئلة ووقت <span class="cta-chev">‹</span></button>
-  <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b>${BANK.length.toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p>
-  <div class="hero-stats"><div><b>${BANK.length.toLocaleString('en')}</b>سؤال</div><div><b>${Object.keys(SUBJECTS).length}</b>مادة</div><div><b>19</b>نموذج وزاري</div></div></div><div class="hero-art">🎓📚</div></div>
+  <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p>
+  <div class="hero-stats"><div><b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b>سؤال</div><div><b>${Object.keys(SUBJECTS).length}</b>مادة</div><div><b>19</b>نموذج وزاري</div></div></div><div class="hero-art">🎓📚</div></div>
   <div class="points-card" onclick="go('rewards')"><span class="pc-ic">👤</span><span class="pc-txt">مرحباً يا بطل 👋<br><small>أنت الآن تملك</small></span><b class="pc-points">⭐ ${state.stats.points} نقطة</b><span class="pc-arrow">‹</span></div>
   <div class="section-label">اختبار</div>
   <div class="grid2">
@@ -136,7 +197,8 @@ function screenWelcome(){
   <div class="field"><label>اسمك</label><input id="wName" placeholder="اكتب اسمك"></div>
   <div class="field"><label>المسار</label></div>
   <div class="chips"><button class="chip on" id="trG">عام</button><button class="chip" id="trA">أزهر</button></div>
-  <button class="btn btn-grad btn-block" id="wGo">يلا نبدأ 🚀</button></div>`;
+  <button class="btn btn-grad btn-block" id="wGo">يلا نبدأ 🚀</button>
+  <div class="bank-progress"><div class="bp-bar"><i id="bankProgressBar" style="width:0%"></i></div><span id="bankProgressText" class="muted">⏳ جارٍ تحميل بنك الأسئلة…</span></div></div>`;
   let track='عام';
   $('#trG').onclick=e=>{track='عام';e.target.classList.add('on');$('#trA').classList.remove('on')};
   $('#trA').onclick=e=>{track='أزهر';e.target.classList.add('on');$('#trG').classList.remove('on')};
@@ -166,23 +228,25 @@ function qbChapters(){
   return [...set].sort((a,b)=> (a==='عام'?1:0)-(b==='عام'?1:0) || (parseInt(a)||99)-(parseInt(b)||99));
 }
 function screenQuizBuilder(){
+  if (!branchLoaded(qb.branch)) ensureBranch(qb.branch).then(()=>maybeRerender('quiz'));
   const pool = qbPool();
   const chapters = qbChapters();
   const lessons = [...new Set(BANK.filter(q=>qbBranchTest(qb.branch)(q) && (qb.chapter==='all' || (q.lesson||'').split('.')[0]===qb.chapter || (q.lesson||'')===qb.chapter)).map(q=>q.lesson))].sort();
   const avail = pool.length;
   app.innerHTML = `<h1>كويز جديد</h1><p class="muted">اختار المادة والفصل وعدد الأسئلة والوقت، وبعدين ابدأ.</p>
-  <div class="card"><h3>المادة</h3><div class="chips">${QB_BRANCHES.map(([v,l])=>{ const n=BANK.filter(qbBranchTest(v)).length; return `<button class="chip ${qb.branch===v?'on':''}" onclick="setQb('branch','${v}')">${l} (${n.toLocaleString('en')})</button>`; }).join('')}</div>
+  <div class="card"><h3>المادة</h3><div class="chips">${QB_BRANCHES.map(([v,l])=>{ const n=branchLoaded(v)?BANK.filter(qbBranchTest(v)).length:null; return `<button class="chip ${qb.branch===v?'on':''}" onclick="setQb('branch','${v}')">${l} (${n===null?'… بيتحمل':n.toLocaleString('en')})</button>`; }).join('')}</div>
   <div class="field"><label>الفصل</label><div class="chips"><button class="chip ${qb.chapter==='all'?'on':''}" onclick="setQb('chapter','all')">كل الفصول</button>${chapters.map(c=>`<button class="chip ${qb.chapter===c?'on':''}" onclick="setQb('chapter','${c}')">${c==='عام'?'عام':'الباب '+c}</button>`).join('')}</div></div>
   <div class="field"><label>الدرس</label><select id="qbLesson" onchange="setQb('lesson',this.value)"><option value="all">كل الدروس</option>${lessons.map(l=>`<option ${qb.lesson===l?'selected':''} value="${esc(l)}">درس ${esc(l)}</option>`).join('')}</select></div></div>
   <div class="card"><h3>طريقة الكويز</h3>
   <div class="field"><label>مستوى الصعوبة</label><div class="chips">${[['all','الكل'],['easy','سهل'],['med','متوسط'],['hard','صعب']].map(([v,l])=>`<button class="chip ${qb.diff===v?'on':''}" onclick="setQb('diff','${v}')">${l}</button>`).join('')}</div></div>
   <div class="field"><label>عدد الأسئلة</label><div class="chips">${[5,10,15,20,30].map(n=>`<button class="chip ${qb.count===n?'on':''}" onclick="setQb('count',${n})">${n}</button>`).join('')}</div></div>
   <div class="field"><label>الوقت لكل سؤال</label><div class="chips">${[5,10,15,20,30].map(n=>`<button class="chip ${qb.time===n?'on':''}" onclick="setQb('time',${n})">${n} ث</button>`).join('')}</div></div>
-  <div class="note">المتاح بهذه الإعدادات: <b>${avail.toLocaleString('en')} سؤال</b>.</div>
+  <div class="note">${branchLoaded(qb.branch)?`المتاح بهذه الإعدادات: <b>${avail.toLocaleString('en')} سؤال</b>.`:`⏳ أسئلة المادة دي لسه بتتحمل في الخلفية — ثواني وهتظهر أعدادها.`}</div>
   <button class="btn btn-grad btn-block" onclick="startCustomQuiz()">ابدأ الكويز (${qb.count}) ‹</button></div>`;
 }
 window.setQb = (k,v)=>{ qb[k]=v; if(k==='branch'){ qb.chapter='all'; qb.lesson='all'; } if(k==='chapter') qb.lesson='all'; render(); };
-window.startCustomQuiz = ()=>{
+window.startCustomQuiz = async ()=>{
+  await ensureBranch(qb.branch);
   const pool = qbPool();
   if(!pool.length) return alert('مفيش أسئلة بالإعدادات دي، جرّب توسّع الاختيار.');
   const label = QB_BRANCHES.find(b=>b[0]===qb.branch)[1];
@@ -302,6 +366,7 @@ function shamelCounts(){
   return { mcq: pool.filter(q=>q.type==='mcq').length, essay: pool.filter(q=>q.type==='essay').length };
 }
 function screenShamel(){
+  if (!subjectLoaded(shm.subject)) ensureSubject(shm.subject).then(()=>maybeRerender('shamel'));
   const c = shamelCounts();
   const chapters = [...new Set(BANK.filter(q=>q.subject===shm.subject).map(q=>{ const l=q.lesson||''; return /^\d+\./.test(l)?l.split('.')[0]:'عام'; }))].sort((a,b)=> (a==='عام'?1:0)-(b==='عام'?1:0) || (parseInt(a)||99)-(parseInt(b)||99));
   const size = shm.size==='full' ? {mcq:30, essay:15, label:'كامل (30 اختياري + 15 مقالي)'} : {mcq:15, essay:7, label:'مختصر (15 اختياري + 7 مقالي)'};
@@ -311,7 +376,7 @@ function screenShamel(){
   <div class="field"><label>النطاق</label><div class="chips"><button class="chip ${shm.scope==='full'?'on':''}" onclick="setShm('scope','full')">المنهج كامل</button><button class="chip ${shm.scope==='chapter'?'on':''}" onclick="setShm('scope','chapter')">فصل واحد</button></div></div>
   ${shm.scope==='chapter'?`<div class="field"><label>الفصل</label><div class="chips">${chapters.map(ch=>`<button class="chip ${shm.chapter===ch?'on':''}" onclick="setShm('chapter','${ch}')">${ch==='عام'?'عام':'الباب '+ch}</button>`).join('')}</div></div>`:''}
   <div class="field"><label>حجم الشامل</label><div class="chips"><button class="chip ${shm.size==='full'?'on':''}" onclick="setShm('size','full')">كامل (30 اختياري + 15 مقالي)</button><button class="chip ${shm.size==='short'?'on':''}" onclick="setShm('size','short')">مختصر (15 اختياري + 7 مقالي)</button></div></div>
-  <div class="note">المتاح في النطاق ده: <b>${c.mcq.toLocaleString('en')} اختياري</b> + <b>${c.essay.toLocaleString('en')} مقالي</b>.</div>
+  <div class="note">${subjectLoaded(shm.subject)?`المتاح في النطاق ده: <b>${c.mcq.toLocaleString('en')} اختياري</b> + <b>${c.essay.toLocaleString('en')} مقالي</b>.`:`⏳ أسئلة المادة دي لسه بتتحمل في الخلفية…`}</div>
   <button class="btn btn-grad btn-block" onclick="printShamel()">📄 تحميل الشامل PDF — ${size.label}</button>
   <p class="muted" style="margin-top:8px">الـ PDF بيتفتح كصفحة طباعة — منها تقدر تحفظه PDF من المتصفح.</p></div>
   <div class="card"><h3>امتحان شامل جوه المنصة</h3>
@@ -324,12 +389,14 @@ function screenShamel(){
   <div id="printArea" class="print-area"></div>`;
 }
 window.setShm = (k,v)=>{ shm[k]=v; if(k==='subject'){ shm.chapter='all'; } render(); };
-window.startShamelExam = ()=>{
+window.startShamelExam = async ()=>{
+  await ensureSubject(shm.subject);
   const pool = BANK.filter(q=>q.subject===shm.subject && q.type==='mcq' && (shm.scope==='full' || shm.chapter==='all' || (q.lesson||'').split('.')[0]===shm.chapter));
   if(!pool.length) return alert('مفيش أسئلة في النطاق ده.');
   startExam({ title:`امتحان شامل — ${SUBJECTS[shm.subject]}`, questions: seededPick(pool, shm.count, Date.now()%100000), timePerQ: 90, subject: shm.subject, source:'shamel' });
 };
-window.printShamel = ()=>{
+window.printShamel = async ()=>{
+  await ensureSubject(shm.subject);
   const size = shm.size==='full' ? {mcq:30, essay:15} : {mcq:15, essay:7};
   const pool = BANK.filter(q=>q.subject===shm.subject && (shm.scope==='full' || shm.chapter==='all' || (q.lesson||'').split('.')[0]===shm.chapter));
   const mcq = seededPick(pool.filter(q=>q.type==='mcq'), size.mcq, Date.now()%100000);
@@ -421,7 +488,8 @@ function screenMistakes(){
   <button class="btn btn-ghost" onclick="reviewMistakes(false)">راجع الكل (${all.length})</button>
   ${all.length?all.map(q=>{ const m=state.mistakes[q.id]; return `<div class="list-row"><div><b>${esc(q.q.slice(0,90))}…</b><br><span>${SUBJECTS[q.subject]} — المراجعة الجاية: ${m.next} — صح متتالي: ${m.streak||0}/4</span></div></div>`; }).join(''):`<div class="card"><p>مفيش أخطاء مسجلة لسه. حل كويز وغلطاتك هتتجمع هنا.</p></div>`}`;
 }
-window.reviewMistakes = (onlyDue)=>{
+window.reviewMistakes = async (onlyDue)=>{
+  await ensureAll();
   const ids = Object.keys(state.mistakes).filter(id=>!onlyDue || state.mistakes[id].next<=todayStr());
   const qs = ids.map(id=>BY_ID[id]).filter(q=>q && q.type==='mcq');
   if(!qs.length) return alert('مفيش أسئلة مستحقة دلوقتي.');
@@ -438,7 +506,8 @@ function screenMistakeExam(){
   ${qs.slice(0,20).map(q=>`<div class="list-row"><div><b>${esc(q.q.slice(0,90))}…</b><br><span>${SUBJECTS[q.subject]||q.subjectName||''} — صح متتالي: ${state.mistakes[q.id].streak||0}/4</span></div></div>`).join('')}`
   :`<div class="card"><div class="empty-state"><span class="empty-art">🎯</span><h3>مفيش أسئلة غلط لسه</h3><p>مفيش أسئلة غلط مسجلة لحد دلوقتي. أول ما تحل ورقة وتغلط، الأسئلة دي هتتجمع هنا وتتبني منها ورقة — الأضعف الأول.</p></div><button class="btn btn-grad" onclick="go('models')">جرّب نموذج استرشادي</button></div>`}`;
 }
-window.startMistakeExamRun = ()=>{
+window.startMistakeExamRun = async ()=>{
+  await ensureAll();
   const accBySub = {};
   for(const a of state.attempts){ accBySub[a.subject] ||= {t:0,c:0}; accBySub[a.subject].t+=a.total; accBySub[a.subject].c+=a.correct; }
   const weak = q => { const v=accBySub[q.subject]; return v? (1 - v.c/v.t) : 1; };
@@ -451,7 +520,7 @@ window.startMistakeExamRun = ()=>{
 /* ---------- مساعد الطالب — اختار المادة الأول ---------- */
 function screenTeacher(){
   const subj = state.teacherSubject || 'chem';
-  const subs = Object.keys(SUBJECTS).filter(k=>BANK.some(q=>q.subject===k));
+  const subs = Object.keys(BANK_INDEX ? BANK_INDEX.subjects : SUBJECTS);
   app.innerHTML = `<h1>مساعد الطالب 🤖</h1><p class="muted">اختار المادة الأول، وبعدين اسأل — المدرس بيجاوب من منهج المادة دي بس. اسأل عن أي نقطة — نص أو صورة سؤال — وهيشرح لك خطوة بخطوة.</p>
   <div class="card"><div class="field"><label>المادة</label><div class="chips">${subs.map(k=>`<button class="chip ${subj===k?'on':''}" onclick="setTeacherSub('${k}')">${SUBJECTS[k]}</button>`).join('')}</div></div>
   <p class="note">📖 نص الكتاب لسه مجاش — المدرس بيجاوب من منهج ${SUBJECTS[subj]} العام لحد ما نص الكتاب يترفع.</p>
@@ -517,8 +586,9 @@ window.joinPlan = ()=>{
 };
 window.toggleDay = i => { state.plan.done[i]=!state.plan.done[i]; save(); render(); };
 window.gotoCatchDay = i => { const d = state.plan.done.findIndex(x=>!x); state.plan.done = state.plan.done.map((v,j)=> j<i ? true : v); save(); render(); };
-window.startCatchDay = i => {
+window.startCatchDay = async i => {
   const t = state.plan.tasks[i];
+  await ensureSubject(t.subject);
   const pool = BANK.filter(q=>q.subject===t.subject && q.lesson===t.lesson && q.type==='mcq');
   const qs = pool.length ? pool : BANK.filter(q=>q.subject===t.subject && q.type==='mcq');
   startExam({ title:`لم المتراكم — اليوم ${i+1}: ${t.subjectName}`, questions: seededPick(qs, Math.min(t.solveN, qs.length), Date.now()%100000), timePerQ:60, subject:t.subject, source:'catchup' });
@@ -587,6 +657,7 @@ function screenBooks(){
 
 /* ---------- زتونة المنهج ---------- */
 function screenZat(){
+  if (!subjectLoaded('chem')) ensureSubject('chem').then(()=>maybeRerender('zat'));
   const chemLessons = {};
   BANK.filter(q=>q.subject==='chem').forEach(q=>{ chemLessons[q.lesson] = (chemLessons[q.lesson]||0)+1; });
   const chaps = [
@@ -632,7 +703,7 @@ function screenVocab(){
   <div class="card"><h3>كلمات الكتاب — الوحدات (1–12)</h3>
   ${bookUnits.map(x=>`<div class="list-row"><div><b>الوحدة ${x.u}</b><br><span>${x.n} كلمة</span></div><button class="btn btn-sm" onclick="startVocabUnit(${x.u})">ابدأ</button></div>`).join('')}</div>
   <div class="card"><p class="muted">تدرّب كمان من أسئلة اللغات في البنك:</p>
-  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s2,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s2]} ${l}</b><br><span>${BANK.filter(q=>q.subject===s2).length} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s2}')">ابدأ</button></div>`).join('')}</div>`;
+  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s2,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s2]} ${l}</b><br><span>${(BANK_INDEX?BANK_INDEX.subjects[s2]:BANK.filter(q=>q.subject===s2).length).toLocaleString('en')} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s2}')">ابدأ</button></div>`).join('')}</div>`;
 }
 window.setVdir = (d)=>{ vdir=d; render(); };
 window.startVocabUnit = (u)=>{
@@ -800,51 +871,65 @@ function homeTile(goTo, ic, title, desc, badge){
 /* ---------- Restored helpers ---------- */
 function modelEssays(m){ return m.questions.filter(q=>q.type==='essay'); }
 function modelMcq(m){ return m.questions.filter(q=>q.type==='mcq'); }
-window.quizLesson = (s,l)=>{
+window.quizLesson = async (s,l)=>{
+  await ensureSubject(s);
   const pool=BANK.filter(q=>q.subject===s&&q.lesson===l&&q.type==='mcq');
   if(!pool.length) return alert('مفيش أسئلة للدرس ده.');
   startExam({title:`${SUBJECTS[s]} — درس ${l}`, questions: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), timePerQ:60, subject:s});
 };
-window.startVocab = (s2)=>{
+window.startVocab = async (s2)=>{
+  await ensureSubject(s2);
   const pool=BANK.filter(q=>q.subject===s2&&q.type==='mcq');
   if(!pool.length) return alert('مفيش أسئلة في المادة دي.');
   startExam({title:`تسميع — ${SUBJECTS[s2]}`, questions: seededPick(pool, 10, Date.now()%100000), timePerQ:30, subject:s2});
 };
 
-/* ---------- Boot: load bank, never reset to zero ---------- */
+/* ---------- Boot: render FIRST, load bank lazily (Dec 2026 fix) ---------- */
+/* Old boot waited for all 32 shards (~62 MB) before the first render and
+   the phone hung on "جارٍ تحميل بنك الأسئلة…". Now: tiny index.json first,
+   render the home immediately, then shards load in the background (2 at a
+   time) and on demand per subject. A quiz waits only for its own subject. */
 async function boot(){
   try{
-    const res = await fetch('/api/health'); const h = await res.json();
+    const res = await fetch(vurl('/api/health')); const h = await res.json();
     if (h.bankTotal && h.bankTotal !== 120383) console.warn('bank total from server:', h.bankTotal);
   }catch(e){ /* server health optional on static preview */ }
   try{
-    const idx = await (await fetch('/bank/index.json')).json();
-    const parts = await Promise.all(idx.shards.map(sh => fetch('/'+sh.file).then(r => r.json())));
-    BANK = parts.flat();
-    if (BANK.length !== idx.total) console.warn('[amalqa] shard total mismatch:', BANK.length, 'vs index', idx.total);
+    BANK_INDEX = await fetchJSON('/bank/index.json');
+    BANK_TOTAL = BANK_INDEX.total || 0;
+    bankProgress.total = BANK_INDEX.shards.length;
   }catch(e){
-    try { BANK = await (await fetch('/questions.json')).json(); }
+    try { BANK = await fetchJSON('/questions.json'); BANK_TOTAL = BANK.length; BANK.forEach(q=>BY_ID[q.id]=q); }
     catch(e2){
       app.innerHTML = '<div class="card"><h1>تعذر تحميل بنك الأسئلة</h1><p>ملفات البنك (bank/index.json) مش موجودة. تأكد من تشغيل `npm run build` قبل النشر.</p></div>';
       return;
     }
   }
-  BANK.forEach(q=>BY_ID[q.id]=q);
-  try{ VOCAB = await (await fetch('/vocab.json')).json(); }catch(e){ console.warn('[amalqa] vocab.json not found'); }
-  try{ const pm = await (await fetch('/papers_models.json')).json(); PAPERS_MODELS = pm.papers||[]; registerPapers(PAPERS_MODELS); console.log('[amalqa] paper models loaded:', PAPERS_MODELS.length, 'papers'); }catch(e){ console.warn('[amalqa] papers_models.json not found'); }
-  try{ const pe = await (await fetch('/papers_exams.json')).json(); PAPERS_EXAMS = pe.papers||[]; registerPapers(PAPERS_EXAMS); console.log('[amalqa] past exam papers loaded:', PAPERS_EXAMS.length, 'papers'); }catch(e){ console.warn('[amalqa] papers_exams.json not found'); }
-  try{ LESSONS = await (await fetch('/lessons.json')).json(); }catch(e){ console.warn('[amalqa] lessons.json not found'); }
-  try{ ESSAYS = await (await fetch('/essays.json')).json(); }catch(e){ console.warn('[amalqa] essays.json not found'); }
-  try{ FIG_MISSING = new Set(await (await fetch('/fig_missing.json')).json()); }catch(e){ /* optional */ }
-  // Real ministry model exams (separate collection — never mixed into the bank)
-  try{
-    const mj = await (await fetch('/model_exams.json')).json();
-    MODELS = mj.models || [];
-    for (const m of MODELS) for (const q of m.questions){ q.subject = m.subject; BY_ID[q.id]=q; }
-    console.log('[amalqa] model exams loaded:', MODELS.length, 'models,', MODELS.reduce((n,m)=>n+m.questions.length,0), 'questions');
-  }catch(e){ console.warn('[amalqa] model_exams.json not found — models section will be empty'); }
-  console.log('[amalqa] bank loaded:', BANK.length);
-  if (BANK.length === 0) { app.innerHTML = '<div class="card"><h1>بنك الأسئلة فاضي</h1><p>دي مشكلة — البنك لازم يكون 120383 سؤال. لا تبدأ مزامنة فاضية.</p></div>'; return; }
-  render();
+  // Small data files load in parallel — none of them blocks the first render.
+  const small = (async()=>{
+    try{ VOCAB = await fetchJSON('/vocab.json'); }catch(e){ console.warn('[amalqa] vocab.json not found'); }
+    try{ const pm = await fetchJSON('/papers_models.json'); PAPERS_MODELS = pm.papers||[]; registerPapers(PAPERS_MODELS); console.log('[amalqa] paper models loaded:', PAPERS_MODELS.length, 'papers'); }catch(e){ console.warn('[amalqa] papers_models.json not found'); }
+    try{ const pe = await fetchJSON('/papers_exams.json'); PAPERS_EXAMS = pe.papers||[]; registerPapers(PAPERS_EXAMS); console.log('[amalqa] past exam papers loaded:', PAPERS_EXAMS.length, 'papers'); }catch(e){ console.warn('[amalqa] papers_exams.json not found'); }
+    try{ LESSONS = await fetchJSON('/lessons.json'); }catch(e){ console.warn('[amalqa] lessons.json not found'); }
+    try{ ESSAYS = await fetchJSON('/essays.json'); }catch(e){ console.warn('[amalqa] essays.json not found'); }
+    try{ FIG_MISSING = new Set(await fetchJSON('/fig_missing.json')); }catch(e){ /* optional */ }
+    try{
+      const mj = await fetchJSON('/model_exams.json');
+      MODELS = mj.models || [];
+      for (const m of MODELS) for (const q of m.questions){ q.subject = m.subject; BY_ID[q.id]=q; }
+      console.log('[amalqa] model exams loaded:', MODELS.length, 'models,', MODELS.reduce((n,m)=>n+m.questions.length,0), 'questions');
+    }catch(e){ console.warn('[amalqa] model_exams.json not found — models section will be empty'); }
+  })();
+  render();                 // <-- home renders NOW, before any shard loads
+  updateBankProgress();
+  small.then(()=>{ const sc=currentScreen(); if(['home','models','past','lesson','essay','vocab'].includes(sc)) render(); });
+  // Background: keep loading shards (2 at a time) until the whole bank is ready.
+  ensureAll().then(()=>{
+    updateBankProgress();
+    const sc=currentScreen();
+    if(['home','quiz','shamel','vocab','zat','teacher'].includes(sc)) render();
+    console.log('[amalqa] bank fully loaded:', BANK.length);
+  });
+  if (BANK_INDEX && BANK_TOTAL === 0) { app.innerHTML = '<div class="card"><h1>بنك الأسئلة فاضي</h1><p>دي مشكلة — البنك لازم يكون 120383 سؤال. لا تبدأ مزامنة فاضية.</p></div>'; return; }
 }
 boot();
