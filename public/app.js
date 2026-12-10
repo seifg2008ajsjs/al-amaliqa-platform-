@@ -4,7 +4,7 @@ const SUBJECT_ICONS = { eng:'🇬🇧', arabic:'ع', bio:'🌿', phys:'⚛️', 
 const LS = 'amalqa_v1';
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
-let BANK = [], BY_ID = {}; let MODELS = [];
+let BANK = [], BY_ID = {}; let MODELS = []; let VOCAB = []; let FIG_MISSING = new Set();
 let state = load();
 let quiz = null, timerInt = null;
 
@@ -13,9 +13,9 @@ function save(){ localStorage.setItem(LS, JSON.stringify(state)); }
 function def(){ state.profile ||= { name:'', track:'عام', id: 1 }; state.stats ||= { points:0, answered:0, correct:0, streak:0, lastDay:'' }; state.mistakes ||= {}; state.attempts ||= []; state.plan ||= null; state.schedule ||= []; state.chat ||= []; save(); }
 def();
 
-/* ---------- Theme: LIGHT by default (new image design), light/dark toggle persisted ---------- */
+/* ---------- Theme: DARK by default (QuizMaster look), light/dark toggle persisted ---------- */
 function applyTheme(){
-  const t = localStorage.getItem('amalqa-theme') || 'light';
+  const t = localStorage.getItem('amalqa-theme') || 'dark';
   document.documentElement.setAttribute('data-theme', t);
   const b = $('#themeBtn'); if (b) b.textContent = t === 'dark' ? '☀️ الوضع النهاري' : '🌙 الوضع الليلي';
 }
@@ -87,10 +87,11 @@ function screenHome(){
     <div class="stat"><b class="streak">🔥 ${state.stats.streak}</b><span>أيام متتالية</span></div>
     <div class="stat"><b data-count="${due}">0</b><span>مراجعة مستحقة</span></div>
   </div>
+  <button class="btn btn-grad btn-block" style="font-size:20px;padding:18px;margin:6px 0 14px" onclick="go('quiz')">🚀 ابدأ كويز</button>
   <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b>${BANK.length.toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p>
   <div class="hero-stats"><div><b>${BANK.length.toLocaleString('en')}</b>سؤال</div><div><b>${Object.keys(SUBJECTS).length}</b>مادة</div><div><b>19</b>نموذج وزاري</div></div></div><div class="hero-art">🎓📚</div></div>
   <div class="points-card" onclick="go('rewards')"><span class="pc-ic">👤</span><span class="pc-txt">مرحباً يا بطل 👋<br><small>أنت الآن تملك</small></span><b class="pc-points">⭐ ${state.stats.points} نقطة</b><span class="pc-arrow">‹</span></div>
-  <div class="grid3">
+  <div class="grid2">
     <button class="tile" onclick="go('quiz')"><span class="ic">🏆</span><b>الاختبارات</b></button>
     <button class="tile" onclick="go('lesson')"><span class="ic">📖</span><b>المذاكرة</b></button>
     <button class="tile" onclick="go('models')"><span class="ic">📚</span><b>النماذج</b></button>
@@ -177,7 +178,7 @@ function screenExam(){
   <div class="wave-progress"><div class="wave-track"><div class="wave-fill" style="width:${((quiz.idx+1)/quiz.questions.length*100)}%"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M0 7 Q12.5 0 25 7 T50 7 T75 7 T100 7 V14 H0 Z"/></svg></div></div></div>
   <p class="muted">سؤال ${quiz.idx+1} من ${quiz.questions.length} — ${SUBJECTS[quiz.subject]||''}${q.lesson ? ' — درس '+esc(q.lesson) : (q.topic ? ' — '+(q.topic==='geology'?'جيولوجيا':q.topic==='bio'?'أحياء':esc(q.topic)) : '')}</p>
   <h2 style="line-height:1.9">${esc(q.q)}</h2>
-  ${q.image ? `<img src="${esc(q.image)}" alt="رسم توضيحي للسؤال" style="max-width:100%;border-radius:12px;margin:8px 0;display:block">` : ''}
+  ${q.image ? `<div class="q-fig"><img src="${esc(q.image)}" alt="شكل السؤال"></div>` : (FIG_MISSING.has(q.id) ? `<div class="fig-missing">⚠️ السؤال ده كان برسمة في الورقة الأصلية، والرسمة مش موجودة في الملفات اللي اتبعتت.</div>` : '')}
   ${q.options.map((o,i)=>`<button class="opt ${quiz.answers[quiz.idx]===i?'sel':''}" onclick="answerQ(${i})">${'أبجده'[i]}. ${esc(o)}</button>`).join('')}
   <div class="nav-grid">${quiz.questions.map((_,i)=>`<button class="${quiz.answers[i]!==undefined?'ans':''} ${i===quiz.idx?'cur':''}" onclick="gotoQ(${i})">${i+1}</button>`).join('')}</div>
   <div class="exam-actions">
@@ -252,7 +253,7 @@ function screenResult(){
   ${quiz.results.map((r,i)=>`<div class="review-q ${r.ok?'correct':'wrong'}">
     <b>سؤال ${i+1} — ${r.ok?'✅ صح':'❌ غلط'}</b>
     <p style="margin:8px 0;line-height:1.9">${esc(r.q.q)}</p>
-    ${r.q.image ? `<img src="${esc(r.q.image)}" alt="رسم توضيحي للسؤال" style="max-width:100%;border-radius:12px;margin:8px 0;display:block">` : ''}
+    ${r.q.image ? `<div class="q-fig"><img src="${esc(r.q.image)}" alt="شكل السؤال"></div>` : (FIG_MISSING.has(r.q.id) ? `<div class="fig-missing">⚠️ السؤال ده كان برسمة في الورقة الأصلية، والرسمة مش موجودة في الملفات اللي اتبعتت.</div>` : '')}
     <p>إجابتك: <b>${r.mine===undefined?'— لم تجب —':esc(r.q.options[r.mine])}</b></p>
     <p>الإجابة الصح: <b>${esc(r.q.options[r.q.answer])}</b></p>
     <div class="expl">${esc(r.q.explanation||'لا يوجد تفسير لهذا السؤال.')}</div>
@@ -296,18 +297,33 @@ window.startShamel = ()=>{
    والإجابات من موقع الدكتور محمد رزق التعليمي. لا نماذج مولدة هنا. */
 function modelEssays(m){ return m.questions.filter(q=>q.type==='essay'); }
 function modelMcq(m){ return m.questions.filter(q=>q.type==='mcq'); }
+let mf = { subject:'all', imagesOnly:false };
 function screenModels(){
   if(!MODELS.length){
     app.innerHTML = `<h1>النماذج الاسترشادية</h1><div class="card"><p>لسه مفيش نماذج استرشادية مضافة. النماذج الرسمية بتتضاف من لوحة المطور.</p></div>`;
     return;
   }
-  app.innerHTML = `<h1>النماذج الاسترشادية</h1><p class="muted">نماذج وزارية رسمية كاملة — 19 نموذج (10 أحياء + 9 كيمياء)، 46 سؤال لكل نموذج، بالصور والإجابات الرسمية. الامتحان الموقوت بيشمل الـ 44 سؤال الاختياري (180 دقيقة)، والأسئلة المقالية معروضة مع نموذج إجابتها.</p>
-  ${['chem','bio'].map(s=>{ const ms=MODELS.filter(m=>m.subject===s); if(!ms.length) return '';
-    return `<div class="card"><h3>${SUBJECTS[s]} (${ms.length} نماذج)</h3>
-    ${ms.map(m=>`<div class="list-row"><div><b>${esc(m.title)}</b><br><span>46 سؤال (44 اختياري + 2 مقالي) — 180 دقيقة</span></div><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="startModel('${m.id}')">ابدأ الامتحان</button><button class="btn btn-sm btn-ghost" onclick="showModelEssays('${m.id}')">المقالي</button></div></div>`).join('')}</div>`; }).join('')}
+  const withImg = m => m.questions.some(q=>q.image);
+  let list = MODELS.filter(m => (mf.subject==='all' || m.subject===mf.subject) && (!mf.imagesOnly || withImg(m)));
+  app.innerHTML = `<h1>النماذج الاسترشادية</h1><p class="muted">نماذج وزارية رسمية كاملة — ${MODELS.length} نموذج (10 أحياء + 9 كيمياء)، 46 سؤال لكل نموذج، بالصور والإجابات الرسمية. الامتحان الموقوت بيشمل الـ 44 سؤال الاختياري (180 دقيقة)، والأسئلة المقالية معروضة مع نموذج إجابتها.</p>
+  <div class="chips">
+    <button class="chip ${mf.subject==='all'?'on':''}" onclick="setMf('subject','all')">كل المواد</button>
+    <button class="chip ${mf.subject==='chem'?'on':''}" onclick="setMf('subject','chem')">الكيمياء</button>
+    <button class="chip ${mf.subject==='bio'?'on':''}" onclick="setMf('subject','bio')">الأحياء</button>
+    <button class="chip ${mf.imagesOnly?'on':''}" onclick="setMf('imagesOnly',!mf.imagesOnly)">📷 عرض النماذج اللي فيها صور بس</button>
+  </div>
+  <button class="btn btn-grad" onclick="randomModel()">🎲 عشوائي</button>
+  <p class="muted" style="margin-top:10px">${list.length} نموذج معروض من ${MODELS.length}</p>
+  ${list.map(m=>{ const imgs=m.questions.filter(q=>q.image).length; return `<div class="list-row"><div><b>${esc(m.title)}</b><br><span>46 سؤال (44 اختياري + 2 مقالي) — 180 دقيقة — 📷 ${imgs} رسمة</span></div><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="startModel('${m.id}')">ابدأ النموذج</button><button class="btn btn-sm btn-ghost" onclick="showModelEssays('${m.id}')">المقالي</button></div></div>`; }).join('') || '<div class="card"><p>مفيش نماذج مطابقة للفلتر ده.</p></div>'}
   <div id="essayBox"></div>
   <p class="muted" style="margin-top:10px">المصدر: نماذج الوزارة الاسترشادية الرسمية 2026 (حقوق النشر لوزارة التربية والتعليم والتعليم الفني)؛ الإجابات: موقع الدكتور محمد رزق التعليمي.</p>`;
 }
+window.setMf = (k,v)=>{ mf[k]=v; render(); };
+window.randomModel = ()=>{
+  const pool = MODELS.filter(m => (mf.subject==='all' || m.subject===mf.subject) && (!mf.imagesOnly || m.questions.some(q=>q.image)));
+  if(!pool.length) return;
+  startModel(pool[Math.floor(Math.random()*pool.length)].id);
+};
 window.startModel = (id)=>{
   const m = MODELS.find(x=>x.id===id); if(!m) return;
   startExam({ title:m.title, questions: modelMcq(m), timePerQ: 240, subject:m.subject, source:'model' });
@@ -316,7 +332,7 @@ window.showModelEssays = (id)=>{
   const m = MODELS.find(x=>x.id===id); if(!m) return;
   const box=$('#essayBox'); if(!box) return;
   box.innerHTML = `<div class="card"><h3>${esc(m.title)} — الأسئلة المقالية</h3>` + modelEssays(m).map(q=>`<div class="review-q"><b>سؤال ${q.no} — ${q.marks||2} درجات</b>
-    ${q.image?`<img src="${esc(q.image)}" style="max-width:100%;border-radius:12px;margin:8px 0;display:block">`:''}
+    ${q.image?`<div class="q-fig"><img src="${esc(q.image)}" alt="شكل السؤال"></div>`:''}
     <p style="line-height:1.9">${esc(q.q)}</p>
     <button class="btn btn-sm" onclick="this.nextElementSibling.classList.remove('hidden')">شوف نموذج الإجابة</button>
     <div class="expl hidden">${esc(q.model_answer||'لا يوجد نموذج إجابة.')}</div></div>`).join('') + `</div>`;
@@ -469,15 +485,38 @@ function screenRewards(){
 }
 
 /* ---------- تسميع كلمات (تدريب من بنك أسئلة اللغات الحقيقي) ---------- */
+/* ---------- تسميع كلمات — من قوائم المفردات الحقيقية (1,160 كلمة) ---------- */
+let vdrill = null;
+const VOCAB_DECKS = [['book','كتاب المدرسة'],['quick500','أهم 500 كلمة'],['novel','القصة'],['terms_bio','مصطلحات الأحياء'],['terms_chem','مصطلحات الكيمياء'],['terms_physics','مصطلحات الفيزياء'],['terms_math','مصطلحات الرياضيات']];
 function screenVocab(){
-  app.innerHTML = `<h1>تسميع كلمات 🔤</h1><p class="muted">تدرّب على مفردات اللغات من أسئلة البنك الحقيقية — اختار اللغة وابدأ 10 أسئلة.</p>
-  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s]} ${l}</b><br><span>${BANK.filter(q=>q.subject===s).length} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s}')">ابدأ</button></div>`).join('')}`;
+  app.innerHTML = `<h1>تسميع كلمات 🔤</h1><p class="muted">تدرّب على مفردات اللغات من قوائم QuizMaster الحقيقية — اختار القائمة وابدأ 10 كلمات. الكلمة بتظهر بالإنجليزي وتختار معناها بالعربي.</p>
+  ${VOCAB.length ? VOCAB_DECKS.map(([d,l])=>{ const n=VOCAB.filter(w=>w.deck===d).length; return `<div class="list-row"><div><b>🔤 ${l}</b><br><span>${n} كلمة</span></div><button class="btn btn-sm" onclick="startVocabDeck('${d}')">ابدأ</button></div>`; }).join('') : `<div class="card"><p>قوائم المفردات لسه بتتحمل… جرّب تاني بعد ثواني، أو درّب من أسئلة اللغات:</p>
+  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s]} ${l}</b><br><span>${BANK.filter(q=>q.subject===s).length} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s}')">ابدأ</button></div>`).join('')}`}
+  <div class="card"><p class="muted">تدرّب كمان من أسئلة اللغات في البنك:</p>
+  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s]} ${l}</b><br><span>${BANK.filter(q=>q.subject===s).length} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s}')">ابدأ</button></div>`).join('')}</div>`;
 }
-window.startVocab = (s)=>{
-  const pool = BANK.filter(q=>q.subject===s && q.type==='mcq');
-  if(!pool.length) return alert('مفيش أسئلة في اللغة دي.');
-  startExam({ title:`تسميع كلمات — ${SUBJECTS[s]}`, questions: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), timePerQ: 30, subject: s, source:'vocab' });
+window.startVocabDeck = (deck)=>{
+  const pool = VOCAB.filter(w=>w.deck===deck);
+  if(!pool.length) return alert('مفيش كلمات في القائمة دي.');
+  vdrill = { deck, words: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), idx:0, score:0, picked:null };
+  renderVocabQ();
 };
+function renderVocabQ(){
+  const w = vdrill.words[vdrill.idx];
+  const others = VOCAB.filter(x=>x.deck===vdrill.deck && x.word!==w.word);
+  const opts = seededPick(others, 3, vdrill.idx*7+3).map(x=>x.meaning);
+  opts.push(w.meaning);
+  const shuffled = seededPick(opts.map((m,i)=>({m, ok:m===w.meaning})), 4, vdrill.idx*13+1);
+  vdrill.opts = shuffled;
+  app.innerHTML = `<h1>تسميع كلمات 🔤</h1><p class="muted">كلمة ${vdrill.idx+1} من ${vdrill.words.length} — ${VOCAB_DECKS.find(d=>d[0]===vdrill.deck)[1]}</p>
+  <div class="card"><h2 style="text-align:center;font-size:30px">${esc(w.word)}</h2><p class="muted" style="text-align:center">اختار المعنى الصحيح بالعربي</p>
+  ${shuffled.map((o,i)=>`<button class="opt ${vdrill.picked===i?(o.ok?'correct':'wrong'):''}" onclick="pickVocab(${i})">${esc(o.m)}</button>`).join('')}
+  ${vdrill.picked!==null ? `<p style="text-align:center">${shuffled[vdrill.picked].ok?'✅ صح! +10 نقاط':'❌ غلط — المعنى الصح: <b>'+esc(w.meaning)+'</b>'}</p>
+  <button class="btn btn-grad btn-block" onclick="nextVocab()">${vdrill.idx < vdrill.words.length-1 ? 'الكلمة اللي بعدها ←' : 'شوف النتيجة ✓'}</button>` : ''}
+  </div>`;
+}
+window.pickVocab = i => { if(vdrill.picked!==null) return; vdrill.picked=i; if(vdrill.opts[i].ok){ vdrill.score++; state.stats.points+=10; state.stats.answered++; state.stats.correct++; save(); } renderVocabQ(); };
+window.nextVocab = () => { if(vdrill.idx < vdrill.words.length-1){ vdrill.idx++; vdrill.picked=null; renderVocabQ(); } else { app.innerHTML = `<div class="card"><h1>نتيجتك في التسميع</h1><div class="score-big">${vdrill.score} / ${vdrill.words.length}</div><p style="text-align:center" class="muted">+${vdrill.score*10} نقطة</p><button class="btn btn-grad btn-block" onclick="go('vocab')">تدرّب تاني</button></div>`; } };
 
 /* ---------- جدول / إحصائيات / ترتيب / ملف ---------- */
 function screenSchedule(){
@@ -538,6 +577,8 @@ async function boot(){
     }
   }
   BANK.forEach(q=>BY_ID[q.id]=q);
+  try{ VOCAB = await (await fetch('/vocab.json')).json(); }catch(e){ console.warn('[amalqa] vocab.json not found'); }
+  try{ FIG_MISSING = new Set(await (await fetch('/fig_missing.json')).json()); }catch(e){ /* optional */ }
   // Real ministry model exams (separate collection — never mixed into the bank)
   try{
     const mj = await (await fetch('/model_exams.json')).json();
