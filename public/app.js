@@ -5,6 +5,11 @@ const LS = 'amalqa_v1';
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
 let BANK = [], BY_ID = {}; let MODELS = []; let VOCAB = []; let FIG_MISSING = new Set();
+let FIGDATA = {};
+/* Figures embedded as base64 data-URIs in /figs/<model_id>.json (text files, so they
+   can be pushed to GitHub) — used when the binary models/ folder is not on GitHub yet. */
+function figSrc(q){ if(!q || !q.image) return null; const key = q.image.replace(/^models\//,'').replace(/\.png$/,''); return FIGDATA[key] || q.image; }
+async function loadFigs(modelId){ if(!modelId || FIGDATA._model===modelId) return; try { const d = await (await fetch('/figs/'+modelId+'.json')).json(); FIGDATA = d; FIGDATA._model = modelId; } catch(e){ /* no embedded figures for this model */ } }
 let state = load();
 let quiz = null, timerInt = null;
 
@@ -17,7 +22,7 @@ def();
 function applyTheme(){
   const t = localStorage.getItem('amalqa-theme') || 'dark';
   document.documentElement.setAttribute('data-theme', t);
-  const b = $('#themeBtn'); if (b) b.textContent = t === 'dark' ? '◐ الوضع النهاري' : '◐ الوضع الليلي';
+  const b = $('#themeBtn'); if (b) b.textContent = '◐';
 }
 $('#themeBtn').onclick = () => {
   const cur = document.documentElement.getAttribute('data-theme');
@@ -58,7 +63,7 @@ function go(screen){ location.hash = '#/' + screen; }
 function chipRow(items, current, fn){ return `<div class="chips">${items.map(([v,l])=>`<button class="chip ${v===current?'on':''}" onclick="${fn}('${v}')">${esc(l)}</button>`).join('')}</div>`; }
 
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { $('#sideMenu').classList.add('hidden'); go(b.dataset.go); });
-$('#menuBtn').onclick = () => $('#sideMenu').classList.toggle('hidden');
+const _mb = $('#menuBtn'); if (_mb) _mb.onclick = () => { const sm=$('#sideMenu'); if (sm) sm.classList.toggle('hidden'); };
 const _fs = document.getElementById('floatSupport'); if(_fs) _fs.onclick = () => go('teacher');
 const _fb = document.getElementById('floatBot'); if(_fb) _fb.onclick = () => { if(state.profile.botUrl){ window.open(state.profile.botUrl, '_blank'); } else { alert('حط رابط البوت من الملف الشخصي الأول.'); go('profile'); } };
 
@@ -68,12 +73,11 @@ function render(){
   clearInterval(timerInt);
   const s = (location.hash || '#/home').replace('#/','').split('?')[0];
   const fn = { home:screenHome, quiz:screenQuizBuilder, shamel:screenShamel, models:screenModels, past:screenPast, mistakes:screenMistakes, 'mistake-exam':screenMistakeExam, teacher:screenTeacher, catchup:screenCatchup, essay:screenEssay, ideas:screenIdeas, lesson:screenLesson, summaries:screenSummaries, schedule:screenSchedule, stats:screenStats, leaderboard:screenLeaderboard, profile:screenProfile, exam:screenExam, result:screenResult, books:screenBooks, rewards:screenRewards, vocab:screenVocab, zat:screenZat }[s] || screenHome;
-  document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.toggle('on', b.dataset.go === s || (s==='home'&&b.dataset.go==='home')));
   $('#pointsTop').textContent = state.stats.points;
   fn();
   if (s !== 'home' && state.profile.name) app.insertAdjacentHTML('afterbegin', backLink());
   const fb = $('#floatBtns');
-  if (fb) { fb.style.display = state.profile.name ? 'flex' : 'none'; const fs=$('#floatSupport'), fbo=$('#floatBot'); if(fs) fs.style.display = state.profile.showSupport===false ? 'none' : ''; if(fbo) fbo.style.display = state.profile.showBot===false ? 'none' : ''; }
+  if (fb) { fb.style.display = (s==='exam'||s==='result') ? 'none' : (state.profile.name ? 'flex' : 'none'); const fs=$('#floatSupport'), fbo=$('#floatBot'); if(fs) fs.style.display = state.profile.showSupport===false ? 'none' : ''; if(fbo) fbo.style.display = state.profile.showBot===false ? 'none' : ''; }
   animateCounters();
   window.scrollTo(0,0);
 }
@@ -123,6 +127,7 @@ function screenHome(){
     ${homeTile('stats','📊','إحصائياتي','تقدمك في كل مادة')}
     ${homeTile('leaderboard','🏆','لوحة الشرف','ترتيبك بين الطلاب')}
     ${homeTile('profile','👤','الملف الشخصي','اسمك ومسارك وشعبتك')}
+    ${homeTile('rewards','🎁','المكافآت','اجمع النقاط وبدّلها')}
   </div>`;
 }
 function screenWelcome(){
@@ -199,7 +204,7 @@ function screenExam(){
   <div class="wave-progress"><div class="wave-track"><div class="wave-fill" style="width:${((quiz.idx+1)/quiz.questions.length*100)}%"><svg viewBox="0 0 100 14" preserveAspectRatio="none"><path d="M0 7 Q12.5 0 25 7 T50 7 T75 7 T100 7 V14 H0 Z"/></svg></div></div></div>
   <p class="muted">سؤال ${quiz.idx+1} من ${quiz.questions.length} — ${SUBJECTS[quiz.subject]||''}${q.lesson ? ' — درس '+esc(q.lesson) : (q.topic ? ' — '+(q.topic==='geology'?'جيولوجيا':q.topic==='bio'?'أحياء':esc(q.topic)) : '')}</p>
   <h2 style="line-height:1.9">${esc(q.q)}</h2>
-  ${q.image ? `<div class="q-fig"><img src="${esc(q.image)}" alt="شكل السؤال"></div>` : ((FIG_MISSING.has(q.id)||q.has_figure) ? `<div class="fig-missing">⚠️ السؤال ده كان برسمة في الورقة الأصلية، والرسمة مش موجودة في الملفات اللي اتبعتت.</div>` : '')}
+  ${figSrc(q) ? `<div class="q-fig"><img src="${esc(figSrc(q))}" alt="شكل السؤال" onerror="this.closest('.q-fig').style.display='none'"></div>` : ((FIG_MISSING.has(q.id)||q.has_figure) ? `<div class="fig-missing">⚠️ السؤال ده كان برسمة في الورقة الأصلية، والرسمة مش موجودة في الملفات اللي اتبعتت.</div>` : '')}
   ${q.options.map((o,i)=>`<button class="opt ${quiz.answers[quiz.idx]===i?'sel':''}" onclick="answerQ(${i})">${'أبجده'[i]}. ${esc(o)}</button>`).join('')}
   <div class="nav-grid">${quiz.questions.map((_,i)=>`<button class="${quiz.answers[i]!==undefined?'ans':''} ${i===quiz.idx?'cur':''}" onclick="gotoQ(${i})">${i+1}</button>`).join('')}</div>
   <div class="exam-actions">
@@ -274,7 +279,7 @@ function screenResult(){
   ${quiz.results.map((r,i)=>`<div class="review-q ${r.ok?'correct':'wrong'}">
     <b>سؤال ${i+1} — ${r.ok?'✅ صح':'❌ غلط'}</b>
     <p style="margin:8px 0;line-height:1.9">${esc(r.q.q)}</p>
-    ${r.q.image ? `<div class="q-fig"><img src="${esc(r.q.image)}" alt="شكل السؤال"></div>` : (FIG_MISSING.has(r.q.id) ? `<div class="fig-missing">⚠️ السؤال ده كان برسمة في الورقة الأصلية، والرسمة مش موجودة في الملفات اللي اتبعتت.</div>` : '')}
+    ${figSrc(r.q) ? `<div class="q-fig"><img src="${esc(figSrc(r.q))}" alt="شكل السؤال" onerror="this.closest('.q-fig').style.display='none'"></div>` : (FIG_MISSING.has(r.q.id) ? `<div class="fig-missing">⚠️ السؤال ده كان برسمة في الورقة الأصلية، والرسمة مش موجودة في الملفات اللي اتبعتت.</div>` : '')}
     <p>إجابتك: <b>${r.mine===undefined?'— لم تجب —':esc(r.q.options[r.mine])}</b></p>
     <p>الإجابة الصح: <b>${esc(r.q.options[r.q.answer])}</b></p>
     <div class="expl">${esc(r.q.explanation||'لا يوجد تفسير لهذا السؤال.')}</div>
@@ -366,15 +371,17 @@ window.randomModel = ()=>{
   if(!pool.length) return;
   startPaperExam(pool[Math.floor(Math.random()*pool.length)].slug, 'timed');
 };
-window.startModel = (id)=>{
+window.startModel = async (id)=>{
   const m = MODELS.find(x=>x.id===id); if(!m) return;
+  await loadFigs(id);
   startExam({ title:m.title, questions: modelMcq(m), timePerQ: 240, subject:m.subject, source:'model' });
+  if (quiz) screenExam();
 };
 window.showModelEssays = (id)=>{
   const m = MODELS.find(x=>x.id===id); if(!m) return;
   const box=$('#essayBox'); if(!box) return;
   box.innerHTML = `<div class="card"><h3>${esc(m.title)} — الأسئلة المقالية</h3>` + modelEssays(m).map(q=>`<div class="review-q"><b>سؤال ${q.no} — ${q.marks||2} درجات</b>
-    ${q.image?`<div class="q-fig"><img src="${esc(q.image)}" alt="شكل السؤال"></div>`:''}
+    ${figSrc(q)?`<div class="q-fig"><img src="${esc(figSrc(q))}" alt="شكل السؤال" onerror="this.closest('.q-fig').style.display='none'"></div>`:''}
     <p style="line-height:1.9">${esc(q.q)}</p>
     <button class="btn btn-sm" onclick="this.nextElementSibling.classList.remove('hidden')">شوف نموذج الإجابة</button>
     <div class="expl hidden">${esc(q.model_answer||'لا يوجد نموذج إجابة.')}</div></div>`).join('') + `</div>`;
@@ -787,7 +794,7 @@ window.showPaperEssays = (slug)=>{
   box.scrollIntoView({behavior:'smooth'});
 };
 function homeTile(goTo, ic, title, desc, badge){
-  return `<button class="tile" onclick="go('${goTo}')"><span class="ic">${ic}</span><b>${title}</b><span>${desc}</span>${badge?`<span class="tile-badge">${badge}</span>`:''}</button>`;
+  return `<button class="tile" onclick="go('${goTo}')"><span class="ic">${ic}</span><b>${title}${badge?` <span class="tile-badge">${badge}</span>`:''}</b><span>${desc}</span></button>`;
 }
 
 /* ---------- Restored helpers ---------- */
