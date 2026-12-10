@@ -174,10 +174,16 @@
    "bytes": 4029320
   },
   {
-   "file": "bank/phys.json",
+   "file": "bank/phys-p1.json",
    "subject": "phys",
-   "count": 11112,
-   "bytes": 5945076
+   "count": 4101,
+   "bytes": 2814637
+  },
+  {
+   "file": "bank/phys-p2.json",
+   "subject": "phys",
+   "count": 7011,
+   "bytes": 3130440
   },
   {
    "file": "bank/stat_lit.json",
