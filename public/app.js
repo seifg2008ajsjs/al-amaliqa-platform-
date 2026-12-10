@@ -1,5 +1,6 @@
 /* منصة العمالقة التعليمية — واجهة مستقلة، بنك الأسئلة من questions.json */
-const SUBJECTS = { eng:'اللغة الإنجليزية', arabic:'اللغة العربية', bio:'الأحياء', phys:'الفيزياء', chem:'الكيمياء', az_nahw:'النحو والصرف (أزهر)', math_gen:'الرياضيات العامة', geology:'الجيولوجيا', hist:'التاريخ', geo:'الجغرافيا', french:'اللغة الفرنسية', stat_lit:'الإحصاء (أدبي)' };
+const SUBJECTS = { eng:'اللغة الإنجليزية', arabic:'اللغة العربية', bio:'الأحياء', phys:'الفيزياء', chem:'الكيمياء', az_nahw:'النحو (أزهر)', math_gen:'الرياضيات', geology:'الجيولوجيا', hist:'التاريخ', geo:'الجغرافيا', french:'اللغة الفرنسية', stat_lit:'الإحصاء', german:'اللغة الألمانية', az_hadith:'الحديث (أزهر)', az_tawheed:'التوحيد (أزهر)', az_sarf:'الصرف (أزهر)', az_balagha:'البلاغة (أزهر)', az_adab:'الأدب (أزهر)', az_tafseer:'التفسير (أزهر)', az_fiqh_maliki:'الفقه المالكي (أزهر)', az_fiqh_hanafi:'الفقه الحنفي (أزهر)', az_fiqh_shafii:'الفقه الشافعي (أزهر)', az_mawareeth:'المواريث (أزهر)', az_quran:'القرآن الكريم (أزهر)', az_logic:'المنطق (أزهر)', az_glimpse:'معارف أزهرية (لمحة)' };
+const SUBJECT_ICONS = { eng:'🇬🇧', arabic:'ع', bio:'🌿', phys:'⚛️', chem:'🧪', az_nahw:'📖', math_gen:'🔢', geology:'⛰️', hist:'🏛️', geo:'🌍', french:'🇫🇷', stat_lit:'📊', german:'🇩🇪', az_hadith:'📜', az_tawheed:'☪️', az_sarf:'🔤', az_balagha:'✒️', az_adab:'📚', az_tafseer:'📖', az_fiqh_maliki:'⚖️', az_fiqh_hanafi:'⚖️', az_fiqh_shafii:'⚖️', az_mawareeth:'📋', az_quran:'📖', az_logic:'🧠', az_glimpse:'💡' };
 const LS = 'amalqa_v1';
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
@@ -12,9 +13,9 @@ function save(){ localStorage.setItem(LS, JSON.stringify(state)); }
 function def(){ state.profile ||= { name:'', track:'عام', id: 1 }; state.stats ||= { points:0, answered:0, correct:0, streak:0, lastDay:'' }; state.mistakes ||= {}; state.attempts ||= []; state.plan ||= null; state.schedule ||= []; state.chat ||= []; save(); }
 def();
 
-/* ---------- Theme: dark (QuizMaster look) by default, light/dark toggle persisted ---------- */
+/* ---------- Theme: LIGHT by default (new image design), light/dark toggle persisted ---------- */
 function applyTheme(){
-  const t = localStorage.getItem('amalqa-theme') || 'dark';
+  const t = localStorage.getItem('amalqa-theme') || 'light';
   document.documentElement.setAttribute('data-theme', t);
   const b = $('#themeBtn'); if (b) b.textContent = t === 'dark' ? '☀️ الوضع النهاري' : '🌙 الوضع الليلي';
 }
@@ -64,7 +65,7 @@ window.addEventListener('hashchange', render);
 function render(){
   clearInterval(timerInt);
   const s = (location.hash || '#/home').replace('#/','').split('?')[0];
-  const fn = { home:screenHome, quiz:screenQuizBuilder, shamel:screenShamel, models:screenModels, past:screenPast, mistakes:screenMistakes, 'mistake-exam':screenMistakeExam, teacher:screenTeacher, catchup:screenCatchup, essay:screenEssay, ideas:screenIdeas, lesson:screenLesson, summaries:screenSummaries, schedule:screenSchedule, stats:screenStats, leaderboard:screenLeaderboard, profile:screenProfile, exam:screenExam, result:screenResult, books:screenBooks }[s] || screenHome;
+  const fn = { home:screenHome, quiz:screenQuizBuilder, shamel:screenShamel, models:screenModels, past:screenPast, mistakes:screenMistakes, 'mistake-exam':screenMistakeExam, teacher:screenTeacher, catchup:screenCatchup, essay:screenEssay, ideas:screenIdeas, lesson:screenLesson, summaries:screenSummaries, schedule:screenSchedule, stats:screenStats, leaderboard:screenLeaderboard, profile:screenProfile, exam:screenExam, result:screenResult, books:screenBooks, rewards:screenRewards, vocab:screenVocab }[s] || screenHome;
   document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.toggle('on', b.dataset.go === s || (s==='home'&&b.dataset.go==='home')));
   $('#pointsTop').textContent = state.stats.points;
   fn();
@@ -85,8 +86,17 @@ function screenHome(){
     <div class="stat"><b>🔥 ${state.stats.streak}</b><span>أيام متتالية</span></div>
     <div class="stat"><b>${due}</b><span>مراجعة مستحقة</span></div>
   </div>
-  <div class="hero"><h2>ابدأ كويز 🚀</h2><p>مادة وفصل وعدد أسئلة ووقت — وانت بتختار.</p>
-  <button class="btn btn-grad" style="margin-top:12px;background:#fff;color:#111" onclick="go('quiz')">ابدأ الآن ←</button></div>
+  <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b>${BANK.length.toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p></div><div class="hero-art">🎓📚</div></div>
+  <div class="points-card" onclick="go('rewards')"><span class="pc-ic">👤</span><span class="pc-txt">مرحباً يا بطل 👋<br><small>أنت الآن تملك</small></span><b class="pc-points">⭐ ${state.stats.points} نقطة</b><span class="pc-arrow">‹</span></div>
+  <div class="grid3">
+    <button class="tile" onclick="go('quiz')"><span class="ic">🏆</span><b>الاختبارات</b></button>
+    <button class="tile" onclick="go('lesson')"><span class="ic">📖</span><b>المذاكرة</b></button>
+    <button class="tile" onclick="go('models')"><span class="ic">📚</span><b>النماذج</b></button>
+    <button class="tile" onclick="go('rewards')"><span class="ic">🎁</span><b>المكافآت</b></button>
+    <button class="tile" onclick="go('stats')"><span class="ic">📊</span><b>إحصائياتي</b></button>
+    <button class="tile" onclick="go('teacher')"><span class="ic">🎧</span><b>الدعم الفني</b></button>
+  </div>
+  <div class="cta-strip"><span>🚀 <b>استعد لاختبار جديد</b><br><small>اختبار على الفصل الأول</small></span><button class="btn btn-grad" onclick="go('quiz')">ابدأ الآن ‹</button></div>
   <div class="section-label">الاختبار</div>
   <div class="grid2">
     <button class="tile" onclick="go('shamel')"><span class="ic">🏆</span><b>الشوامل</b><span>شامل لكل مادة، وتهيئة قبل الشامل</span></button>
@@ -418,6 +428,32 @@ function screenBooks(){
   ${['الامتحان','مندليف','التفوق','كيان','المعاصر','سلاح التلميذ'].map(b=>`<div class="list-row"><div><b>${b}</b><br><span>فهرس — المحتوى يضاف لاحقاً</span></div><button class="btn btn-sm btn-ghost" onclick="go('lesson')">الدروس</button></div>`).join('')}`;
 }
 
+
+/* ---------- المكافآت (من تصميم الصورة: قواعد النقاط) ---------- */
+function screenRewards(){
+  app.innerHTML = `<h1>المكافآت 🎁</h1>
+  <div class="hero"><div><h2>اجمع النقاط</h2><p>واحصل على مكافآت رائعة</p></div><div class="hero-art">🎁</div></div>
+  <div class="card"><p>رصيدك الحالي</p><div class="score-big">⭐ ${state.stats.points} <small>نقطة</small></div>
+  <p class="muted">كل إجابة صحيحة في أي اختبار = 10 نقاط. النقاط بتتحسب من محاولاتك المحفوظة على جهازك.</p></div>
+  <h3>طرق الحصول على النقاط:</h3>
+  <div class="list-row"><div><b>حل اختبار</b></div><span class="points-plus">+50 ⭐</span></div>
+  <div class="list-row"><div><b>المذاكرة اليومية</b></div><span class="points-plus">+25 ⭐</span></div>
+  <div class="list-row"><div><b>دعوة صديق</b></div><span class="points-plus">+100 ⭐</span></div>
+  <p class="muted">المكافآت (+50 / +25 / +100) قواعد المنصة المعروضة في التصميم؛ التفعيل الكامل للمكافآت اليومية والدعوات بيتم من لوحة المطور بعد ربط قاعدة البيانات.</p>
+  <button class="btn btn-grad btn-block" onclick="go('quiz')">حل اختبار واجمع نقاط ←</button>`;
+}
+
+/* ---------- تسميع كلمات (تدريب من بنك أسئلة اللغات الحقيقي) ---------- */
+function screenVocab(){
+  app.innerHTML = `<h1>تسميع كلمات 🔤</h1><p class="muted">تدرّب على مفردات اللغات من أسئلة البنك الحقيقية — اختار اللغة وابدأ 10 أسئلة.</p>
+  ${[['eng','اللغة الإنجليزية'],['french','اللغة الفرنسية'],['german','اللغة الألمانية']].map(([s,l])=>`<div class="list-row"><div><b>${SUBJECT_ICONS[s]} ${l}</b><br><span>${BANK.filter(q=>q.subject===s).length} سؤال في البنك</span></div><button class="btn btn-sm" onclick="startVocab('${s}')">ابدأ</button></div>`).join('')}`;
+}
+window.startVocab = (s)=>{
+  const pool = BANK.filter(q=>q.subject===s && q.type==='mcq');
+  if(!pool.length) return alert('مفيش أسئلة في اللغة دي.');
+  startExam({ title:`تسميع كلمات — ${SUBJECTS[s]}`, questions: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), timePerQ: 30, subject: s, source:'vocab' });
+};
+
 /* ---------- جدول / إحصائيات / ترتيب / ملف ---------- */
 function screenSchedule(){
   const days=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
@@ -440,9 +476,13 @@ function screenStats(){
 }
 function screenLeaderboard(){
   app.innerHTML = `<h1>لوحة الشرف 🏆</h1><p class="muted">ترتيبك بين الطلاب.</p>
-  <div class="card"><div class="score-big">🥇 ${esc(state.profile.name||'—')}</div><p style="text-align:center" class="muted">${state.stats.points} نقطة — ${state.stats.correct} إجابة صحيحة</p>
-  <p class="muted">الترتيب المشترك بين كل الطلاب بيظهر بعد النشر، لما تتربط قاعدة البيانات (Postgres) في Altare — دلوقتي الترتيب محفوظ على جهازك.</p></div>
-  <div class="list-row"><div><b>1 — ${esc(state.profile.name||'أنت')}</b><br><span>${state.stats.points} نقطة</span></div><span>🥇</span></div>`;
+  <div class="podium">
+    <div class="podium-col second"><span class="podium-medal">🥈</span><b>—</b><span>— نقطة</span></div>
+    <div class="podium-col first"><span class="podium-medal">🥇</span><b>${esc(state.profile.name||'أنت')}</b><span>${state.stats.points} نقطة</span></div>
+    <div class="podium-col third"><span class="podium-medal">🥉</span><b>—</b><span>— نقطة</span></div>
+  </div>
+  <div class="list-row"><div><b>1 — ${esc(state.profile.name||'أنت')}</b><br><span>${state.stats.points} نقطة — ${state.stats.correct} إجابة صحيحة</span></div><span>🥇</span></div>
+  <div class="card"><p class="muted">الترتيب المشترك بين كل الطلاب بيظهر بعد النشر، لما تتربط قاعدة البيانات (Postgres) في Altare — دلوقتي الترتيب محفوظ على جهازك، ومفيش أسماء طلاب تانية معروضة لأنها مش بيانات حقيقية.</p></div>`;
 }
 function screenProfile(){
   app.innerHTML = `<h1>الملف الشخصي 👤</h1><div class="card">
@@ -458,13 +498,19 @@ function screenProfile(){
 async function boot(){
   try{
     const res = await fetch('/api/health'); const h = await res.json();
-    if (h.bankTotal && h.bankTotal !== 10404) console.warn('bank total from server:', h.bankTotal);
+    if (h.bankTotal && h.bankTotal !== 104505) console.warn('bank total from server:', h.bankTotal);
   }catch(e){ /* server health optional on static preview */ }
   try{
-    BANK = await (await fetch('/questions.json')).json();
+    const idx = await (await fetch('/bank/index.json')).json();
+    const parts = await Promise.all(idx.shards.map(sh => fetch('/'+sh.file).then(r => r.json())));
+    BANK = parts.flat();
+    if (BANK.length !== idx.total) console.warn('[amalqa] shard total mismatch:', BANK.length, 'vs index', idx.total);
   }catch(e){
-    app.innerHTML = '<div class="card"><h1>تعذر تحميل بنك الأسئلة</h1><p>ملف questions.json مش موجود. تأكد من تشغيل `npm run build` قبل النشر.</p></div>';
-    return;
+    try { BANK = await (await fetch('/questions.json')).json(); }
+    catch(e2){
+      app.innerHTML = '<div class="card"><h1>تعذر تحميل بنك الأسئلة</h1><p>ملفات البنك (bank/index.json) مش موجودة. تأكد من تشغيل `npm run build` قبل النشر.</p></div>';
+      return;
+    }
   }
   BANK.forEach(q=>BY_ID[q.id]=q);
   // Real ministry model exams (separate collection — never mixed into the bank)
@@ -475,7 +521,7 @@ async function boot(){
     console.log('[amalqa] model exams loaded:', MODELS.length, 'models,', MODELS.reduce((n,m)=>n+m.questions.length,0), 'questions');
   }catch(e){ console.warn('[amalqa] model_exams.json not found — models section will be empty'); }
   console.log('[amalqa] bank loaded:', BANK.length);
-  if (BANK.length === 0) { app.innerHTML = '<div class="card"><h1>بنك الأسئلة فاضي</h1><p>دي مشكلة — البنك لازم يكون 10404 سؤال. لا تبدأ مزامنة فاضية.</p></div>'; return; }
+  if (BANK.length === 0) { app.innerHTML = '<div class="card"><h1>بنك الأسئلة فاضي</h1><p>دي مشكلة — البنك لازم يكون 104505 سؤال. لا تبدأ مزامنة فاضية.</p></div>'; return; }
   render();
 }
 boot();

@@ -9,22 +9,38 @@ const PUBLIC = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 
-// ---------- Question bank: bundled file, NEVER wiped ----------
-// The bank is seeded from the bundled questions.json on every boot.
-// A redeploy must never reset it to zero: we never delete, never
-// accept an "empty full resync", and never wipe on a sync signal.
-const BANK_PATH = fs.existsSync(path.join(DIST, 'questions.json'))
-  ? path.join(DIST, 'questions.json')
-  : path.join(PUBLIC, 'questions.json');
-
+// ---------- Question bank: sharded by subject, NEVER wiped ----------
+// The bank lives in public/bank/index.json + one JSON shard per subject
+// (26 shards, 104,505 questions total, each file < 6 MB so it fits GitHub's
+// 25 MB per-file limit). It is loaded from the bundled files on every boot.
+// A redeploy must never reset it to zero: we never delete, never accept an
+// "empty full resync", and never wipe on a sync signal.
+function loadBank() {
+  const base = fs.existsSync(path.join(DIST, 'bank', 'index.json')) ? path.join(DIST, 'bank') : path.join(PUBLIC, 'bank');
+  const idx = JSON.parse(fs.readFileSync(path.join(base, 'index.json'), 'utf-8'));
+  const list = [];
+  for (const sh of idx.shards) {
+    const arr = JSON.parse(fs.readFileSync(path.join(base, path.basename(sh.file)), 'utf-8'));
+    list.push(...arr);
+  }
+  return { list, total: idx.total };
+}
 let bank = [];
 let bankBySubject = {};
 try {
-  bank = JSON.parse(fs.readFileSync(BANK_PATH, 'utf-8'));
+  const loaded = loadBank();
+  bank = loaded.list;
   for (const q of bank) bankBySubject[q.subject] = (bankBySubject[q.subject] || 0) + 1;
-  console.log(`[bank] loaded ${bank.length} questions from bundled file`);
+  console.log(`[bank] loaded ${bank.length} questions from ${Object.keys(bankBySubject).length} subject shards`);
+  if (bank.length !== 104505) console.warn(`[bank] WARNING: expected 104505 questions, found ${bank.length}`);
 } catch (e) {
-  console.error('[bank] FAILED to load bundled questions:', e.message);
+  console.error('[bank] FAILED to load bundled shards, trying legacy questions.json:', e.message);
+  try {
+    const LEGACY = fs.existsSync(path.join(DIST, 'questions.json')) ? path.join(DIST, 'questions.json') : path.join(PUBLIC, 'questions.json');
+    bank = JSON.parse(fs.readFileSync(LEGACY, 'utf-8'));
+    for (const q of bank) bankBySubject[q.subject] = (bankBySubject[q.subject] || 0) + 1;
+    console.log(`[bank] loaded ${bank.length} questions from legacy questions.json`);
+  } catch (e2) { console.error('[bank] FAILED to load any bank:', e2.message); }
 }
 
 // ---------- Real ministry model exams (separate file, never mixed into the bank) ----------
