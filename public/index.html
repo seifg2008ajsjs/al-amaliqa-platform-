@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#070512">
+<meta name="theme-color" content="#121212">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>منصة العمالقة التعليمية 2027 — عام وأزهر</title>
-<link rel="stylesheet" href="/styles.css?v=20261211a">
+<link rel="stylesheet" href="/styles.css?v=20261211b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -24,7 +24,13 @@
   <button class="float-btn" id="floatSupport">💬 الدعم الفني هنا</button>
   <button class="float-btn" id="floatBot">🤖 البوت</button>
 </div>
+<nav class="bottom-nav" id="bottomNav" style="display:none">
+  <button data-nav="home" onclick="go('home')"><span class="bn-ic">🏠</span>الرئيسية</button>
+  <button data-nav="quiz" onclick="go('quiz')"><span class="bn-ic">✏️</span>كويز</button>
+  <button data-nav="models" onclick="go('models')"><span class="bn-ic">📚</span>النماذج</button>
+  <button data-nav="profile" onclick="go('profile')"><span class="bn-ic">👤</span>حسابي</button>
+</nav>
 <div id="printArea" class="print-area"></div>
-<script src="/app.js?v=20261211a"></script>
+<script src="/app.js?v=20261211b"></script>
 </body>
 </html>

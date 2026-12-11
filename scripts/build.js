@@ -28,6 +28,10 @@ const ls = JSON.parse(fs.readFileSync(path.join(dist, 'lessons.json'), 'utf-8'))
 const es = JSON.parse(fs.readFileSync(path.join(dist, 'essays.json'), 'utf-8'));
 const vc = JSON.parse(fs.readFileSync(path.join(dist, 'vocab.json'), 'utf-8'));
 console.log(`[build] paper models: ${pm.total_groups} papers, ${pm.total_questions} questions; past exams: ${pe.total_groups} papers, ${pe.total_questions} questions; lessons: ${ls.total}; essays: ${es.length}; vocab: ${vc.length}`);
-if (pm.total_groups !== 61 || pe.total_groups !== 67) console.warn('[build] WARNING: expected 61 model papers / 67 exam papers');
+// Models / past exams are INTENTIONALLY empty since 2026-12-11 — the old
+// generated/paper models were removed and the sections show an honest
+// empty state until Seif sends the new model/past-exam files for cropping.
+// Do NOT warn about 0 here; warn only if a file is malformed.
 if (es.length !== 3194 || vc.length !== 1160) console.warn('[build] WARNING: expected 3194 essays / 1160 vocab words');
-if (mj.models.length !== 19 || mq !== 874) console.warn(`[build] WARNING: expected 19 models / 874 questions, found ${mj.models.length} / ${mq}`);
+if (mj.models.length === 0 && mq === 0) console.log('[build] model exams intentionally empty (0 models) — awaiting new files from Seif');
+if (pm.total_groups === 0 && pe.total_groups === 0) console.log('[build] paper models / past exams intentionally empty (0 papers) — awaiting new files from Seif');

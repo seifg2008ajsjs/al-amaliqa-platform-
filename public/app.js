@@ -11,7 +11,7 @@ const $ = (s) => document.querySelector(s);
    load shards in the background (2 at a time) and on demand per subject.
    Every asset fetch carries ?v=APP_VERSION so a phone never serves a
    stale index.html/app.js after a deploy. Bump APP_VERSION on each deploy. */
-const APP_VERSION = '20261211a';
+const APP_VERSION = '20261211b';
 const vurl = p => p + (p.includes('?') ? '&' : '?') + 'v=' + APP_VERSION;
 let BANK_INDEX = null; let BANK_TOTAL = 0;
 let LOADED_SHARDS = new Set(); const SHARD_PROMISES = {};
@@ -138,6 +138,13 @@ function render(){
   if (s !== 'home' && state.profile.name) app.insertAdjacentHTML('afterbegin', backLink());
   const fb = $('#floatBtns');
   if (fb) { fb.style.display = (s==='exam'||s==='result') ? 'none' : (state.profile.name ? 'flex' : 'none'); const fs=$('#floatSupport'), fbo=$('#floatBot'); if(fs) fs.style.display = state.profile.showSupport===false ? 'none' : ''; if(fbo) fbo.style.display = state.profile.showBot===false ? 'none' : ''; }
+  const bn = $('#bottomNav');
+  if (bn) {
+    const hideNav = (s==='exam'||s==='result'||!state.profile.name);
+    bn.style.display = hideNav ? 'none' : 'flex';
+    const navMap = { home:'home', quiz:'quiz', shamel:'quiz', models:'models', past:'models', profile:'profile', stats:'profile', rewards:'profile', leaderboard:'profile' };
+    bn.querySelectorAll('button').forEach(b=>b.classList.toggle('on', navMap[s]===b.dataset.nav));
+  }
   animateCounters();
   window.scrollTo(0,0);
 }
@@ -160,7 +167,7 @@ function screenHome(){
   </div>
   <button class="btn btn-grad btn-block cta-main" onclick="go('quiz')">ابدأ كويز — مادة وفصل وعدد أسئلة ووقت <span class="cta-chev">‹</span></button>
   <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p>
-  <div class="hero-stats"><div><b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b>سؤال</div><div><b>${Object.keys(SUBJECTS).length}</b>مادة</div><div><b>19</b>نموذج وزاري</div></div></div><div class="hero-art">🎓📚</div></div>
+  <div class="hero-stats"><div><b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b>سؤال</div><div><b>${Object.keys(SUBJECTS).length}</b>مادة</div><div><b>${MODELS.length + PAPERS_MODELS.length + PAPERS_EXAMS.length}</b>نموذج — هتتضاف قريب</div></div></div><div class="hero-art">🎓📚</div></div>
   <div class="points-card" onclick="go('rewards')"><span class="pc-ic">👤</span><span class="pc-txt">مرحباً يا بطل 👋<br><small>أنت الآن تملك</small></span><b class="pc-points">⭐ ${state.stats.points} نقطة</b><span class="pc-arrow">‹</span></div>
   <div class="section-label">اختبار</div>
   <div class="grid2">
@@ -295,7 +302,7 @@ function animateCounters(){
 }
 function confettiBurst(){
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const colors=['#7c3aed','#a855f7','#f59e0b','#58cc02','#1cb0f6'];
+  const colors=['#0095F6','#58CC02','#FFC800','#FF9600','#FF4B4B'];
   const box=document.createElement('div'); box.className='confetti';
   for(let i=0;i<48;i++){ const c=document.createElement('i');
     c.style.cssText=`right:${Math.random()*100}%;background:${colors[i%colors.length]};animation-delay:${(Math.random()*.5).toFixed(2)}s;transform:rotate(${Math.random()*360}deg)`;
@@ -409,20 +416,21 @@ window.printShamel = async ()=>{
   setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('printing'), 500); }, 50);
 };
 
-/* ---------- النماذج الاسترشادية — 19 نموذج وزاري + نماذج الأوراق ---------- */
+/* ---------- النماذج الاسترشادية — نماذج الوزارة + نماذج الأوراق (فارغة حالياً، بانتظار ملفات جديدة) ---------- */
 let mf = { subject:'all', imagesOnly:false };
 function screenModels(){
   const withImg = m => m.questions.some(q=>q.image);
   const paperList = PAPERS_MODELS.filter(m => (mf.subject==='all' || m.key===mf.subject) && (!mf.imagesOnly || m.figs>0));
   const subjects = [...new Set(PAPERS_MODELS.map(m=>m.key))];
   const subjName = k => (PAPERS_MODELS.find(m=>m.key===k)||{}).subject || SUBJECTS[k] || k;
+  const emptyModels = `<div class="card"><div class="empty-state"><span class="empty-art">📚</span><h3>لسه مفيش نماذج مضافة — هتتضاف قريب</h3><p>النماذج الاسترشادية لسه متضافتش. ابعت ملفات النماذج الجديدة (PDF أو صور) وهنقصّها ونضيفها هنا كاملة بأسئلتها وصورها.</p></div></div>`;
   app.innerHTML = `<h1>النماذج الاسترشادية</h1><p class="muted">أوراق كاملة زي ما جت من الوزارة، بأسئلتها وصورها.</p>
-  <h3>نماذج الوزارة الرسمية — 19 نموذج</h3>
-  <p class="muted">نماذج وزارية رسمية كاملة — ${MODELS.length} نموذج (10 أحياء + 9 كيمياء)، 46 سؤال لكل نموذج، بالصور والإجابات الرسمية. الامتحان الموقوت بيشمل الـ 44 سؤال الاختياري (180 دقيقة)، والأسئلة المقالية معروضة مع نموذج إجابتها.</p>
-  ${MODELS.length ? MODELS.map(m=>{ const imgs=m.questions.filter(q=>q.image).length; return `<div class="model-card" onclick="startModel('${m.id}')">${subjAvatar(m.subject, avatarLetter(SUBJECTS[m.subject]||m.subject))}<div class="model-txt"><b>${esc(m.title)}</b><span class="badge">كتاب الوزارة</span><span>46 سؤال (44 اختياري + 2 مقالي) — 180 دقيقة — 📷 ${imgs} رسمة</span></div><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="event.stopPropagation();startModel('${m.id}')">ابدأ النموذج</button><button class="btn btn-sm btn-ghost" onclick="event.stopPropagation();showModelEssays('${m.id}')">المقالي</button></div></div>`; }).join('') : '<div class="card"><p>لسه مفيش نماذج وزارية مضافة.</p></div>'}
-  <div id="essayBox"></div>
+  <h3>نماذج الوزارة الرسمية — ${MODELS.length} نموذج</h3>
+  ${MODELS.length ? `<p class="muted">نماذج وزارية رسمية كاملة — ${MODELS.length} نموذج، بالصور والإجابات الرسمية. الامتحان الموقوت بيشمل الأسئلة الاختيارية، والأسئلة المقالية معروضة مع نموذج إجابتها.</p>
+  ${MODELS.map(m=>{ const imgs=m.questions.filter(q=>q.image).length; return `<div class="model-card" onclick="startModel('${m.id}')">${subjAvatar(m.subject, avatarLetter(SUBJECTS[m.subject]||m.subject))}<div class="model-txt"><b>${esc(m.title)}</b><span class="badge">كتاب الوزارة</span><span>${m.questions.length} سؤال — 📷 ${imgs} رسمة</span></div><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="event.stopPropagation();startModel('${m.id}')">ابدأ النموذج</button><button class="btn btn-sm btn-ghost" onclick="event.stopPropagation();showModelEssays('${m.id}')">المقالي</button></div></div>`; }).join('')}
+  <div id="essayBox"></div>` : emptyModels}
   <h3>نماذج استرشادية من الأوراق — ${PAPERS_MODELS.length} نموذج (${PAPERS_MODELS.reduce((n,m)=>n+m.questions.length,0).toLocaleString('en')} سؤال)</h3>
-  <div class="chips">
+  ${PAPERS_MODELS.length ? `<div class="chips">
     <button class="chip ${mf.subject==='all'?'on':''}" onclick="setMf('subject','all')">كل المواد</button>
     ${subjects.map(k=>`<button class="chip ${mf.subject===k?'on':''}" onclick="setMf('subject','${k}')">${esc(subjName(k))}</button>`).join('')}
     <button class="chip ${mf.imagesOnly?'on':''}" onclick="setMf('imagesOnly',!mf.imagesOnly)">📷 عرض النماذج اللي فيها صور بس</button>
@@ -430,7 +438,7 @@ function screenModels(){
   <button class="btn btn-grad" onclick="randomModel()">🎲 عشوائي</button>
   <p class="muted" style="margin-top:10px">${paperList.length} نموذج معروض من ${PAPERS_MODELS.length}</p>
   ${paperList.map(m=>{ return `<div class="model-card" onclick="startPaperExam('${m.slug}','timed')">${subjAvatar(m.key, avatarLetter(m.subject))}<div class="model-txt"><b>${esc(m.subject)} — ${esc(m.name)}</b><span class="badge">استرشادي</span><span>${m.total||m.questions.length} سؤال${m.figs?` — 📷 ${m.figs} رسمة`:''}${m.essay?` — ${m.essay} مقالي`:''}</span></div><span class="model-count"><b>${m.total||m.questions.length}</b>سؤال</span></div>`; }).join('') || '<div class="card"><p>مفيش نماذج مطابقة للفلتر ده.</p></div>'}
-  <p class="muted" style="margin-top:10px">المصدر: نماذج الوزارة الاسترشادية الرسمية 2026 (حقوق النشر لوزارة التربية والتعليم والتعليم الفني)؛ الإجابات: موقع الدكتور محمد رزق التعليمي. الأسئلة اللي كان لها رسمة في الورقة الأصلية والرسمة مش موجودة في الملفات بتظهر عليها ملاحظة بدل الصورة.</p>`;
+  <p class="muted" style="margin-top:10px">المصدر: نماذج الوزارة الاسترشادية الرسمية 2026 (حقوق النشر لوزارة التربية والتعليم والتعليم الفني)؛ الإجابات: موقع الدكتور محمد رزق التعليمي. الأسئلة اللي كان لها رسمة في الورقة الأصلية والرسمة مش موجودة في الملفات بتظهر عليها ملاحظة بدل الصورة.</p>` : emptyModels}`;
 }
 window.setMf = (k,v)=>{ mf[k]=v; render(); };
 window.randomModel = ()=>{
@@ -459,7 +467,7 @@ window.showModelEssays = (id)=>{
 let pf = { subject:'all' };
 function screenPast(){
   if(!PAPERS_EXAMS.length){
-    app.innerHTML = `<h1>امتحانات السنين السابقة</h1><div class="card"><p>لسه مفيش أوراق رسمية مضافة. لما تتبعت أوراق السنين ببياناتها هتتضاف هنا كأوراق حقيقية.</p><button class="btn btn-grad" onclick="go('models')">فتح النماذج الاسترشادية</button></div>`;
+    app.innerHTML = `<h1>امتحانات السنين السابقة</h1><div class="card"><div class="empty-state"><span class="empty-art">🗓️</span><h3>لسه مفيش نماذج مضافة — هتتضاف قريب</h3><p>امتحانات السنين السابقة لسه متضافتش. ابعت أوراق السنين وهنضيفها هنا كاملة بأسئلتها وصورها.</p></div></div><button class="btn btn-grad" onclick="go('home')">رجوع للرئيسية</button>`;
     return;
   }
   const subjects = [...new Set(PAPERS_EXAMS.map(m=>m.subject))];
@@ -678,7 +686,7 @@ function screenRewards(){
   app.innerHTML = `<h1>المكافآت 🎁</h1>
   <div class="hero"><div><h2>اجمع النقاط</h2><p>واحصل على مكافآت رائعة</p></div><div class="hero-art">🎁</div></div>
   <div class="card"><p>رصيدك الحالي</p><div class="ring-wrap">
-  <svg class="ring" viewBox="0 0 96 96"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
+  <svg class="ring" viewBox="0 0 96 96"><defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0095F6"/><stop offset="1" stop-color="#FFC800"/></linearGradient></defs>
   <circle class="ring-bg" cx="48" cy="48" r="40"/><circle class="ring-fg" cx="48" cy="48" r="40" stroke-dasharray="251.3" stroke-dashoffset="${(251.3*(1-Math.min(1,state.stats.points/5000))).toFixed(1)}"/></svg>
   <div class="ring-label"><b>⭐ ${state.stats.points}</b><p class="muted">نقطة — ${Math.max(0,5000-state.stats.points).toLocaleString('en')} نقطة للوصول إلى 5000</p></div></div>
   <p class="muted">كل إجابة صحيحة في أي اختبار = 10 نقاط. النقاط بتتحسب من محاولاتك المحفوظة على جهازك.</p></div>
@@ -865,7 +873,7 @@ window.showPaperEssays = (slug)=>{
   box.scrollIntoView({behavior:'smooth'});
 };
 function homeTile(goTo, ic, title, desc, badge){
-  return `<button class="tile" onclick="go('${goTo}')"><span class="ic">${ic}</span><b>${title}${badge?` <span class="tile-badge">${badge}</span>`:''}</b><span>${desc}</span></button>`;
+  return `<button class="tile" onclick="go('${goTo}')"><span class="ic">${ic}</span><span class="tile-txt"><b>${title}${badge?` <span class="tile-badge">${badge}</span>`:''}</b><span>${desc}</span></span><span class="tile-chev">‹</span></button>`;
 }
 
 /* ---------- Restored helpers ---------- */
