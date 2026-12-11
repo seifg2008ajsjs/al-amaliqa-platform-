@@ -16,7 +16,7 @@ const $ = (s) => document.querySelector(s);
    immutable 1-year cache headers, so a second visit reuses the shards
    already on the phone and downloads nothing again. Bump APP_VERSION
    on each deploy (it also busts the shard cache once, on purpose). */
-const APP_VERSION = '20261211e';
+const APP_VERSION = '20261211f';
 const vurl = p => p + (p.includes('?') ? '&' : '?') + 'v=' + APP_VERSION;
 let BANK_INDEX = null; let BANK_TOTAL = 0;
 let LOADED_SHARDS = new Set(); const SHARD_PROMISES = {};
@@ -166,12 +166,25 @@ function render(){
   if (bn) {
     const hideNav = (s==='exam'||s==='result'||!state.profile.name);
     bn.style.display = hideNav ? 'none' : 'flex';
-    const navMap = { home:'home', quiz:'quiz', shamel:'quiz', models:'models', past:'models', profile:'profile', stats:'profile', rewards:'profile', leaderboard:'profile' };
+    const navMap = { home:'home', quiz:'quiz', shamel:'quiz', lesson:'quiz', models:'models', past:'models', profile:'profile', stats:'profile', rewards:'profile', leaderboard:'profile', schedule:'schedule', books:'books' };
     bn.querySelectorAll('button').forEach(b=>b.classList.toggle('on', navMap[s]===b.dataset.nav));
   }
   animateCounters();
   window.scrollTo(0,0);
 }
+
+/* ---------- v20261211f home: subject quick-quiz + search/notifs/messages ---------- */
+const HOME_SUBJECTS = [['chem','🧪'],['eng','🇬🇧'],['phys','⚛️'],['arabic','📖'],['bio','🌿'],['french','🇫🇷'],['math_gen','🔢'],['geology','⛰️']];
+window.startSubjectQuiz = async (s)=>{
+  app.innerHTML = `<div class="loading">⏳ جارٍ تحميل أسئلة المادة…</div>`;
+  await ensureSubject(s);
+  const pool = BANK.filter(q=>q.subject===s && q.type==='mcq');
+  if(!pool.length){ render(); return alert('مفيش أسئلة للمادة دي لسه.'); }
+  startExam({ title: SUBJECTS[s]+' — اختبار سريع', questions: seededPick(pool, Math.min(10,pool.length), Date.now()%100000), timePerQ:60, subject:s });
+};
+window.toggleHomeSearch = ()=>{ const r=document.getElementById('homeSearchRow'); if(!r) return; r.classList.toggle('hidden'); const i=document.getElementById('homeSearchInput'); if(i && !r.classList.contains('hidden')) i.focus(); };
+window.filterHomeSearch = (v)=>{ const q=(v||'').trim(); document.querySelectorAll('.subj-card').forEach(c=>{ c.style.display = (!q || (c.dataset.name||'').includes(q)) ? '' : 'none'; }); document.querySelectorAll('.tile').forEach(t=>{ t.style.display = (!q || t.textContent.includes(q)) ? '' : 'none'; }); };
+window.openMessages = ()=>{ const u=state.profile.botUrl; if(u) window.open(u,'_blank'); else alert('حط رابط البوت من الملف الشخصي الأول (الإعدادات ← رابط البوت).'); };
 
 /* ---------- Welcome / Home ---------- */
 function screenHome(){
@@ -185,7 +198,12 @@ function screenHome(){
   const weekAgo = addDays(today,-7);
   const weekPoints = state.attempts.filter(a=>a.date>=weekAgo).reduce((n,a)=>n+(a.points||0),0);
   const dailyGoal = 5;
-  const last7 = Array.from({length:7},(_,i)=>{ const d=addDays(today,-6+i); return { d, hit: state.attempts.some(a=>a.date===d) }; });
+  const AR_DAYS = ['س','ح','ن','ث','ر','خ','ج']; /* سبت..جمعة */
+  const weekDays = Array.from({length:7},(_,i)=>{ const d=addDays(today,-6+i); const n=state.attempts.filter(a=>a.date===d).reduce((x,a)=>x+a.total,0); return { d, n, letter: AR_DAYS[(new Date(d).getDay()+1)%7], isToday: d===today }; });
+  const weekMax = Math.max(1, ...weekDays.map(x=>x.n));
+  const weekTotal = weekDays.reduce((x,y)=>x+y.n,0);
+  const subjIdx = (BANK_INDEX && BANK_INDEX.subjects) || {};
+  const subjCards = HOME_SUBJECTS.filter(([k])=>subjIdx[k]).map(([k,ic])=>`<button class="subj-card" data-name="${SUBJECTS[k]}" onclick="startSubjectQuiz('${k}')"><span class="sc-ic">${ic}</span><span class="sc-txt"><b>${SUBJECTS[k]}</b><small>${subjIdx[k].toLocaleString('en')} سؤال</small></span></button>`).join('');
   const goalPct = Math.min(100, Math.round(answeredToday/dailyGoal*100));
   const trackLabel = state.profile.track==='أزهر' ? 'ثانوية أزهرية' : 'ثانوية عامة';
   app.innerHTML = `
@@ -196,13 +214,33 @@ function screenHome(){
     <p class="hero-sub">بنك أسئلة فيه <b data-bank-total>${total}</b> سؤال — اختبارات ومراجعة ومذاكرة في مكان واحد.</p>
     <p class="hero-points"><span class="hp-star">⭐</span> أنت الآن تملك <b data-count="${state.stats.points}">0</b> نقطة <span class="hp-chev">‹</span></p>
   </div>
+  <div class="home-tools">
+    <button class="tool-btn" onclick="toggleHomeSearch()" aria-label="بحث">🔍</button>
+    <button class="tool-btn" onclick="go('mistakes')" aria-label="الإشعارات">🔔${due?`<span class="tool-badge">${due}</span>`:''}</button>
+    <button class="tool-btn" onclick="openMessages()" aria-label="الرسائل">💬</button>
+  </div>
+  <div class="home-search hidden" id="homeSearchRow"><input id="homeSearchInput" type="search" placeholder="دوّر على مادة أو قسم…" oninput="filterHomeSearch(this.value)"></div>
+  <div class="week-card">
+    <div class="wk-head"><span class="wk-title">📊 أسبوعك</span><button class="wk-link" onclick="go('stats')">تقدّمك ←</button></div>
+    <h3 class="wk-big">يلا نبدأ أسبوعك</h3>
+    <p class="wk-sub">${weekTotal>0 ? `حللت <b>${weekTotal}</b> سؤال الأسبوع ده — كمّل السلسلة 🔥` : 'أول درس أو جلسة تركيز هتظهر هنا على طول'}</p>
+    <div class="wk-bars">${weekDays.map(x=>`<div class="wk-col"><div class="wk-bar ${x.n?'filled':''}" style="height:${x.n?Math.max(24,Math.round(x.n/weekMax*100)):14}%"></div><span class="wk-day ${x.isToday?'today':''}">${x.letter}</span></div>`).join('')}</div>
+  </div>
+  <div class="pill-row">
+    <button class="hpill" onclick="go('quiz')">📚 موادي</button>
+    <button class="hpill" onclick="go('books')">📖 المكتبة</button>
+    <button class="hpill" onclick="go('lesson')">🎓 كورساتي</button>
+    <button class="hpill" onclick="go('summaries')">📘 ملخصاتي</button>
+    <button class="hpill" onclick="go('catchup')">🗓️ مذاكرتي</button>
+  </div>
+  <div class="section-label">موادي</div>
+  <div class="subj-grid">${subjCards}</div>
   <div class="stats stats-home">
     <div class="stat"><b data-count="${state.stats.points}">0</b><span>نقطة</span></div>
     <div class="stat"><b data-count="${acc}">0</b><span>% نسبة الصح</span></div>
     <div class="stat"><b class="streak"><span class="streak-flame">🔥</span> ${state.stats.streak}</b><span>أيام متتالية</span></div>
     <div class="stat"><b data-count="${due}">0</b><span>مراجعة مستحقة</span></div>
   </div>
-  <div class="streak-dots" title="سلسلة آخر 7 أيام">${last7.map(x=>`<span class="sdot ${x.hit?'hit':''}"></span>`).join('')}<span>سلسلة آخر 7 أيام</span></div>
   <div class="rank-line"><span>${trackLabel} — ترتيبك <b class="rank-num">#1</b></span><span>نقاط الأسبوع <b>${weekPoints}</b></span><span>هدف اليوم <b>${answeredToday}/${dailyGoal}</b></span></div>
   <div class="goal-bar"><i style="width:${goalPct}%"></i></div>
   <button class="quiz-hero-card" onclick="go('quiz')"><span class="qhc-txt"><b>ابدأ كويز</b><small>مادة وفصل وعدد أسئلة ووقت — اختار اللي يناسبك</small></span><span class="qhc-ic">📝</span><span class="qhc-chev">‹</span></button>
