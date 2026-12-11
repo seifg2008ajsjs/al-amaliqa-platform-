@@ -11,7 +11,7 @@ const $ = (s) => document.querySelector(s);
    load shards in the background (2 at a time) and on demand per subject.
    Every asset fetch carries ?v=APP_VERSION so a phone never serves a
    stale index.html/app.js after a deploy. Bump APP_VERSION on each deploy. */
-const APP_VERSION = '20261211b';
+const APP_VERSION = '20261211c';
 const vurl = p => p + (p.includes('?') ? '&' : '?') + 'v=' + APP_VERSION;
 let BANK_INDEX = null; let BANK_TOTAL = 0;
 let LOADED_SHARDS = new Set(); const SHARD_PROMISES = {};
@@ -82,7 +82,7 @@ def();
 function applyTheme(){
   const t = localStorage.getItem('amalqa-theme') || 'dark';
   document.documentElement.setAttribute('data-theme', t);
-  const b = $('#themeBtn'); if (b) b.textContent = '◐';
+  const b = $('#themeBtn'); if (b) b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0095F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>';
 }
 $('#themeBtn').onclick = () => {
   const cur = document.documentElement.getAttribute('data-theme');
@@ -155,20 +155,32 @@ function screenHome(){
   const due = Object.values(state.mistakes).filter(m => m.next <= todayStr()).length;
   const wrongs = Object.keys(state.mistakes).length;
   const acc = state.stats.answered ? Math.round(state.stats.correct/state.stats.answered*100) : 0;
+  const total = (BANK_TOTAL||BANK.length).toLocaleString('en');
+  const today = todayStr();
+  const answeredToday = state.attempts.filter(a=>a.date===today).reduce((n,a)=>n+a.total,0);
+  const weekAgo = addDays(today,-7);
+  const weekPoints = state.attempts.filter(a=>a.date>=weekAgo).reduce((n,a)=>n+(a.points||0),0);
+  const dailyGoal = 5;
+  const goalPct = Math.min(100, Math.round(answeredToday/dailyGoal*100));
+  const trackLabel = state.profile.track==='أزهر' ? 'ثانوية أزهرية' : 'ثانوية عامة';
   app.innerHTML = `
-  <h1>أهلاً يا ${esc(state.profile.name)} 👋</h1>
-  <p class="muted">جاهز تذاكر؟ اختار اللي يناسبك. بنك الأسئلة فيه <b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b> سؤال حقيقي.</p>
-  <div class="bank-progress"><div class="bp-bar"><i id="bankProgressBar" style="width:0%"></i></div><span id="bankProgressText" class="muted">⏳ جارٍ تحميل بنك الأسئلة…</span></div>
-  <div class="stats">
+  <div class="hero hero-home" onclick="go('rewards')">
+    <div class="hero-cap"><svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="#0095F6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 9 12 4 2 9l10 5 10-5Z"/><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M22 9v5"/></svg></div>
+    <p class="hero-hello">مرحباً يا ${esc(state.profile.name)}</p>
+    <h2 class="hero-title">معاً نحو <span class="hero-blue">النجاح</span></h2>
+    <p class="hero-sub">بنك أسئلة فيه <b data-bank-total>${total}</b> سؤال — اختبارات ومراجعة ومذاكرة في مكان واحد.</p>
+    <p class="hero-points"><span class="hp-star">★</span> أنت الآن تملك <b data-count="${state.stats.points}">0</b> نقطة <span class="hp-chev">‹</span></p>
+  </div>
+  <div class="stats stats-home">
     <div class="stat"><b data-count="${state.stats.points}">0</b><span>نقطة</span></div>
     <div class="stat"><b data-count="${acc}">0</b><span>% نسبة الصح</span></div>
     <div class="stat"><b class="streak">🔥 ${state.stats.streak}</b><span>أيام متتالية</span></div>
     <div class="stat"><b data-count="${due}">0</b><span>مراجعة مستحقة</span></div>
   </div>
-  <button class="btn btn-grad btn-block cta-main" onclick="go('quiz')">ابدأ كويز — مادة وفصل وعدد أسئلة ووقت <span class="cta-chev">‹</span></button>
-  <div class="hero"><div><h2>معًا نحو النجاح 🎓</h2><p>بنك الأسئلة فيه <b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b> سؤال حقيقي — عام وأزهر 2027.</p>
-  <div class="hero-stats"><div><b data-bank-total>${(BANK_TOTAL||BANK.length).toLocaleString('en')}</b>سؤال</div><div><b>${Object.keys(SUBJECTS).length}</b>مادة</div><div><b>${MODELS.length + PAPERS_MODELS.length + PAPERS_EXAMS.length}</b>نموذج — هتتضاف قريب</div></div></div><div class="hero-art">🎓📚</div></div>
-  <div class="points-card" onclick="go('rewards')"><span class="pc-ic">👤</span><span class="pc-txt">مرحباً يا بطل 👋<br><small>أنت الآن تملك</small></span><b class="pc-points">⭐ ${state.stats.points} نقطة</b><span class="pc-arrow">‹</span></div>
+  <div class="rank-line"><span>${trackLabel} — ترتيبك <b class="rank-num">#1</b></span><span>نقاط الأسبوع <b>${weekPoints}</b></span><span>هدف اليوم <b>${answeredToday}/${dailyGoal}</b></span></div>
+  <div class="goal-bar"><i style="width:${goalPct}%"></i></div>
+  <button class="quiz-hero-card" onclick="go('quiz')"><span class="qhc-txt"><b>ابدأ كويز</b><small>مادة وفصل وعدد أسئلة ووقت — اختار اللي يناسبك</small></span><span class="qhc-ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/></svg></span><span class="qhc-chev">‹</span></button>
+  <div class="bank-progress"><div class="bp-bar"><i id="bankProgressBar" style="width:0%"></i></div><span id="bankProgressText" class="muted">⏳ جارٍ تحميل بنك الأسئلة…</span></div>
   <div class="section-label">اختبار</div>
   <div class="grid2">
     ${homeTile('shamel','🏆','الشوامل','شامل لكل مادة، وتهيئة قبل الشامل')}
