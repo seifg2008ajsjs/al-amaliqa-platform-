@@ -7,37 +7,17 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <title>منصة العمالقة التعليمية 2027 — عام وأزهر</title>
-<link rel="stylesheet" href="/styles.css?v=20261211f">
+<link rel="stylesheet" href="/styles.css?v=20261211g">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
 <div id="shield" class="shield hidden"><div class="shield-box">🔒 المحتوى محمي<br><span>ارجع للتطبيق لاستكمال المذاكرة</span></div></div>
 <header class="topbar">
-  <button class="menu-btn" id="menuBtn" aria-label="القائمة">☰</button>
   <div class="brand"><span class="brand-emoji">🏆</span><b>منصة العمالقة التعليمية</b></div>
   <span class="points-pill"><span class="pp-star">⭐</span><span>النقاط</span><b id="pointsTop">0</b></span>
   <button class="theme-btn" id="themeBtn" aria-label="تغيير المظهر"><span class="theme-emoji">🌙</span></button>
 </header>
-<div id="sideMenu" class="side-menu hidden">
-  <button class="sm-close" onclick="document.getElementById('sideMenu').classList.add('hidden')">✕</button>
-  <b class="sm-title">🏆 منصة العمالقة التعليمية</b>
-  <button data-go="home">🏠 الرئيسية</button>
-  <button data-go="quiz">✏️ كويز جديد</button>
-  <button data-go="shamel">🏆 الشوامل</button>
-  <button data-go="models">📖 النماذج الاسترشادية</button>
-  <button data-go="past">🗓️ امتحانات السنين السابقة</button>
-  <button data-go="mistakes">🪄 مراجعة الأخطاء</button>
-  <button data-go="vocab">🎮 تسميع كلمات</button>
-  <button data-go="catchup">📅 لم المتراكم</button>
-  <button data-go="lesson">📖 درس بدرس</button>
-  <button data-go="schedule">🗓️ جدول مذاكرة</button>
-  <button data-go="books">📚 كتب خارجية</button>
-  <button data-go="stats">📊 إحصائياتي</button>
-  <button data-go="leaderboard">🏆 لوحة الشرف</button>
-  <button data-go="rewards">🎁 المكافآت</button>
-  <button data-go="profile">👤 الملف الشخصي</button>
-</div>
 <main id="app"><div class="loading">⏳ جارٍ فتح المنصة…</div></main>
 <div class="float-btns" id="floatBtns" style="display:none">
   <button class="float-btn" id="floatSupport">💬 الدعم الفني هنا</button>
@@ -45,13 +25,11 @@
 </div>
 <nav class="bottom-nav" id="bottomNav" style="display:none">
   <button data-nav="home" onclick="go('home')"><span class="bn-ic">🏠</span>الرئيسية</button>
-  <button data-nav="quiz" onclick="go('quiz')"><span class="bn-ic">✏️</span>المذاكرة</button>
-  <span class="nav-spacer" aria-hidden="true"></span>
-  <button data-nav="books" onclick="go('books')"><span class="bn-ic">📚</span>المكتبة</button>
-  <button data-nav="models" onclick="go('models')"><span class="bn-ic">📝</span>الاختبارات</button>
-  <button class="nav-center" data-nav="schedule" onclick="go('schedule')" aria-label="التنظيم"><span class="bn-ic">🗓️</span></button>
+  <button data-nav="quiz" onclick="go('quiz')"><span class="bn-ic">✏️</span>كويز</button>
+  <button data-nav="models" onclick="go('models')"><span class="bn-ic">📚</span>النماذج</button>
+  <button data-nav="profile" onclick="go('profile')"><span class="bn-ic">👤</span>حسابي</button>
 </nav>
 <div id="printArea" class="print-area"></div>
-<script src="/app.js?v=20261211f"></script>
+<script src="/app.js?v=20261211g"></script>
 </body>
 </html>
