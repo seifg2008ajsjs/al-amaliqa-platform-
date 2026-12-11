@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, 'dist');
 const PUBLIC = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3000);
-const APP_VERSION = '20261211d'; // bump on every deploy — must match app.js/index.html
+const APP_VERSION = '20261211e'; // bump on every deploy — must match app.js/index.html
 const HOST = '0.0.0.0';
 
 // ---------- Question bank: sharded by subject, NEVER wiped ----------
@@ -174,7 +174,9 @@ const server = http.createServer(async (req, res) => {
   if (!fs.existsSync(filePath)) filePath = path.join(DIST, 'index.html'); // SPA fallback
   // Cache policy (Dec 2026 fix): index.html is NEVER cached, so a phone can
   // never serve a stale app after a deploy. Versioned assets (?v=...) are
-  // immutable for a year; unversioned assets are not cached.
+  // immutable for a year; unversioned assets are not cached. Bank shards
+  // are fetched with ?v= too, so a shard the phone already downloaded is
+  // reused on the next visit instead of re-downloaded.
   const isHtml = filePath.endsWith('.html') || p === '/';
   const cacheControl = isHtml ? 'no-cache, no-store, must-revalidate'
     : url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache';
