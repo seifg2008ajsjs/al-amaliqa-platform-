@@ -32,11 +32,10 @@ input,select,textarea{font-family:inherit}
 .hidden{display:none!important}
 .topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:10px;padding:10px 14px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--hairline)}
 .brand{font-size:20px;font-weight:700;flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;justify-content:center;gap:8px}
-.brand-trophy{flex:none}
 .brand b{color:var(--text)}
 .theme-btn{background:var(--surface);color:var(--text);border:1px solid var(--hairline);border-radius:50%;width:44px;height:44px;flex:none;padding:0;font-size:18px;display:flex;align-items:center;justify-content:center}
 .points-pill{background:var(--surface);border:1px solid var(--hairline);border-radius:999px;height:40px;flex:none;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:700;line-height:1;padding:0 14px}
-.points-pill .pp-star{flex:none;display:block}
+.points-pill .pp-star{flex:none;display:flex;align-items:center;color:var(--accent)}
 .points-pill b{color:var(--accent);font-size:17px}
 .top-actions{display:flex;gap:8px;align-items:center}
 .side-menu{position:fixed;top:60px;right:10px;z-index:60;background:var(--surface);border:1px solid var(--hairline);border-radius:16px;padding:8px;display:flex;flex-direction:column;max-height:75vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.5);width:250px}
@@ -76,7 +75,7 @@ h3{font-size:17px;margin:14px 0 8px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:6px 0 10px}
 .tile{display:flex;flex-direction:column;align-items:stretch;text-align:right;width:100%;background:#1B1B2E;border:1px solid rgba(124,58,237,.30);border-radius:24px;padding:24px 16px 22px;color:var(--text);box-shadow:0 10px 26px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05);min-height:190px}
 [data-theme="light"] .tile{background:#fff;border-color:rgba(124,58,237,.18);box-shadow:0 8px 22px rgba(30,20,80,.10)}
-.tile .ic{font-size:54px;line-height:1;text-align:center;margin-bottom:16px}
+.tile .ic{display:flex;justify-content:center;margin-bottom:16px;color:var(--accent)}
 .tile b{font-size:19px;line-height:1.5;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .tile .tile-desc{font-size:13.5px;color:var(--muted);line-height:1.8;display:block;margin-top:6px}
 .tile:active{transform:scale(.97)}
@@ -119,7 +118,7 @@ h3{font-size:17px;margin:14px 0 8px}
 .bottom-nav{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));inset-inline:12px;left:12px;right:12px;max-width:480px;margin:0 auto;z-index:55;display:flex;background:rgba(30,30,30,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.08);border-radius:28px;box-shadow:0 8px 24px rgba(0,0,0,.45);padding:6px}
 [data-theme="light"] .bottom-nav{background:rgba(255,255,255,.85);border-color:rgba(0,0,0,.08)}
 .bottom-nav button{flex:1;background:none;border:0;color:var(--muted);font-size:12px;font-weight:600;padding:8px 2px;border-radius:20px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px}
-.bottom-nav button .bn-ic{font-size:20px;line-height:1}
+.bottom-nav button .bn-ic{display:flex;align-items:center;justify-content:center;color:inherit}
 .bottom-nav button.on{background:var(--accent);color:#fff}
 .bottom-nav button.on .bn-ic{color:#fff}
 .shield{position:fixed;inset:0;z-index:999;background:#000;display:flex;align-items:center;justify-content:center;text-align:center}
@@ -141,7 +140,7 @@ td,th{padding:8px;border-bottom:1px solid var(--hairline);text-align:right;font-
 .pc-arrow{font-size:22px;color:var(--muted)}
 .cta-strip{background:transparent;border-bottom:1px solid var(--hairline);border-radius:0;padding:16px 4px;display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0}
 .cta-strip small{color:var(--muted)}
-.hero-art{font-size:46px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.25))}
+.hero-art{display:flex;align-items:center;color:var(--accent)}
 .hero-stats{display:flex;gap:18px;margin-top:14px}
 .hero-stats div{font-size:13px;color:var(--muted)}
 .hero-stats b{display:block;font-size:20px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
@@ -163,11 +162,10 @@ td,th{padding:8px;border-bottom:1px solid var(--hairline);text-align:right;font-
 .score-big small{font-size:18px;color:var(--muted)}
 .points-plus{font-weight:700;color:var(--xp);font-size:15px;white-space:nowrap}
 .empty-state{text-align:center;padding:36px 20px;color:var(--muted)}
-.empty-state .empty-art{font-size:52px;opacity:.7;display:block;margin-bottom:12px}
+.empty-state .empty-art{display:flex;justify-content:center;color:var(--accent);margin-bottom:12px}
 .empty-state h3{color:var(--text);margin:0 0 6px}
 .empty-state p{line-height:1.9}
-.skel{border-radius:14px;background:linear-gradient(90deg,var(--surface2) 25%,var(--surface) 50%,var(--surface2) 75%);background-size:200% 100%;animation:shimmer 1.4s infinite linear}
-@keyframes shimmer{to{background-position:-200% 0}}
+.skel{border-radius:14px;background:var(--surface2)}
 /* Podium — metallic gold / silver / bronze */
 .podium{display:flex;align-items:flex-end;gap:10px;margin:20px 0;text-align:center}
 .podium-col{flex:1;background:transparent;border:0;border-radius:0;padding:16px 8px;overflow:hidden}
@@ -177,16 +175,14 @@ td,th{padding:8px;border-bottom:1px solid var(--hairline);text-align:right;font-
 .podium-col.third::before{content:"";display:block;height:6px;margin:-16px -8px 16px;background:linear-gradient(90deg,#F0B48A,#CD7F32,#8C5A2B)}
 .podium-col b{display:block;margin:8px 0 4px}
 .podium-col span{color:var(--muted);font-size:13px}
-.podium-medal{font-size:32px}
+.podium-medal{display:inline-flex;align-items:center;justify-content:center}
+.medal-gold{color:#FFC800}.medal-silver{color:#C0C0C0}.medal-bronze{color:#CD7F32}
 .podium-rank{font-size:12px;font-weight:700;color:var(--muted)}
 .ring-wrap{display:flex;align-items:center;gap:16px}
 .ring{width:96px;height:96px;flex:none;transform:rotate(-90deg)}
 .ring .ring-bg{fill:none;stroke:var(--surface2);stroke-width:9}
 .ring .ring-fg{fill:none;stroke:url(#ringGrad);stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .6s}
 .ring-label b{font-size:22px}
-.confetti{position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden}
-.confetti i{position:absolute;top:-12px;width:9px;height:15px;border-radius:2px;animation:fall 1.6s ease forwards}
-@keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:.9}}
 .opt{transition:transform .12s,border-color .15s,background .15s}
 .opt:active{transform:translateY(2px);border-bottom-width:2px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
@@ -198,7 +194,7 @@ td,th{padding:8px;border-bottom:1px solid var(--hairline);text-align:right;font-
 .cta-main{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .cta-chev{font-size:24px}
 .float-btns{position:fixed;left:12px;bottom:96px;z-index:55;display:flex;flex-direction:column;gap:6px}
-.float-btn{background:var(--surface);color:var(--muted);border:1px solid var(--hairline);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.35);cursor:pointer}
+.float-btn{background:var(--surface);color:var(--muted);border:1px solid var(--hairline);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.35);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .subj-avatar{flex:none;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800}
 .model-card{display:flex;align-items:center;gap:12px;background:transparent;border:0;border-bottom:1px solid var(--hairline);border-radius:0;padding:14px 4px;margin:0;cursor:pointer}
 .model-txt{flex:1}
@@ -215,7 +211,7 @@ td,th{padding:8px;border-bottom:1px solid var(--hairline);text-align:right;font-
 .path-node.alt{transform:translateX(34px)}
 .path-node:not(.alt){transform:translateX(-34px)}
 .path-node.done{background:var(--correct);border-color:var(--correct);color:#fff}
-.path-node.cur{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 5px var(--accent-soft);animation:emoji-pulse 2s ease-in-out infinite}
+.path-node.cur{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 5px var(--accent-soft)}
 .path-node .pn-dot{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
 .backlog-row{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--text)}
 .backlog-row span{flex:1}
@@ -229,14 +225,14 @@ body.printing .print-area p{line-height:1.9;margin:10px 0}
 /* ---------- Artifact home (left screenshot) ---------- */
 .hero-home{cursor:pointer;padding:26px 22px 22px;border-radius:28px;background:linear-gradient(160deg,#0d2a4d 0%,#101c30 45%,#121212 100%);border:1px solid rgba(0,149,246,.25);box-shadow:0 0 0 1px rgba(0,149,246,.08),0 18px 44px rgba(0,90,160,.28)}
 .hero-home::before{background:radial-gradient(220px 150px at 85% 0%,rgba(0,149,246,.45),transparent 70%),radial-gradient(200px 140px at 5% 100%,rgba(0,149,246,.18),transparent 70%)}
-.hero-cap{width:96px;height:96px;border-radius:50%;border:1.5px solid rgba(0,149,246,.5);background:rgba(0,149,246,.12);display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.hero-cap{width:96px;height:96px;border-radius:50%;border:1.5px solid rgba(0,149,246,.5);background:rgba(0,149,246,.12);display:flex;align-items:center;justify-content:center;margin-bottom:14px;color:var(--accent)}
 .hero-hello{color:var(--muted);font-size:15px;margin-bottom:2px}
 .hero-title{font-size:40px;line-height:1.25;font-weight:700;margin:0 0 10px}
 .hero-blue{color:var(--accent)}
 .hero-sub{font-size:15px;line-height:1.9}
 .hero-sub b{color:var(--text)}
 .hero-points{margin-top:14px;font-size:16px;font-weight:700;display:flex;align-items:center;gap:6px}
-.hero-points .hp-star{color:var(--accent);font-size:20px}
+.hero-points .hp-star{color:var(--accent);display:inline-flex}
 .hero-points b{color:var(--text);font-variant-numeric:tabular-nums}
 .hp-chev{color:var(--muted);font-size:22px;margin-inline-start:2px}
 .stats-home{border-top:1px solid var(--hairline);border-bottom:1px solid var(--hairline);padding:12px 0;margin:16px 0 12px}
@@ -250,68 +246,22 @@ body.printing .print-area p{line-height:1.9;margin:10px 0}
 .qhc-txt{flex:1;min-width:0}
 .qhc-txt b{display:block;font-size:26px;line-height:1.3}
 .qhc-txt small{display:block;font-size:13px;opacity:.9;line-height:1.7;margin-top:4px}
-.qhc-ic{flex:none;opacity:.95}
+.qhc-ic{flex:none;opacity:.95;display:flex;align-items:center;color:#fff}
 .qhc-chev{font-size:28px;flex:none;opacity:.9}
 .bn-ic svg{display:block}
 
-/* ---------- إيموجيات حية — بتتحرك فعلاً ---------- */
-/* transform/opacity بس: خفيف على أندرويد الضعيف. الـ reduced-motion تحت بيلغيها. */
-@keyframes emoji-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-@keyframes emoji-float-big{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-10px) rotate(3deg)}}
-@keyframes emoji-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.28)}}
-@keyframes emoji-wiggle{0%,100%{transform:rotate(-9deg) scale(1)}50%{transform:rotate(11deg) scale(1.14)}}
-@keyframes emoji-bounce{0%,100%{transform:translateY(0) scale(1)}30%{transform:translateY(-9px) scale(1.1)}60%{transform:translateY(0) scale(.95)}}
-@keyframes emoji-twinkle{0%,100%{transform:scale(1) rotate(0deg);opacity:1}50%{transform:scale(1.32) rotate(20deg);opacity:.7}}
-@keyframes emoji-pop{0%{transform:scale(.55)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
-@keyframes emoji-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-@keyframes glow-pulse{0%,100%{opacity:.45}50%{opacity:1}}
-.emoji-live{display:inline-block;animation:emoji-float 2.8s ease-in-out infinite;will-change:transform}
-.emoji-pulse{display:inline-block;animation:emoji-pulse 1.8s ease-in-out infinite;will-change:transform}
-.emoji-wiggle{display:inline-block;animation:emoji-wiggle 1.6s ease-in-out infinite;will-change:transform}
-.emoji-bounce{display:inline-block;animation:emoji-bounce 1.4s ease-in-out infinite;will-change:transform}
-.emoji-twinkle{display:inline-block;animation:emoji-twinkle 2.2s ease-in-out infinite;will-change:transform,opacity}
-/* كأس الهيدر: طفو + توهج ذهبي */
-.brand-emoji{font-size:26px;line-height:1;filter:drop-shadow(0 0 10px rgba(255,200,0,.55));animation:emoji-float 3s ease-in-out infinite}
-/* نجمة النقاط: نبض ذهبي */
-.pp-star{font-size:17px;animation:emoji-pulse 1.8s ease-in-out infinite;filter:drop-shadow(0 0 8px rgba(255,200,0,.5))}
-/* زر الثيم: قمر بيتمايل */
-.theme-btn .theme-emoji{font-size:20px;animation:emoji-wiggle 3.4s ease-in-out infinite}
-/* قبعة الهيرو: طفو كبير + حلقة توهج نابضة */
-.hero-cap{font-size:48px;animation:emoji-float-big 3.2s ease-in-out infinite;position:relative}
-.hero-cap::after{content:"";position:absolute;inset:-10px;border-radius:50%;background:radial-gradient(circle,rgba(0,149,246,.5),rgba(255,200,0,.18) 55%,transparent 75%);z-index:-1;animation:glow-pulse 2.4s ease-in-out infinite}
-/* نجمة نقاط الهيرو: وميض */
-.hero-points .hp-star{color:var(--xp);animation:emoji-twinkle 2s ease-in-out infinite}
-/* لهب الستريك: اهتزاز حي */
-.streak .streak-flame{display:inline-block;animation:emoji-wiggle 1.2s ease-in-out infinite}
-/* أيقونات أقسام الرئيسية: طفو متدرج — كل صف بيتأخر شوية فالموجة تمشي */
-.tile .ic{animation:emoji-float 3s ease-in-out infinite;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
-.grid2 .tile:nth-child(2n) .ic{animation-delay:-1s}
-.grid2 .tile:nth-child(3n) .ic{animation-delay:-2s}
-.tile:active .ic{animation:emoji-bounce .5s ease}
-/* أيقونة كارت الكويز الكبير */
-.qhc-ic{font-size:34px;animation:emoji-float 2.4s ease-in-out infinite}
-/* الشريط السفلي: الإيموجي بيعوم، والتبويب النشط بينط */
-.bottom-nav button .bn-ic{font-size:22px;animation:emoji-float 3.2s ease-in-out infinite}
-.bottom-nav button:nth-child(2) .bn-ic{animation-delay:-.8s}
-.bottom-nav button:nth-child(3) .bn-ic{animation-delay:-1.6s}
-.bottom-nav button:nth-child(4) .bn-ic{animation-delay:-2.4s}
-.bottom-nav button.on .bn-ic{animation:emoji-bounce 1.3s ease-in-out infinite}
-/* زرارا الدعم والبوت العائمين */
-.float-btn{animation:emoji-float 3.6s ease-in-out infinite}
-#floatBot{animation-delay:-1.8s}
-/* رد فعل الكويز: صح بتنط، غلط بتهز */
-.opt.correct{animation:emoji-pop .35s ease}
-.opt.wrong{animation:emoji-shake .3s ease}
-.review-q.correct > b{animation:emoji-pop .4s ease;display:inline-block}
-.review-q.wrong > b{animation:emoji-shake .3s ease;display:inline-block}
-/* المكافآت ولوحة الشرف */
-.pc-ic{animation:emoji-pulse 2s ease-in-out infinite}
-.ring-label b{display:inline-block;animation:emoji-pulse 2s ease-in-out infinite}
-.podium-medal{animation:emoji-float 2.6s ease-in-out infinite}
-.empty-art{animation:emoji-float 3s ease-in-out infinite}
-/* كونفيتي إيموجي بيتساقط مع الاحتفال */
-.confetti b{position:absolute;top:-16px;font-size:24px;animation:fall 1.9s ease forwards}
-@media(prefers-reduced-motion:reduce){.emoji-live,.emoji-pulse,.emoji-wiggle,.emoji-bounce,.emoji-twinkle,.brand-emoji,.pp-star,.theme-btn .theme-emoji,.hero-cap,.hero-points .hp-star,.streak .streak-flame,.tile .ic,.qhc-ic,.bottom-nav button .bn-ic,.float-btn,.opt.correct,.opt.wrong,.pc-ic,.podium-medal,.empty-art,.confetti b{animation:none!important}}
+/* ---------- Modern static SVG line icons — NO animation ---------- */
+/* Lucide/Feather-style line icons: 1.75px stroke, round caps, accent blue
+   (#0095F6); gold ONLY for trophy/medal icons. Icons are fully static. */
+.ic-svg{display:inline-block;vertical-align:-3px;flex:none}
+h1 .ic-svg{vertical-align:-4px}
+.brand-ic{display:flex;align-items:center;color:var(--xp)}
+.theme-btn .theme-ic{display:flex;align-items:center;color:var(--text)}
+.streak .streak-flame{display:inline-flex;color:var(--accent)}
+.ring-label .ic-svg{vertical-align:-4px}
+.fig-missing .ic-svg,.note .ic-svg{vertical-align:-3px}
+.shield-box .ic-svg{vertical-align:-4px}
+.loading .ic-svg{vertical-align:-3px}
 
 /* ---------- Open rows (no aimless boxes) ---------- */
 .stat-open{padding:14px 2px;border-bottom:1px solid var(--hairline)}
@@ -334,7 +284,7 @@ body.printing .print-area p{line-height:1.9;margin:10px 0}
 .ig-highlights{display:flex;gap:16px;overflow-x:auto;padding:4px 2px 14px;scrollbar-width:none}
 .ig-hl{flex:none;width:76px;text-align:center;background:none;border:0;color:var(--text);padding:0}
 .ig-hl .hl-ring{width:64px;height:64px;margin:0 auto 6px;border-radius:50%;padding:3px;background:conic-gradient(from 210deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5);display:flex;align-items:center;justify-content:center}
-.ig-hl .hl-ring span{width:100%;height:100%;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:26px;border:2px solid var(--bg)}
+.ig-hl .hl-ring span{width:100%;height:100%;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--accent);border:2px solid var(--bg)}
 .ig-hl small{font-size:12px;color:var(--muted);display:block}
 .ig-tabs{display:flex;border-top:1px solid var(--hairline);margin-top:6px}
 .ig-tabs button{flex:1;background:none;border:0;border-top:2px solid transparent;color:var(--muted);font-size:14px;font-weight:700;padding:12px 4px;margin-top:-1px}
