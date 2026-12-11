@@ -11,7 +11,7 @@ const $ = (s) => document.querySelector(s);
    load shards in the background (2 at a time) and on demand per subject.
    Every asset fetch carries ?v=APP_VERSION so a phone never serves a
    stale index.html/app.js after a deploy. Bump APP_VERSION on each deploy. */
-const APP_VERSION = '20261211c';
+const APP_VERSION = '20261211d';
 const vurl = p => p + (p.includes('?') ? '&' : '?') + 'v=' + APP_VERSION;
 let BANK_INDEX = null; let BANK_TOTAL = 0;
 let LOADED_SHARDS = new Set(); const SHARD_PROMISES = {};
@@ -82,7 +82,7 @@ def();
 function applyTheme(){
   const t = localStorage.getItem('amalqa-theme') || 'dark';
   document.documentElement.setAttribute('data-theme', t);
-  const b = $('#themeBtn'); if (b) b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0095F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>';
+  const b = $('#themeBtn'); if (b) b.innerHTML = '<span class="theme-emoji">🌙</span>';
 }
 $('#themeBtn').onclick = () => {
   const cur = document.documentElement.getAttribute('data-theme');
@@ -165,21 +165,21 @@ function screenHome(){
   const trackLabel = state.profile.track==='أزهر' ? 'ثانوية أزهرية' : 'ثانوية عامة';
   app.innerHTML = `
   <div class="hero hero-home" onclick="go('rewards')">
-    <div class="hero-cap"><svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="#0095F6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 9 12 4 2 9l10 5 10-5Z"/><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M22 9v5"/></svg></div>
+    <div class="hero-cap">🎓</div>
     <p class="hero-hello">مرحباً يا ${esc(state.profile.name)}</p>
     <h2 class="hero-title">معاً نحو <span class="hero-blue">النجاح</span></h2>
     <p class="hero-sub">بنك أسئلة فيه <b data-bank-total>${total}</b> سؤال — اختبارات ومراجعة ومذاكرة في مكان واحد.</p>
-    <p class="hero-points"><span class="hp-star">★</span> أنت الآن تملك <b data-count="${state.stats.points}">0</b> نقطة <span class="hp-chev">‹</span></p>
+    <p class="hero-points"><span class="hp-star">⭐</span> أنت الآن تملك <b data-count="${state.stats.points}">0</b> نقطة <span class="hp-chev">‹</span></p>
   </div>
   <div class="stats stats-home">
     <div class="stat"><b data-count="${state.stats.points}">0</b><span>نقطة</span></div>
     <div class="stat"><b data-count="${acc}">0</b><span>% نسبة الصح</span></div>
-    <div class="stat"><b class="streak">🔥 ${state.stats.streak}</b><span>أيام متتالية</span></div>
+    <div class="stat"><b class="streak"><span class="streak-flame">🔥</span> ${state.stats.streak}</b><span>أيام متتالية</span></div>
     <div class="stat"><b data-count="${due}">0</b><span>مراجعة مستحقة</span></div>
   </div>
   <div class="rank-line"><span>${trackLabel} — ترتيبك <b class="rank-num">#1</b></span><span>نقاط الأسبوع <b>${weekPoints}</b></span><span>هدف اليوم <b>${answeredToday}/${dailyGoal}</b></span></div>
   <div class="goal-bar"><i style="width:${goalPct}%"></i></div>
-  <button class="quiz-hero-card" onclick="go('quiz')"><span class="qhc-txt"><b>ابدأ كويز</b><small>مادة وفصل وعدد أسئلة ووقت — اختار اللي يناسبك</small></span><span class="qhc-ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/></svg></span><span class="qhc-chev">‹</span></button>
+  <button class="quiz-hero-card" onclick="go('quiz')"><span class="qhc-txt"><b>ابدأ كويز</b><small>مادة وفصل وعدد أسئلة ووقت — اختار اللي يناسبك</small></span><span class="qhc-ic">📝</span><span class="qhc-chev">‹</span></button>
   <div class="bank-progress"><div class="bp-bar"><i id="bankProgressBar" style="width:0%"></i></div><span id="bankProgressText" class="muted">⏳ جارٍ تحميل بنك الأسئلة…</span></div>
   <div class="section-label">اختبار</div>
   <div class="grid2">
@@ -316,9 +316,14 @@ function confettiBurst(){
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const colors=['#0095F6','#58CC02','#FFC800','#FF9600','#FF4B4B'];
   const box=document.createElement('div'); box.className='confetti';
-  for(let i=0;i<48;i++){ const c=document.createElement('i');
+  for(let i=0;i<64;i++){ const c=document.createElement('i');
     c.style.cssText=`right:${Math.random()*100}%;background:${colors[i%colors.length]};animation-delay:${(Math.random()*.5).toFixed(2)}s;transform:rotate(${Math.random()*360}deg)`;
     box.appendChild(c); }
+  const emojiBits=['🎉','⭐','🏆','🎓','🔥','💯'];
+  for(let i=0;i<10;i++){ const e=document.createElement('b');
+    e.textContent=emojiBits[i%emojiBits.length];
+    e.style.cssText=`right:${Math.random()*100}%;animation-delay:${(Math.random()*.7).toFixed(2)}s`;
+    box.appendChild(e); }
   document.body.appendChild(box); setTimeout(()=>box.remove(),2600);
 }
 window.answerQ = i => { quiz.answers[quiz.idx]=i; screenExam(); };

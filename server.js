@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, 'dist');
 const PUBLIC = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3000);
-const APP_VERSION = '20261211c'; // bump on every deploy — must match app.js/index.html
+const APP_VERSION = '20261211d'; // bump on every deploy — must match app.js/index.html
 const HOST = '0.0.0.0';
 
 // ---------- Question bank: sharded by subject, NEVER wiped ----------
