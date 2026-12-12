@@ -98,7 +98,7 @@ const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const GROUPS = [
   ['الاختبار والتحدي', [
     ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
-    ['models','models','النماذج الاسترشادية','عربي وفيزياء — ١٠ نماذج لكل مادة وباقي المواد قريباً','#2dd4ee','models'],
+    ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
     ['duel','duel','تحدي 1 ضد 1','غرفة بلينك تلجرام أو تحدي عشوائي ضد طالب فاتح','#ff8fb2',''],
     ['mistakes','notebook','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
     ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
@@ -630,22 +630,44 @@ async function viewModels() {
   loading('بنحمّل النماذج…');
   const d = await api('/api/models');
   const SUBJECTS = [['arabic','اللغة العربية'],['eng','اللغة الإنجليزية'],['hist','التاريخ'],['geo','الجغرافيا'],['stat_lit','الإحصاء'],['bio','الأحياء'],['phys','الفيزياء'],['chem','الكيمياء'],['math_gen','الرياضيات']];
-  main.innerHTML = head('النماذج الاسترشادية', 'نماذج الثانوية العامة الرسمية — اختار المادة، وكل نموذج بمؤقت وتصحيح بعد ما تخلّص مع مراجعة كاملة.') +
-    SUBJECTS.map(([code, name]) => {
-      const ms = d.models.filter(m => m.subject === code);
-      return '<button class="list-item" data-subject="' + code + '"><b>' + name + '</b><span>' +
-        (ms.length ? fmt(ms.length) + ' نماذج ←' : 'لسه مفيش نماذج مضافة — هتتضاف قريب') + '</span></button>';
-    }).join('') + '</div>';
-  main.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => {
-    const code = b.dataset.subject;
-    const name = SUBJECTS.find(x => x[0] === code)[1];
+  const BRANCHES = [['math_pure','رياضيات بحتة'],['math_applied','رياضيات تطبيقية']];
+  const countFor = (code) => code === 'math_gen'
+    ? d.models.filter(m => m.subject === 'math_pure' || m.subject === 'math_applied').length
+    : d.models.filter(m => m.subject === code).length;
+  function showSubjects() {
+    main.innerHTML = head('النماذج الاسترشادية', 'نماذج الثانوية العامة الرسمية — اختار المادة، وكل نموذج بمؤقت وتصحيح بعد ما تخلّص مع مراجعة كاملة.') +
+      SUBJECTS.map(([code, name]) => {
+        const n = countFor(code);
+        return '<button class="list-item" data-subject="' + code + '"><b>' + name + '</b><span>' +
+          (n ? fmt(n) + ' نماذج ←' : 'لسه مفيش نماذج مضافة — هتتضاف قريب') + '</span></button>';
+      }).join('') + '</div>';
+    main.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => {
+      const code = b.dataset.subject;
+      if (code === 'math_gen') return showBranches();
+      showList(code, SUBJECTS.find(x => x[0] === code)[1], showSubjects);
+    });
+  }
+  function showBranches() {
+    main.innerHTML = head('نماذج الرياضيات', 'اختار الفرع.') +
+      BRANCHES.map(([code, name]) => {
+        const n = d.models.filter(m => m.subject === code).length;
+        return '<button class="list-item" data-branch="' + code + '"><b>' + name + '</b><span>' +
+          (n ? fmt(n) + ' نماذج ←' : 'لسه مفيش نماذج مضافة — هتتضاف قريب') + '</span></button>';
+      }).join('') +
+      '<button class="btn ghost" id="backSubjects">رجوع للمواد</button></div>';
+    main.querySelectorAll('[data-branch]').forEach(b => b.onclick = () =>
+      showList(b.dataset.branch, BRANCHES.find(x => x[0] === b.dataset.branch)[1], showBranches));
+    const back = main.querySelector('#backSubjects'); if (back) back.onclick = showSubjects;
+  }
+  function showList(code, name, backFn) {
     const ms = d.models.filter(m => m.subject === code)
       .sort((x, y) => (x.modelNo || 0) - (y.modelNo || 0));
     main.innerHTML = head('نماذج ' + name, ms.length ? 'اختار النموذج وابدأ الحل.' : '') +
       (ms.length ? ms.map(m => '<button class="list-item" data-model="' + esc(m.id) + '"><b>' + esc(m.title) +
         '</b><span>' + fmt(m.count) + ' سؤال • ' + fmt(m.durationMinutes || 180) + ' دقيقة ←</span></button>').join('')
         : '<div class="panel center"><p class="muted">لسه مفيش نماذج مضافة — هتتضاف قريب</p></div>') +
-      '<button class="btn ghost" data-go="models">رجوع للمواد</button></div>';
+      '<button class="btn ghost" id="backList">رجوع</button></div>';
+    const back = main.querySelector('#backList'); if (back) back.onclick = backFn;
     main.querySelectorAll('[data-model]').forEach(mb => mb.onclick = async () => {
       loading('بنفتح النموذج…');
       try {
@@ -656,7 +678,8 @@ async function viewModels() {
             bumpStats(score, m.questions.length); logActivity('model:' + m.id, score); } });
       } catch (e) { main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="models">رجوع للنماذج</button>'; }
     });
-  });
+  }
+  showSubjects();
 }
 
 /* ---------------- teacher ---------------- */
