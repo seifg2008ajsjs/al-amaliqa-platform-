@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261212c';
+const VERSION = 'qbank-altare-20261212d';
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 /* code: [Arabic name, group, stage/branch] */

@@ -5,31 +5,39 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>QBank | تالتة ثانوي 2027 — عام وأزهر</title>
 <meta name="description" content="QBank — بنك أسئلة وملخصات وكتب ونماذج استرشادية لتالتة ثانوي 2027، عام وأزهر">
-<meta name="theme-color" content="#040d1f">
+<meta name="theme-color" content="#0a0f1c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=20261212c">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css?v=20261212d">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
 <div id="app">
   <header class="top">
-    <div class="logo-ring" id="logoSlot"><div class="logo-fallback">Q</div></div>
-    <div>
-      <h1><span class="gold">QBank</span> | تالتة ثانوي 2027 — عام وأزهر</h1>
-      <p><span class="hello-dot"></span><span id="hello">أهلاً بيك يا بطل</span></p>
+    <button class="brand" data-go="home" aria-label="الرئيسية">
+      <span class="logo-box" id="logoSlot"><span class="logo-fallback">Q</span></span>
+      <span class="brand-name">QBank<span class="brand-sub"> | تالتة ثانوي 2027 — عام وأزهر</span></span>
+    </button>
+    <div class="top-actions">
+      <button class="points-pill" data-go="profile" aria-label="نقاطي وملفي">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2 7.5 14 3 9.6l6.2-.9z"/></svg>
+        <b id="pointsVal">٠</b>
+      </button>
+      <button class="theme-btn" id="themeBtn" aria-label="تبديل الوضع النهاري والليلي">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>
+      </button>
     </div>
   </header>
   <main id="main"><div class="panel center"><span class="spin"></span> <span class="muted">بنجهّز المنصة…</span></div></main>
 </div>
-<nav class="bottom" id="bottomNav">
+<nav class="bottom"><div class="nav-inner" id="bottomNav">
   <button data-nav="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>الرئيسية</button>
   <button data-nav="quiz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg>اختبر نفسك</button>
-  <button data-nav="duel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v4l9.5 9.5M5 3H3v2M19 3v4l-9.5 9.5M19 3h2v2"/><path d="m12.5 15.5 3 3M11.5 15.5l-3 3"/><path d="m14 20 2.5-2.5M10 20 7.5 17.5"/></svg>تحدي</button>
-  <button data-nav="books"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>الكتب</button>
+  <button data-nav="pomodoro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>بومودورو</button>
+  <button data-nav="leaderboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4"/><path d="M12 15v3M8 21h8M12 18v3"/></svg>لوحة الشرف</button>
   <button data-nav="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>ملفي</button>
-</nav>
-<script src="/app.js?v=20261212c"></script>
+</div></nav>
+<script src="/app.js?v=20261212d"></script>
 </body>
 </html>

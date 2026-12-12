@@ -18,7 +18,15 @@ try {
   if (u) me = { id: String(u.id || ''), name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '' };
 } catch {}
 if (!me.name) me.name = 'طالب';
-$('#hello').textContent = 'أهلاً بيك يا ' + me.name;
+const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
+/* light/dark like Muse QBank (default dark, saved choice) */
+(function theme() {
+  const apply = (t) => { document.documentElement.dataset.theme = t; store.set('theme', t); };
+  apply(store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
+  const btn = $('#themeBtn');
+  if (btn) btn.addEventListener('click', () =>
+    apply(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+})();
 
 /* logo (data URI text file, injected as image; graceful fallback) */
 fetch('/logo.b64.txt').then(r => r.ok ? r.text() : '').then(t => {
@@ -70,63 +78,120 @@ const ICONS = {
   invite: '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13"/><path d="M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3zM12 8a3 3 0 1 0-3-3c0 2 3 3 3 3z"/>',
   support: '<path d="M12 20.5S3.5 15.5 3.5 9.3A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.5 3.3c0 6.2-8.5 11.2-8.5 11.2z"/>',
   guide: '<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/>',
-  admin: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/>'
+  admin: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/>',
+  crown: '<path d="m3 8 4.5 4L12 5l4.5 7L21 8l-1.6 10H4.6z"/><path d="M5 21h14"/>',
+  play: '<path d="M7 4.5v15l13-7.5z"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2 7.5 14 3 9.6l6.2-.9z"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  flame: '<path d="M12 3c1 3-2 4.5-2 7a2 2 0 0 0 4 0c0-1-.5-1.8-.5-1.8S17 10 17 14a5 5 0 0 1-10 0c0-4 4-6 5-11z"/>',
+  tent: '<path d="M12 4 2 20h20z"/><path d="M12 12 7.5 20h9z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 5a3.5 3.5 0 0 1 0 6.6M18.5 14.8c2 .7 3 2.3 3 5.2"/>',
+  check2: '<path d="m4 12.5 5 5L20 6.5"/><path d="m13 17.5 2 2L21.5 13"/>',
+  notebook: '<path d="M5 3h13a1 1 0 0 1 1 1v17H6a1 1 0 0 1-1-1z"/><path d="M5 17h14M9 7h6M9 11h4"/>',
+  scroll: '<path d="M7 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7"/><path d="M7 4a2 2 0 1 0 0 4h11M7 20a2 2 0 1 1 0-4h4"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+  heart: '<path d="M12 20.5S3.5 15.5 3.5 9.3A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.5 3.3c0 6.2-8.5 11.2-8.5 11.2z"/><path d="M7 12h3l1.5-3 2 5L15 12h2"/>',
 };
 const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
-const SECTIONS = [
-  ['quiz', 'quiz', 'اختبر نفسك', 'أسئلة من بنك الأسئلة بالدرس والصعوبة'],
-  ['duel', 'duel', 'تحدي 1 ضد 1', 'اعمل غرفة واتحدى صاحبك برابط'],
-  ['summaries', 'summaries', 'الملخصات', 'ملخصات كل المواد بالدرس'],
-  ['books', 'books', 'الكتب', 'مكتبة كتب خارجية للتحميل'],
-  ['models', 'models', 'النماذج الاسترشادية', 'نماذج عربي رسمية بمؤقت 3 ساعات'],
-  ['teacher', 'teacher', 'المدرس الذكي', 'اسأل واشرح أي درس'],
-  ['pomodoro', 'pomodoro', 'بومودورو', 'مؤقت تركيز للمذاكرة'],
-  ['calc', 'calc', 'آلة حاسبة', 'حاسبة علمية سريعة'],
-  ['schedule', 'schedule', 'جدول مذاكرة', 'نظّم يومك بنفسك'],
-  ['mistakes', 'mistakes', 'بنك أخطائي', 'الأسئلة اللي غلطت فيها'],
-  ['leaderboard', 'leaderboard', 'لوحة الشرف', 'تقدّمك ونشاطك أنت'],
-  ['invite', 'invite', 'دعوات ونقاط', 'ادعُ صحابك للمنصة'],
-  ['support', 'support', 'فضفضة ودعم', 'كلام يريّحك وقت الضغط'],
-  ['guide', 'guide', 'دليل الاستخدام', 'إزاي تستفيد من المنصة'],
-  ['profile', 'profile', 'ملفي وإحصائياتي', 'بياناتك وتقدّمك'],
-  ['admin', 'admin', 'لوحة الأدمن', 'لإدارة المنصة فقط'],
+/* Same groups/tiles/order/colors as the Muse QBank home, plus newest sections. */
+const GROUPS = [
+  ['الاختبار والتحدي', [
+    ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
+    ['models','models','النماذج الاسترشادية','١٠ نماذج لغة عربية × ٥١ سؤال — وباقي المواد قريباً','#2dd4ee','models'],
+    ['duel','duel','تحدي 1 ضد 1','غرفة بلينك تلجرام أو تحدي عشوائي ضد طالب فاتح','#ff8fb2',''],
+    ['mistakes','notebook','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
+    ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
+  ]],
+  ['المذاكرة والأدوات', [
+    ['summaries','scroll','الملخصات','٣١٣ ملخص بريميوم لكل المواد + أصلية Eng. Saif','#34d3be','summaries'],
+    ['books','books','مكتبة الكتب','٣٠٬٧٩٧ كتاب ومذكرة ومراجعة — بحث وتحميل','#5cc8ff','books'],
+    ['pomodoro','pomodoro','البومودورو','تركيز وراحة ومهام ونقاط','#9a8cff',''],
+    ['countdown','tent','معسكر المذاكرة','خطة يومية وعدّاد الامتحان','#3ddc84','days'],
+    ['schedule','schedule','جدول المذاكرة','دروس أسبوعية ومهام بتاريخ','#6bd5e0',''],
+    ['calc','calc','الآلة الحاسبة','علمية DEG/RAD مع سجل','#b8c25c',''],
+    ['teacher','teacher','المدرس الذكي AI','شرح بالذكاء الاصطناعي','#7aa2ff',''],
+    ['azkar','moon','الأذكار','صباح ومساء ودعاء قبل المذاكرة','#2dd4ee',''],
+    ['quran','guide','القرآن الكريم','تلاوة صوتية لأي سورة','#3ddc84',''],
+  ]],
+  ['حسابي والمجتمع', [
+    ['profile','profile','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
+    ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
+    ['addbot','users','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
+    ['support','heart','فضفضة ودعم نفسي','اكتب اللي مضايقك واحنا معاك','#3ddc84',''],
+    ['admin','admin','لوحة التحكم','لصاحب المنصة — مقفولة برقم سري','#2dd4ee',''],
+    ['guide','bookmark','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
+  ]],
 ];
+const SECTIONS = GROUPS.flatMap(g => g[1]);
 let current = 'home';
 function go(view, arg) {
   current = view;
-  document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === view));
+  const NAVMAP = { models:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile' };
+  document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
-  Promise.resolve(fn(arg)).catch(e => { main.innerHTML = errBox(e) + '<button class="btn ghost" onclick="go(\'home\')">رجوع للرئيسية</button>'; });
+  Promise.resolve(fn(arg)).catch(e => { main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="home">رجوع للرئيسية</button>'; });
 }
 document.querySelectorAll('#bottomNav button').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
-const backBtn = () => '<button class="back" onclick="go(\'home\')">→ الرئيسية</button>';
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+const backBtn = () => '<button class="back" data-go="home">→ الرئيسية</button>';
 const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' + title + '</h2>' +
   (sub ? '<p class="sub">' + sub + '</p>' : '');
 
-/* ---------------- home ---------------- */
+/* ---------------- home (same layout as Muse QBank) ---------------- */
+function examDaysLeft() {
+  const target = new Date('2027-06-26T09:00:00+03:00').getTime();
+  return Math.max(0, Math.ceil((target - Date.now()) / 86400000));
+}
 async function viewHome() {
-  main.innerHTML = '<div class="hero">' +
-    '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div>' +
-    '<h2>طريقك للتفوق <span class="grad">يبدأ من هنا</span></h2>' +
-    '<p>بنك أسئلة، ملخصات، كتب، نماذج استرشادية وتحديات — كل اللي تحتاجه لتالتة ثانوي 2027، عام وأزهر، في مكان واحد.</p>' +
-    '<div class="stats" id="homeStats"><div class="stat"><b>…</b><span>بنحمّل الأعداد</span></div></div></div>' +
-    '<div class="grid">' + SECTIONS.map((s, i) =>
-      '<button class="card" style="animation-delay:' + (i * 45) + 'ms" onclick="go(\'' + s[0] + '\')">' +
-      '<span class="ic-wrap">' + icon(s[1]) + '</span><b>' + s[2] + '</b><span class="desc">' + s[3] + '</span></button>').join('') + '</div>';
+  const st = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
+  const pct = st.answered ? Math.round(st.correct / st.answered * 100) : 0;
+  const mistakes = store.get('mistakes', []).length;
+  const days = examDaysLeft();
+  const badge = (kind, h) => {
+    if (kind === 'bank') return h ? fmt(h.bankTotal) : '١٠٥٬٥١٦';
+    if (kind === 'models') return h ? fmt(h.models) : '١٠';
+    if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
+    if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
+    if (kind === 'mistakes') return mistakes ? fmt(mistakes) : '';
+    if (kind === 'days') return fmt(days) + ' يوم';
+    if (kind === 'points') return st.points ? fmt(st.points) : '';
+    return '';
+  };
+  main.innerHTML =
+    '<section class="hero">' +
+      '<div class="hero-top"><span class="hero-track">' + icon('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
+      '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
+      '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">العمالقة</span>؟</h2>' +
+      '<p class="hero-brand"><span dir="ltr">QBank</span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
+      '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">١٠٥٬٥١٦</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
+      '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon('play') + 'ابدأ اختبار دلوقتي</button>' +
+      '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
+    '</section>' +
+    '<section class="statstrip"><div class="statcells">' +
+      '<div class="statcell"><b>' + fmt(st.points || 0) + '</b><span>نقطة</span></div>' +
+      '<div class="statcell"><b>' + fmt(pct) + '٪</b><span>نسبة الصح</span></div>' +
+      '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
+      '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
+    '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
+    GROUPS.map(g =>
+      '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
+      '<div class="grid">' + g[1].map(t =>
+        '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
+        '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
+        '<span class="tile-ic">' + icon(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
+      '</div></section>').join('');
+  updatePointsPill();
   try {
     const h = await getHealth();
-    const el = $('#homeStats'); if (!el) return;
-    const items = [[h.bankTotal, 'سؤال في البنك'], [h.books, 'كتاب'], [h.summaries, 'صفحة ملخص'], [h.models, 'نموذج استرشادي']];
-    el.innerHTML = items.map(it => '<div class="stat"><b data-count="' + it[0] + '">0</b><span>' + it[1] + '</span></div>').join('');
-    el.querySelectorAll('[data-count]').forEach(b => {
-      const target = Number(b.dataset.count) || 0, t0 = performance.now(), dur = 900;
-      const tick = (t) => { const k = Math.min(1, (t - t0) / dur);
-        b.textContent = fmt(Math.round(target * (1 - Math.pow(1 - k, 3))));
-        if (k < 1) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
-    });
-  } catch { const el = $('#homeStats'); if (el) el.innerHTML = ''; }
+    const hb = $('#heroBank'); if (hb) hb.textContent = fmt(h.bankTotal);
+    main.querySelectorAll('[data-badge]').forEach(el => { el.textContent = badge(el.dataset.badge, h); });
+  } catch {}
+}
+function updatePointsPill() {
+  const el = $('#pointsVal'); if (!el) return;
+  el.textContent = fmt(store.get('stats', { points: 0 }).points || 0);
 }
 
 /* ---------------- shared exam engine (deferred grading) ---------------- */
@@ -198,7 +263,7 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
         q.o.map((o, oi) => '<div class="opt' + (oi === q.c ? ' right' : (oi === answers[qi] ? ' wrong' : '')) + '">' +
           'أبجد'[oi] + ') ' + esc(o) + '</div>').join('') +
         (q.e ? '<div class="expl">' + esc(q.e) + '</div>' : '') + '</div>').join('') +
-      '<button class="btn" onclick="go(\'home\')">رجوع للرئيسية</button></div>';
+      '<button class="btn" data-go="home">رجوع للرئيسية</button></div>';
     window.scrollTo(0, 0);
   }
   if (left !== null) timerId = setInterval(tick, 1000);
@@ -379,7 +444,7 @@ function duelResult(d) {
     d.questions.map((q, qi) => '<div class="panel"><div class="qtext">' + (qi + 1) + '. ' + esc(q.q) + '</div>' +
       q.o.map((o, oi) => '<div class="opt' + (oi === q.c ? ' right' : '') + '">' + 'أبجد'[oi] + ') ' + esc(o) + '</div>').join('') +
       (q.e ? '<div class="expl">' + esc(q.e) + '</div>' : '') + '</div>').join('') +
-    '<button class="btn" onclick="go(\'duel\')">تحدي جديد</button></div>';
+    '<button class="btn" data-go="duel">تحدي جديد</button></div>';
 }
 
 /* ---------------- summaries ---------------- */
@@ -409,7 +474,7 @@ async function summarySubject(code, name) {
   loading('بنحمّل ملخصات ' + name + '…');
   const d = await api('/api/summaries/' + encodeURIComponent(code));
   const pages = d.pages || [];
-  main.innerHTML = '<button class="back" onclick="go(\'summaries\')">→ الملخصات</button>' +
+  main.innerHTML = '<button class="back" data-go="summaries">→ الملخصات</button>' +
     '<div class="view"><h2 class="title">' + esc(name) + '</h2><p class="sub">' + fmt(pages.length) + ' صفحة — اضغط الدرس للعرض.</p>' +
     (pages.length ? pages.map((p, i) => '<button class="list-item" data-page="' + i + '"><b>' + esc(p.title || ('صفحة ' + (i + 1))) +
       '</b><span>' + (p.own ? 'ملخصك' : '') + ' عرض ←</span></button>').join('')
@@ -497,7 +562,7 @@ async function viewModels() {
         minutes: m.durationMinutes || 180, showPassageBtn: true,
         onFinish: (score, answers) => { saveMistakes(m.title, m.questions, answers);
           bumpStats(score, m.questions.length); logActivity('model:' + m.id, score); } });
-    } catch (e) { main.innerHTML = errBox(e) + '<button class="btn ghost" onclick="go(\'models\')">رجوع للنماذج</button>'; }
+    } catch (e) { main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="models">رجوع للنماذج</button>'; }
   });
 }
 
@@ -679,7 +744,7 @@ function viewLeaderboard() {
     '<div class="kv"><span>اختبارات خلّصتها</span><b>' + fmt(s.exams) + '</b></div>' +
     '<div class="kv"><span>أسئلة جاوبتها</span><b>' + fmt(s.answered) + '</b></div>' +
     '<div class="kv"><span>إجابات صحيحة</span><b>' + fmt(s.correct) + ' (' + pct + '٪)</b></div></div>' +
-    '<button class="btn" onclick="go(\'quiz\')">زوّد نقاطك باختبار جديد</button></div>';
+    '<button class="btn" data-go="quiz">زوّد نقاطك باختبار جديد</button></div>';
 }
 function viewInvite() {
   const link = 'https://t.me/QuestionBank_1bot/Quiz';
@@ -701,7 +766,7 @@ function viewSupport() {
     '<p>جرّب: جلسة بومودورو قصيرة (25 دقيقة) وبعدها راحة، نام كويس، وكلّم حد قريب منك لو الضغط زاد.</p>' +
     '<p>لو الإحساس بالتعب أو الحزن مكمل ومأثر على يومك، اتكلم مع أهلك أو مدرس تثق فيه أو مختص — طلب المساعدة قوة مش ضعف.</p>' +
     '<p><b>انت بتعمل اللي عليك، وده كفاية النهاردة. بكرة يوم جديد</b></p></div>' +
-    '<button class="btn cyan" onclick="go(\'pomodoro\')">ابدأ جلسة تركيز خفيفة</button></div>';
+    '<button class="btn cyan" data-go="pomodoro">ابدأ جلسة تركيز خفيفة</button></div>';
 }
 function viewGuide() {
   const rows = [
@@ -731,7 +796,15 @@ function viewProfile() {
     '<input class="in" id="pName" value="' + esc(me.name) + '">' +
     '<button class="btn cyan" id="pSave">حفظ الاسم</button></div></div>';
   $('#pSave').onclick = () => { me.name = $('#pName').value.trim() || me.name; store.set('name', me.name);
-    $('#hello').textContent = 'أهلاً بيك يا ' + me.name; viewProfile(); };
+    const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
+/* light/dark like Muse QBank (default dark, saved choice) */
+(function theme() {
+  const apply = (t) => { document.documentElement.dataset.theme = t; store.set('theme', t); };
+  apply(store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
+  const btn = $('#themeBtn');
+  if (btn) btn.addEventListener('click', () =>
+    apply(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+})(); viewProfile(); };
 }
 function viewAdmin() {
   main.innerHTML = head('لوحة الأدمن', 'لإدارة المنصة: نشاط الطلاب والحظر. أدخل رقم PIN الخاص بالإدارة.') +
@@ -949,7 +1022,7 @@ function randomWaiting(token) {
       else if (d.expired) { stopDuelPoll();
         main.innerHTML = backBtn() + '<div class="view"><div class="panel center">' +
           '<p class="muted">انتهت مهلة الانتظار ومفيش منافس ظهر. جرّب تاني أو اعمل غرفة لصاحبك.</p>' +
-          '<button class="btn" onclick="go(\'duel\')">رجوع للتحدي</button></div></div>'; }
+          '<button class="btn" data-go="duel">رجوع للتحدي</button></div></div>'; }
     } catch { stopDuelPoll(); }
   }, 3000);
 }
@@ -1232,9 +1305,9 @@ async function viewQuran() {
 
 VIEWS.quiz = viewQuiz2; VIEWS.duel = viewDuel2; VIEWS.pomodoro = viewPomodoro2; VIEWS.admin = viewAdmin2;
 VIEWS.countdown = viewCountdown; VIEWS.azkar = viewAzkar; VIEWS.quran = viewQuran;
-SECTIONS.splice(6, 0, ['countdown','pomodoro','عداد الثانوية','فاضل قد إيه على الامتحان'],
-  ['azkar','support','الأذكار','صباح ومساء ودعاء مذاكرة'],
-  ['quran','guide','القرآن الكريم','تلاوة صوتية لأي سورة']);
-const adminCard = SECTIONS.find(s => s[0] === 'admin');
-if (adminCard) { adminCard[2] = 'لوحة المطور'; adminCard[3] = 'لصاحب المنصة فقط'; }
+VIEWS.addbot = function () {
+  main.innerHTML = head('أضف البوت لجروبك', 'شغّل بوت QBank في جروبك أو قناتك على تليجرام.') +
+    '<div class="panel"><p class="sub">افتح البوت واختار إضافته لمجموعة أو قناة، وبعدها الطلاب يقدروا يفتحوا المنصة والكتب من نفس البوت.</p>' +
+    '<a class="btn gold" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">فتح بوت QBank</a></div></div>';
+};
 if (current === 'home') go('home');
