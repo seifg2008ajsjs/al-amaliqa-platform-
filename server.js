@@ -19,7 +19,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261212i-admin-v2-profile';
+const VERSION = 'qbank-altare-20261212j-perf-clean';
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 /* code: [Arabic name, group, stage/branch] */
@@ -179,10 +179,19 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp' };
+const gzCache = new WeakMap();
+const GZIP_TYPES = /^(text\/|application\/json|image\/svg)/;
 function send(res, status, body, type, extraHeaders) {
-  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  let buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  const ctype = type || 'application/json; charset=utf-8';
+  const accept = String((res._req && res._req.headers['accept-encoding']) || '');
+  const gz = {};
+  if (!res._head && buf.length > 1024 && GZIP_TYPES.test(ctype) && /\bgzip\b/.test(accept)) {
+    try { let z = gzCache.get(buf); if (!z) { z = zlib.gzipSync(buf, { level: 6 }); if (Buffer.isBuffer(body)) gzCache.set(buf, z); }
+      buf = z; gz['Content-Encoding'] = 'gzip'; gz['Vary'] = 'Accept-Encoding'; } catch {}
+  }
   res.writeHead(status, Object.assign({
-    'Content-Type': type || 'application/json; charset=utf-8',
+    'Content-Type': ctype,
     'Content-Length': buf.length,
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
@@ -194,8 +203,8 @@ function send(res, status, body, type, extraHeaders) {
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-DNS-Prefetch-Control': 'off',
-  }, extraHeaders || {}));
-  res.end(buf);
+  }, gz, extraHeaders || {}));
+  res.end(res._head ? undefined : buf);
 }
 const json = (res, status, obj) => send(res, status, JSON.stringify(obj));
 function readBody(req, maxBytes) {
@@ -861,7 +870,9 @@ async function api(req, res, url) {
   return json(res, 404, { error: 'غير موجود' });
 }
 
+const staticCache = new Map();
 const server = http.createServer(async (req, res) => {
+  res._req = req; res._head = req.method === 'HEAD';
   try {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
@@ -874,14 +885,26 @@ const server = http.createServer(async (req, res) => {
       return json(res, 404, { error: 'غير موجود' });
     const file = path.normalize(path.join(PUBLIC, rel));
     if (!file.startsWith(PUBLIC + path.sep) && file !== PUBLIC) return json(res, 404, { error: 'غير موجود' });
-    fs.readFile(file, (err, buf) => {
-      if (err) {
+    const ext = path.extname(file).toLowerCase();
+    const cacheHdr = url.searchParams.has('v') ? 'public, max-age=31536000, immutable'
+      : ext === '.html' ? 'no-cache'
+      : 'public, max-age=86400';
+    const serve = (buf) => send(res, 200, buf, MIME[ext] || 'application/octet-stream', { 'Cache-Control': cacheHdr });
+    fs.stat(file, (err, st) => {
+      if (err || !st.isFile()) {
         /* SPA fallback for extensionless paths */
         if (!path.extname(rel)) return fs.readFile(path.join(PUBLIC, 'index.html'),
-          (e2, b2) => e2 ? json(res, 404, { error: 'غير موجود' }) : send(res, 200, b2, MIME['.html']));
+          (e2, b2) => e2 ? json(res, 404, { error: 'غير موجود' })
+            : send(res, 200, b2, MIME['.html'], { 'Cache-Control': 'no-cache' }));
         return json(res, 404, { error: 'غير موجود' });
       }
-      send(res, 200, req.method === 'HEAD' ? '' : buf, MIME[path.extname(file).toLowerCase()] || 'application/octet-stream');
+      const hit = staticCache.get(file);
+      if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return serve(hit.buf);
+      fs.readFile(file, (e2, buf) => {
+        if (e2) return json(res, 404, { error: 'غير موجود' });
+        if (buf.length <= 1048576) staticCache.set(file, { buf, mtimeMs: st.mtimeMs, size: st.size });
+        serve(buf);
+      });
     });
   } catch { try { json(res, 500, { error: 'خطأ في الخادم' }); } catch {} }
 });
