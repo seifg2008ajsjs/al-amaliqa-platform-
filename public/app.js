@@ -304,7 +304,15 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       (i < questions.length - 1 ? '<button class="btn ghost" id="finishQ2">إنهاء وتصحيح الآن</button>' : '') +
       '</div>';
     if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = '' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
-    main.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => { answers[i] = +b.dataset.opt; draw(); }));
+    const optBtns = main.querySelectorAll('[data-opt]');
+    const answeredEl = main.querySelector('.qhead span:last-child');
+    optBtns.forEach(b => b.addEventListener('click', () => {
+      const v = +b.dataset.opt;
+      if (answers[i] === v) return;
+      answers[i] = v;
+      optBtns.forEach(x => x.classList.toggle('sel', x === b));
+      if (answeredEl) answeredEl.textContent = 'تمت إجابة ' + answers.filter(a => a !== null).length;
+    }));
     const prev = $('#prevQ'), next = $('#nextQ');
     if (prev) prev.onclick = () => { i--; draw(); };
     if (next) next.onclick = () => { i++; draw(); };

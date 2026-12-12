@@ -451,3 +451,17 @@ main>.view,main>.hero,main>.panel{animation:fadeUp .38s ease both}
   .feed-row{flex-direction:column;gap:2px}
   .feed-time{text-align:start}
 }
+
+/* ---------- v20261212l: perf lite (Seif: خفيفة ومرنة) ---------- */
+button,.tile,.opt,.chip{touch-action:manipulation}
+.opt{transition:none}
+body::before,html[data-theme="light"] body::before{animation:none}
+.hero{animation:fadeUp .3s ease both}
+.hero::after{animation:none;opacity:.5}
+.logo-box,.hero-logo{animation:none;box-shadow:0 0 22px rgba(45,212,238,.25)}
+.btn{animation:none}
+.gold-text,.admin-hero h2{animation:none}
+.group .tile,.admin-stats .stat-card{animation:none}
+.tile:hover{transform:none}
+.panel.review{content-visibility:auto;contain-intrinsic-size:auto 320px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}

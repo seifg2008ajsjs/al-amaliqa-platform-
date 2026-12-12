@@ -19,7 +19,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261212k-seif-clean-bank';
+const VERSION = 'qbank-altare-20261212l-clean-bank-perf';
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 /* code: [Arabic name, group, stage/branch] */
@@ -881,7 +881,15 @@ const server = http.createServer(async (req, res) => {
           (e2, b2) => e2 ? json(res, 404, { error: 'غير موجود' }) : send(res, 200, b2, MIME['.html']));
         return json(res, 404, { error: 'غير موجود' });
       }
-      send(res, 200, req.method === 'HEAD' ? '' : buf, MIME[path.extname(file).toLowerCase()] || 'application/octet-stream');
+      const ext = path.extname(file).toLowerCase();
+      const type = MIME[ext] || 'application/octet-stream';
+      if (req.method === 'HEAD') return send(res, 200, '', type);
+      if (['.js', '.css', '.html'].includes(ext) && /gzip/.test(req.headers['accept-encoding'] || '')) {
+        const gz = zlib.gzipSync(buf, { level: 6 });
+        return send(res, 200, gz, type, { 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding',
+          'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=86400, immutable' });
+      }
+      send(res, 200, buf, type, ext === '.html' ? { 'Cache-Control': 'no-cache' } : {});
     });
   } catch { try { json(res, 500, { error: 'خطأ في الخادم' }); } catch {} }
 });
