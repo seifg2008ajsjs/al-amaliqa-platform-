@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261212b';
+const VERSION = 'qbank-altare-20261212c';
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 /* code: [Arabic name, group, stage/branch] */
@@ -165,8 +165,8 @@ function models() {
 
 /* ---------- runtime state (duels / activity / bans) ---------- */
 const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
-let runtime = { duels: {}, activity: [], bans: {} };
-try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {} }; } catch {}
+let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {} };
+try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {} }; } catch {}
 let saveTimer = null;
 function saveRuntime() {
   clearTimeout(saveTimer);
@@ -187,6 +187,9 @@ function send(res, status, body, type) {
     'X-Frame-Options': 'SAMEORIGIN',
     'Referrer-Policy': 'no-referrer',
     'Cache-Control': 'no-store',
+    'X-Permitted-Cross-Domain-Policies': 'none',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' https:; connect-src 'self' https://api.aladhan.com https://api.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'", 
   });
   res.end(buf);
 }
@@ -257,6 +260,55 @@ function duelView(d) {
   return view;
 }
 
+
+/* ---------- users / sessions / presence ---------- */
+const cairoHour = () => new Date(Date.now() + 2*3600*1000).getUTCHours();
+const cairoDay = () => new Date(Date.now() + 2*3600*1000).toISOString().slice(0,10);
+function verifyInitData(initData) {
+  if (!initData || !process.env.BOT_TOKEN) return null;
+  try {
+    const params = new URLSearchParams(initData);
+    const hash = params.get('hash'); if (!hash) return null;
+    params.delete('hash');
+    const pairs = [...params.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,v])=>k+'='+v).join('\n');
+    const secret = crypto.createHmac('sha256','WebAppData').update(process.env.BOT_TOKEN).digest();
+    const calc = crypto.createHmac('sha256',secret).update(pairs).digest('hex');
+    const a=Buffer.from(calc), b=Buffer.from(hash);
+    if (a.length!==b.length || !crypto.timingSafeEqual(a,b)) return null;
+    const user = JSON.parse(params.get('user') || '{}');
+    return { id: String(user.id||''), username: user.username||'', name: [user.first_name,user.last_name].filter(Boolean).join(' ') };
+  } catch { return null; }
+}
+function touchUser(id, name, username, verified) {
+  const key = String(id || '').slice(0,64); if (!key) return null;
+  const now = Date.now();
+  let u = runtime.users[key];
+  if (!u) u = runtime.users[key] = { id:key, name:cleanName(name), username:String(username||'').slice(0,64),
+    firstSeen:now, lastSeen:now, logins:0, exams:0, points:0, pomoPoints:0, studyMinutes:0, cycles:0,
+    streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
+    verified:!!verified, banned:false };
+  if (name) u.name = cleanName(name);
+  if (username) u.username = String(username).slice(0,64);
+  if (verified) u.verified = true;
+  u.lastSeen = now; u.banned = !!runtime.bans[key];
+  return u;
+}
+function onlineCount() { const t=Date.now()-90000; return Object.values(runtime.users).filter(u=>u.lastSeen>t).length; }
+const SHOP = { freeze:{name:'درع الستريك',price:15}, boost:{name:'مضاعف النقاط 2x (24 ساعة)',price:25},
+  beast:{name:'وحش المذاكرة',price:20}, genius:{name:'عبقري الدفعة',price:30},
+  nerd:{name:'دحيح رسمي',price:35}, rocket:{name:'صاروخ الإنجاز',price:40}, legend:{name:'أسطورة التركيز',price:50} };
+function updateStreak(u) {
+  const today = cairoDay(); if (u.lastActiveDay === today) return;
+  const diff = u.lastActiveDay ? Math.round((Date.parse(today)-Date.parse(u.lastActiveDay))/86400000) : 99;
+  if (diff===1) u.streak++;
+  else if (diff===2 && u.freezes>0 && u.streak>0) { u.freezes--; u.streak++; }
+  else u.streak = 1;
+  u.longestStreak = Math.max(u.longestStreak||0, u.streak);
+  u.lastActiveDay = today;
+}
+let lessonsCache = null;
+function lessonsData() { if (!lessonsCache) lessonsCache = readJSON(path.join(DATA,'lessons.json')) || {subjects:{}}; return lessonsCache; }
+
 /* ---------- routes ---------- */
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
@@ -273,7 +325,7 @@ async function api(req, res, url) {
     for (const [code, [name, group, branch]] of Object.entries(SUBJECTS)) {
       const s = (idx.subjects || {})[code] || {};
       subjects[code] = { code, name, group, branch, count: s.count || 0,
-        paths: s.paths || {}, difficulties: s.difficulties || {} };
+        paths: s.paths || {}, difficulties: s.difficulties || {}, chapters: (lessonsData().subjects[code]||{}).chapters || [] };
     }
     return json(res, 200, { total: idx.total || 0, groups: GROUPS, subjects });
   }
@@ -347,7 +399,8 @@ async function api(req, res, url) {
     const code2 = safeCode(body.subject);
     if (!code2 || !SUBJECTS[code2]) return json(res, 400, { error: 'مادة غير معروفة' });
     const count = clampInt(body.count, 10, 3, 30);
-    const questions = pickQuestions(code2, { count }).map(fullQ);
+    const dpath = body.path && /^[\w.]{1,16}$/.test(body.path) ? body.path : null;
+    const questions = pickQuestions(code2, { count, path: dpath }).map(fullQ);
     if (!questions.length) return json(res, 503, { error: 'لا توجد أسئلة متاحة لهذه المادة بعد' });
     let code; do { code = crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase(); } while (runtime.duels[code]);
     runtime.duels[code] = { code, subject: code2, questions, created: Date.now(),
@@ -370,7 +423,7 @@ async function api(req, res, url) {
     }
     return json(res, 200, { code: d.code, duel: duelView(d) });
   }
-  if (parts[1] === 'duel' && parts[2]) {
+  if (parts[1] === 'duel' && parts[2] && parts[2] !== 'random') {
     const d = runtime.duels[decodeURIComponent(parts[2]).toUpperCase()];
     if (!d) return json(res, 404, { error: 'الغرفة غير موجودة' });
     if (req.method === 'GET' && !parts[3]) return json(res, 200, { duel: duelView(d) });
@@ -388,12 +441,142 @@ async function api(req, res, url) {
     }
   }
 
+
+  /* session / presence */
+  if (req.method === 'POST' && url.pathname === '/api/session') {
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const verifiedUser = verifyInitData(body.initData);
+    const id = (verifiedUser && verifiedUser.id) || String(body.tg_id || body.anon_id || '').slice(0,64);
+    if (!id) return json(res, 200, { ok:true, online: onlineCount(), verified:false });
+    const u = touchUser(id, (verifiedUser&&verifiedUser.name)||body.name,
+      (verifiedUser&&verifiedUser.username)||body.username, !!verifiedUser);
+    u.logins = (u.logins||0)+1;
+    runtime.activity.push({ tg_id:id, name:u.name, username:u.username, action:'login', score:null, at:Date.now() });
+    if (runtime.activity.length > 5000) runtime.activity = runtime.activity.slice(-5000);
+    saveRuntime();
+    return json(res, 200, { ok:true, banned:!!runtime.bans[id], verified:!!verifiedUser,
+      signatureChecked: !!process.env.BOT_TOKEN, online: onlineCount() });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/online')
+    return json(res, 200, { online: onlineCount(), waiting: runtime.queue.filter(x=>x.expires>Date.now()).length });
+
+  /* random duel matchmaking */
+  if (req.method === 'POST' && url.pathname === '/api/duel/random') {
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const name = cleanName(body.name);
+    const subject = safeCode(body.subject) && SUBJECTS[body.subject] ? body.subject : null;
+    const count = clampInt(body.count, 10, 3, 30);
+    const now = Date.now();
+    runtime.queue = runtime.queue.filter(x => x.expires > now && x.name !== name);
+    const idx = runtime.queue.findIndex(x => (!subject || !x.subject || x.subject===subject) && x.count===count);
+    if (idx >= 0) {
+      const other = runtime.queue.splice(idx,1)[0];
+      const code2 = subject || other.subject || 'arabic';
+      const questions = pickQuestions(code2, { count }).map(fullQ);
+      let code; do { code = crypto.randomBytes(4).toString('hex').slice(0,6).toUpperCase(); } while (runtime.duels[code]);
+      runtime.duels[code] = { code, subject:code2, questions, created:now, random:true,
+        players:[{name:other.name,answers:null,score:null},{name,answers:null,score:null}] };
+      saveRuntime();
+      return json(res, 200, { matched:true, code, duel:duelView(runtime.duels[code]), online:onlineCount() });
+    }
+    const token = crypto.randomBytes(8).toString('hex');
+    runtime.queue.push({ token, name, subject, count, at:now, expires:now+120000 });
+    saveRuntime();
+    return json(res, 200, { matched:false, waiting:true, token, online:onlineCount(),
+      waitingCount: runtime.queue.length, expiresIn:120 });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/duel/random/status') {
+    const token = q.get('token') || '', name = cleanName(q.get('name') || '');
+    const now = Date.now();
+    runtime.queue = runtime.queue.filter(x => x.expires > now);
+    const mine = runtime.queue.find(x => x.token === token);
+    if (mine) return json(res, 200, { matched:false, waiting:true, online:onlineCount(), waitingCount:runtime.queue.length });
+    const d = Object.values(runtime.duels).filter(x=>x.random && x.created>now-180000 && x.players.some(p=>p.name===name))
+      .sort((a,b)=>b.created-a.created)[0];
+    if (d) return json(res, 200, { matched:true, code:d.code, duel:duelView(d), online:onlineCount() });
+    return json(res, 200, { matched:false, waiting:false, expired:true, online:onlineCount() });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/duel/random/cancel') {
+    const body = await readBody(req);
+    runtime.queue = runtime.queue.filter(x => x.token !== (body && body.token));
+    saveRuntime();
+    return json(res, 200, { ok:true });
+  }
+
+  /* pomodoro points / shop / top / group */
+  if (parts[1] === 'pomo') {
+    const body = req.method === 'POST' ? await readBody(req) : null;
+    if (req.method === 'POST' && !body) return json(res, 400, { error: 'طلب غير صالح' });
+    const id = String((body && (body.tg_id || body.anon_id)) || q.get('id') || '').slice(0,64);
+    if (req.method === 'GET' && parts[2] === 'top') {
+      const top = Object.values(runtime.users).filter(u=>(u.pomoPoints||0)>0 || (u.studyMinutes||0)>0)
+        .sort((a,b)=>(b.pomoPoints-a.pomoPoints)||(b.studyMinutes-a.studyMinutes)).slice(0,10)
+        .map(u=>({ name:(u.name||'طالب').split(' ')[0], title:u.activeTitle||'', points:u.pomoPoints||0,
+          minutes:Math.round(u.studyMinutes||0), streak:u.streak||0 }));
+      return json(res, 200, { top });
+    }
+    if (!id) return json(res, 400, { error: 'معرف مطلوب' });
+    const u = touchUser(id, body && body.name, body && body.username, false);
+    if (runtime.bans[id]) return json(res, 403, { error: 'الحساب موقوف' });
+    const pub = () => ({ points:u.pomoPoints||0, studyMinutes:Math.round(u.studyMinutes||0), cycles:u.cycles||0,
+      streak:u.streak||0, longestStreak:u.longestStreak||0, freezes:u.freezes||0,
+      xpBoostUntil:u.xpBoostUntil||0, titles:u.titles||[], activeTitle:u.activeTitle||'',
+      fajr: cairoHour()>=5 && cairoHour()<8, shop: SHOP });
+    if (req.method === 'GET' && parts[2] === 'me') return json(res, 200, pub());
+    if (req.method === 'POST' && parts[2] === 'complete') {
+      const minutes = Math.min(600, Math.max(0, +body.minutes || 0));
+      const bet = [0,5,10,20].includes(+body.bet) ? +body.bet : 0;
+      let gained = 1;
+      if (u.xpBoostUntil > Date.now()) gained *= 2;
+      if (cairoHour()>=5 && cairoHour()<8) gained *= 2;
+      u.pomoPoints = (u.pomoPoints||0) + gained + bet*2;
+      u.studyMinutes = (u.studyMinutes||0) + minutes;
+      u.cycles = (u.cycles||0) + 1;
+      updateStreak(u); saveRuntime();
+      return json(res, 200, Object.assign(pub(), { gained, betWon: bet*2 }));
+    }
+    if (req.method === 'POST' && parts[2] === 'bet') {
+      const bet = [5,10,20].includes(+body.bet) ? +body.bet : 0;
+      if (!bet || (u.pomoPoints||0) < bet) return json(res, 400, { error: 'نقاطك لا تكفي لهذا الرهان' });
+      u.pomoPoints -= bet; saveRuntime();
+      return json(res, 200, pub());
+    }
+    if (req.method === 'POST' && parts[2] === 'shop') {
+      const item = SHOP[body.item];
+      if (!item) return json(res, 400, { error: 'عنصر غير معروف' });
+      if ((u.pomoPoints||0) < item.price) return json(res, 400, { error: 'نقاطك لا تكفي' });
+      u.pomoPoints -= item.price;
+      if (body.item === 'freeze') u.freezes = (u.freezes||0)+1;
+      else if (body.item === 'boost') u.xpBoostUntil = Date.now() + 24*3600*1000;
+      else { u.titles = [...new Set([...(u.titles||[]), item.name])]; u.activeTitle = item.name; }
+      saveRuntime();
+      return json(res, 200, pub());
+    }
+    if (req.method === 'POST' && parts[2] === 'group' && parts[3] === 'create') {
+      let code; do { code = crypto.randomBytes(4).toString('hex').slice(0,8).toUpperCase(); } while (runtime.pomoGroups[code]);
+      runtime.pomoGroups[code] = { code, owner:u.name, study:+body.study||25, rest:+body.rest||5,
+        created:Date.now(), participants:[u.name] };
+      saveRuntime();
+      return json(res, 200, { code, group: runtime.pomoGroups[code] });
+    }
+    if (req.method === 'POST' && parts[2] === 'group' && parts[3] === 'join') {
+      const g = runtime.pomoGroups[String(body.code||'').trim().toUpperCase()];
+      if (!g) return json(res, 404, { error: 'جلسة المجموعة غير موجودة' });
+      if (!g.participants.includes(u.name)) g.participants.push(u.name);
+      saveRuntime();
+      return json(res, 200, { code:g.code, group:g });
+    }
+  }
+
   /* activity + admin */
   if (req.method === 'POST' && url.pathname === '/api/activity') {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const tgId = String(body.tg_id || '').slice(0, 32);
     if (tgId && runtime.bans[tgId]) return json(res, 200, { ok: false, banned: true });
-    runtime.activity.push({ tg_id: tgId, name: cleanName(body.name),
+    const _u = touchUser(tgId || String(body.anon_id||''), body.name, body.username, false);
+    if (_u && String(body.action||'').match(/^(quiz|model|duel):/)) { _u.exams=(_u.exams||0)+1;
+      if (Number.isFinite(+body.score)) _u.points=(_u.points||0)+(+body.score)*10; }
+    runtime.activity.push({ tg_id: tgId, name: cleanName(body.name), username: String(body.username||'').slice(0,64),
       action: String(body.action || '').slice(0, 60),
       score: Number.isFinite(+body.score) ? +body.score : null, at: Date.now() });
     if (runtime.activity.length > 5000) runtime.activity = runtime.activity.slice(-5000);
@@ -405,16 +588,36 @@ async function api(req, res, url) {
     const pin = String(req.headers['x-admin-pin'] || '');
     const a = Buffer.from(pin), b = Buffer.from(process.env.ADMIN_PIN);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return json(res, 401, { error: 'رقم PIN غير صحيح' });
+    if (process.env.ADMIN_TELEGRAM_ID) {
+      const claimed = String(req.headers['x-admin-tg'] || '');
+      const vUser = verifyInitData(String(req.headers['x-admin-init'] || ''));
+      const who = (vUser && vUser.id) || claimed;
+      if (who !== String(process.env.ADMIN_TELEGRAM_ID))
+        return json(res, 403, { error: 'لوحة المطور متاحة لصاحب المنصة فقط' });
+    }
     if (req.method === 'GET' && url.pathname === '/api/admin/overview') {
-      const byUser = {};
-      for (const ev of runtime.activity) {
-        const k = ev.tg_id || ev.name;
-        byUser[k] = byUser[k] || { tg_id: ev.tg_id, name: ev.name, events: 0, last: 0, banned: !!runtime.bans[ev.tg_id] };
-        byUser[k].events++; byUser[k].name = ev.name; byUser[k].last = Math.max(byUser[k].last, ev.at);
-      }
-      return json(res, 200, { users: Object.values(byUser).sort((x, y) => y.last - x.last),
+      const search = (q.get('q') || '').toLowerCase();
+      let users = Object.values(runtime.users).map(u => ({ id:u.id, name:u.name, username:u.username||'',
+        firstSeen:u.firstSeen, lastSeen:u.lastSeen, logins:u.logins||0, exams:u.exams||0,
+        points:u.points||0, pomoPoints:u.pomoPoints||0, studyMinutes:Math.round(u.studyMinutes||0),
+        streak:u.streak||0, verified:!!u.verified, banned:!!runtime.bans[u.id] }))
+        .sort((x,y)=>y.lastSeen-x.lastSeen);
+      if (search) users = users.filter(u => (u.name+' '+u.username+' '+u.id).toLowerCase().includes(search));
+      const dayStart = Date.parse(cairoDay()+'T00:00:00Z') - 2*3600*1000;
+      return json(res, 200, { users, totalUsers:Object.keys(runtime.users).length,
+        todayUsers:Object.values(runtime.users).filter(u=>u.lastSeen>=dayStart).length,
+        online:onlineCount(), waiting:runtime.queue.filter(x=>x.expires>Date.now()).length,
+        signatureChecked: !!process.env.BOT_TOKEN, allowlist: !!process.env.ADMIN_TELEGRAM_ID,
         recent: runtime.activity.slice(-100).reverse(), bans: Object.keys(runtime.bans),
         duels: Object.keys(runtime.duels).length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/delete-user') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const id = String(body.id || '').slice(0,64);
+      delete runtime.users[id];
+      runtime.activity = runtime.activity.filter(ev => ev.tg_id !== id);
+      saveRuntime();
+      return json(res, 200, { ok:true });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/ban') {
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });

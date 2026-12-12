@@ -779,3 +779,462 @@ window.go = go;
   if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
   else go('home');
 })();
+
+/* ================= v20261212c: protection, session, lessons, random duel,
+   full pomodoro/camp, developer panel, countdown/azkar/quran ================= */
+(function protect() {
+  const shield = document.createElement('div');
+  shield.id = 'protectShield';
+  shield.innerHTML = '<div><b>المحتوى محمي</b><p>منصة QBank — ارجع للمنصة للمتابعة</p></div>';
+  document.body.appendChild(shield);
+  let hideTimer = null;
+  const showShield = (ms) => { shield.classList.add('on'); clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => shield.classList.remove('on'), ms || 1600); };
+  document.addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
+  document.addEventListener('copy', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
+  document.addEventListener('cut', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
+  document.addEventListener('dragstart', e => e.preventDefault());
+  document.addEventListener('selectstart', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
+  document.addEventListener('keydown', e => {
+    const k = (e.key || '').toLowerCase();
+    if (k === 'printscreen') { showShield(2500); try { navigator.clipboard && navigator.clipboard.writeText(''); } catch {} }
+    if ((e.ctrlKey || e.metaKey) && ['c','x','s','p','u'].includes(k) && !e.target.closest('input,textarea')) e.preventDefault();
+    if (k === 'f12') e.preventDefault();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) showShield(1200); });
+  window.addEventListener('blur', () => showShield(900));
+  window.addEventListener('beforeprint', () => showShield(3000));
+})();
+
+/* session registration (developer panel sees name/username/id) */
+me.username = '';
+try { const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user; if (u) me.username = u.username || ''; } catch {}
+if (!me.id) { me.anon = store.get('anon', ''); if (!me.anon) { me.anon = 'anon-' + Math.random().toString(36).slice(2, 12); store.set('anon', me.anon); } }
+post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name, username: me.username,
+  initData: (tg && tg.initData) || '' }).then(d => { if (d && d.banned) showBanned(); }).catch(() => {});
+setInterval(() => post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
+  username: me.username, initData: (tg && tg.initData) || '' }).catch(() => {}), 60000);
+const myId = () => me.id || me.anon || '';
+
+/* premium lesson picker: real lesson names grouped by chapter */
+function lessonPickerHTML(subject) {
+  const chapters = (subject && subject.chapters) || [];
+  if (!chapters.length) return '<p class="muted">كل الدروس</p>';
+  return '<div class="lesson-box" id="lessonBox">' +
+    '<button type="button" class="lesson-item on" data-path=""><b>كل الدروس</b><span>' + fmt(subject.count) + ' سؤال</span></button>' +
+    chapters.map(ch => (ch.lessons.length > 1 && ch.name
+        ? '<div class="lesson-chapter">' + esc(ch.name) + '</div>' : '') +
+      ch.lessons.map(l => '<button type="button" class="lesson-item" data-path="' + esc(l.path) + '">' +
+        '<b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال</span></button>').join('')).join('') + '</div>';
+}
+function wireLessonPicker(box) {
+  let selected = '';
+  box.addEventListener('click', e => { const b = e.target.closest('[data-path]'); if (!b) return;
+    selected = b.dataset.path;
+    box.querySelectorAll('.lesson-item').forEach(x => x.classList.toggle('on', x === b)); });
+  return () => selected;
+}
+
+/* quiz with real lesson names */
+async function viewQuiz2() {
+  loading('بنجهّز المواد…');
+  const data = await getSubjects();
+  const subs = Object.values(data.subjects);
+  main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
+    '<div class="panel"><label class="f">المجموعة</label><div class="chips" id="grpChips">' +
+    data.groups.map((g, gi) => '<button class="chip' + (gi === 0 ? ' on' : '') + '" data-grp="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>' +
+    '<label class="f">المادة</label><div class="chips" id="subjChips"></div>' +
+    '<label class="f">الدرس</label><div id="lessonSlot"></div>' +
+    '<label class="f">الصعوبة</label><div class="chips" id="diffChips">' +
+    [['','الكل'],['easy','سهل'],['med','متوسط'],['hard','صعب']].map((d,di) =>
+      '<button class="chip' + (di===0?' on':'') + '" data-diff="' + d[0] + '">' + d[1] + '</button>').join('') + '</div>' +
+    '<div class="row"><div><label class="f">عدد الأسئلة</label><select class="in" id="qCount">' +
+    [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select></div>' +
+    '<div><label class="f">وقت بالدقائق (0 = بدون)</label><input class="in" id="qMinutes" type="number" min="0" max="300" value="0"></div></div>' +
+    '<div id="quizErr"></div><button class="btn" id="startQuiz">ابدأ الاختبار</button></div></div>';
+  let group = data.groups[0], diff = '', code = '', getPath = () => '';
+  function fillSubjects() {
+    const list = subs.filter(s => s.group === group);
+    code = list[0] && list[0].code;
+    $('#subjChips').innerHTML = list.map((s,i) => '<button class="chip' + (i===0?' on':'') + '" data-subj="' + s.code + '">' +
+      esc(s.name) + ' (' + fmt(s.count) + ')</button>').join('');
+    fillLessons();
+  }
+  function fillLessons() {
+    $('#lessonSlot').innerHTML = lessonPickerHTML(data.subjects[code]);
+    getPath = wireLessonPicker($('#lessonBox'));
+  }
+  $('#grpChips').addEventListener('click', e => { const b = e.target.closest('[data-grp]'); if (!b) return;
+    group = b.dataset.grp; main.querySelectorAll('[data-grp]').forEach(x => x.classList.toggle('on', x===b)); fillSubjects(); });
+  $('#subjChips').addEventListener('click', e => { const b = e.target.closest('[data-subj]'); if (!b) return;
+    code = b.dataset.subj; main.querySelectorAll('[data-subj]').forEach(x => x.classList.toggle('on', x===b)); fillLessons(); });
+  $('#diffChips').addEventListener('click', e => { const b = e.target.closest('[data-diff]'); if (!b) return;
+    diff = b.dataset.diff; main.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('on', x===b)); });
+  fillSubjects();
+  $('#startQuiz').onclick = async () => {
+    const minutes = Math.max(0, parseInt($('#qMinutes').value, 10) || 0);
+    $('#quizErr').innerHTML = '<p class="muted"><span class="spin"></span> بنجيب الأسئلة…</p>';
+    try {
+      const qs = new URLSearchParams({ subject: code, count: $('#qCount').value });
+      if (getPath()) qs.set('path', getPath());
+      if (diff) qs.set('difficulty', diff);
+      const d = await api('/api/questions?' + qs);
+      if (!d.questions.length) { $('#quizErr').innerHTML = errBox('لا توجد أسئلة مطابقة لاختيارك بعد.'); return; }
+      const sName = data.subjects[code].name;
+      runExam({ title: 'اختبار ' + sName, questions: d.questions, minutes: minutes || null,
+        onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length);
+          post('/api/activity', { tg_id: me.id, anon_id: me.anon||'', name: me.name, username: me.username, action:'quiz:'+code, score }).catch(()=>{}); } });
+    } catch (e) { $('#quizErr').innerHTML = errBox(e); }
+  };
+}
+
+/* duel: friend room + random matchmaking + lesson choice */
+async function viewDuel2(joinCode) {
+  stopDuelPoll();
+  loading('بنجهّز التحدي…');
+  const data = await getSubjects();
+  const subs = Object.values(data.subjects).filter(s => s.count > 0);
+  main.innerHTML = head('تحدي 1 ضد 1', 'اتحدى صاحبك برابط أو كود، أو العب ضد طالب عشوائي فاتح المنصة دلوقتي.') +
+    '<div class="panel"><div class="kv"><span>متصلون الآن</span><b id="onlineNow">…</b></div>' +
+    '<label class="f">اسمك في التحدي</label><input class="in" id="dName" value="' + esc(me.name) + '">' +
+    '<label class="f">المادة</label><select class="in" id="dSubject">' +
+    subs.map(s => '<option value="' + s.code + '">' + esc(s.name) + '</option>').join('') + '</select>' +
+    '<label class="f">الدرس (اختياري)</label><div id="dLessonSlot"></div>' +
+    '<label class="f">عدد الأسئلة</label><select class="in" id="dCount">' +
+    [5,10,15,20].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
+    '<div id="duelErr"></div>' +
+    '<button class="btn" id="randomDuel">تحدي عشوائي — العب ضد أي طالب فاتح دلوقتي</button>' +
+    '<button class="btn cyan" id="createDuel">إنشاء غرفة لصاحبي</button></div>' +
+    '<div class="panel"><h3 style="margin-bottom:8px">الانضمام لغرفة</h3>' +
+    '<label class="f">كود الغرفة</label><input class="in" id="joinCode" style="direction:ltr;text-align:center;letter-spacing:3px" placeholder="ABC123" value="' + esc(joinCode||'') + '">' +
+    '<button class="btn cyan" id="joinDuel">انضمام</button></div></div>';
+  let getPath = () => '';
+  const fillLessons = () => { $('#dLessonSlot').innerHTML = lessonPickerHTML(data.subjects[$('#dSubject').value]);
+    getPath = wireLessonPicker($('#lessonBox')); };
+  $('#dSubject').addEventListener('change', fillLessons); fillLessons();
+  api('/api/online').then(d => { const el = $('#onlineNow'); if (el) el.textContent = fmt(d.online) + ' طالب'; }).catch(()=>{});
+  const saveName = () => { me.name = $('#dName').value.trim() || me.name; store.set('name', me.name); };
+  $('#createDuel').onclick = async () => { saveName();
+    try { const d = await post('/api/duel/create', { name: me.name, subject: $('#dSubject').value,
+      count: +$('#dCount').value, path: getPath() || undefined }); duelRoom(d.code, d.duel, true); }
+    catch (e) { $('#duelErr').innerHTML = errBox(e); } };
+  $('#joinDuel').onclick = async () => { saveName();
+    const code = $('#joinCode').value.trim().toUpperCase(); if (!code) return;
+    try { const d = await post('/api/duel/join', { code, name: me.name }); duelRoom(d.code, d.duel, false); }
+    catch (e) { $('#duelErr').innerHTML = errBox(e); } };
+  $('#randomDuel').onclick = async () => { saveName();
+    try {
+      const d = await post('/api/duel/random', { name: me.name, subject: $('#dSubject').value, count: +$('#dCount').value });
+      if (d.matched) return duelRoom(d.code, d.duel, false);
+      randomWaiting(d.token);
+    } catch (e) { $('#duelErr').innerHTML = errBox(e); } };
+  if (joinCode) $('#joinDuel').click();
+}
+function randomWaiting(token) {
+  stopDuelPoll();
+  main.innerHTML = backBtn() + '<div class="view"><h2 class="title">بندور على منافس…</h2>' +
+    '<div class="panel center"><span class="spin"></span>' +
+    '<p class="muted" style="margin-top:10px">أنت في قائمة الانتظار. أول طالب يطلب تحدي عشوائي هيتلعب ضدك فوراً.</p>' +
+    '<p class="muted" id="waitInfo"></p>' +
+    '<button class="btn ghost" id="cancelRandom">إلغاء الانتظار</button></div></div>';
+  $('#cancelRandom').onclick = async () => { stopDuelPoll();
+    await post('/api/duel/random/cancel', { token }).catch(()=>{}); go('duel'); };
+  duelPoll = setInterval(async () => {
+    if (current !== 'duel') return stopDuelPoll();
+    try {
+      const d = await api('/api/duel/random/status?token=' + encodeURIComponent(token) + '&name=' + encodeURIComponent(me.name));
+      const el = $('#waitInfo');
+      if (el) el.textContent = 'متصلون الآن: ' + fmt(d.online) + ' • منتظرون: ' + fmt(d.waitingCount || 0);
+      if (d.matched) { stopDuelPoll(); duelRoom(d.code, d.duel, false); }
+      else if (d.expired) { stopDuelPoll();
+        main.innerHTML = backBtn() + '<div class="view"><div class="panel center">' +
+          '<p class="muted">انتهت مهلة الانتظار ومفيش منافس ظهر. جرّب تاني أو اعمل غرفة لصاحبك.</p>' +
+          '<button class="btn" onclick="go(\'duel\')">رجوع للتحدي</button></div></div>'; }
+    } catch { stopDuelPoll(); }
+  }, 3000);
+}
+
+/* full pomodoro/camp parity with the bot */
+const POMO_PRESETS = [[25,5],[45,10],[50,10],[90,20]];
+const POMO_STORIES = [
+  ['الحجر الذي غيّر مجرى النهر','طالب ذاكر فكرة بسيطة في الفيزياء، وبها حوّل سيلًا هدد قريته. العبرة: كل ساعة مذاكرة صغيرة تغيّر مجرى حياتك يوم النتيجة.'],
+  ['ساعتان في الفجر','طالب جرّب الاستيقاظ قبل الجميع بساعتين وإغلاق هاتفه، فأنجز فصلًا مؤجلًا منذ شهر. العبرة: السر في التركيز الحقيقي بلا مشتتات.'],
+  ['صاحب الألف محاولة','مخترع المصباح قال: لم أفشل، اكتشفت ألف طريقة لا يعمل بها. العبرة: غلطة اليوم معلومة لن تتكرر يوم الامتحان.']];
+function parseSmartDuration(text) {
+  text = String(text||'').trim().toLowerCase().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  if (!text) return null;
+  let total = 0, found = false;
+  const eng = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(h|hr|hour|hours|m|min|minute|minutes|s|sec|seconds)/g)];
+  if (eng.length) { eng.forEach(m => { const v = +m[1];
+    total += m[2][0]==='h' ? v*60 : m[2][0]==='m' ? v : v/60; }); return total || null; }
+  text.split('+').forEach(part => {
+    part = part.trim(); if (!part) return;
+    if (/ساعتين/.test(part)) { total += 120; found = true; return; }
+    if (/^نص|^نصف/.test(part)) { total += 30; found = true; return; }
+    if (/^ربع/.test(part)) { total += 15; found = true; return; }
+    const m = part.match(/(\d+(?:\.\d+)?)\s*([^\d\s]*)?/);
+    if (m) { const v = +m[1], unit = m[2]||'';
+      total += /ساع/.test(unit) ? v*60 : /ثوان|ثاني/.test(unit) ? v/60 : v; found = true; }
+  });
+  return found && total > 0 ? total : null;
+}
+async function viewPomodoro2() {
+  clearInterval(pomoId);
+  let meStats = { points:0, studyMinutes:0, cycles:0, streak:0, freezes:0, titles:[], activeTitle:'', fajr:false, shop:{} };
+  try { meStats = await api('/api/pomo/me?id=' + encodeURIComponent(myId())); } catch {}
+  const todos = store.get('pomoTodos', []);
+  main.innerHTML = head('البومودورو والمعسكر', 'نفس نظام البوت: مدد جاهزة أو مخصصة، رهان تركيز، مهام، نقاط ومتجر وستريك.') +
+    (meStats.fajr ? '<div class="okbox center">بركة الفجر شغالة دلوقتي (5–8 صباحاً): نقاطك مضاعفة 2x</div>' : '') +
+    '<div class="panel"><div class="kv"><span>نقاطي</span><b>' + fmt(meStats.points) + '</b></div>' +
+    '<div class="kv"><span>دقائق مذاكرة</span><b>' + fmt(meStats.studyMinutes) + '</b></div>' +
+    '<div class="kv"><span>دورات مكتملة</span><b>' + fmt(meStats.cycles) + '</b></div>' +
+    '<div class="kv"><span>الستريك</span><b>' + fmt(meStats.streak) + ' يوم' + (meStats.freezes ? ' • دروع: ' + fmt(meStats.freezes) : '') + '</b></div>' +
+    (meStats.activeTitle ? '<div class="kv"><span>لقبي</span><b>' + esc(meStats.activeTitle) + '</b></div>' : '') + '</div>' +
+    '<div class="panel"><p class="center muted">دعاء قبل المذاكرة: اللهم إني أسألك فهم النبيين وحفظ المرسلين، اللهم لا سهل إلا ما جعلته سهلاً.</p>' +
+    '<div class="pomo-time" id="pomoTime">--:--</div><p class="center muted" id="pomoPhase">جاهز للتركيز؟</p>' +
+    '<div class="progress"><i id="pomoBar" style="width:0%"></i></div>' +
+    '<label class="f">مدة جاهزة</label><div class="chips" id="presetChips">' +
+    POMO_PRESETS.map((p,i) => '<button class="chip' + (i===0?' on':'') + '" data-preset="' + i + '">' + p[0] + 'د + ' + p[1] + 'ر</button>').join('') + '</div>' +
+    '<label class="f">أو مدة مخصصة ذكية (مثال: 45 + 10 أو ساعتين + 15 أو 1h 30m + 20m)</label>' +
+    '<input class="in" id="pCustom" placeholder="مذاكرة + راحة">' +
+    '<div class="row"><div><label class="f">تركيز (دقيقة)</label><input class="in" id="pFocus" type="number" min="0" max="600" value="25"></div>' +
+    '<div><label class="f">راحة (دقيقة)</label><input class="in" id="pRest" type="number" min="0" max="180" value="5"></div></div>' +
+    '<label class="f">مهمة الجلسة (من مهامك أو اكتب جديدة، فاضية = مذاكرة عامة)</label>' +
+    '<input class="in" id="pTask" list="todoList" placeholder="مذاكرة عامة"><datalist id="todoList">' +
+    todos.filter(t=>!t.done).map(t => '<option value="' + esc(t.text) + '">').join('') + '</datalist>' +
+    '<label class="f">رهان التركيز (تكسب الضعف لو كملت، وتخسره لو ألغيت)</label><div class="chips" id="betChips">' +
+    [0,5,10,20].map((b,i) => '<button class="chip' + (i===0?' on':'') + '" data-bet="' + b + '">' + (b? b+' نقطة':'بدون رهان') + '</button>').join('') + '</div>' +
+    '<label class="f">فرّغ دماغك (فكرة مشتتة؟ اكتبها وهتظهرلك في البريك)</label>' +
+    '<div class="row"><input class="in" id="brainDump" placeholder="فكرة سريعة…"><button class="btn ghost small" id="dumpAdd" style="margin:0">سجّلها</button></div>' +
+    '<div id="dumpList"></div><div id="pomoErr"></div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn small" id="pStart" style="margin:0">ابدأ الجلسة</button>' +
+    '<button class="btn ghost small" id="pPause" style="margin:0">إيقاف مؤقت</button>' +
+    '<button class="btn ghost small" id="pReset" style="margin:0">إلغاء الجلسة</button></div>' +
+    '<div id="breakSlot"></div></div>' +
+    '<div class="panel"><h3 style="margin-bottom:8px">جلسة جماعية / معسكر</h3>' +
+    '<p class="muted">اعمل جلسة وابعت الكود لصحابك ينضموا لنفس المدة، أو انضم بكود جاهز.</p>' +
+    '<div class="row"><button class="btn cyan small" id="campCreate" style="margin:0">إنشاء جلسة جماعية</button>' +
+    '<input class="in" id="campCode" placeholder="كود الجلسة" style="direction:ltr;text-align:center">' +
+    '<button class="btn ghost small" id="campJoin" style="margin:0">انضمام</button></div><div id="campInfo"></div></div>' +
+    '<div class="panel"><h3 style="margin-bottom:8px">مهامي اليوم</h3><div id="todoSlot"></div>' +
+    '<div class="row"><select class="in" id="todoSubject">' +
+    ['فيزياء','كيمياء','أحياء','رياضيات','عربي','إنجليزي','مادة تانية'].map(s=>'<option>'+s+'</option>').join('') + '</select>' +
+    '<input class="in" id="todoText" placeholder="المهمة…"><button class="btn small" id="todoAdd" style="margin:0">إضافة</button></div></div>' +
+    '<div class="panel"><h3 style="margin-bottom:8px">متجر النقاط</h3><div id="shopSlot"></div></div>' +
+    '<div class="panel"><h3 style="margin-bottom:8px">توب 10 التركيز</h3><div id="topSlot"><p class="muted">بنحمّل…</p></div></div></div>';
+  let bet = 0, dumps = [], left = null, totalSec = 0, phase = 'focus', running = false, betPlaced = 0;
+  const show = () => { const el = $('#pomoTime'); if (!el) return;
+    el.textContent = left === null ? '--:--' : String(Math.floor(left/60)).padStart(2,'0') + ':' + String(left%60).padStart(2,'0');
+    $('#pomoPhase').textContent = left === null ? 'جاهز للتركيز؟' : phase === 'focus' ? 'وقت التركيز — ' + ($('#pTask').value.trim() || 'مذاكرة عامة') : 'وقت الراحة';
+    $('#pomoBar').style.width = totalSec ? Math.round((1 - left/totalSec) * 100) + '%' : '0%'; };
+  $('#presetChips').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (!b) return;
+    const p = POMO_PRESETS[+b.dataset.preset]; $('#pFocus').value = p[0]; $('#pRest').value = p[1]; $('#pCustom').value = '';
+    main.querySelectorAll('[data-preset]').forEach(x => x.classList.toggle('on', x===b)); });
+  $('#betChips').addEventListener('click', e => { const b = e.target.closest('[data-bet]'); if (!b) return;
+    bet = +b.dataset.bet; main.querySelectorAll('[data-bet]').forEach(x => x.classList.toggle('on', x===b)); });
+  $('#dumpAdd').onclick = () => { const v = $('#brainDump').value.trim(); if (!v) return;
+    dumps.push(v); $('#brainDump').value = '';
+    $('#dumpList').innerHTML = '<p class="muted">اتسجلت ' + dumps.length + ' فكرة، هتظهرلك أول البريك.</p>'; };
+  function drawTodos() {
+    const list = store.get('pomoTodos', []);
+    $('#todoSlot').innerHTML = list.length ? list.map((t,i) =>
+      '<div class="list-item"><span style="color:var(--text);' + (t.done?'text-decoration:line-through;opacity:.6':'') + '">' +
+      esc(t.subject) + ' — ' + esc(t.text) + '</span><button class="chip" data-todo="' + i + '">' + (t.done?'↩':'خلصتها') + '</button></div>').join('')
+      : '<p class="muted">لسه مفيش مهام النهاردة.</p>';
+    main.querySelectorAll('[data-todo]').forEach(b => b.onclick = () => {
+      const l = store.get('pomoTodos', []); l[+b.dataset.todo].done = !l[+b.dataset.todo].done;
+      store.set('pomoTodos', l); drawTodos(); });
+  }
+  drawTodos();
+  $('#todoAdd').onclick = () => { const text = $('#todoText').value.trim(); if (!text) return;
+    const l = store.get('pomoTodos', []); l.push({ subject: $('#todoSubject').value, text, done:false, day:new Date().toDateString() });
+    store.set('pomoTodos', l); $('#todoText').value = ''; drawTodos(); };
+  function drawShop(stats) {
+    const shop = stats.shop || {};
+    $('#shopSlot').innerHTML = Object.entries(shop).map(([k,v]) =>
+      '<div class="kv"><span>' + esc(v.name) + ' — ' + fmt(v.price) + ' نقطة</span>' +
+      '<button class="chip" data-shop="' + k + '">شراء</button></div>').join('') +
+      '<p class="muted">نقاطك: ' + fmt(stats.points) + '</p>';
+    main.querySelectorAll('[data-shop]').forEach(b => b.onclick = async () => {
+      try { const d = await post('/api/pomo/shop', { tg_id: me.id, anon_id: me.anon||'', name: me.name, item: b.dataset.shop });
+        drawShop(d); $('#pomoErr').innerHTML = '<div class="okbox">تم الشراء بنجاح</div>'; }
+      catch (e) { $('#pomoErr').innerHTML = errBox(e); } });
+  }
+  drawShop(meStats);
+  api('/api/pomo/top').then(d => { const el = $('#topSlot'); if (!el) return;
+    el.innerHTML = d.top.length ? d.top.map((u,i) => '<div class="kv"><span>' + (i+1) + '. ' + esc(u.name) +
+      (u.title ? ' [' + esc(u.title) + ']' : '') + '</span><b>' + fmt(u.points) + ' نقطة • ' + fmt(u.minutes) + ' دقيقة</b></div>').join('')
+      : '<p class="muted">القائمة فاضية لسه — كن أول واحد يكمل جلسة.</p>'; }).catch(()=>{});
+  $('#campCreate').onclick = async () => {
+    try { const d = await post('/api/pomo/group/create', { tg_id: me.id, anon_id: me.anon||'', name: me.name,
+        study: +$('#pFocus').value || 25, rest: +$('#pRest').value || 5 });
+      $('#campInfo').innerHTML = '<div class="okbox center">كود الجلسة الجماعية: <b style="direction:ltr">' + esc(d.code) +
+        '</b><br>ابعت الكود لصحابك ينضموا من نفس القسم، وابدأ جلستك بنفس المدة.</div>'; }
+    catch (e) { $('#campInfo').innerHTML = errBox(e); } };
+  $('#campJoin').onclick = async () => {
+    try { const d = await post('/api/pomo/group/join', { tg_id: me.id, anon_id: me.anon||'', name: me.name, code: $('#campCode').value });
+      $('#pFocus').value = d.group.study; $('#pRest').value = d.group.rest;
+      $('#campInfo').innerHTML = '<div class="okbox center">انضممت لجلسة ' + esc(d.group.owner) +
+        ' (' + d.group.study + 'د + ' + d.group.rest + 'ر) — المشاركون: ' + d.group.participants.map(esc).join('، ') +
+        '<br>دوس ابدأ الجلسة عشان تبدأ معاهم.</div>'; }
+    catch (e) { $('#campInfo').innerHTML = errBox(e); } };
+  const mins = id => { const v = parseFloat($(id).value); return Number.isFinite(v) && v > 0 ? v : 0; };
+  async function begin(ph) {
+    phase = ph; totalSec = Math.round(mins(ph==='focus' ? '#pFocus' : '#pRest') * 60); left = totalSec;
+    if (!left) { left = null; running = false; show(); return; }
+    running = true; show();
+    clearInterval(pomoId);
+    pomoId = setInterval(async () => {
+      if (!running || !$('#pomoTime')) return;
+      if (--left <= 0) {
+        clearInterval(pomoId); running = false;
+        try { navigator.vibrate && navigator.vibrate(300); } catch {}
+        if (phase === 'focus') {
+          let note = '';
+          try { const d = await post('/api/pomo/complete', { tg_id: me.id, anon_id: me.anon||'', name: me.name,
+              minutes: mins('#pFocus'), bet: betPlaced });
+            note = 'كسبت +' + d.gained + ' نقطة' + (d.betWon ? ' وكسبت رهان التركيز +' + d.betWon + ' نقطة' : '') +
+              ' — نقاطك دلوقتي ' + fmt(d.points) + ' والستريك ' + fmt(d.streak) + ' يوم.';
+            drawShop(d);
+          } catch (e) { note = e.message; }
+          betPlaced = 0;
+          $('#breakSlot').innerHTML = '<div class="okbox">خلصت المذاكرة! عاش يا بطل. ' + esc(note) +
+            (dumps.length ? '<br><b>أفكارك المسجلة:</b><br>' + dumps.map(esc).join('<br>') : '') + '</div>' +
+            '<p class="muted" style="margin:10px 0">اختار البريك:</p><div class="row">' +
+            '<button class="btn cyan small" id="brStory" style="margin:0">قصص ملهمة</button>' +
+            '<button class="btn ghost small" id="brQuran" style="margin:0">اسمع قرآن</button>' +
+            '<button class="btn small" id="brRest" style="margin:0">ابدأ الراحة</button></div><div id="storySlot"></div>';
+          dumps = []; $('#dumpList').innerHTML = '';
+          $('#brRest').onclick = () => begin('rest');
+          $('#brQuran').onclick = () => { begin('rest'); go('quran'); };
+          $('#brStory').onclick = () => { const st = POMO_STORIES[Math.floor(Math.random()*POMO_STORIES.length)];
+            $('#storySlot').innerHTML = '<div class="panel"><b>' + esc(st[0]) + '</b><p class="muted" style="margin-top:8px;line-height:1.9">' + esc(st[1]) + '</p></div>'; };
+          left = null; show();
+        } else {
+          $('#breakSlot').innerHTML = '<div class="okbox">خلصت الراحة — يلا دورة جديدة يا بطل.</div>';
+          left = null; show();
+        }
+      } else show();
+    }, 1000);
+  }
+  $('#pStart').onclick = async () => {
+    const custom = $('#pCustom').value.trim();
+    if (custom) { const parts = custom.split('+');
+      const f = parseSmartDuration(parts[0]), r = parts[1] ? parseSmartDuration(parts.slice(1).join('+')) : null;
+      if (f) $('#pFocus').value = Math.round(f * 10) / 10;
+      if (r) $('#pRest').value = Math.round(r * 10) / 10; }
+    if (left !== null && !running) { running = true; return; }
+    if (bet > 0 && !betPlaced) {
+      try { await post('/api/pomo/bet', { tg_id: me.id, anon_id: me.anon||'', name: me.name, bet }); betPlaced = bet; }
+      catch (e) { $('#pomoErr').innerHTML = errBox(e); return; } }
+    $('#breakSlot').innerHTML = '';
+    begin('focus');
+  };
+  $('#pPause').onclick = () => { running = false; };
+  $('#pReset').onclick = () => { clearInterval(pomoId); left = null; running = false;
+    if (betPlaced) { $('#pomoErr').innerHTML = errBox('ألغيت الجلسة وخسرت رهان التركيز (' + betPlaced + ' نقطة).'); betPlaced = 0; }
+    show(); };
+  show();
+}
+
+/* developer panel: owner only */
+function viewAdmin2() {
+  main.innerHTML = head('لوحة المطور', 'لصاحب المنصة فقط: كل من دخل المنصة باسمه ويوزره ومعرفه، مع الحظر والحذف.') +
+    '<div class="panel"><label class="f">رقم PIN الخاص بالمطور</label>' +
+    '<input class="in" id="aPin" type="password" inputmode="numeric" placeholder="••••">' +
+    '<label class="f">بحث بالاسم أو اليوزر أو المعرف</label><input class="in" id="aSearch" placeholder="ابحث…">' +
+    '<button class="btn" id="aLoad">عرض من دخل المنصة</button><div id="aErr" style="margin-top:10px"></div></div>' +
+    '<div id="aBody"></div></div>';
+  const headers = pin => ({ 'x-admin-pin': pin, 'x-admin-tg': me.id || '', 'x-admin-init': (tg && tg.initData) || '' });
+  $('#aLoad').onclick = async () => {
+    const pin = $('#aPin').value;
+    try {
+      const d = await api('/api/admin/overview?q=' + encodeURIComponent($('#aSearch').value.trim()), { headers: headers(pin) });
+      $('#aErr').innerHTML = '';
+      $('#aBody').innerHTML =
+        '<div class="panel"><div class="kv"><span>إجمالي من دخل</span><b>' + fmt(d.totalUsers) + '</b></div>' +
+        '<div class="kv"><span>دخلوا اليوم</span><b>' + fmt(d.todayUsers) + '</b></div>' +
+        '<div class="kv"><span>متصلون الآن</span><b>' + fmt(d.online) + '</b></div>' +
+        '<div class="kv"><span>منتظرون تحدي عشوائي</span><b>' + fmt(d.waiting) + '</b></div>' +
+        '<div class="kv"><span>محظورون</span><b>' + fmt(d.bans.length) + '</b></div>' +
+        '<p class="muted">' + (d.signatureChecked ? 'توقيع تليجرام موثق بمفتاح البوت.' :
+          'تنبيه: توقيع تليجرام غير موثق بعد — ضع BOT_TOKEN في أسرار الخادم للتحقق الكامل.') +
+        (d.allowlist ? ' قائمة السماح مفعلة: اللوحة لمعرفك فقط.' : ' ضع ADMIN_TELEGRAM_ID في الأسرار لقصر اللوحة على معرفك.') + '</p></div>' +
+        '<div class="panel" style="overflow-x:auto"><table class="admin"><tr><th>الاسم</th><th>اليوزر</th><th>المعرف</th>' +
+        '<th>أول دخول</th><th>آخر نشاط</th><th>دخول</th><th>اختبارات</th><th>نقاط</th><th>إجراءات</th></tr>' +
+        d.users.map(u => '<tr><td>' + esc(u.name) + (u.verified ? ' ✓' : '') + '</td>' +
+          '<td style="direction:ltr">' + (u.username ? '@' + esc(u.username) : '—') + '</td>' +
+          '<td style="direction:ltr">' + esc(u.id) + '</td>' +
+          '<td>' + new Date(u.firstSeen).toLocaleString('ar-EG') + '</td>' +
+          '<td>' + new Date(u.lastSeen).toLocaleString('ar-EG') + '</td>' +
+          '<td>' + fmt(u.logins) + '</td><td>' + fmt(u.exams) + '</td><td>' + fmt(u.points + u.pomoPoints) + '</td>' +
+          '<td><button class="chip" data-ban="' + esc(u.id) + '" data-state="' + (u.banned?'1':'0') + '">' + (u.banned?'فك الحظر':'حظر') + '</button> ' +
+          '<button class="chip" data-deluser="' + esc(u.id) + '">حذف السجل</button></td></tr>').join('') + '</table></div>' +
+        '<div class="panel"><h3 style="margin-bottom:8px">أحدث النشاط</h3>' +
+        d.recent.slice(0,30).map(ev => '<div class="kv"><span>' + esc(ev.name) +
+          (ev.username ? ' (@' + esc(ev.username) + ')' : '') + ' — ' + esc(ev.action) +
+          (ev.score !== null && ev.score !== undefined ? ' (' + ev.score + ')' : '') + '</span><span>' +
+          new Date(ev.at).toLocaleString('ar-EG') + '</span></div>').join('') + '</div>';
+      main.querySelectorAll('[data-ban]').forEach(b => b.onclick = async () => {
+        await post('/api/admin/ban', { tg_id: b.dataset.ban, banned: b.dataset.state !== '1' }, headers(pin)).catch(e => { $('#aErr').innerHTML = errBox(e); });
+        $('#aLoad').click(); });
+      main.querySelectorAll('[data-deluser]').forEach(b => b.onclick = async () => {
+        if (!confirm('تحذف سجل الطالب ده من اللوحة؟')) return;
+        await post('/api/admin/delete-user', { id: b.dataset.deluser }, headers(pin)).catch(e => { $('#aErr').innerHTML = errBox(e); });
+        $('#aLoad').click(); });
+    } catch (e) { $('#aErr').innerHTML = errBox(e); }
+  };
+}
+
+/* exam countdown + azkar + quran audio (bot parity) */
+function viewCountdown() {
+  const target = new Date('2027-06-26T09:00:00+02:00').getTime();
+  main.innerHTML = head('عداد الثانوية', 'الوقت المتبقي على امتحانات الثانوية العامة 2027.') +
+    '<div class="panel center"><div class="big-score" id="cdBox">…</div>' +
+    '<p class="muted">كل يوم مذاكرة بيقربك من حلمك. كمّل يا بطل.</p></div></div>';
+  const tick = () => { const el = $('#cdBox'); if (!el) return;
+    let diff = Math.max(0, target - Date.now());
+    const days = Math.floor(diff/86400000); diff %= 86400000;
+    const h = Math.floor(diff/3600000), m = Math.floor(diff%3600000/60000), s = Math.floor(diff%60000/1000);
+    el.textContent = fmt(days) + ' يوم و' + h + ' ساعة و' + m + ' دقيقة و' + s + ' ثانية'; };
+  tick(); const id = setInterval(() => { if (!$('#cdBox')) return clearInterval(id); tick(); }, 1000);
+}
+function viewAzkar() {
+  const morning = 'أصبحنا وأصبح الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير. اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور.';
+  const evening = 'أمسينا وأمسى الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير. اللهم بك أمسينا وبك أصبحنا وبك نحيا وبك نموت وإليك المصير.';
+  main.innerHTML = head('الأذكار', 'أذكار الصباح والمساء ودعاء المذاكرة.') +
+    '<div class="panel"><h3 style="margin-bottom:8px">أذكار الصباح</h3><p style="line-height:2">' + morning + '</p></div>' +
+    '<div class="panel"><h3 style="margin-bottom:8px">أذكار المساء</h3><p style="line-height:2">' + evening + '</p></div>' +
+    '<div class="panel"><h3 style="margin-bottom:8px">دعاء قبل المذاكرة</h3><p style="line-height:2">اللهم إني أسألك فهم النبيين وحفظ المرسلين، اللهم اجعل ألسنتنا عامرة بذكرك وقلوبنا بخشيتك، اللهم لا سهل إلا ما جعلته سهلاً.</p></div>' +
+    '<div class="panel"><h3 style="margin-bottom:8px">دعاء بعد المذاكرة</h3><p style="line-height:2">اللهم إني أستودعك ما قرأت وما حفظت وما تعلمت، فرده إليّ عند حاجتي إليه، إنك على كل شيء قدير.</p></div></div>';
+}
+async function viewQuran() {
+  main.innerHTML = head('القرآن الكريم', 'اسمع تلاوة لأي سورة بصوت قارئك المفضل.') +
+    '<div class="panel"><label class="f">القارئ</label><select class="in" id="qReciter"><option>بنحمّل القراء…</option></select>' +
+    '<label class="f">السورة (رقم 1–114)</label><input class="in" id="qSurah" type="number" min="1" max="114" value="1">' +
+    '<button class="btn" id="qPlay">تشغيل التلاوة</button><div id="qErr"></div>' +
+    '<audio id="qAudio" controls style="width:100%;margin-top:14px"></audio></div></div>';
+  try {
+    const r = await fetch('https://api.mp3quran.net/api/v3/reciters?language=ar');
+    const d = await r.json();
+    const reciters = (d.reciters || []).filter(x => x.moshaf && x.moshaf.length);
+    $('#qReciter').innerHTML = reciters.slice(0, 80).map((x,i) =>
+      '<option value="' + i + '">' + esc(x.name) + '</option>').join('');
+    $('#qPlay').onclick = () => {
+      const rec = reciters[+$('#qReciter').value];
+      const surah = Math.min(114, Math.max(1, parseInt($('#qSurah').value,10) || 1));
+      const server = rec.moshaf[0].server;
+      $('#qAudio').src = server + String(surah).padStart(3,'0') + '.mp3';
+      $('#qAudio').play().catch(() => { $('#qErr').innerHTML = errBox('تعذر تشغيل الصوت، جرّب قارئاً آخر.'); });
+    };
+  } catch { $('#qErr').innerHTML = errBox('خدمة التلاوة غير متاحة دلوقتي، حاول تاني بعد شوية.'); }
+}
+
+VIEWS.quiz = viewQuiz2; VIEWS.duel = viewDuel2; VIEWS.pomodoro = viewPomodoro2; VIEWS.admin = viewAdmin2;
+VIEWS.countdown = viewCountdown; VIEWS.azkar = viewAzkar; VIEWS.quran = viewQuran;
+SECTIONS.splice(6, 0, ['countdown','pomodoro','عداد الثانوية','فاضل قد إيه على الامتحان'],
+  ['azkar','support','الأذكار','صباح ومساء ودعاء مذاكرة'],
+  ['quran','guide','القرآن الكريم','تلاوة صوتية لأي سورة']);
+const adminCard = SECTIONS.find(s => s[0] === 'admin');
+if (adminCard) { adminCard[2] = 'لوحة المطور'; adminCard[3] = 'لصاحب المنصة فقط'; }
+if (current === 'home') go('home');

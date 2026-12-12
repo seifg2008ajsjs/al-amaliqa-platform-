@@ -242,3 +242,28 @@ select.in,input.in,textarea.in{min-width:0}
 .book b{word-break:break-word;overflow-wrap:anywhere}
 .book .meta{overflow-wrap:anywhere}
 .view p.sub,.qtext{overflow-wrap:anywhere}
+
+/* v20261212c: lesson picker + content protection */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select { -webkit-user-select: text; user-select: text; }
+img { -webkit-user-drag: none; }
+#protectShield { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 40%, rgba(20,60,110,.97), rgba(3,10,26,.99)); text-align: center; color: #f5c542; }
+#protectShield.on { display: flex; }
+#protectShield b { font-size: 30px; display: block; margin-bottom: 8px; }
+#protectShield p { color: #cfe8ff; }
+.lesson-box { max-height: 320px; overflow-y: auto; border: 1px solid rgba(56,189,248,.35); border-radius: 16px;
+  background: rgba(8,25,52,.65); padding: 8px; margin-bottom: 14px; scrollbar-width: thin; }
+.lesson-chapter { color: #f5c542; font-weight: 800; padding: 12px 10px 6px; font-size: 15px; }
+.lesson-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+  text-align: right; background: rgba(15,45,85,.55); color: #eaf4ff; border: 1px solid rgba(56,189,248,.22);
+  border-radius: 12px; padding: 12px; margin: 6px 0; font-family: inherit; font-size: 15px; cursor: pointer;
+  transition: border-color .18s, background .18s, transform .18s; }
+.lesson-item:active { transform: scale(.99); }
+.lesson-item.on { border-color: #f5c542; background: linear-gradient(135deg, rgba(245,197,66,.22), rgba(56,189,248,.18));
+  box-shadow: 0 0 14px rgba(245,197,66,.25); }
+.lesson-item b { font-weight: 700; line-height: 1.6; }
+.lesson-item span { color: #9fd8ff; font-size: 13px; white-space: nowrap; }
+.okbox { background: rgba(16,80,60,.45); border: 1px solid rgba(52,211,153,.5); color: #d9fff0;
+  border-radius: 14px; padding: 14px; margin: 12px 0; line-height: 1.9; }
+@media print { body { display: none !important; } }
