@@ -465,3 +465,4 @@ body::before,html[data-theme="light"] body::before{animation:none}
 .tile:hover{transform:none}
 .panel.review{content-visibility:auto;contain-intrinsic-size:auto 320px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+.qfig{display:block;max-width:100%;margin:12px auto;border-radius:14px;background:#fff;cursor:zoom-in}.qfig.zoom{max-width:none;width:160%;cursor:zoom-out}

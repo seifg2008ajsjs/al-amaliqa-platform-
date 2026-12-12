@@ -19,7 +19,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261212l-clean-bank-perf';
+const VERSION = 'qbank-altare-20261213a-physics-models';
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 /* code: [Arabic name, group, stage/branch] */
@@ -129,7 +129,7 @@ function normQuestion(q) {
   if (typeof c === 'string') { const i = 'abcdأبجد'.indexOf(c.trim().toLowerCase()); c = i >= 0 ? i % 4 : parseInt(c, 10); }
   return { q: String(text), o: (opts || []).map(String), c: Number.isInteger(c) ? c : 0,
            e: String(q.e ?? q.explanation ?? q.solution ?? ''),
-           lesson: q.lesson || null, hasFigure: !!(q.has_figure ?? q.hasFigure),
+           lesson: q.lesson || null, hasFigure: !!(q.has_figure ?? q.hasFigure), figure: q.figure || q.fig || null,
            passage: q.passage ?? q.passage_text ?? q.passageText ?? null };
 }
 function models() {
@@ -158,6 +158,7 @@ function models() {
              modelNo: m.model_no ?? null, subject: m.subject || 'arabic',
              subjectName: m.subject_name || null,
              durationMinutes: m.durationMinutes || m.duration || 180,
+             essays: Array.isArray(m.essays) ? m.essays : [],
              questions: qs, passages };
   });
   cache.models = { models: out };
@@ -423,11 +424,19 @@ async function api(req, res, url) {
   }
   if (req.method === 'GET' && url.pathname === '/api/models') {
     return json(res, 200, { models: models().models.map(m => ({ id: m.id, title: m.title,
-      subject: m.subject, durationMinutes: m.durationMinutes, count: m.questions.length })) });
+      subject: m.subject, subjectName: m.subjectName, modelNo: m.modelNo, durationMinutes: m.durationMinutes, count: m.questions.length })) });
   }
   if (req.method === 'GET' && parts[1] === 'models' && parts[2]) {
     const m = models().models.find(x => x.id === decodeURIComponent(parts[2]));
-    return m ? json(res, 200, m) : json(res, 404, { error: 'النموذج غير موجود' });
+    if (!m) return json(res, 404, { error: 'النموذج غير موجود' });
+    if (m.subject === 'phys') {
+      const figs = readJSON(path.join(DATA, 'model-figs-' + m.modelNo + '.json')) || {};
+      const fill = (q) => q.figure && q.figure.startsWith('fig:')
+        ? { ...q, figure: figs[q.figure.slice(4)] || null } : q;
+      return json(res, 200, { ...m, questions: m.questions.map(fill),
+        essays: (m.essays || []).map(fill) });
+    }
+    return json(res, 200, m);
   }
   if (req.method === 'GET' && url.pathname === '/api/summaries') return json(res, 200, summariesIndex());
   if (req.method === 'GET' && parts[1] === 'summaries' && parts[2]) {

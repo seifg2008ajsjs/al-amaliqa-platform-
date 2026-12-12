@@ -98,7 +98,7 @@ const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const GROUPS = [
   ['الاختبار والتحدي', [
     ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
-    ['models','models','النماذج الاسترشادية','١٠ نماذج لغة عربية × ٥١ سؤال — وباقي المواد قريباً','#2dd4ee','models'],
+    ['models','models','النماذج الاسترشادية','عربي وفيزياء — ١٠ نماذج لكل مادة وباقي المواد قريباً','#2dd4ee','models'],
     ['duel','duel','تحدي 1 ضد 1','غرفة بلينك تلجرام أو تحدي عشوائي ضد طالب فاتح','#ff8fb2',''],
     ['mistakes','notebook','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
     ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
@@ -246,7 +246,7 @@ function reviewCard(q, mine, opts) {
   const opp = opts.opponent;
   return '<div class="panel review review-' + state + '">' +
     '<div class="qhead"><span>' + esc(opts.label || '') + '</span>' + verdict + '</div>' +
-    '<div class="qtext">' + esc(q.q) + '</div>' +
+    '<div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" src="' + q.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
     (q.o || []).map((o, oi) => {
       const isRight = oi === correct, isMine = oi === mine;
       const tags = (isMine && isRight ? '<span class="opt-tag good">إجابتك ✓ صح</span>'
@@ -266,7 +266,7 @@ function reviewCard(q, mine, opts) {
 }
 
 /* ---------------- shared exam engine (deferred grading) ---------------- */
-function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn }) {
+function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn, essays }) {
   const answers = new Array(questions.length).fill(null);
   let i = 0, left = minutes ? minutes * 60 : null, timerId = null;
   const passageAt = {};
@@ -292,7 +292,7 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       here.map(p => '<div class="passage"><h4>' + esc(p.title || 'القطعة') + (p.kind ? ' — ' + esc(p.kind) : '') + (p.range ? ' (أسئلة ' + p.range[0] + '–' + p.range[1] + ')' : '') + '</h4>' + esc(p.text) + '</div>').join('') +
       (showPassageBtn && passageFor(i) && !here.length
         ? '<button class="chip" id="showPassage" style="margin-bottom:12px">القطعة</button><div id="passageSlot"></div>' : '') +
-      '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' +
+      '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
       q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '">' +
         'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
       '<div class="row">' +
@@ -313,6 +313,7 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       optBtns.forEach(x => x.classList.toggle('sel', x === b));
       if (answeredEl) answeredEl.textContent = 'تمت إجابة ' + answers.filter(a => a !== null).length;
     }));
+    const qf = $('#qFig'); if (qf) qf.onclick = () => qf.classList.toggle('zoom');
     const prev = $('#prevQ'), next = $('#nextQ');
     if (prev) prev.onclick = () => { i--; draw(); };
     if (next) next.onclick = () => { i++; draw(); };
@@ -337,6 +338,7 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       '<p class="muted">' + (score / questions.length >= 0.85 ? 'ممتاز يا بطل!' : score / questions.length >= 0.6 ? 'كويس، كمّل وراجع أخطاءك' : 'راجع الشرح تحت وحاول تاني، هتتحسن') + '</p></div>' +
       '<h3 style="margin:14px 0 10px">المراجعة الكاملة</h3>' +
       questions.map((q, qi) => reviewCard(q, answers[qi], { label: 'سؤال ' + (qi + 1) })).join('') +
+      ((essays && essays.length) ? '<h3 style="margin:14px 0 10px">الأسئلة المقالية وحلولها</h3>' + essays.map(es => '<div class="panel review"><div class="qhead"><span>سؤال مقالي ' + esc(es.n) + '</span></div><div class="qtext">' + esc(es.question) + '</div>' + (es.figure ? '<img class="qfig" src="' + es.figure + '" alt="رسمة السؤال" loading="lazy">' : '') + explHTML(es.solution) + '</div>').join('') : '') +
       '<button class="btn" data-go="home">رجوع للرئيسية</button></div>';
     window.scrollTo(0, 0);
   }
@@ -488,7 +490,7 @@ function duelPlay(code, duel) {
     main.innerHTML = '<div class="view"><h2 class="title">التحدي شغال</h2>' +
       '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
-      '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' +
+      '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
       q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '">' + 'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
       '<div class="row"><button class="btn ghost small" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
       (i < questions.length - 1 ? '<button class="btn cyan small" id="nextQ">التالي</button>'
@@ -627,19 +629,33 @@ async function viewBooks() {
 async function viewModels() {
   loading('بنحمّل النماذج…');
   const d = await api('/api/models');
-  main.innerHTML = head('النماذج الاسترشادية', 'نماذج اللغة العربية الرسمية — كل نموذج بمؤقت 3 ساعات، والقطع بتظهر قبل أسئلتها، والتصحيح بعد ما تخلّص.') +
-    (d.models.length ? d.models.map(m => '<button class="list-item" data-model="' + esc(m.id) + '"><b>' + esc(m.title) +
-      '</b><span>' + fmt(m.count) + ' سؤال • ' + fmt(m.durationMinutes || 180) + ' دقيقة ←</span></button>').join('')
-      : '<div class="panel center"><p class="muted">النماذج لسه بتتجهّز، ارجع قريباً</p></div>') + '</div>';
-  main.querySelectorAll('[data-model]').forEach(b => b.onclick = async () => {
-    loading('بنفتح النموذج…');
-    try {
-      const m = await api('/api/models/' + encodeURIComponent(b.dataset.model));
-      runExam({ title: m.title, questions: m.questions, passages: m.passages,
-        minutes: m.durationMinutes || 180, showPassageBtn: true,
-        onFinish: (score, answers) => { saveMistakes(m.title, m.questions, answers);
-          bumpStats(score, m.questions.length); logActivity('model:' + m.id, score); } });
-    } catch (e) { main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="models">رجوع للنماذج</button>'; }
+  const SUBJECTS = [['arabic','اللغة العربية'],['eng','اللغة الإنجليزية'],['hist','التاريخ'],['geo','الجغرافيا'],['stat_lit','الإحصاء'],['bio','الأحياء'],['phys','الفيزياء'],['chem','الكيمياء'],['math_gen','الرياضيات']];
+  main.innerHTML = head('النماذج الاسترشادية', 'نماذج الثانوية العامة الرسمية — اختار المادة، وكل نموذج بمؤقت وتصحيح بعد ما تخلّص مع مراجعة كاملة.') +
+    SUBJECTS.map(([code, name]) => {
+      const ms = d.models.filter(m => m.subject === code);
+      return '<button class="list-item" data-subject="' + code + '"><b>' + name + '</b><span>' +
+        (ms.length ? fmt(ms.length) + ' نماذج ←' : 'لسه مفيش نماذج مضافة — هتتضاف قريب') + '</span></button>';
+    }).join('') + '</div>';
+  main.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => {
+    const code = b.dataset.subject;
+    const name = SUBJECTS.find(x => x[0] === code)[1];
+    const ms = d.models.filter(m => m.subject === code)
+      .sort((x, y) => (x.modelNo || 0) - (y.modelNo || 0));
+    main.innerHTML = head('نماذج ' + name, ms.length ? 'اختار النموذج وابدأ الحل.' : '') +
+      (ms.length ? ms.map(m => '<button class="list-item" data-model="' + esc(m.id) + '"><b>' + esc(m.title) +
+        '</b><span>' + fmt(m.count) + ' سؤال • ' + fmt(m.durationMinutes || 180) + ' دقيقة ←</span></button>').join('')
+        : '<div class="panel center"><p class="muted">لسه مفيش نماذج مضافة — هتتضاف قريب</p></div>') +
+      '<button class="btn ghost" data-go="models">رجوع للمواد</button></div>';
+    main.querySelectorAll('[data-model]').forEach(mb => mb.onclick = async () => {
+      loading('بنفتح النموذج…');
+      try {
+        const m = await api('/api/models/' + encodeURIComponent(mb.dataset.model));
+        runExam({ title: m.title, questions: m.questions, passages: m.passages, essays: m.essays,
+          minutes: m.durationMinutes || 180, showPassageBtn: true,
+          onFinish: (score, answers) => { saveMistakes(m.title, m.questions, answers);
+            bumpStats(score, m.questions.length); logActivity('model:' + m.id, score); } });
+      } catch (e) { main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="models">رجوع للنماذج</button>'; }
+    });
   });
 }
 
