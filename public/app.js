@@ -18,12 +18,16 @@ try {
   if (u) me = { id: String(u.id || ''), name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '' };
 } catch {}
 if (!me.name) me.name = 'طالب';
-$('#hello').textContent = 'أهلاً بيك يا ' + me.name + ' 👋';
+$('#hello').textContent = 'أهلاً بيك يا ' + me.name;
 
 /* logo (data URI text file, injected as image; graceful fallback) */
 fetch('/logo.b64.txt').then(r => r.ok ? r.text() : '').then(t => {
   t = (t || '').trim();
-  if (t.startsWith('data:image')) $('#logoSlot').innerHTML = '<img class="logo" alt="QBank" src="' + esc(t) + '">';
+  if (t.startsWith('data:image')) {
+    window.__logoURI = t;
+    $('#logoSlot').innerHTML = '<img class="logo" alt="QBank" src="' + esc(t) + '">';
+    const hl = $('#heroLogo'); if (hl) hl.innerHTML = '<img alt="QBank" src="' + esc(t) + '">';
+  }
 }).catch(() => {});
 
 async function api(path, opts) {
@@ -39,7 +43,7 @@ function logActivity(action, score) {
     .then(d => { if (d && d.banned) showBanned(); }).catch(() => {});
 }
 function showBanned() {
-  main.innerHTML = '<div class="panel center"><h2 class="title">⛔ الحساب موقوف</h2>' +
+  main.innerHTML = '<div class="panel center"><h2 class="title">الحساب موقوف</h2>' +
     '<p class="sub">حسابك موقوف من المنصة. لو شايف إن ده بالغلط، كلّم الإدارة من بوت المنصة.</p>' +
     '<a class="btn cyan" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">فتح البوت</a></div>';
 }
@@ -49,23 +53,43 @@ let subjectsCache = null, healthCache = null;
 async function getSubjects() { if (!subjectsCache) subjectsCache = await api('/api/subjects'); return subjectsCache; }
 async function getHealth() { if (!healthCache) healthCache = await api('/api/health'); return healthCache; }
 
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>',
+  quiz: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>',
+  duel: '<path d="M5 3v4l9.5 9.5M5 3H3v2M19 3v4l-9.5 9.5M19 3h2v2"/><path d="m12.5 15.5 3 3M11.5 15.5l-3 3"/><path d="m14 20 2.5-2.5M10 20 7.5 17.5"/>',
+  books: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+  profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
+  summaries: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  models: '<path d="M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10"/><path d="m2 10 10-7 10 7z"/>',
+  teacher: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="14" r="1" fill="currentColor"/><circle cx="15" cy="14" r="1" fill="currentColor"/><path d="M9.5 17.5h5"/>',
+  pomodoro: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
+  calc: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
+  schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  mistakes: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  leaderboard: '<path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4"/><path d="M12 15v3M8 21h8M12 18v3"/>',
+  invite: '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13"/><path d="M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3zM12 8a3 3 0 1 0-3-3c0 2 3 3 3 3z"/>',
+  support: '<path d="M12 20.5S3.5 15.5 3.5 9.3A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.5 3.3c0 6.2-8.5 11.2-8.5 11.2z"/>',
+  guide: '<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/>',
+  admin: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/>'
+};
+const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
 const SECTIONS = [
-  ['quiz', '📝', 'اختبر نفسك', 'أسئلة من بنك الأسئلة بالدرس والصعوبة'],
-  ['duel', '⚔️', 'تحدي 1 ضد 1', 'اعمل غرفة واتحدى صاحبك برابط'],
-  ['summaries', '🗂️', 'الملخصات', 'ملخصات كل المواد بالدرس'],
-  ['books', '📚', 'الكتب', 'مكتبة كتب خارجية للتحميل'],
-  ['models', '🏛️', 'النماذج الاسترشادية', 'نماذج عربي رسمية بمؤقت 3 ساعات'],
-  ['teacher', '🤖', 'المدرس الذكي', 'اسأل واشرح أي درس'],
-  ['pomodoro', '🍅', 'بومودورو', 'مؤقت تركيز للمذاكرة'],
-  ['calc', '🧮', 'آلة حاسبة', 'حاسبة علمية سريعة'],
-  ['schedule', '🗓️', 'جدول مذاكرة', 'نظّم يومك بنفسك'],
-  ['mistakes', '❌', 'بنك أخطائي', 'الأسئلة اللي غلطت فيها'],
-  ['leaderboard', '🏆', 'لوحة الشرف', 'تقدّمك ونشاطك أنت'],
-  ['invite', '🎁', 'دعوات ونقاط', 'ادعُ صحابك للمنصة'],
-  ['support', '💙', 'فضفضة ودعم', 'كلام يريّحك وقت الضغط'],
-  ['guide', '📖', 'دليل الاستخدام', 'إزاي تستفيد من المنصة'],
-  ['profile', '👤', 'ملفي وإحصائياتي', 'بياناتك وتقدّمك'],
-  ['admin', '🛡️', 'لوحة الأدمن', 'لإدارة المنصة فقط'],
+  ['quiz', 'quiz', 'اختبر نفسك', 'أسئلة من بنك الأسئلة بالدرس والصعوبة'],
+  ['duel', 'duel', 'تحدي 1 ضد 1', 'اعمل غرفة واتحدى صاحبك برابط'],
+  ['summaries', 'summaries', 'الملخصات', 'ملخصات كل المواد بالدرس'],
+  ['books', 'books', 'الكتب', 'مكتبة كتب خارجية للتحميل'],
+  ['models', 'models', 'النماذج الاسترشادية', 'نماذج عربي رسمية بمؤقت 3 ساعات'],
+  ['teacher', 'teacher', 'المدرس الذكي', 'اسأل واشرح أي درس'],
+  ['pomodoro', 'pomodoro', 'بومودورو', 'مؤقت تركيز للمذاكرة'],
+  ['calc', 'calc', 'آلة حاسبة', 'حاسبة علمية سريعة'],
+  ['schedule', 'schedule', 'جدول مذاكرة', 'نظّم يومك بنفسك'],
+  ['mistakes', 'mistakes', 'بنك أخطائي', 'الأسئلة اللي غلطت فيها'],
+  ['leaderboard', 'leaderboard', 'لوحة الشرف', 'تقدّمك ونشاطك أنت'],
+  ['invite', 'invite', 'دعوات ونقاط', 'ادعُ صحابك للمنصة'],
+  ['support', 'support', 'فضفضة ودعم', 'كلام يريّحك وقت الضغط'],
+  ['guide', 'guide', 'دليل الاستخدام', 'إزاي تستفيد من المنصة'],
+  ['profile', 'profile', 'ملفي وإحصائياتي', 'بياناتك وتقدّمك'],
+  ['admin', 'admin', 'لوحة الأدمن', 'لإدارة المنصة فقط'],
 ];
 let current = 'home';
 function go(view, arg) {
@@ -82,18 +106,26 @@ const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' 
 
 /* ---------------- home ---------------- */
 async function viewHome() {
-  main.innerHTML = '<div class="hero"><h2>طريقك للتفوق يبدأ من هنا 🎯</h2>' +
+  main.innerHTML = '<div class="hero">' +
+    '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div>' +
+    '<h2>طريقك للتفوق <span class="grad">يبدأ من هنا</span></h2>' +
     '<p>بنك أسئلة، ملخصات، كتب، نماذج استرشادية وتحديات — كل اللي تحتاجه لتالتة ثانوي 2027، عام وأزهر، في مكان واحد.</p>' +
-    '<div class="stats" id="homeStats"><span class="stat">بنحمّل الأعداد…</span></div></div>' +
-    '<div class="grid">' + SECTIONS.map(s =>
-      '<button class="card" onclick="go(\'' + s[0] + '\')"><span class="ic">' + s[1] + '</span><b>' + s[2] + '</b><span>' + s[3] + '</span></button>').join('') + '</div>';
+    '<div class="stats" id="homeStats"><div class="stat"><b>…</b><span>بنحمّل الأعداد</span></div></div></div>' +
+    '<div class="grid">' + SECTIONS.map((s, i) =>
+      '<button class="card" style="animation-delay:' + (i * 45) + 'ms" onclick="go(\'' + s[0] + '\')">' +
+      '<span class="ic-wrap">' + icon(s[1]) + '</span><b>' + s[2] + '</b><span class="desc">' + s[3] + '</span></button>').join('') + '</div>';
   try {
     const h = await getHealth();
     const el = $('#homeStats'); if (!el) return;
-    el.innerHTML = '<span class="stat">📝 بنك الأسئلة <b>' + fmt(h.bankTotal) + '</b></span>' +
-      '<span class="stat">📚 كتاب <b>' + fmt(h.books) + '</b></span>' +
-      '<span class="stat">🗂️ صفحة ملخص <b>' + fmt(h.summaries) + '</b></span>' +
-      '<span class="stat">🏛️ نموذج <b>' + fmt(h.models) + '</b></span>';
+    const items = [[h.bankTotal, 'سؤال في البنك'], [h.books, 'كتاب'], [h.summaries, 'صفحة ملخص'], [h.models, 'نموذج استرشادي']];
+    el.innerHTML = items.map(it => '<div class="stat"><b data-count="' + it[0] + '">0</b><span>' + it[1] + '</span></div>').join('');
+    el.querySelectorAll('[data-count]').forEach(b => {
+      const target = Number(b.dataset.count) || 0, t0 = performance.now(), dur = 900;
+      const tick = (t) => { const k = Math.min(1, (t - t0) / dur);
+        b.textContent = fmt(Math.round(target * (1 - Math.pow(1 - k, 3))));
+        if (k < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
   } catch { const el = $('#homeStats'); if (el) el.innerHTML = ''; }
 }
 
@@ -110,7 +142,7 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
   };
   function tick() {
     const el = $('#examTimer'); if (el && left !== null)
-      el.textContent = '⏱️ ' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+      el.textContent = '' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
     if (left !== null && --left < 0) { clearInterval(timerId); finish(); }
   }
   function draw() {
@@ -123,7 +155,7 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
       here.map(p => '<div class="passage"><h4>' + esc(p.title || 'القطعة') + (p.kind ? ' — ' + esc(p.kind) : '') + (p.range ? ' (أسئلة ' + p.range[0] + '–' + p.range[1] + ')' : '') + '</h4>' + esc(p.text) + '</div>').join('') +
       (showPassageBtn && passageFor(i) && !here.length
-        ? '<button class="chip" id="showPassage" style="margin-bottom:12px">📄 القطعة</button><div id="passageSlot"></div>' : '') +
+        ? '<button class="chip" id="showPassage" style="margin-bottom:12px">القطعة</button><div id="passageSlot"></div>' : '') +
       '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' +
       q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '">' +
         'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
@@ -135,7 +167,7 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       '</div>' +
       (i < questions.length - 1 ? '<button class="btn ghost" id="finishQ2">إنهاء وتصحيح الآن</button>' : '') +
       '</div>';
-    if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = '⏱️ ' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
+    if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = '' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
     main.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => { answers[i] = +b.dataset.opt; draw(); }));
     const prev = $('#prevQ'), next = $('#nextQ');
     if (prev) prev.onclick = () => { i--; draw(); };
@@ -158,14 +190,14 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
     if (onFinish) onFinish(score, answers);
     main.innerHTML = backBtn() + '<div class="view"><h2 class="title">نتيجتك في ' + esc(title) + '</h2>' +
       '<div class="panel center"><div class="big-score">' + score + ' / ' + questions.length + '</div>' +
-      '<p class="muted">' + (score / questions.length >= 0.85 ? 'ممتاز يا بطل! 🔥' : score / questions.length >= 0.6 ? 'كويس، كمّل وراجع أخطاءك 💪' : 'راجع الشرح تحت وحاول تاني، هتتحسن 🌱') + '</p></div>' +
+      '<p class="muted">' + (score / questions.length >= 0.85 ? 'ممتاز يا بطل!' : score / questions.length >= 0.6 ? 'كويس، كمّل وراجع أخطاءك' : 'راجع الشرح تحت وحاول تاني، هتتحسن') + '</p></div>' +
       '<h3 style="margin:14px 0 10px">المراجعة الكاملة</h3>' +
       questions.map((q, qi) => '<div class="panel"><div class="qhead"><span>سؤال ' + (qi + 1) + '</span><span>' +
-        (answers[qi] === q.c ? '✅ صح' : answers[qi] === null ? '⚪ بدون إجابة' : '❌ غلط') + '</span></div>' +
+        (answers[qi] === q.c ? 'صح' : answers[qi] === null ? 'بدون إجابة' : 'غلط') + '</span></div>' +
         '<div class="qtext">' + esc(q.q) + '</div>' +
         q.o.map((o, oi) => '<div class="opt' + (oi === q.c ? ' right' : (oi === answers[qi] ? ' wrong' : '')) + '">' +
           'أبجد'[oi] + ') ' + esc(o) + '</div>').join('') +
-        (q.e ? '<div class="expl">💡 ' + esc(q.e) + '</div>' : '') + '</div>').join('') +
+        (q.e ? '<div class="expl">' + esc(q.e) + '</div>' : '') + '</div>').join('') +
       '<button class="btn" onclick="go(\'home\')">رجوع للرئيسية</button></div>';
     window.scrollTo(0, 0);
   }
@@ -189,7 +221,7 @@ async function viewQuiz() {
   loading('بنجهّز المواد…');
   const data = await getSubjects();
   const subs = Object.values(data.subjects);
-  main.innerHTML = head('📝 اختبر نفسك', 'اختار المجموعة والمادة والدرس، والتصحيح هيكون بعد ما تخلّص خالص.') +
+  main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس، والتصحيح هيكون بعد ما تخلّص خالص.') +
     '<div class="panel">' +
     '<label class="f">المجموعة</label><div class="chips" id="grpChips">' +
     data.groups.map((g, gi) => '<button class="chip' + (gi === 0 ? ' on' : '') + '" data-grp="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>' +
@@ -201,7 +233,7 @@ async function viewQuiz() {
     '<div class="row"><div><label class="f">عدد الأسئلة</label><select class="in" id="qCount">' +
     [5, 10, 15, 20, 30, 50].map(n => '<option' + (n === 10 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>' +
     '<div><label class="f">وقت بالدقائق (0 = بدون)</label><input class="in" id="qMinutes" type="number" min="0" max="300" value="0"></div></div>' +
-    '<div id="quizErr"></div><button class="btn" id="startQuiz">ابدأ الاختبار 🚀</button></div></div>';
+    '<div id="quizErr"></div><button class="btn" id="startQuiz">ابدأ الاختبار</button></div></div>';
   let group = data.groups[0], diff = '';
   const subjSel = $('#qSubject'), pathSel = $('#qPath');
   function fillSubjects() {
@@ -247,14 +279,14 @@ async function viewDuel(joinCode) {
   loading('بنجهّز التحدي…');
   const data = await getSubjects();
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
-  main.innerHTML = head('⚔️ تحدي 1 ضد 1', 'اعمل غرفة وابعت الرابط لصاحبك، أو ادخل بكود غرفة جاهزة. نفس الأسئلة للطرفين، والنتيجة تظهر لما الاتنين يخلّصوا.') +
+  main.innerHTML = head('تحدي 1 ضد 1', 'اعمل غرفة وابعت الرابط لصاحبك، أو ادخل بكود غرفة جاهزة. نفس الأسئلة للطرفين، والنتيجة تظهر لما الاتنين يخلّصوا.') +
     '<div class="panel"><h3 style="margin-bottom:8px">إنشاء غرفة جديدة</h3>' +
     '<label class="f">اسمك في التحدي</label><input class="in" id="dName" value="' + esc(me.name) + '">' +
     '<label class="f">المادة</label><select class="in" id="dSubject">' +
     subs.map(s => '<option value="' + s.code + '">' + esc(s.name) + '</option>').join('') + '</select>' +
     '<label class="f">عدد الأسئلة</label><select class="in" id="dCount">' +
     [5, 10, 15, 20].map(n => '<option' + (n === 10 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
-    '<div id="duelErr"></div><button class="btn" id="createDuel">إنشاء الغرفة ⚔️</button></div>' +
+    '<div id="duelErr"></div><button class="btn" id="createDuel">إنشاء الغرفة</button></div>' +
     '<div class="panel"><h3 style="margin-bottom:8px">الانضمام لغرفة</h3>' +
     '<label class="f">كود الغرفة</label><input class="in" id="joinCode" style="direction:ltr;text-align:center;letter-spacing:3px" placeholder="ABC123" value="' + esc(joinCode || '') + '">' +
     '<button class="btn cyan" id="joinDuel">انضمام</button></div></div>';
@@ -281,21 +313,21 @@ function duelRoom(code, duel, isCreator) {
   function draw(d) {
     if (d.status === 'finished') return duelResult(d);
     const mine = d.players.find(p => p.name === me.name);
-    main.innerHTML = backBtn() + '<div class="view"><h2 class="title">⚔️ غرفة التحدي</h2>' +
+    main.innerHTML = backBtn() + '<div class="view"><h2 class="title">غرفة التحدي</h2>' +
       '<div class="panel center"><p class="muted">كود الغرفة</p><div class="code-big">' + esc(code) + '</div>' +
-      '<p class="muted">' + d.players.map(p => esc(p.name) + (p.answered ? ' ✅ خلّص' : ' ⏳')).join(' &nbsp;ضد&nbsp; ') + '</p>' +
+      '<p class="muted">' + d.players.map(p => esc(p.name) + (p.answered ? ' خلّص' : '')).join(' &nbsp;ضد&nbsp; ') + '</p>' +
       (d.status === 'waiting' ? '<p class="muted" style="margin-top:8px">مستنيين صاحبك يدخل… ابعتله الرابط ده:</p>' : '') +
       '<div class="row" style="margin-top:12px"><button class="btn cyan small" id="copyLink">نسخ رابط المشاركة</button>' +
       '<button class="btn ghost small" id="copyCode">نسخ الكود</button></div>' +
       '<p class="muted" style="direction:ltr;font-size:12px;margin-top:10px;word-break:break-all">' + esc(link) + '</p></div>' +
       (mine && mine.answered
-        ? '<div class="okbox center">خلّصت إجاباتك ✅ مستنيين الطرف التاني يخلّص عشان النتيجة تظهر.</div>'
+        ? '<div class="okbox center">خلّصت إجاباتك مستنيين الطرف التاني يخلّص عشان النتيجة تظهر.</div>'
         : d.status === 'playing'
-          ? '<button class="btn" id="playDuel">ابدأ اللعب 🚀 (' + d.count + ' سؤال)</button>'
+          ? '<button class="btn" id="playDuel">ابدأ اللعب (' + d.count + ' سؤال)</button>'
           : '<button class="btn ghost" id="playDuel">العب دلوقتي وصاحبك يلحقك</button>') +
       '</div>';
     const copy = (txt, btn) => { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject())
-      .then(() => { btn.textContent = 'اتنسخ ✅'; }).catch(() => { prompt('انسخ:', txt); }); };
+      .then(() => { btn.textContent = 'اتنسخ'; }).catch(() => { prompt('انسخ:', txt); }); };
     $('#copyLink').onclick = (e) => copy(link, e.target);
     $('#copyCode').onclick = (e) => copy(code, e.target);
     const play = $('#playDuel');
@@ -314,7 +346,7 @@ function duelPlay(code, duel) {
   let i = 0;
   function draw() {
     const q = questions[i];
-    main.innerHTML = '<div class="view"><h2 class="title">⚔️ التحدي شغال</h2>' +
+    main.innerHTML = '<div class="view"><h2 class="title">التحدي شغال</h2>' +
       '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
       '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' +
@@ -339,15 +371,15 @@ function duelResult(d) {
   stopDuelPoll();
   const sorted = d.players.slice().sort((a, b) => b.score - a.score);
   const winner = sorted[0].score === sorted[1].score ? null : sorted[0];
-  main.innerHTML = backBtn() + '<div class="view"><h2 class="title">🏁 نتيجة التحدي</h2>' +
+  main.innerHTML = backBtn() + '<div class="view"><h2 class="title">نتيجة التحدي</h2>' +
     '<div class="panel center"><div class="big-score">' + d.players.map(p => p.score).join(' — ') + '</div>' +
     '<p class="muted">' + d.players.map(p => esc(p.name) + ': ' + p.score + '/' + d.count).join(' &nbsp;•&nbsp; ') + '</p>' +
-    '<p style="margin-top:10px;font-size:17px">' + (winner ? '🏆 الفائز: <b>' + esc(winner.name) + '</b>' : '🤝 تعادل! لعبتم حلو انتوا الاتنين') + '</p></div>' +
+    '<p style="margin-top:10px;font-size:17px">' + (winner ? 'الفائز: <b>' + esc(winner.name) + '</b>' : 'تعادل! لعبتم حلو انتوا الاتنين') + '</p></div>' +
     '<h3 style="margin:14px 0 10px">مراجعة الأسئلة</h3>' +
     d.questions.map((q, qi) => '<div class="panel"><div class="qtext">' + (qi + 1) + '. ' + esc(q.q) + '</div>' +
       q.o.map((o, oi) => '<div class="opt' + (oi === q.c ? ' right' : '') + '">' + 'أبجد'[oi] + ') ' + esc(o) + '</div>').join('') +
-      (q.e ? '<div class="expl">💡 ' + esc(q.e) + '</div>' : '') + '</div>').join('') +
-    '<button class="btn" onclick="go(\'duel\')">تحدي جديد ⚔️</button></div>';
+      (q.e ? '<div class="expl">' + esc(q.e) + '</div>' : '') + '</div>').join('') +
+    '<button class="btn" onclick="go(\'duel\')">تحدي جديد</button></div>';
 }
 
 /* ---------------- summaries ---------------- */
@@ -363,13 +395,13 @@ async function viewSummaries() {
   else if (idx.subjects && typeof idx.subjects === 'object')
     groups = [{ name: 'المواد', subjects: Object.entries(idx.subjects).map(([code, v]) => Object.assign({ code }, v)) }];
   if (!groups.length) {
-    main.innerHTML = head('🗂️ الملخصات') + '<div class="panel center"><p class="muted">الملخصات لسه بتتجهّز، ارجع قريباً 🌱</p></div></div>';
+    main.innerHTML = head('الملخصات') + '<div class="panel center"><p class="muted">الملخصات لسه بتتجهّز، ارجع قريباً</p></div></div>';
     return;
   }
-  main.innerHTML = head('🗂️ الملخصات', 'ملخصات منظمة: مجموعة ← مادة ← درس. اضغط أي درس لعرضه ملء الشاشة مع زوم.') +
+  main.innerHTML = head('الملخصات', 'ملخصات منظمة: مجموعة ← مادة ← درس. اضغط أي درس لعرضه ملء الشاشة مع زوم.') +
     groups.map(g => '<h3 style="margin:16px 0 10px;color:var(--gold)">' + esc(g.name || g.title || '') + '</h3>' +
       '<div class="grid">' + (g.subjects || []).map(s =>
-        '<button class="card" data-sum="' + esc(s.code) + '" data-name="' + esc(s.name || s.code) + '"><span class="ic">📄</span><b>' +
+        '<button class="card" data-sum="' + esc(s.code) + '" data-name="' + esc(s.name || s.code) + '"><span class="ic"></span><b>' +
         esc(s.name || s.code) + '</b><span>' + fmt(s.count ?? (s.titles ? s.titles.length : 0)) + ' صفحة</span></button>').join('') + '</div>').join('') + '</div>';
   main.querySelectorAll('[data-sum]').forEach(b => b.onclick = () => summarySubject(b.dataset.sum, b.dataset.name));
 }
@@ -378,9 +410,9 @@ async function summarySubject(code, name) {
   const d = await api('/api/summaries/' + encodeURIComponent(code));
   const pages = d.pages || [];
   main.innerHTML = '<button class="back" onclick="go(\'summaries\')">→ الملخصات</button>' +
-    '<div class="view"><h2 class="title">🗂️ ' + esc(name) + '</h2><p class="sub">' + fmt(pages.length) + ' صفحة — اضغط الدرس للعرض.</p>' +
+    '<div class="view"><h2 class="title">' + esc(name) + '</h2><p class="sub">' + fmt(pages.length) + ' صفحة — اضغط الدرس للعرض.</p>' +
     (pages.length ? pages.map((p, i) => '<button class="list-item" data-page="' + i + '"><b>' + esc(p.title || ('صفحة ' + (i + 1))) +
-      '</b><span>' + (p.own ? 'ملخصك ⭐' : '') + ' عرض ←</span></button>').join('')
+      '</b><span>' + (p.own ? 'ملخصك' : '') + ' عرض ←</span></button>').join('')
       : '<div class="panel center"><p class="muted">لا توجد صفحات لهذه المادة بعد.</p></div>') + '</div>';
   main.querySelectorAll('[data-page]').forEach(b => b.onclick = () => summaryViewer(pages, +b.dataset.page));
 }
@@ -411,13 +443,13 @@ async function viewBooks() {
   const opts = (obj) => Object.entries(obj || {}).map(([k, v]) =>
     '<option value="' + esc(k) + '">' + esc(typeof v === 'object' ? (v.name || k) : k) +
     ' (' + fmt(typeof v === 'object' ? v.count : v) + ')</option>').join('');
-  main.innerHTML = head('📚 الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.') +
+  main.innerHTML = head('الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.') +
     '<div class="panel"><label class="f">بحث بالعنوان</label>' +
     '<input class="in" id="bQ" placeholder="مثال: الامتحان فيزياء…">' +
     '<div class="row"><div><label class="f">المادة</label><select class="in" id="bSubject"><option value="">الكل</option>' + opts(idx.subjects) + '</select></div>' +
     '<div><label class="f">التصنيف</label><select class="in" id="bCategory"><option value="">الكل</option>' + opts(idx.categories) + '</select></div>' +
     '<div><label class="f">النظام</label><select class="in" id="bSystem"><option value="">الكل</option>' + opts(idx.systems) + '</select></div></div>' +
-    '<button class="btn" id="bSearch">بحث 🔍</button></div><div id="bookResults"></div></div>';
+    '<button class="btn" id="bSearch">بحث</button></div><div id="bookResults"></div></div>';
   let page = 1, debounce = null;
   async function search() {
     const box = $('#bookResults'); if (!box) return;
@@ -433,8 +465,8 @@ async function viewBooks() {
         (d.items.length ? d.items.map(b => '<div class="panel book"><b>' + esc(b.t) + '</b>' +
           '<div class="meta">' + [b.s, b.c, b.y, b.z].filter(Boolean).map(esc).join(' • ') + '</div>' +
           '<div class="acts">' +
-          (b.download_url ? '<a class="dl" href="' + esc(b.download_url) + '" target="_blank" rel="noopener">⬇️ تحميل</a>' : '') +
-          '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">✈️ على تليجرام</a></div></div>').join('')
+          (b.download_url ? '<a class="dl" href="' + esc(b.download_url) + '" target="_blank" rel="noopener">تحميل</a>' : '') +
+          '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">على تليجرام</a></div></div>').join('')
           : '<div class="panel center"><p class="muted">لا توجد نتائج مطابقة، جرّب كلمة تانية.</p></div>') +
         '<div class="pager"><button id="bPrev" ' + (d.page <= 1 ? 'disabled' : '') + '>السابق</button>' +
         '<span class="muted">' + d.page + ' / ' + d.pages + '</span>' +
@@ -453,10 +485,10 @@ async function viewBooks() {
 async function viewModels() {
   loading('بنحمّل النماذج…');
   const d = await api('/api/models');
-  main.innerHTML = head('🏛️ النماذج الاسترشادية', 'نماذج اللغة العربية الرسمية — كل نموذج بمؤقت 3 ساعات، والقطع بتظهر قبل أسئلتها، والتصحيح بعد ما تخلّص.') +
+  main.innerHTML = head('النماذج الاسترشادية', 'نماذج اللغة العربية الرسمية — كل نموذج بمؤقت 3 ساعات، والقطع بتظهر قبل أسئلتها، والتصحيح بعد ما تخلّص.') +
     (d.models.length ? d.models.map(m => '<button class="list-item" data-model="' + esc(m.id) + '"><b>' + esc(m.title) +
       '</b><span>' + fmt(m.count) + ' سؤال • ' + fmt(m.durationMinutes || 180) + ' دقيقة ←</span></button>').join('')
-      : '<div class="panel center"><p class="muted">النماذج لسه بتتجهّز، ارجع قريباً 🌱</p></div>') + '</div>';
+      : '<div class="panel center"><p class="muted">النماذج لسه بتتجهّز، ارجع قريباً</p></div>') + '</div>';
   main.querySelectorAll('[data-model]').forEach(b => b.onclick = async () => {
     loading('بنفتح النموذج…');
     try {
@@ -471,8 +503,8 @@ async function viewModels() {
 
 /* ---------------- teacher ---------------- */
 function viewTeacher() {
-  main.innerHTML = head('🤖 المدرس الذكي', 'اسأل عن أي درس في منهج تالتة ثانوي (عام وأزهر) وهيشرحهولك خطوة بخطوة.') +
-    '<div class="chat" id="chat"><div class="msg ai">أهلاً يا ' + esc(me.name) + ' 👋 أنا مدرسك الذكي. اسألني عن أي درس أو مسألة واقفة معاك.</div></div>' +
+  main.innerHTML = head('المدرس الذكي', 'اسأل عن أي درس في منهج تالتة ثانوي (عام وأزهر) وهيشرحهولك خطوة بخطوة.') +
+    '<div class="chat" id="chat"><div class="msg ai">أهلاً يا ' + esc(me.name) + ' أنا مدرسك الذكي. اسألني عن أي درس أو مسألة واقفة معاك.</div></div>' +
     '<div class="chatbar"><input class="in" id="tInput" placeholder="اكتب سؤالك هنا…">' +
     '<button class="btn small" id="tSend" style="margin:0">إرسال</button></div></div>';
   const chat = $('#chat'), input = $('#tInput');
@@ -499,7 +531,7 @@ let pomoId = null;
 function viewPomodoro() {
   clearInterval(pomoId);
   const saved = store.get('pomo', { focus: 25, rest: 5 });
-  main.innerHTML = head('🍅 بومودورو', 'ركّز في جلسة مذاكرة، وبعدها خد راحة قصيرة. تقدر تمسح الأرقام وتكتب اللي يناسبك.') +
+  main.innerHTML = head('بومودورو', 'ركّز في جلسة مذاكرة، وبعدها خد راحة قصيرة. تقدر تمسح الأرقام وتكتب اللي يناسبك.') +
     '<div class="panel"><div class="pomo-time" id="pomoTime">--:--</div>' +
     '<p class="center muted" id="pomoPhase">جاهز للتركيز؟</p>' +
     '<div class="row"><div><label class="f">تركيز (دقيقة)</label>' +
@@ -514,7 +546,7 @@ function viewPomodoro() {
     el.textContent = left === null ? '--:--'
       : String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
     $('#pomoPhase').textContent = left === null ? 'جاهز للتركيز؟'
-      : phase === 'focus' ? '🎯 وقت التركيز' : '☕ وقت الراحة'; };
+      : phase === 'focus' ? 'وقت التركيز' : 'وقت الراحة'; };
   const mins = (id) => { const v = parseInt($(id).value, 10); return Number.isFinite(v) && v > 0 ? v : 0; };
   function begin(ph) {
     phase = ph; left = mins(ph === 'focus' ? '#pFocus' : '#pRest') * 60;
@@ -542,7 +574,7 @@ function viewPomodoro() {
 
 /* ---------------- calculator (safe expression parser, no eval) ---------------- */
 function calcEval(src) {
-  const s = String(src).replace(/π/g, 'pi').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  const s = String(src).replace(/π/g, 'pi').replace(/×/g, '*').replace(/\u00f7/g, '/').replace(/−/g, '-');
   let pos = 0;
   const peek = () => s[pos];
   function parseExpr() { let v = parseTerm();
@@ -577,12 +609,12 @@ function calcEval(src) {
   return Math.round(v * 1e10) / 1e10;
 }
 function viewCalc() {
-  const keys = ['C', '(', ')', '÷', '⌫', '7', '8', '9', '×', '√', '4', '5', '6', '−', '^',
+  const keys = ['C', '(', ')', '\u00f7', '⌫', '7', '8', '9', '×', '√', '4', '5', '6', '−', '^',
     '1', '2', '3', '+', 'π', '0', '.', 'sin(', 'cos(', 'tan(', 'log(', 'ln(', '%', '=', 'e'];
-  main.innerHTML = head('🧮 آلة حاسبة علمية', 'الدوال المثلثية بالدرجات. اضغط الأزرار أو اكتب التعبير.') +
+  main.innerHTML = head('آلة حاسبة علمية', 'الدوال المثلثية بالدرجات. اضغط الأزرار أو اكتب التعبير.') +
     '<div class="panel"><div class="calc-display" id="calcDisp">0</div>' +
     '<div class="calc-grid">' + keys.map(k =>
-      '<button data-k="' + esc(k) + '" class="' + (k === '=' ? 'eq' : '÷×−+^%'.includes(k) ? 'op' : '') + '">' + esc(k) + '</button>').join('') +
+      '<button data-k="' + esc(k) + '" class="' + (k === '=' ? 'eq' : '×−+^%'.includes(k) ? 'op' : '') + '">' + esc(k) + '</button>').join('') +
     '</div><p class="muted" style="margin-top:10px">مثال: sin(30) + √9 — زر √ بيكتب sqrt(</p></div></div>';
   let expr = '';
   const disp = $('#calcDisp');
@@ -592,7 +624,7 @@ function viewCalc() {
     if (k === 'C') expr = '';
     else if (k === '⌫') expr = expr.replace(/(sin\(|cos\(|tan\(|log\(|ln\(|sqrt\()$/, '').slice(0, -1) || expr.slice(0, -1);
     else if (k === '√') expr += 'sqrt(';
-    else if (k === '=') { try { expr = String(calcEval(expr)); } catch (e) { disp.textContent = '⚠️ ' + e.message; return; } }
+    else if (k === '=') { try { expr = String(calcEval(expr)); } catch (e) { disp.textContent = e.message; return; } }
     else expr += k;
     show();
   });
@@ -601,7 +633,7 @@ function viewCalc() {
 /* ---------------- schedule / mistakes / leaderboard / misc ---------------- */
 function viewSchedule() {
   const items = store.get('schedule', []);
-  main.innerHTML = head('🗓️ جدول مذاكرة', 'جدولك بيتحفظ على جهازك. ضيف مهامك وعلّم على اللي خلّصته.') +
+  main.innerHTML = head('جدول مذاكرة', 'جدولك بيتحفظ على جهازك. ضيف مهامك وعلّم على اللي خلّصته.') +
     '<div class="panel"><div class="row"><input class="in" id="sText" placeholder="مثال: فيزياء — الفصل الأول">' +
     '<input class="in" id="sTime" type="time" style="flex:0 0 130px"></div>' +
     '<button class="btn" id="sAdd">إضافة للمجدول</button></div><div id="sList"></div></div>';
@@ -609,10 +641,10 @@ function viewSchedule() {
     const list = store.get('schedule', []);
     $('#sList').innerHTML = list.length ? list.map((it, i) =>
       '<div class="list-item"><span style="color:var(--text);font-size:14.5px;' + (it.done ? 'text-decoration:line-through;opacity:.6' : '') + '">' +
-      (it.time ? '🕐 ' + esc(it.time) + ' — ' : '') + esc(it.text) + '</span>' +
-      '<span><button class="chip" data-done="' + i + '">' + (it.done ? '↩️' : '✅') + '</button> ' +
-      '<button class="chip" data-del="' + i + '">🗑️</button></span></div>').join('')
-      : '<div class="panel center"><p class="muted">جدولك فاضي، ضيف أول مهمة 🌱</p></div>';
+      (it.time ? '' + esc(it.time) + ' — ' : '') + esc(it.text) + '</span>' +
+      '<span><button class="chip" data-done="' + i + '">' + (it.done ? '↩' : '') + '</button> ' +
+      '<button class="chip" data-del="' + i + '"></button></span></div>').join('')
+      : '<div class="panel center"><p class="muted">جدولك فاضي، ضيف أول مهمة</p></div>';
     main.querySelectorAll('[data-done]').forEach(b => b.onclick = () => {
       const l = store.get('schedule', []); l[+b.dataset.done].done = !l[+b.dataset.done].done; store.set('schedule', l); draw(); });
     main.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
@@ -627,70 +659,70 @@ function viewSchedule() {
 }
 function viewMistakes() {
   const list = store.get('mistakes', []);
-  main.innerHTML = head('❌ بنك أخطائي', 'الأسئلة اللي غلطت فيها بتتجمع هنا على جهازك عشان تراجعها.') +
+  main.innerHTML = head('بنك أخطائي', 'الأسئلة اللي غلطت فيها بتتجمع هنا على جهازك عشان تراجعها.') +
     (list.length ? '<button class="btn ghost" id="clearMistakes" style="margin:0 0 12px">مسح الكل</button>' +
       list.map(m => '<div class="panel"><div class="qhead"><span>' + esc(m.subject || '') + '</span></div>' +
         '<div class="qtext">' + esc(m.q) + '</div>' +
         (m.o || []).map((o, oi) => '<div class="opt' + (oi === m.c ? ' right' : (oi === m.mine ? ' wrong' : '')) + '">' +
           'أبجد'[oi] + ') ' + esc(o) + '</div>').join('') +
-        (m.e ? '<div class="expl">💡 ' + esc(m.e) + '</div>' : '') + '</div>').join('')
-      : '<div class="panel center"><p class="muted">لسه مفيش أخطاء مسجلة — حل اختبار وهتظهر هنا لو غلطت 🌱</p></div>') + '</div>';
+        (m.e ? '<div class="expl">' + esc(m.e) + '</div>' : '') + '</div>').join('')
+      : '<div class="panel center"><p class="muted">لسه مفيش أخطاء مسجلة — حل اختبار وهتظهر هنا لو غلطت</p></div>') + '</div>';
   const c = $('#clearMistakes');
   if (c) c.onclick = () => { if (confirm('تمسح كل أخطاءك المسجلة؟')) { store.set('mistakes', []); viewMistakes(); } };
 }
 function viewLeaderboard() {
   const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
   const pct = s.answered ? Math.round(s.correct / s.answered * 100) : 0;
-  main.innerHTML = head('🏆 لوحة الشرف', 'دي أرقامك أنت الحقيقية على جهازك — مفيش أسماء أو نتائج مخترعة هنا.') +
+  main.innerHTML = head('لوحة الشرف', 'دي أرقامك أنت الحقيقية على جهازك — مفيش أسماء أو نتائج مخترعة هنا.') +
     '<div class="panel"><div class="kv"><span>الطالب</span><b>' + esc(me.name) + '</b></div>' +
-    '<div class="kv"><span>نقاطي</span><b>' + fmt(s.points) + ' ⭐</b></div>' +
+    '<div class="kv"><span>نقاطي</span><b>' + fmt(s.points) + '</b></div>' +
     '<div class="kv"><span>اختبارات خلّصتها</span><b>' + fmt(s.exams) + '</b></div>' +
     '<div class="kv"><span>أسئلة جاوبتها</span><b>' + fmt(s.answered) + '</b></div>' +
     '<div class="kv"><span>إجابات صحيحة</span><b>' + fmt(s.correct) + ' (' + pct + '٪)</b></div></div>' +
-    '<button class="btn" onclick="go(\'quiz\')">زوّد نقاطك باختبار جديد 📝</button></div>';
+    '<button class="btn" onclick="go(\'quiz\')">زوّد نقاطك باختبار جديد</button></div>';
 }
 function viewInvite() {
   const link = 'https://t.me/QuestionBank_1bot/Quiz';
   const s = store.get('stats', { points: 0 });
-  main.innerHTML = head('🎁 دعوات ونقاط', 'ابعت رابط المنصة لصحابك، ونقاطك بتزيد مع كل اختبار تحلّه صح (10 نقاط لكل إجابة صحيحة).') +
-    '<div class="panel center"><p class="muted">نقاطي الحالية</p><div class="big-score">' + fmt(s.points || 0) + ' ⭐</div>' +
+  main.innerHTML = head('دعوات ونقاط', 'ابعت رابط المنصة لصحابك، ونقاطك بتزيد مع كل اختبار تحلّه صح (10 نقاط لكل إجابة صحيحة).') +
+    '<div class="panel center"><p class="muted">نقاطي الحالية</p><div class="big-score">' + fmt(s.points || 0) + '</div>' +
     '<p class="muted" style="direction:ltr;word-break:break-all">' + esc(link) + '</p>' +
     '<button class="btn cyan" id="copyInvite">نسخ رابط الدعوة</button>' +
     '<a class="btn ghost" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://t.me/share/url?url=' +
-    encodeURIComponent(link) + '&text=' + encodeURIComponent('منصة QBank لتالتة ثانوي 2027 — بنك أسئلة وملخصات وكتب، جرّبها!') + '">مشاركة على تليجرام ✈️</a></div></div>';
+    encodeURIComponent(link) + '&text=' + encodeURIComponent('منصة QBank لتالتة ثانوي 2027 — بنك أسئلة وملخصات وكتب، جرّبها!') + '">مشاركة على تليجرام</a></div></div>';
   $('#copyInvite').onclick = (e) => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
-    .then(() => { e.target.textContent = 'اتنسخ ✅'; }).catch(() => prompt('انسخ الرابط:', link)); };
+    .then(() => { e.target.textContent = 'اتنسخ'; }).catch(() => prompt('انسخ الرابط:', link)); };
 }
 function viewSupport() {
-  main.innerHTML = head('💙 فضفضة ودعم') +
+  main.innerHTML = head('فضفضة ودعم') +
     '<div class="panel" style="line-height:2;font-size:15px">' +
-    '<p>لو حاسس بضغط أو تعب من المذاكرة، ده طبيعي جداً في تالتة ثانوي، وانت مش لوحدك 🤍</p>' +
+    '<p>لو حاسس بضغط أو تعب من المذاكرة، ده طبيعي جداً في تالتة ثانوي، وانت مش لوحدك</p>' +
     '<p>خد نفس عميق، اشرب مية، وافتكر إن يوم وحش مش معناه سنة وحشة. المهم تكمل خطوة صغيرة كل يوم.</p>' +
     '<p>جرّب: جلسة بومودورو قصيرة (25 دقيقة) وبعدها راحة، نام كويس، وكلّم حد قريب منك لو الضغط زاد.</p>' +
     '<p>لو الإحساس بالتعب أو الحزن مكمل ومأثر على يومك، اتكلم مع أهلك أو مدرس تثق فيه أو مختص — طلب المساعدة قوة مش ضعف.</p>' +
-    '<p><b>انت بتعمل اللي عليك، وده كفاية النهاردة. بكرة يوم جديد 🌱</b></p></div>' +
-    '<button class="btn cyan" onclick="go(\'pomodoro\')">ابدأ جلسة تركيز خفيفة 🍅</button></div>';
+    '<p><b>انت بتعمل اللي عليك، وده كفاية النهاردة. بكرة يوم جديد</b></p></div>' +
+    '<button class="btn cyan" onclick="go(\'pomodoro\')">ابدأ جلسة تركيز خفيفة</button></div>';
 }
 function viewGuide() {
   const rows = [
-    ['📝 اختبر نفسك', 'اختار مجموعة ومادة ودرس وصعوبة وعدد أسئلة، جاوب براحتك والتصحيح والشرح هيظهروا في الآخر، وأخطاءك بتتحفظ في بنك أخطائي.'],
-    ['⚔️ تحدي 1 ضد 1', 'اعمل غرفة وابعت رابط المشاركة لصاحبك، أو ادخل بالكود اللي يبعتهولك. النتيجة تظهر لما الاتنين يخلّصوا.'],
-    ['🗂️ الملخصات', 'مجموعة ← مادة ← درس، واضغط أي صفحة لعرضها ملء الشاشة مع زوم وتنقّل.'],
-    ['📚 الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.'],
-    ['🏛️ النماذج الاسترشادية', 'نماذج عربي رسمية بمؤقت 3 ساعات، القطعة بتظهر قبل أسئلتها وفيه زر «القطعة» للرجوع لها.'],
-    ['🤖 المدرس الذكي', 'اسأله عن أي درس وهيشرحه خطوة بخطوة.'],
-    ['🍅 بومودورو + 🗓️ جدول', 'نظّم وقتك بجلسات تركيز ومهام يومية بتتحفظ على جهازك.'],
+    ['اختبر نفسك', 'اختار مجموعة ومادة ودرس وصعوبة وعدد أسئلة، جاوب براحتك والتصحيح والشرح هيظهروا في الآخر، وأخطاءك بتتحفظ في بنك أخطائي.'],
+    ['تحدي 1 ضد 1', 'اعمل غرفة وابعت رابط المشاركة لصاحبك، أو ادخل بالكود اللي يبعتهولك. النتيجة تظهر لما الاتنين يخلّصوا.'],
+    ['الملخصات', 'مجموعة ← مادة ← درس، واضغط أي صفحة لعرضها ملء الشاشة مع زوم وتنقّل.'],
+    ['الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.'],
+    ['النماذج الاسترشادية', 'نماذج عربي رسمية بمؤقت 3 ساعات، القطعة بتظهر قبل أسئلتها وفيه زر «القطعة» للرجوع لها.'],
+    ['المدرس الذكي', 'اسأله عن أي درس وهيشرحه خطوة بخطوة.'],
+    ['بومودورو + جدول', 'نظّم وقتك بجلسات تركيز ومهام يومية بتتحفظ على جهازك.'],
   ];
-  main.innerHTML = head('📖 دليل الاستخدام') + rows.map(r =>
+  main.innerHTML = head('دليل الاستخدام') + rows.map(r =>
     '<div class="panel"><b>' + r[0] + '</b><p class="muted" style="margin-top:6px">' + r[1] + '</p></div>').join('') + '</div>';
 }
 function viewProfile() {
   const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
   const pct = s.answered ? Math.round(s.correct / s.answered * 100) : 0;
-  main.innerHTML = head('👤 ملفي وإحصائياتي') +
+  main.innerHTML = head('ملفي وإحصائياتي') +
     '<div class="panel"><div class="kv"><span>الاسم</span><b>' + esc(me.name) + '</b></div>' +
     (me.id ? '<div class="kv"><span>معرف تليجرام</span><b style="direction:ltr">' + esc(me.id) + '</b></div>' : '') +
-    '<div class="kv"><span>نقاطي</span><b>' + fmt(s.points) + ' ⭐</b></div>' +
+    '<div class="kv"><span>نقاطي</span><b>' + fmt(s.points) + '</b></div>' +
     '<div class="kv"><span>اختبارات</span><b>' + fmt(s.exams) + '</b></div>' +
     '<div class="kv"><span>أسئلة مجابة</span><b>' + fmt(s.answered) + '</b></div>' +
     '<div class="kv"><span>نسبة الصح</span><b>' + pct + '٪</b></div>' +
@@ -699,10 +731,10 @@ function viewProfile() {
     '<input class="in" id="pName" value="' + esc(me.name) + '">' +
     '<button class="btn cyan" id="pSave">حفظ الاسم</button></div></div>';
   $('#pSave').onclick = () => { me.name = $('#pName').value.trim() || me.name; store.set('name', me.name);
-    $('#hello').textContent = 'أهلاً بيك يا ' + me.name + ' 👋'; viewProfile(); };
+    $('#hello').textContent = 'أهلاً بيك يا ' + me.name; viewProfile(); };
 }
 function viewAdmin() {
-  main.innerHTML = head('🛡️ لوحة الأدمن', 'لإدارة المنصة: نشاط الطلاب والحظر. أدخل رقم PIN الخاص بالإدارة.') +
+  main.innerHTML = head('لوحة الأدمن', 'لإدارة المنصة: نشاط الطلاب والحظر. أدخل رقم PIN الخاص بالإدارة.') +
     '<div class="panel"><label class="f">رقم PIN</label>' +
     '<input class="in" id="aPin" type="password" inputmode="numeric" placeholder="••••">' +
     '<button class="btn" id="aLoad">عرض النشاط</button><div id="aErr" style="margin-top:10px"></div></div>' +
