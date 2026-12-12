@@ -119,7 +119,7 @@ const GROUPS = [
     ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
     ['addbot','users','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
     ['support','heart','فضفضة ودعم نفسي','اكتب اللي مضايقك واحنا معاك','#3ddc84',''],
-    ['admin','admin','لوحة التحكم','لصاحب المنصة — مقفولة برقم سري','#2dd4ee',''],
+    ['admin','admin','لوحة المطور','لصاحب المنصة — مقفولة برقم سري','#2dd4ee',''],
     ['guide','bookmark','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
   ]],
 ];
@@ -150,7 +150,7 @@ async function viewHome() {
   const mistakes = store.get('mistakes', []).length;
   const days = examDaysLeft();
   const badge = (kind, h) => {
-    if (kind === 'bank') return h ? fmt(h.bankTotal) : '١٠٥٬٥١٦';
+    if (kind === 'bank') return h ? fmt(h.bankTotal) : '٢٠٥٬٥١٦';
     if (kind === 'models') return h ? fmt(h.models) : '١٠';
     if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
     if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
@@ -165,7 +165,7 @@ async function viewHome() {
       '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
       '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">العمالقة</span>؟</h2>' +
       '<p class="hero-brand"><span dir="ltr">QBank</span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
-      '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">١٠٥٬٥١٦</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
+      '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">٢٠٥٬٥١٦</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
       '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon('play') + 'ابدأ اختبار دلوقتي</button>' +
       '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
     '</section>' +
@@ -192,6 +192,65 @@ async function viewHome() {
 function updatePointsPill() {
   const el = $('#pointsVal'); if (!el) return;
   el.textContent = fmt(store.get('stats', { points: 0 }).points || 0);
+}
+
+
+/* ---------------- post-grading review (quiz / models / duel / mistakes) ----------------
+   Correct = green + «صح», wrong = red + «غلط», student's answer and the
+   correct answer are both labelled, and the bank explanation is shown in
+   full verbatim: main explanation first, then «استبعاد الباقي» as bullets
+   when the bank text contains that section. */
+const OPT_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+const optLetter = (i) => OPT_LETTERS[i] || String(i + 1);
+function explHTML(e) {
+  const text = String(e || '').trim();
+  if (!text)
+    return '<div class="expl"><div class="expl-title">التفسير</div>' +
+      '<div class="expl-main">لا يوجد تفسير مسجل لهذا السؤال في البنك.</div></div>';
+  const m = text.match(/(?:^|\n)\s*(?:❌\s*)?استبعاد الباقي\s*[:：]?\s*/);
+  let mainPart = text, exclPart = '';
+  if (m) { mainPart = text.slice(0, m.index).trim(); exclPart = text.slice(m.index + m[0].length).trim(); }
+  let exclHTML = '';
+  if (exclPart) {
+    const lines = exclPart.split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const bullets = lines.map(x => x.replace(/^[•\-–—*]\s*/, ''));
+    exclHTML = '<div class="expl-excl"><div class="expl-excl-title">❌ استبعاد الباقي:</div>' +
+      (lines.length > 1 || /^[•\-–—*]/.test(lines[0] || '')
+        ? '<ul>' + bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>'
+        : '<div class="expl-main">' + esc(exclPart) + '</div>') + '</div>';
+  }
+  return '<div class="expl"><div class="expl-title">التفسير</div>' +
+    (mainPart ? '<div class="expl-main">' + esc(mainPart) + '</div>' : '') + exclHTML + '</div>';
+}
+function reviewCard(q, mine, opts) {
+  opts = opts || {};
+  const correct = q.c;
+  const state = mine === correct ? 'ok' : (mine === null || mine === undefined ? 'none' : 'bad');
+  const verdict = state === 'ok' ? '<span class="verdict ok">✓ صح</span>'
+    : state === 'bad' ? '<span class="verdict bad">✗ غلط</span>'
+    : '<span class="verdict none">بدون إجابة</span>';
+  const optText = (i) => (i === null || i === undefined || !(q.o || [])[i] && (q.o || [])[i] !== '')
+    ? 'لم تُجب' : optLetter(i) + ') ' + (q.o || [])[i];
+  const opp = opts.opponent;
+  return '<div class="panel review review-' + state + '">' +
+    '<div class="qhead"><span>' + esc(opts.label || '') + '</span>' + verdict + '</div>' +
+    '<div class="qtext">' + esc(q.q) + '</div>' +
+    (q.o || []).map((o, oi) => {
+      const isRight = oi === correct, isMine = oi === mine;
+      const tags = (isMine && isRight ? '<span class="opt-tag good">إجابتك ✓ صح</span>'
+        : isMine ? '<span class="opt-tag bad">إجابتك ✗ غلط</span>'
+        : isRight ? '<span class="opt-tag good">الإجابة الصحيحة ✓</span>' : '') +
+        (opp && oi === opp.answer ? '<span class="opt-tag opp">إجابة ' + esc(opp.name) + '</span>' : '');
+      return '<div class="opt' + (isRight ? ' right' : isMine ? ' wrong' : '') + '">' +
+        optLetter(oi) + ') ' + esc(o) + tags + '</div>';
+    }).join('') +
+    '<div class="answer-lines">' +
+      '<div class="answer-line ' + (state === 'ok' ? 'good' : state === 'bad' ? 'bad' : '') + '">' +
+        '<b>إجابتك:</b> ' + esc(optText(mine)) + (state === 'ok' ? ' ✓ صح' : state === 'bad' ? ' ✗ غلط' : '') + '</div>' +
+      '<div class="answer-line good"><b>الإجابة الصحيحة:</b> ' + esc(optText(correct)) + ' ✓</div>' +
+      (opp ? '<div class="answer-line"><b>إجابة ' + esc(opp.name) + ':</b> ' + esc(optText(opp.answer)) +
+        (opp.answer === correct ? ' ✓ صح' : opp.answer === null || opp.answer === undefined ? '' : ' ✗ غلط') + '</div>' : '') +
+    '</div>' + explHTML(q.e) + '</div>';
 }
 
 /* ---------------- shared exam engine (deferred grading) ---------------- */
@@ -257,12 +316,7 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       '<div class="panel center"><div class="big-score">' + score + ' / ' + questions.length + '</div>' +
       '<p class="muted">' + (score / questions.length >= 0.85 ? 'ممتاز يا بطل!' : score / questions.length >= 0.6 ? 'كويس، كمّل وراجع أخطاءك' : 'راجع الشرح تحت وحاول تاني، هتتحسن') + '</p></div>' +
       '<h3 style="margin:14px 0 10px">المراجعة الكاملة</h3>' +
-      questions.map((q, qi) => '<div class="panel"><div class="qhead"><span>سؤال ' + (qi + 1) + '</span><span>' +
-        (answers[qi] === q.c ? 'صح' : answers[qi] === null ? 'بدون إجابة' : 'غلط') + '</span></div>' +
-        '<div class="qtext">' + esc(q.q) + '</div>' +
-        q.o.map((o, oi) => '<div class="opt' + (oi === q.c ? ' right' : (oi === answers[qi] ? ' wrong' : '')) + '">' +
-          'أبجد'[oi] + ') ' + esc(o) + '</div>').join('') +
-        (q.e ? '<div class="expl">' + esc(q.e) + '</div>' : '') + '</div>').join('') +
+      questions.map((q, qi) => reviewCard(q, answers[qi], { label: 'سؤال ' + (qi + 1) })).join('') +
       '<button class="btn" data-go="home">رجوع للرئيسية</button></div>';
     window.scrollTo(0, 0);
   }
@@ -434,6 +488,10 @@ function duelPlay(code, duel) {
 }
 function duelResult(d) {
   stopDuelPoll();
+  const allAnswers = d.answers || [];
+  const mineEntry = allAnswers.find(a => a.name === me.name) || allAnswers[0] || { answers: [] };
+  const opp = allAnswers.find(a => a !== mineEntry) || null;
+  const myAnswers = mineEntry.answers || [];
   const sorted = d.players.slice().sort((a, b) => b.score - a.score);
   const winner = sorted[0].score === sorted[1].score ? null : sorted[0];
   main.innerHTML = backBtn() + '<div class="view"><h2 class="title">نتيجة التحدي</h2>' +
@@ -441,9 +499,8 @@ function duelResult(d) {
     '<p class="muted">' + d.players.map(p => esc(p.name) + ': ' + p.score + '/' + d.count).join(' &nbsp;•&nbsp; ') + '</p>' +
     '<p style="margin-top:10px;font-size:17px">' + (winner ? 'الفائز: <b>' + esc(winner.name) + '</b>' : 'تعادل! لعبتم حلو انتوا الاتنين') + '</p></div>' +
     '<h3 style="margin:14px 0 10px">مراجعة الأسئلة</h3>' +
-    d.questions.map((q, qi) => '<div class="panel"><div class="qtext">' + (qi + 1) + '. ' + esc(q.q) + '</div>' +
-      q.o.map((o, oi) => '<div class="opt' + (oi === q.c ? ' right' : '') + '">' + 'أبجد'[oi] + ') ' + esc(o) + '</div>').join('') +
-      (q.e ? '<div class="expl">' + esc(q.e) + '</div>' : '') + '</div>').join('') +
+    d.questions.map((q, qi) => reviewCard(q, myAnswers[qi],
+      { label: 'سؤال ' + (qi + 1), opponent: opp ? { name: opp.name, answer: opp.answers[qi] } : null })).join('') +
     '<button class="btn" data-go="duel">تحدي جديد</button></div>';
 }
 
@@ -726,11 +783,7 @@ function viewMistakes() {
   const list = store.get('mistakes', []);
   main.innerHTML = head('بنك أخطائي', 'الأسئلة اللي غلطت فيها بتتجمع هنا على جهازك عشان تراجعها.') +
     (list.length ? '<button class="btn ghost" id="clearMistakes" style="margin:0 0 12px">مسح الكل</button>' +
-      list.map(m => '<div class="panel"><div class="qhead"><span>' + esc(m.subject || '') + '</span></div>' +
-        '<div class="qtext">' + esc(m.q) + '</div>' +
-        (m.o || []).map((o, oi) => '<div class="opt' + (oi === m.c ? ' right' : (oi === m.mine ? ' wrong' : '')) + '">' +
-          'أبجد'[oi] + ') ' + esc(o) + '</div>').join('') +
-        (m.e ? '<div class="expl">' + esc(m.e) + '</div>' : '') + '</div>').join('')
+      list.map(m => reviewCard(m, m.mine, { label: m.subject || '' })).join('')
       : '<div class="panel center"><p class="muted">لسه مفيش أخطاء مسجلة — حل اختبار وهتظهر هنا لو غلطت</p></div>') + '</div>';
   const c = $('#clearMistakes');
   if (c) c.onclick = () => { if (confirm('تمسح كل أخطاءك المسجلة؟')) { store.set('mistakes', []); viewMistakes(); } };
@@ -886,7 +939,7 @@ if (!me.id) { me.anon = store.get('anon', ''); if (!me.anon) { me.anon = 'anon-'
 post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name, username: me.username,
   initData: (tg && tg.initData) || '' }).then(d => { if (d && d.banned) showBanned(); }).catch(() => {});
 setInterval(() => post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
-  username: me.username, initData: (tg && tg.initData) || '' }).catch(() => {}), 60000);
+  username: me.username, initData: (tg && tg.initData) || '', heartbeat: true }).catch(() => {}), 60000);
 const myId = () => me.id || me.anon || '';
 
 /* premium lesson picker: real lesson names grouped by chapter */

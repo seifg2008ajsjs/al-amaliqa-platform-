@@ -7,7 +7,8 @@
      public/logo.b64.txt
    Env: PORT, GEMINI_API_KEY (+GEMINI_MODEL), MODEL_API_KEY
         (+MODEL_API_BASE OpenAI-compatible base URL, default https://api.meta.ai/v1,
-          +MODEL_API_MODEL), ADMIN_PIN.
+          +MODEL_API_MODEL), ADMIN_PIN, ADMIN_TELEGRAM_ID (optional owner
+        allowlist), BOT_TOKEN (optional, verifies Telegram initData).
    No secrets in code. Missing data => zeros/empty, never crash. */
 const http = require('http');
 const fs = require('fs');
@@ -18,7 +19,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261212d';
+const VERSION = 'qbank-altare-20261212f-final205516';
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 /* code: [Arabic name, group, stage/branch] */
@@ -334,7 +335,7 @@ async function api(req, res, url) {
     if (!code || !SUBJECTS[code]) return json(res, 400, { error: 'مادة غير معروفة' });
     const count = clampInt(q.get('count'), 10, 1, 100);
     const diff = ['easy', 'med', 'hard'].includes(q.get('difficulty')) ? q.get('difficulty') : null;
-    const p = q.get('path') && /^[\d.]{1,12}$/.test(q.get('path')) ? q.get('path') : null;
+    const p = q.get('path') && /^[\w.]{1,16}$/.test(q.get('path')) ? q.get('path') : null;
     const items = pickQuestions(code, { path: p, difficulty: diff, count }).map(fullQ);
     return json(res, 200, { subject: code, count: items.length, questions: items });
   }
@@ -450,8 +451,10 @@ async function api(req, res, url) {
     if (!id) return json(res, 200, { ok:true, online: onlineCount(), verified:false });
     const u = touchUser(id, (verifiedUser&&verifiedUser.name)||body.name,
       (verifiedUser&&verifiedUser.username)||body.username, !!verifiedUser);
-    u.logins = (u.logins||0)+1;
-    runtime.activity.push({ tg_id:id, name:u.name, username:u.username, action:'login', score:null, at:Date.now() });
+    if (!body.heartbeat) {
+      u.logins = (u.logins||0)+1;
+      runtime.activity.push({ tg_id:id, name:u.name, username:u.username, action:'login', score:null, at:Date.now() });
+    }
     if (runtime.activity.length > 5000) runtime.activity = runtime.activity.slice(-5000);
     saveRuntime();
     return json(res, 200, { ok:true, banned:!!runtime.bans[id], verified:!!verifiedUser,
@@ -574,11 +577,12 @@ async function api(req, res, url) {
     const tgId = String(body.tg_id || '').slice(0, 32);
     if (tgId && runtime.bans[tgId]) return json(res, 200, { ok: false, banned: true });
     const _u = touchUser(tgId || String(body.anon_id||''), body.name, body.username, false);
+    const hasScore = body.score !== null && body.score !== undefined && Number.isFinite(+body.score);
     if (_u && String(body.action||'').match(/^(quiz|model|duel):/)) { _u.exams=(_u.exams||0)+1;
-      if (Number.isFinite(+body.score)) _u.points=(_u.points||0)+(+body.score)*10; }
+      if (hasScore) _u.points=(_u.points||0)+(+body.score)*10; }
     runtime.activity.push({ tg_id: tgId, name: cleanName(body.name), username: String(body.username||'').slice(0,64),
       action: String(body.action || '').slice(0, 60),
-      score: Number.isFinite(+body.score) ? +body.score : null, at: Date.now() });
+      score: hasScore ? +body.score : null, at: Date.now() });
     if (runtime.activity.length > 5000) runtime.activity = runtime.activity.slice(-5000);
     saveRuntime();
     return json(res, 200, { ok: true, banned: false });
@@ -591,7 +595,7 @@ async function api(req, res, url) {
     if (process.env.ADMIN_TELEGRAM_ID) {
       const claimed = String(req.headers['x-admin-tg'] || '');
       const vUser = verifyInitData(String(req.headers['x-admin-init'] || ''));
-      const who = (vUser && vUser.id) || claimed;
+      const who = process.env.BOT_TOKEN ? (vUser && vUser.id) : ((vUser && vUser.id) || claimed);
       if (who !== String(process.env.ADMIN_TELEGRAM_ID))
         return json(res, 403, { error: 'لوحة المطور متاحة لصاحب المنصة فقط' });
     }
@@ -621,7 +625,7 @@ async function api(req, res, url) {
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/ban') {
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-      const tgId = String(body.tg_id || '').slice(0, 32);
+      const tgId = String(body.tg_id || '').slice(0, 64);
       if (!tgId) return json(res, 400, { error: 'tg_id مطلوب' });
       if (body.banned) runtime.bans[tgId] = true; else delete runtime.bans[tgId];
       saveRuntime();
