@@ -119,7 +119,6 @@ const GROUPS = [
     ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
     ['addbot','users','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
     ['support','heart','فضفضة ودعم نفسي','اكتب اللي مضايقك واحنا معاك','#3ddc84',''],
-    ['admin','admin','لوحة المطور','لصاحب المنصة — مقفولة برقم سري','#2dd4ee',''],
     ['guide','bookmark','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
   ]],
 ];
@@ -135,6 +134,19 @@ function go(view, arg) {
 }
 document.querySelectorAll('#bottomNav button').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+/* hidden owner entry: 3 quick taps on the header logo open the developer panel (PIN still required) */
+(function () {
+  const slot = document.getElementById('logoSlot');
+  if (!slot) return;
+  let taps = 0, timer = null;
+  slot.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();
+    taps++;
+    clearTimeout(timer);
+    if (taps >= 3) { taps = 0; go('admin'); return; }
+    timer = setTimeout(() => { taps = 0; }, 1000);
+  });
+})();
 const backBtn = () => '<button class="back" data-go="home">→ الرئيسية</button>';
 const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' + title + '</h2>' +
   (sub ? '<p class="sub">' + sub + '</p>' : '');
