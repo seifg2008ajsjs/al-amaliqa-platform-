@@ -19,7 +19,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213a-physics-models';
+const VERSION = 'qbank-altare-20261213b-physics-key-exact';
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 /* code: [Arabic name, group, stage/branch] */
