@@ -319,8 +319,17 @@ async function api(req, res, url) {
   if (req.method === 'GET' && parts[1] === 'summaries' && parts[2]) {
     const code = safeCode(decodeURIComponent(parts[2]));
     if (!code) return json(res, 400, { error: 'مادة غير معروفة' });
-    const d = readJSON(path.join(DATA, 'summaries', code + '.json'));
-    return json(res, 200, d && Array.isArray(d.pages) ? d : { pages: [] });
+    const dir = path.join(DATA, 'summaries');
+    const d = readJSON(path.join(dir, code + '.json'));
+    if (d && Array.isArray(d.pages)) return json(res, 200, d);
+    // large subjects are split into <code>.partN.json shards (upload size limits)
+    const pages = [];
+    for (let n = 1; ; n++) {
+      const part = readJSON(path.join(dir, code + '.part' + n + '.json'));
+      if (!part || !Array.isArray(part.pages)) break;
+      pages.push(...part.pages);
+    }
+    return json(res, 200, { subject: code, pages });
   }
   if (req.method === 'POST' && url.pathname === '/api/teacher') {
     const body = await readBody(req);
