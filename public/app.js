@@ -2,14 +2,6 @@
 /* QBank frontend — Arabic RTL SPA. Lazy: nothing heavy loads until its section opens. */
 const $ = (s, el) => (el || document).querySelector(s);
 const main = $('#main');
-/* perf guard: weak device / data saver / reduced motion -> no decorative motion at all */
-try {
-  const nav = navigator, conn = nav.connection || {};
-  if ((nav.deviceMemory && nav.deviceMemory <= 2) || (nav.hardwareConcurrency && nav.hardwareConcurrency <= 4) ||
-      conn.saveData || /^(slow-)?2g$/.test(conn.effectiveType || '') ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches)
-    document.documentElement.classList.add('perf-lite');
-} catch {}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('ar-EG');
 const store = {
@@ -134,7 +126,6 @@ const SECTIONS = GROUPS.flatMap(g => g[1]);
 let current = 'home';
 function go(view, arg) {
   current = view;
-  document.documentElement.classList.remove('in-quiz');
   const NAVMAP = { models:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
@@ -285,32 +276,18 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
     for (const p of (passages || [])) if (p.before <= idx) found = p;
     return found;
   };
-  let timerEl = null, answeredEl = null, navLockUntil = 0;
-  const fmtLeft = () => '' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
   function tick() {
-    if (left === null) return;
-    if (--left < 0) { clearInterval(timerId); finish(); return; }
-    if (timerEl && timerEl.isConnected) timerEl.textContent = fmtLeft();
+    const el = $('#examTimer'); if (el && left !== null)
+      el.textContent = '' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+    if (left !== null && --left < 0) { clearInterval(timerId); finish(); }
   }
-  /* tap = instant colour only. No re-render, no network, no grading shown. */
-  function select(oi, btn) {
-    if (answers[i] === oi) return;
-    answers[i] = oi;
-    const opts = btn.parentNode.children;
-    for (let k = 0; k < opts.length; k++) if (opts[k].dataset && opts[k].dataset.opt !== undefined)
-      opts[k].classList.toggle('sel', +opts[k].dataset.opt === oi);
-    if (answeredEl) answeredEl.textContent = 'تمت إجابة ' + answers.filter(a => a !== null).length;
-  }
-  let navLockDir = 0;
-  const navLocked = (dir) => { const now = Date.now(); if (dir === navLockDir && now < navLockUntil) return true; navLockDir = dir; navLockUntil = now + 220; return false; };
   function draw() {
     const q = questions[i];
     const here = passageAt[i] || [];
-    document.documentElement.classList.add('in-quiz');
-    main.innerHTML = backBtn() + '<div class="view quiz-view"><h2 class="title">' + esc(title) + '</h2>' +
+    main.innerHTML = backBtn() + '<div class="view"><h2 class="title">' + esc(title) + '</h2>' +
       '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span>' +
       (left !== null ? '<span class="timer" id="examTimer"></span>' : '') +
-      '<span id="answeredCount">تمت إجابة ' + answers.filter(a => a !== null).length + '</span></div>' +
+      '<span>تمت إجابة ' + answers.filter(a => a !== null).length + '</span></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
       here.map(p => '<div class="passage"><h4>' + esc(p.title || 'القطعة') + (p.kind ? ' — ' + esc(p.kind) : '') + (p.range ? ' (أسئلة ' + p.range[0] + '–' + p.range[1] + ')' : '') + '</h4>' + esc(p.text) + '</div>').join('') +
       (showPassageBtn && passageFor(i) && !here.length
@@ -326,15 +303,11 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       '</div>' +
       (i < questions.length - 1 ? '<button class="btn ghost" id="finishQ2">إنهاء وتصحيح الآن</button>' : '') +
       '</div>';
-    timerEl = $('#examTimer'); if (timerEl && left !== null) timerEl.textContent = fmtLeft();
-    answeredEl = $('#answeredCount');
-    main.querySelectorAll('[data-opt]').forEach(b => {
-      b.addEventListener('pointerdown', () => select(+b.dataset.opt, b));
-      b.addEventListener('click', () => select(+b.dataset.opt, b)); /* keyboard / no-pointer fallback; no-op after pointerdown */
-    });
+    if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = '' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
+    main.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => { answers[i] = +b.dataset.opt; draw(); }));
     const prev = $('#prevQ'), next = $('#nextQ');
-    if (prev) prev.onclick = () => { if (!navLocked(-1) && i > 0) { i--; draw(); } };
-    if (next) next.onclick = () => { if (!navLocked(1) && i < questions.length - 1) { i++; draw(); } };
+    if (prev) prev.onclick = () => { i--; draw(); };
+    if (next) next.onclick = () => { i++; draw(); };
     const f1 = $('#finishQ'), f2 = $('#finishQ2');
     if (f1) f1.onclick = () => confirmFinish();
     if (f2) f2.onclick = () => confirmFinish();
@@ -349,7 +322,6 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
   }
   function finish() {
     clearInterval(timerId);
-    document.documentElement.classList.remove('in-quiz');
     const score = questions.reduce((s, q, qi) => s + (answers[qi] === q.c ? 1 : 0), 0);
     if (onFinish) onFinish(score, answers);
     main.innerHTML = backBtn() + '<div class="view"><h2 class="title">نتيجتك في ' + esc(title) + '</h2>' +
@@ -505,8 +477,7 @@ function duelPlay(code, duel) {
   let i = 0;
   function draw() {
     const q = questions[i];
-    document.documentElement.classList.add('in-quiz');
-    main.innerHTML = '<div class="view quiz-view"><h2 class="title">التحدي شغال</h2>' +
+    main.innerHTML = '<div class="view"><h2 class="title">التحدي شغال</h2>' +
       '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
       '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' +
@@ -514,14 +485,9 @@ function duelPlay(code, duel) {
       '<div class="row"><button class="btn ghost small" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
       (i < questions.length - 1 ? '<button class="btn cyan small" id="nextQ">التالي</button>'
         : '<button class="btn small" id="sendAns">إرسال الإجابات</button>') + '</div><div id="duelErr"></div></div>';
-    main.querySelectorAll('[data-opt]').forEach(b => {
-      const pick = () => { if (answers[i] === +b.dataset.opt) return; answers[i] = +b.dataset.opt;
-        main.querySelectorAll('[data-opt]').forEach(x => x.classList.toggle('sel', x === b)); };
-      b.addEventListener('pointerdown', pick); b.addEventListener('click', pick);
-    });
-    let lock = 0, lockDir = 0; const locked = (dir) => { const n = Date.now(); if (dir === lockDir && n < lock) return true; lockDir = dir; lock = n + 220; return false; };
-    if ($('#prevQ')) $('#prevQ').onclick = () => { if (!locked(-1) && i > 0) { i--; draw(); } };
-    if ($('#nextQ')) $('#nextQ').onclick = () => { if (!locked(1) && i < questions.length - 1) { i++; draw(); } };
+    main.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => { answers[i] = +b.dataset.opt; draw(); });
+    if ($('#prevQ')) $('#prevQ').onclick = () => { i--; draw(); };
+    if ($('#nextQ')) $('#nextQ').onclick = () => { i++; draw(); };
     if ($('#sendAns')) $('#sendAns').onclick = async () => {
       try {
         const d = await post('/api/duel/' + code + '/answer', { name: me.name, answers });
@@ -984,8 +950,8 @@ try { const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user; if (u) me.use
 if (!me.id) { me.anon = store.get('anon', ''); if (!me.anon) { me.anon = 'anon-' + Math.random().toString(36).slice(2, 12); store.set('anon', me.anon); } }
 post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name, username: me.username,
   initData: (tg && tg.initData) || '' }).then(d => { if (d && d.banned) showBanned(); }).catch(() => {});
-setInterval(() => { if (document.hidden) return; post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
-  username: me.username, initData: (tg && tg.initData) || '', heartbeat: true }).catch(() => {}); }, 60000);
+setInterval(() => post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
+  username: me.username, initData: (tg && tg.initData) || '', heartbeat: true }).catch(() => {}), 60000);
 const myId = () => me.id || me.anon || '';
 
 /* premium lesson picker: real lesson names grouped by chapter */
@@ -1919,7 +1885,6 @@ function viewAdmin3() {
       if (autoTimer) { stopAuto(); draw(); return; }
       autoTimer = setInterval(() => {
         if (current !== 'admin' || !$('#aBody')) return stopAuto();
-        if (document.hidden) return;
         if (document.activeElement && document.activeElement.id === 'aSearch3') return;
         load(true);
       }, 15000);
