@@ -446,7 +446,7 @@ function duelRoom(code, duel, isCreator) {
     const mine = d.players.find(p => p.name === me.name);
     main.innerHTML = backBtn() + '<div class="view"><h2 class="title">غرفة التحدي</h2>' +
       '<div class="panel center"><p class="muted">كود الغرفة</p><div class="code-big">' + esc(code) + '</div>' +
-      '<p class="muted">' + d.players.map(p => esc(p.name) + (p.answered ? ' خلّص' : '')).join(' &nbsp;ضد&nbsp; ') + '</p>' +
+      '<p class="muted">' + d.players.map(p => (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p.photo || '') ? avatarHTML(p.photo, p.name, 'avatar-sm') + ' ' : '') + esc(p.name) + (p.answered ? ' خلّص' : '')).join(' &nbsp;ضد&nbsp; ') + '</p>' +
       (d.status === 'waiting' ? '<p class="muted" style="margin-top:8px">مستنيين صاحبك يدخل… ابعتله الرابط ده:</p>' : '') +
       '<div class="row" style="margin-top:12px"><button class="btn cyan small" id="copyLink">نسخ رابط المشاركة</button>' +
       '<button class="btn ghost small" id="copyCode">نسخ الكود</button></div>' +
@@ -1376,3 +1376,564 @@ VIEWS.addbot = function () {
     '<a class="btn gold" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">فتح بوت QBank</a></div></div>';
 };
 if (current === 'home') go('home');
+
+/* ================= v20261212i: profile+photo, leaderboard, developer
+   dashboard (stats/charts/feed/groups), richer activity logging ================= */
+
+/* ---- shared helpers ---- */
+function safePhoto(p) {
+  p = String(p || '');
+  return /^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ? p : '';
+}
+function avatarHTML(photo, name, cls) {
+  const p = safePhoto(photo);
+  const initial = esc(String(name || 'ط').trim().charAt(0) || 'ط');
+  return '<span class="avatar ' + (cls || '') + '" aria-hidden="true">' +
+    (p ? '<img alt="" src="' + esc(p) + '">' : '<span class="avatar-initial">' + initial + '</span>') + '</span>';
+}
+function fmtDate(v) {
+  if (!v) return '—';
+  const d = new Date(v);
+  return isNaN(d) ? esc(v) : d.toLocaleString('ar-EG');
+}
+function fmtDay(v) {
+  if (!v) return '—';
+  const d = new Date(v);
+  if (isNaN(d)) return esc(String(v).slice(5));
+  return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'numeric' });
+}
+function avgText(v) {
+  if (v === null || v === undefined || v === '' || !isFinite(+v)) return '—';
+  let n = +v;
+  if (n > 0 && n <= 1) n = n * 100; /* tolerate fraction form */
+  return fmt(Math.round(n)) + '٪';
+}
+let profileCache = store.get('profile', null);
+
+/* ---- richer activity logging (username + anon_id + meta) ---- */
+logActivity = function (action, score, meta) {
+  post('/api/activity', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
+    username: me.username || '', action, score: score ?? null, meta: meta || undefined })
+    .then(d => { if (d && d.banned) showBanned(); }).catch(() => {});
+};
+/* book download / telegram clicks (delegated; anchors are re-rendered per search) */
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('.book .acts a.dl, .book .acts a.tg');
+  if (!a) return;
+  const href = a.getAttribute('href') || '';
+  const m = href.match(/book[_-]?(\d+)/i) || href.match(/[?&](?:start|startapp)=([A-Za-z0-9_-]+)/);
+  const detail = m ? m[1] : '';
+  logActivity(a.classList.contains('tg') ? 'book:telegram' : 'book:download', null,
+    { detail: detail || href.slice(0, 120) });
+});
+
+/* ---- home hero: profile photo + display name next to the greeting ---- */
+function injectHeroAvatar() {
+  const hero = main.querySelector('.hero');
+  if (!hero || !profileCache) return;
+  const h2 = hero.querySelector('h2');
+  if (!h2) return;
+  if (profileCache.name && h2.firstChild && h2.firstChild.nodeType === 3)
+    h2.firstChild.textContent = 'أهلاً يا ' + profileCache.name + '،';
+  if (safePhoto(profileCache.photo) && !hero.querySelector('.hero-avatar')) {
+    h2.insertAdjacentHTML('afterbegin',
+      avatarHTML(profileCache.photo, profileCache.name || me.name, 'hero-avatar'));
+  }
+}
+const viewHomeOrig = viewHome;
+VIEWS.home = async function () { await viewHomeOrig(); injectHeroAvatar(); };
+/* quiz start logging: wrap quiz view, read chosen subject chip on start tap */
+const viewQuiz2Orig = viewQuiz2;
+VIEWS.quiz = async function (arg) {
+  await viewQuiz2Orig(arg);
+  const btn = $('#startQuiz');
+  if (btn) btn.addEventListener('click', () => {
+    const chip = main.querySelector('[data-subj].on');
+    const code = chip ? chip.dataset.subj : '';
+    if (code) logActivity('quizstart:' + code, null, { subject: code });
+  });
+};
+/* pull saved profile once so the hero shows the photo on first load too */
+(function loadProfileOnce() {
+  injectHeroAvatar(); /* cached copy first, server copy refreshes it below */
+  const id = myId();
+  if (!id) return;
+  api('/api/profile?id=' + encodeURIComponent(id)).then(d => {
+    if (d && (d.name || d.photo)) {
+      profileCache = Object.assign({}, profileCache || {}, d);
+      store.set('profile', profileCache);
+      if (current === 'home') injectHeroAvatar();
+    }
+  }).catch(() => { injectHeroAvatar(); });
+})();
+
+/* ---- profile with photo upload (client-side resize/compress) ---- */
+function compressPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const LIMIT = 110 * 1024;
+      const sizes = [256, 224, 192, 160, 128];
+      const qualities = [0.8, 0.65, 0.5, 0.35];
+      let best = '';
+      for (const size of sizes) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        for (const q of qualities) {
+          let out = canvas.toDataURL('image/webp', q);
+          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', q);
+          if (!best || out.length < best.length) best = out;
+          if (out.length * 0.75 <= LIMIT) return resolve(out);
+        }
+      }
+      if (best && best.length * 0.75 <= LIMIT * 1.15) return resolve(best);
+      reject(new Error('الصورة كبيرة أوي حتى بعد الضغط، جرّب صورة أصغر.'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('تعذر قراءة الصورة دي، جرّب صورة تانية.')); };
+    img.src = url;
+  });
+}
+async function viewProfile2() {
+  const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
+  const localPct = s.answered ? Math.round(s.correct / s.answered * 100) : 0;
+  let prof = Object.assign({ name: me.name, username: me.username || '', bio: '', branch: '', track: '', photo: '' },
+    profileCache || {});
+  loading('بنحمّل ملفك…');
+  try {
+    const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
+    if (d && typeof d === 'object') {
+      Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
+    }
+  } catch { /* offline / not saved yet: local copy below is used */ }
+  if (!prof.name) prof.name = me.name;
+  let photo = safePhoto(prof.photo);
+  const points = (prof.points !== undefined && prof.points !== null) ? prof.points : s.points;
+  const exams = (prof.exams !== undefined && prof.exams !== null) ? prof.exams : s.exams;
+  const avg = (prof.avgScore !== undefined && prof.avgScore !== null) ? avgText(prof.avgScore) : fmt(localPct) + '٪';
+  main.innerHTML = head('ملفي وإحصائياتي', 'صورتك وبياناتك بتظهر في لوحة الشرف والتحديات.') +
+    '<div class="panel profile-head"><div id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
+    '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
+    (prof.username || me.username ? '<span class="muted" style="direction:ltr">@' + esc(prof.username || me.username) + '</span>' : '') +
+    (me.id ? '<span class="muted" style="direction:ltr">ID: ' + esc(me.id) + '</span>' : '') +
+    '<label class="btn cyan small profile-upload" for="pPhoto">رفع صورة شخصية</label>' +
+    '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
+    (photo ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
+    '</div></div>' +
+    '<div class="panel"><div class="kv"><span>نقاطي</span><b>' + fmt(points) + '</b></div>' +
+    '<div class="kv"><span>اختبارات</span><b>' + fmt(exams) + '</b></div>' +
+    '<div class="kv"><span>متوسط الدرجات</span><b>' + avg + '</b></div>' +
+    '<div class="kv"><span>أسئلة مجابة</span><b>' + fmt(s.answered) + '</b></div>' +
+    '<div class="kv"><span>نسبة الصح (على جهازك)</span><b>' + fmt(localPct) + '٪</b></div>' +
+    '<div class="kv"><span>أخطاء مسجلة للمراجعة</span><b>' + fmt(store.get('mistakes', []).length) + '</b></div></div>' +
+    '<div class="panel"><label class="f">اسم العرض</label>' +
+    '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
+    '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
+    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="مثال: طالب علمي علوم، هدفي طب">' + esc(prof.bio || '') + '</textarea>' +
+    '<label class="f">النظام</label><select class="in" id="pBranch">' +
+    '<option value=""' + (!prof.branch ? ' selected' : '') + '>اختر…</option>' +
+    '<option value="عام"' + (prof.branch === 'عام' ? ' selected' : '') + '>عام</option>' +
+    '<option value="أزهر"' + (prof.branch === 'أزهر' ? ' selected' : '') + '>أزهر</option></select>' +
+    '<label class="f">الشعبة / المسار</label>' +
+    '<input class="in" id="pTrack" maxlength="60" placeholder="مثال: علمي علوم / علمي رياضة / أدبي" value="' + esc(prof.track || '') + '">' +
+    '<div id="pMsg" style="margin-top:10px"></div>' +
+    '<button class="btn" id="pSave">حفظ الملف</button>' +
+    '<p class="muted" style="margin-top:10px">الصورة والبيانات بتتحفظ على سيرفر المنصة ونسخة على جهازك. لو السيرفر اتصفّر أو اتنقل، ممكن تحتاج ترفع الصورة من جديد.</p>' +
+    '</div></div>';
+  const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
+  const drawAvatar = () => { const slot = $('#pAvatarSlot'); if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
+  $('#pPhoto').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    msg('<p class="muted"><span class="spin"></span> بنجهّز الصورة…</p>');
+    try {
+      photo = await compressPhoto(file);
+      drawAvatar();
+      msg('<div class="okbox">الصورة جاهزة — دوس «حفظ الملف» عشان تتثبت.</div>');
+    } catch (err) { msg(errBox(err)); }
+    e.target.value = '';
+  });
+  const rm = $('#pPhotoRemove');
+  if (rm) rm.onclick = () => { photo = ''; drawAvatar(); msg('<p class="muted">اتشالت الصورة من المعاينة — دوس حفظ للتثبيت.</p>'); };
+  $('#pSave').onclick = async () => {
+    const name = $('#pName').value.trim() || me.name;
+    const payload = { tg_id: me.id, anon_id: me.anon || '', name,
+      username: me.username || prof.username || '',
+      bio: $('#pBio').value.trim().slice(0, 160), branch: $('#pBranch').value,
+      track: $('#pTrack').value.trim(), photo,
+      initData: (tg && tg.initData) || '' };
+    profileCache = { name, username: payload.username, bio: payload.bio,
+      branch: payload.branch, track: payload.track, photo };
+    store.set('profile', profileCache);
+    me.name = name; store.set('name', name);
+    const btn = $('#pSave'); btn.disabled = true;
+    try {
+      await post('/api/profile', payload);
+      msg('<div class="okbox">اتحفظ ملفك على المنصة بنجاح.</div>');
+      logActivity('profile:update', null, { detail: photo ? 'with-photo' : 'no-photo' });
+    } catch (err) {
+      msg(errBox('اتحفظ على جهازك بس، والسيرفر رفض الحفظ دلوقتي: ' + err.message));
+    } finally { btn.disabled = false; }
+  };
+}
+VIEWS.profile = viewProfile2;
+
+/* ---- leaderboard from the server ---- */
+async function viewLeaderboard2() {
+  const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
+  const pct = s.answered ? Math.round(s.correct / s.answered * 100) : 0;
+  const myName = (profileCache && profileCache.name) || me.name;
+  const ownPanel = '<div class="panel profile-head">' +
+    avatarHTML(profileCache && profileCache.photo, myName, 'avatar-md') +
+    '<div class="profile-head-info"><b>' + esc(myName) + ' (أنت)</b>' +
+    '<span class="muted">نقاطي: ' + fmt(s.points) + ' • اختبارات: ' + fmt(s.exams) +
+    ' • نسبة الصح: ' + fmt(pct) + '٪</span></div></div>';
+  loading('بنحمّل لوحة الشرف…');
+  let top = [];
+  try {
+    const d = await api('/api/leaderboard');
+    top = (d && d.top) || [];
+  } catch (e) {
+    main.innerHTML = head('لوحة الشرف') + ownPanel + errBox(e) +
+      '<button class="btn" data-go="quiz">زوّد نقاطك باختبار جديد</button></div>';
+    return;
+  }
+  main.innerHTML = head('لوحة الشرف', 'ترتيب الطلاب بالنقاط على المنصة.') + ownPanel +
+    (top.length
+      ? '<div class="panel lb-list">' + top.map((u, i) =>
+          '<div class="lb-row' + (i < 3 ? ' lb-top lb-' + (i + 1) : '') + '">' +
+          '<span class="lb-rank">' + fmt(i + 1) + '</span>' +
+          avatarHTML(u.photo, u.name, 'avatar-md') +
+          '<span class="lb-name"><b>' + esc(u.name || 'طالب') + '</b>' +
+          (u.title ? '<span class="muted">' + esc(u.title) + '</span>' : '') + '</span>' +
+          '<span class="lb-pts"><b>' + fmt(u.points) + '</b><span class="muted">نقطة • ' + fmt(u.exams) + ' اختبار</span></span>' +
+          '</div>').join('') + '</div>'
+      : '<div class="panel center"><p class="muted">لوحة الشرف لسه فاضية — محدش جمع نقاط على السيرفر بعد. كن أول اسم يظهر هنا.</p></div>') +
+    '<button class="btn" data-go="quiz">زوّد نقاطك باختبار جديد</button></div>';
+}
+VIEWS.leaderboard = viewLeaderboard2;
+
+/* ---- developer dashboard v3 ---- */
+function actionLabel(ev) {
+  const a = String(ev.action || '');
+  const meta = ev.meta || {};
+  const scoreTxt = (ev.score !== null && ev.score !== undefined)
+    ? ' — الدرجة ' + fmt(ev.score) + (meta.total ? ' من ' + fmt(meta.total) : '') : '';
+  if (a === 'open' || a === 'login' || a === 'session') return 'دخول المنصة';
+  if (a.startsWith('quizstart:')) return 'بدأ اختبار ' + a.slice(10);
+  if (a.startsWith('quiz:')) return 'اختبار ' + a.slice(5) + scoreTxt;
+  if (a.startsWith('model')) return 'نموذج استرشادي' + (a.includes(':') ? ' ' + a.split(':')[1] : '') + scoreTxt;
+  if (a.startsWith('duel')) return 'تحدي 1 ضد 1' + scoreTxt;
+  if (a === 'book:download') return 'تحميل كتاب' + (meta.detail ? ' رقم ' + meta.detail : '');
+  if (a === 'book:telegram') return 'فتح كتاب على تليجرام' + (meta.detail ? ' رقم ' + meta.detail : '');
+  if (a.startsWith('book')) return 'كتب';
+  if (a === 'profile:update') return 'تحديث الملف الشخصي';
+  if (a === 'ban') return 'حظر طالب';
+  if (a === 'unban') return 'فك حظر طالب';
+  if (a.startsWith('pomo') || a.startsWith('pomodoro')) return 'جلسة بومودورو';
+  return a;
+}
+function viewAdmin3() {
+  let pin = '', data = null, filter = 'all', sort = 'last', query = '', selectedId = null;
+  let autoTimer = null;
+  main.innerHTML = head('لوحة المطور', 'لصاحب المنصة فقط: إحصائيات ورسوم ونشاط مباشر وكل من دخل المنصة.') +
+    '<div class="panel"><label class="f">رقم PIN الخاص بالمطور</label>' +
+    '<input class="in" id="aPin" type="password" inputmode="numeric" placeholder="••••">' +
+    '<button class="btn" id="aLoad">عرض اللوحة</button><div id="aErr" style="margin-top:10px"></div></div>' +
+    '<div id="aBody"></div></div>';
+  const headers = () => ({ 'x-admin-pin': pin, 'x-admin-tg': me.id || '', 'x-admin-init': (tg && tg.initData) || '' });
+  const stopAuto = () => { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } };
+
+  async function load(silent) {
+    try {
+      data = await api('/api/admin/overview?q=', { headers: headers() });
+      $('#aErr').innerHTML = '';
+      draw();
+    } catch (e) {
+      if (!silent) $('#aErr').innerHTML = errBox(e);
+      if (e && (e.status === 401 || e.status === 403)) stopAuto();
+    }
+  }
+  function countUp() {
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    main.querySelectorAll('[data-count]').forEach(el => {
+      const target = +el.dataset.count || 0;
+      if (reduced || !target) { el.textContent = fmt(target); return; }
+      const t0 = performance.now(), dur = 650;
+      const step = (t) => {
+        const p = Math.min(1, (t - t0) / dur);
+        el.textContent = fmt(Math.round(target * (1 - Math.pow(1 - p, 3))));
+        if (p < 1 && el.isConnected) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  function barChart(items, labelFn, valFn) {
+    const max = Math.max(1, ...items.map(valFn));
+    return '<div class="chart-bars">' + items.map(it => {
+      const v = valFn(it), h = Math.max(3, Math.round(v / max * 100));
+      return '<div class="chart-col" title="' + esc(labelFn(it)) + ': ' + fmt(v) + '">' +
+        '<span class="chart-val">' + fmt(v) + '</span>' +
+        '<i class="chart-bar" style="--h:' + h + '%"></i>' +
+        '<span class="chart-lab">' + esc(labelFn(it)) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function draw() {
+    const body = $('#aBody'); if (!body || !data) return;
+    const activeId = document.activeElement && document.activeElement.id;
+    const selStart = activeId === 'aSearch3' ? document.activeElement.selectionStart : null;
+    const d = data;
+    const stats = d.stats || {};
+    const st = {
+      totalUsers: stats.totalUsers ?? d.totalUsers ?? (d.users || []).length,
+      todayUsers: stats.todayUsers ?? d.todayUsers ?? 0,
+      online: stats.online ?? d.online ?? 0,
+      waiting: stats.waiting ?? d.waiting ?? 0,
+      banned: stats.banned ?? (d.bans ? d.bans.length : 0),
+      quizzesToday: stats.quizzesToday ?? 0,
+      quizzesTotal: stats.quizzesTotal ?? 0,
+      duelRoomsActive: stats.duelRoomsActive ?? d.duels ?? 0,
+      pomoGroups: stats.pomoGroups ?? 0,
+    };
+    const charts = d.charts || {};
+    const entries14 = charts.entries14 || [];
+    const bySubject = (charts.quizzesBySubject || []).slice(0, 10);
+    const byHour = charts.activityByHour || [];
+    const nvr = charts.newVsReturning || { newToday: 0, returningToday: 0 };
+    const nvrTotal = Math.max(1, (nvr.newToday || 0) + (nvr.returningToday || 0));
+    const recent = d.recent || [];
+    const groups = d.groups || {};
+    const todayStr = new Date().toDateString();
+    let users = (d.users || []).slice();
+    if (query) {
+      const q = query.toLowerCase();
+      users = users.filter(u => [u.name, u.username, u.id, u.tg_id]
+        .some(v => String(v || '').toLowerCase().includes(q)));
+    }
+    if (filter === 'online') users = users.filter(u => u.online);
+    if (filter === 'banned') users = users.filter(u => u.banned);
+    if (filter === 'today') users = users.filter(u =>
+      (u.lastSeen && new Date(u.lastSeen).toDateString() === todayStr) ||
+      (u.firstSeen && new Date(u.firstSeen).toDateString() === todayStr));
+    const pts = u => (u.points || 0) + (u.pomoPoints || 0);
+    users.sort((a, b) =>
+      sort === 'logins' ? (b.logins || 0) - (a.logins || 0)
+      : sort === 'points' ? pts(b) - pts(a)
+      : sort === 'exams' ? (b.exams || 0) - (a.exams || 0)
+      : new Date(b.lastSeen || 0) - new Date(a.lastSeen || 0));
+    const selected = selectedId ? (d.users || []).find(u => String(u.id) === String(selectedId)) : null;
+    const subjMax = Math.max(1, ...bySubject.map(x => x.count || 0));
+    const statCard = (label, val, sub) =>
+      '<div class="stat-card"><b data-count="' + (+val || 0) + '">' + fmt(val) + '</b><span>' + label + '</span>' +
+      (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+
+    body.innerHTML =
+      '<div class="panel"><div class="row admin-tools">' +
+      '<button class="btn cyan small" id="aRefresh" style="margin:0">تحديث الآن</button>' +
+      '<button class="btn ghost small" id="aAuto" style="margin:0" aria-pressed="' + (autoTimer ? 'true' : 'false') + '">' +
+      (autoTimer ? 'إيقاف التحديث التلقائي' : 'تحديث تلقائي كل 15 ثانية') + '</button>' +
+      '<button class="btn ghost small" id="aCsv" style="margin:0">تصدير CSV</button></div>' +
+      '<p class="muted" style="margin-top:10px">' +
+      (d.signatureChecked ? 'توقيع تليجرام موثق بمفتاح البوت.' :
+        'تنبيه: توقيع تليجرام غير موثق بعد — ضع BOT_TOKEN في أسرار الخادم للتحقق الكامل.') +
+      (d.allowlist ? ' قائمة السماح مفعلة: اللوحة لمعرفك فقط.' :
+        ' ضع ADMIN_TELEGRAM_ID في الأسرار لقصر اللوحة على معرفك.') + '</p></div>' +
+
+      '<div class="admin-stats">' +
+      statCard('إجمالي الداخلين', st.totalUsers) +
+      statCard('دخلوا اليوم', st.todayUsers) +
+      statCard('متصلون الآن', st.online) +
+      statCard('اختبارات اليوم / الكل', st.quizzesToday, 'الكل: ' + fmt(st.quizzesTotal)) +
+      statCard('منتظرون تحدي', st.waiting) +
+      statCard('محظورون', st.banned) +
+      statCard('غرف تحدي نشطة', st.duelRoomsActive) +
+      statCard('مجموعات بومودورو', st.pomoGroups) +
+      '</div>' +
+
+      '<div class="panel"><h3 class="admin-h">الدخول آخر 14 يوم</h3>' +
+      (entries14.length ? barChart(entries14, x => fmtDay(x.day), x => x.count || 0)
+        : '<p class="muted">لسه مفيش بيانات دخول مسجلة.</p>') + '</div>' +
+
+      '<div class="panel"><h3 class="admin-h">الاختبارات حسب المادة (أعلى 10)</h3>' +
+      (bySubject.length ? bySubject.map(x =>
+        '<div class="hbar-row"><span class="hbar-lab">' + esc(x.name || x.subject || '—') + '</span>' +
+        '<span class="hbar-track"><i class="hbar-fill" style="--w:' + Math.max(2, Math.round((x.count || 0) / subjMax * 100)) + '%"></i></span>' +
+        '<b>' + fmt(x.count) + '</b></div>').join('')
+        : '<p class="muted">لسه مفيش اختبارات مسجلة.</p>') + '</div>' +
+
+      '<div class="panel"><h3 class="admin-h">النشاط حسب الساعة</h3>' +
+      (byHour.length ? '<div class="chart-bars hour-bars">' + byHour.slice(0, 24).map((v, h) => {
+          const max = Math.max(1, ...byHour);
+          return '<div class="chart-col" title="الساعة ' + h + ': ' + fmt(v) + '">' +
+            '<i class="chart-bar" style="--h:' + Math.max(3, Math.round((v || 0) / max * 100)) + '%"></i>' +
+            '<span class="chart-lab">' + (h % 3 === 0 ? h : '') + '</span></div>';
+        }).join('') + '</div>'
+        : '<p class="muted">لسه مفيش نشاط مسجل.</p>') +
+      '<h3 class="admin-h" style="margin-top:16px">جدد مقابل عائدين اليوم</h3>' +
+      '<div class="hbar-row"><span class="hbar-lab">جدد اليوم</span><span class="hbar-track">' +
+      '<i class="hbar-fill fill-cyan" style="--w:' + Math.round((nvr.newToday || 0) / nvrTotal * 100) + '%"></i></span>' +
+      '<b>' + fmt(nvr.newToday) + '</b></div>' +
+      '<div class="hbar-row"><span class="hbar-lab">عائدون اليوم</span><span class="hbar-track">' +
+      '<i class="hbar-fill" style="--w:' + Math.round((nvr.returningToday || 0) / nvrTotal * 100) + '%"></i></span>' +
+      '<b>' + fmt(nvr.returningToday) + '</b></div></div>' +
+
+      '<div class="panel"><h3 class="admin-h">النشاط المباشر (أحدث ' + fmt(Math.min(60, recent.length)) + ')</h3>' +
+      (recent.length ? '<div class="feed">' + recent.slice(0, 60).map(ev =>
+        '<div class="feed-row"><span class="feed-main"><b>' + esc(ev.name || 'طالب') + '</b>' +
+        (ev.username ? ' <span class="muted" style="direction:ltr">@' + esc(ev.username) + '</span>' : '') +
+        ' — ' + esc(actionLabel(ev)) + '</span>' +
+        '<span class="feed-time">' + fmtDate(ev.at) + '</span></div>').join('') + '</div>'
+        : '<p class="muted">لسه مفيش نشاط مسجل.</p>') + '</div>' +
+
+      '<div class="panel"><h3 class="admin-h">من دخل المنصة (' + fmt(users.length) + ')</h3>' +
+      '<input class="in" id="aSearch3" placeholder="ابحث بالاسم أو اليوزر أو المعرف…" value="' + esc(query) + '">' +
+      '<div class="chips" style="margin-top:10px">' +
+      [['all', 'الكل'], ['online', 'متصلون'], ['today', 'اليوم'], ['banned', 'محظورون']].map(f =>
+        '<button class="chip' + (filter === f[0] ? ' on' : '') + '" data-afilter="' + f[0] + '">' + f[1] + '</button>').join('') +
+      '</div><label class="f">الترتيب</label><select class="in" id="aSort">' +
+      [['last', 'آخر نشاط'], ['logins', 'الأكثر دخولاً'], ['points', 'النقاط'], ['exams', 'الاختبارات']].map(o =>
+        '<option value="' + o[0] + '"' + (sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+      '</select><p class="muted" style="margin-top:8px">دوس على أي صف لعرض تفاصيل الطالب وإجراءاته.</p></div>' +
+
+      (selected ? detailHTML(selected, recent) : '') +
+
+      '<div class="panel table-wrap"><table class="admin"><tr><th>الطالب</th><th>اليوزر</th><th>المعرف</th>' +
+      '<th>أول دخول</th><th>آخر نشاط</th><th>دخول</th><th>اختبارات</th><th>المتوسط</th><th>نقاط</th><th>الحالة</th></tr>' +
+      (users.length ? users.map(u =>
+        '<tr class="user-row' + (String(u.id) === String(selectedId) ? ' sel' : '') + '" data-user="' + esc(u.id) + '">' +
+        '<td><span class="user-cell">' + avatarHTML(u.photo, u.name, 'avatar-sm') +
+        '<b>' + esc(u.name || 'طالب') + '</b>' + (u.verified ? ' <span class="verified" title="موثق بتوقيع تليجرام">✓</span>' : '') + '</span></td>' +
+        '<td style="direction:ltr">' + (u.username ? '@' + esc(u.username) : '—') + '</td>' +
+        '<td style="direction:ltr">' + esc(u.id) + '</td>' +
+        '<td>' + fmtDate(u.firstSeen) + '</td><td>' + fmtDate(u.lastSeen) + '</td>' +
+        '<td>' + fmt(u.logins) + '</td><td>' + fmt(u.exams) + '</td>' +
+        '<td>' + avgText(u.avgScore) + '</td><td>' + fmt(pts(u)) + '</td>' +
+        '<td>' + (u.online ? '<span class="online-dot" title="متصل الآن"></span> متصل' : '<span class="offline-dot"></span> غير متصل') +
+        (u.banned ? ' <span class="banned-tag">محظور</span>' : '') + '</td></tr>').join('')
+        : '<tr><td colspan="10" class="muted">لا يوجد طلاب مطابقون للبحث أو الفلتر.</td></tr>') +
+      '</table></div>' +
+
+      groupsHTML(groups);
+
+    countUp();
+    wire();
+    if (activeId === 'aSearch3') {
+      const inp = $('#aSearch3');
+      if (inp) { inp.focus(); try { inp.setSelectionRange(selStart, selStart); } catch {} }
+    }
+  }
+  function detailHTML(u, recent) {
+    const mine = recent.filter(ev => String(ev.tg_id || '') === String(u.id) ||
+      (u.username && ev.username === u.username)).slice(0, 20);
+    const kv = (k, v) => '<div class="kv"><span>' + k + '</span><b>' + v + '</b></div>';
+    return '<div class="panel user-detail"><div class="profile-head">' +
+      avatarHTML(u.photo, u.name, 'avatar-lg') +
+      '<div class="profile-head-info"><b>' + esc(u.name || 'طالب') + (u.verified ? ' ✓' : '') + '</b>' +
+      (u.username ? '<span class="muted" style="direction:ltr">@' + esc(u.username) + '</span>' : '') +
+      '<span class="muted" style="direction:ltr">ID: ' + esc(u.id) + '</span>' +
+      '<span>' + (u.online ? '<span class="online-dot"></span> متصل الآن' : 'غير متصل') +
+      (u.banned ? ' <span class="banned-tag">محظور</span>' : '') + '</span></div></div>' +
+      kv('النبذة', esc(u.bio || '—')) +
+      kv('النظام / الشعبة', esc([u.branch, u.track].filter(Boolean).join(' — ') || '—')) +
+      kv('أول دخول', fmtDate(u.firstSeen)) + kv('آخر نشاط', fmtDate(u.lastSeen)) +
+      kv('مرات الدخول', fmt(u.logins)) + kv('اختبارات', fmt(u.exams)) +
+      kv('متوسط الدرجات', avgText(u.avgScore)) +
+      kv('النقاط', fmt((u.points || 0) + (u.pomoPoints || 0))) +
+      '<h3 class="admin-h" style="margin-top:14px">أحدث نشاطه</h3>' +
+      (mine.length ? '<div class="feed">' + mine.map(ev =>
+        '<div class="feed-row"><span class="feed-main">' + esc(actionLabel(ev)) + '</span>' +
+        '<span class="feed-time">' + fmtDate(ev.at) + '</span></div>').join('') + '</div>'
+        : '<p class="muted">مفيش نشاط حديث ظاهر له في القائمة الحالية.</p>') +
+      '<div class="row" style="margin-top:14px">' +
+      '<button class="btn ghost small" id="aDetailBan" style="margin:0">' + (u.banned ? 'فك الحظر' : 'حظر الطالب') + '</button>' +
+      '<button class="btn ghost small" id="aDetailDel" style="margin:0">حذف السجل</button>' +
+      '<button class="btn cyan small" id="aDetailClose" style="margin:0">إغلاق التفاصيل</button></div></div>';
+  }
+  function groupsHTML(groups) {
+    const rooms = groups.duelRooms || [], queue = groups.queue || [], pomo = groups.pomoGroups || [];
+    const people = v => Array.isArray(v) ? v.map(x => esc(typeof x === 'object' ? (x.name || x.id || '') : x)).join('، ')
+      : fmt(v);
+    return '<div class="panel"><h3 class="admin-h">الغرف والمجموعات داخل المنصة</h3>' +
+      '<h4 class="admin-sub">غرف تحدي نشطة (' + fmt(rooms.length) + ')</h4>' +
+      (rooms.length ? rooms.map(r => '<div class="kv"><span style="direction:ltr">' + esc(r.code || '—') + '</span>' +
+        '<b>' + esc(r.subject || '') + ' • ' + people(r.players) + ' • ' + esc(r.status || '') +
+        (r.created ? ' • ' + fmtDate(r.created) : '') + '</b></div>').join('')
+        : '<p class="muted">لا توجد غرف تحدي نشطة دلوقتي.</p>') +
+      '<h4 class="admin-sub">قائمة انتظار التحدي العشوائي (' + fmt(queue.length) + ')</h4>' +
+      (queue.length ? queue.map(q => '<div class="kv"><span>' + esc(q.name || 'طالب') + '</span>' +
+        '<b>' + esc(q.subject || '') + (q.count ? ' • ' + fmt(q.count) + ' سؤال' : '') +
+        (q.at ? ' • ' + fmtDate(q.at) : '') + '</b></div>').join('')
+        : '<p class="muted">مفيش حد منتظر تحدي عشوائي دلوقتي.</p>') +
+      '<h4 class="admin-sub">مجموعات بومودورو (' + fmt(pomo.length) + ')</h4>' +
+      (pomo.length ? pomo.map(g => '<div class="kv"><span style="direction:ltr">' + esc(g.code || '—') + '</span>' +
+        '<b>المالك: ' + esc(g.owner || '—') + ' • المشاركون: ' + people(g.participants) +
+        (g.created ? ' • ' + fmtDate(g.created) : '') + '</b></div>').join('')
+        : '<p class="muted">لا توجد مجموعات بومودورو دلوقتي.</p>') +
+      '<p class="muted" style="margin-top:12px">' +
+      esc(groups.note || 'ملحوظة: عضوية جروبات تليجرام نفسها مش ظاهرة من منصة الويب — البوت بس هو اللي يقدر يشوف الجروبات اللي هو عضو فيها. اللي ظاهر هنا هو غرف ومجموعات المنصة الداخلية فقط.') +
+      '</p></div>';
+  }
+  function wire() {
+    const refresh = $('#aRefresh'); if (refresh) refresh.onclick = () => load(false);
+    const auto = $('#aAuto');
+    if (auto) auto.onclick = () => {
+      if (autoTimer) { stopAuto(); draw(); return; }
+      autoTimer = setInterval(() => {
+        if (current !== 'admin' || !$('#aBody')) return stopAuto();
+        if (document.activeElement && document.activeElement.id === 'aSearch3') return;
+        load(true);
+      }, 15000);
+      draw();
+    };
+    const csv = $('#aCsv');
+    if (csv) csv.onclick = async () => {
+      try {
+        const r = await fetch('/api/admin/export.csv', { headers: headers() });
+        if (!r.ok) throw new Error('تعذر تصدير الملف (كود ' + r.status + ')');
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'qbank-users.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } catch (e) { $('#aErr').innerHTML = errBox(e); }
+    };
+    const search = $('#aSearch3');
+    if (search) search.addEventListener('input', () => { query = search.value.trim(); draw(); });
+    main.querySelectorAll('[data-afilter]').forEach(b => b.onclick = () => { filter = b.dataset.afilter; draw(); });
+    const sortSel = $('#aSort');
+    if (sortSel) sortSel.addEventListener('change', () => { sort = sortSel.value; draw(); });
+    main.querySelectorAll('[data-user]').forEach(row => row.onclick = () => {
+      selectedId = row.dataset.user; draw();
+      const det = main.querySelector('.user-detail');
+      if (det) det.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    const ban = $('#aDetailBan'), del = $('#aDetailDel'), close = $('#aDetailClose');
+    if (close) close.onclick = () => { selectedId = null; draw(); };
+    if (ban) ban.onclick = async () => {
+      const u = (data.users || []).find(x => String(x.id) === String(selectedId));
+      if (!u) return;
+      try {
+        await post('/api/admin/ban', { tg_id: u.id, banned: !u.banned }, headers());
+        logActivity(u.banned ? 'unban' : 'ban', null, { detail: String(u.id) });
+        await load(false);
+      } catch (e) { $('#aErr').innerHTML = errBox(e); }
+    };
+    if (del) del.onclick = async () => {
+      if (!confirm('تحذف سجل الطالب ده من اللوحة؟')) return;
+      try {
+        await post('/api/admin/delete-user', { id: selectedId }, headers());
+        selectedId = null;
+        await load(false);
+      } catch (e) { $('#aErr').innerHTML = errBox(e); }
+    };
+  }
+  $('#aLoad').onclick = () => { pin = $('#aPin').value; load(false); };
+  $('#aPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('#aLoad').click(); });
+}
+VIEWS.admin = viewAdmin3;
