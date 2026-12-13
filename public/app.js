@@ -2534,6 +2534,47 @@ function wireChTabs() {
   main.querySelectorAll('[data-chtab]').forEach(b => b.onclick = () =>
     b.dataset.chtab === 'friends' ? go('friends') : viewChallengeTab(b.dataset.chtab));
 }
+
+/* Join/create that never dead-ends: stale waiting rooms are auto-cancelled
+   server-side; a genuinely playing match shows «إلغاء التحدي الحالي وقبول». */
+function chConflictBanner(message, acceptLabel, retry) {
+  return new Promise((resolve, reject) => {
+    const old = document.getElementById('chConflictBanner'); if (old) old.remove();
+    const banner = document.createElement('div');
+    banner.id = 'chConflictBanner'; banner.className = 'invite-banner';
+    banner.innerHTML = '<span>' + esc(message) + '</span>' +
+      '<button class="btn small" id="chForceBtn">' + esc(acceptLabel) + '</button>' +
+      '<button class="btn ghost small" id="chKeepBtn">خلي الحالي</button>';
+    document.body.appendChild(banner);
+    banner.querySelector('#chKeepBtn').onclick = () => {
+      banner.remove();
+      reject(Object.assign(new Error('تمام، التحدي الحالي لسه شغال زي ما هو'), { cancelled: true }));
+    };
+    banner.querySelector('#chForceBtn').onclick = async () => {
+      banner.remove();
+      try { resolve(await retry()); } catch (e) { reject(e); }
+    };
+  });
+}
+async function chJoin(code) {
+  try { return await post('/api/challenge/' + code + '/join', {}); }
+  catch (e) {
+    if (e.status === 409 && e.data && e.data.canForce)
+      return chConflictBanner(e.message, 'إلغاء التحدي الحالي وقبول',
+        () => post('/api/challenge/' + code + '/join', { forceCancelExisting: true }));
+    throw e;
+  }
+}
+async function chCreateOrRematch(path, body, acceptLabel) {
+  try { return await post(path, body); }
+  catch (e) {
+    if (e.status === 409 && e.data && e.data.canForce)
+      return chConflictBanner(e.message, acceptLabel || 'إلغاء التحدي الحالي وابدأ الجديد',
+        () => post(path, Object.assign({}, body, { forceCancelExisting: true })));
+    throw e;
+  }
+}
+
 async function viewChallenge(arg) {
   stopChallengePoll();
   const seq = ++chSeq;
@@ -2544,7 +2585,7 @@ async function viewChallenge(arg) {
     try {
       await ensureChallengeSession();
       if (kind === 's') return chSpectate(code);
-      const d = await post('/api/challenge/' + code + '/join', {});
+      const d = await chJoin(code);
       return chRoom(code, d.room);
     } catch (e) {
       if (seq !== chSeq) return;
@@ -2561,7 +2602,7 @@ async function viewChallenge(arg) {
       if (String(arg).length === 8) {
         try {
           await ensureChallengeSession();
-          const cd = await post('/api/challenge/' + String(arg).toUpperCase() + '/join', {});
+          const cd = await chJoin(String(arg).toUpperCase());
           return chRoom(String(arg).toUpperCase(), cd.room);
         } catch (e) { if (!e || e.status !== 404) throw e; }
       }
@@ -2648,14 +2689,13 @@ async function chCreateForm(target) {
       const body = Object.assign(read(), target
         ? { targetPubId: target.pubId }
         : { isPublic: kind === 'open', announce: !!($('#chAnnounce') && $('#chAnnounce').checked) });
-      const d = await post('/api/challenge/create', body);
+      const d = await chCreateOrRematch('/api/challenge/create', body);
       if (target && d.notify) window.__chNotifyMsg = d.notify.sent
         ? 'وصل إشعار التحدي لـ' + target.name + ' على البوت، وهيظهرله جوه المنصة كمان.'
         : 'إشعار البوت مش مفعّل دلوقتي — الدعوة هتظهر لـ' + target.name +
           ' جوه المنصة بس لما يفتحها (بانر قبول/رفض).';
       chRoom(d.code, d.room);
     } catch (e) {
-      if (e.data && e.data.code) return chRoom(e.data.code, e.data.room);
       $('#chErr').innerHTML = errBox(e); btn.disabled = false;
     }
   };
@@ -2943,7 +2983,7 @@ async function chLive() {
     main.querySelectorAll('[data-spectate]').forEach(b => b.onclick = () => chSpectate(b.dataset.spectate));
     main.querySelectorAll('[data-join]').forEach(b => b.onclick = async () => {
       b.disabled = true;
-      try { const r = await post('/api/challenge/' + b.dataset.join + '/join', {}); chRoom(b.dataset.join, r.room); }
+      try { const r = await chJoin(b.dataset.join); chRoom(b.dataset.join, r.room); }
       catch (e) { b.disabled = false; alert(e.message); }
     });
     main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
@@ -3023,7 +3063,7 @@ async function chHistory() {
   wireChTabs();
   main.querySelectorAll('[data-rematch]').forEach(b => b.onclick = async () => {
     b.disabled = true;
-    try { const r = await post('/api/challenge/rematch', { code: b.dataset.rematch }); chRoom(r.code, r.room); }
+    try { const r = await chCreateOrRematch('/api/challenge/rematch', { code: b.dataset.rematch }, 'إلغاء التحدي الحالي والعب تاني'); chRoom(r.code, r.room); }
     catch (e) { b.disabled = false; alert(e.message); }
   });
 }
@@ -3048,9 +3088,9 @@ window.__onPendingInvite = function (invite) {
     banner.remove();
     try {
       await ensureChallengeSession();
-      const d = await post('/api/challenge/' + invite.code + '/join', {});
+      const d = await chJoin(invite.code);
       go('duel'); chRoom(invite.code, d.room);
-    } catch (e) { alert(e.message); }
+    } catch (e) { if (!e.cancelled) alert(e.message); }
   };
   banner.querySelector('#inviteDecline').onclick = async () => {
     banner.remove();

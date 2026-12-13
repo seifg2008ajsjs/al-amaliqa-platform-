@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213g-friends-crop-name';
+const VERSION = 'qbank-altare-20261213h-challenge-stale-fix';
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -604,6 +604,29 @@ function tickAllChallenges(now) {
       .sort((a, b) => (runtime.challenges[a].finishedAt || 0) - (runtime.challenges[b].finishedAt || 0))
       .slice(0, keys.length - 1000).forEach(k => delete runtime.challenges[k]);
   }
+}
+/* Stale-room sweep for one user: tick everything first (expired open /
+   abandoned ready / both-absent or over-duration playing rooms end), then
+   auto-cancel/leave the user's own open/ready rooms so accepting an invite
+   or creating a challenge is never blocked by a forgotten waiting room.
+   A genuinely playing match is returned as conflict unless force=true
+   (user pressed «إلغاء التحدي الحالي وقبول»). */
+function clearMyBlockingRooms(meUser, now, exceptCode, force) {
+  tickAllChallenges(now);
+  let conflict = null; const cleared = [];
+  for (const room of Object.values(runtime.challenges)) {
+    if (room.code === exceptCode) continue;
+    if (!['open', 'ready', 'playing'].includes(room.status)) continue;
+    if (!room.players.some(p => p.id === meUser.id)) continue;
+    if (room.status === 'playing' && !force) { conflict = room; continue; }
+    CH.cancelRoom(room, meUser.id, now);
+    tickChallenge(room, now); finalizeChallenge(room);
+    if (['open', 'ready', 'playing'].includes(room.status) &&
+        room.players.some(p => p.id === meUser.id)) conflict = room;
+    else cleared.push(room.code);
+  }
+  if (cleared.length) saveRuntime();
+  return { conflict, cleared };
 }
 function challengeRoomView(room, now, viewerId, spectate) {
   const v = spectate ? CH.spectateView(room, now) : CH.roomView(room, now, viewerId);
@@ -1272,10 +1295,12 @@ async function api(req, res, url) {
     if (req.method === 'POST' && (parts[2] === 'create' || parts[2] === 'rematch')) {
       if (rl('create', 6)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-      tickAllChallenges(now);
-      const existing = myRoom();
-      if (existing) return json(res, 409, { error: 'عندك تحدي مفتوح أو شغال بالفعل',
-        code: existing.code, room: challengeRoomView(existing, now, meUser.id, false) });
+      const { conflict: existing } = clearMyBlockingRooms(meUser, now, null,
+        body.forceCancelExisting === true);
+      if (existing) return json(res, 409, {
+        error: 'عندك مباراة شغالة دلوقتي — تقدر تلغيها وتبدأ التحدي الجديد',
+        code: existing.code, canForce: true,
+        room: challengeRoomView(existing, now, meUser.id, false) });
       let settings, targetPubId = null, isPublic = false;
       if (parts[2] === 'rematch') {
         const entry = runtime.challengeHistory.find(e => e.code === String(body.code || '').toUpperCase() &&
@@ -1345,9 +1370,20 @@ async function api(req, res, url) {
     }
     if (req.method === 'POST' && action === 'join') {
       if (rl('join', 10)) return;
-      const otherRoom = myRoom();
-      if (otherRoom && otherRoom.code !== room.code)
-        return json(res, 409, { error: 'عندك تحدي مفتوح أو شغال بالفعل', code: otherRoom.code });
+      const body = await readBody(req) || {};
+      tickAllChallenges(now);
+      /* only clear/force-cancel my other rooms if this invite is joinable */
+      const joinable = isPlayer || (room.status === 'open' && now <= room.expiresAt &&
+        room.players.length < 2 &&
+        (!room.targetPubId || room.targetPubId === ensurePub(meUser).pubId));
+      if (joinable) {
+        const { conflict: otherRoom } = clearMyBlockingRooms(meUser, now, room.code,
+          body.forceCancelExisting === true);
+        if (otherRoom)
+          return json(res, 409, {
+            error: 'عندك مباراة شغالة دلوقتي — تقدر تلغيها وتقبل التحدي ده',
+            code: otherRoom.code, canForce: true });
+      }
       const r = CH.joinRoom(room, challengePlayer(meUser), now);
       tickChallenge(room, now);
       if (!r.ok) return json(res, r.code === 'expired' ? 410 : 409, { error: r.message,

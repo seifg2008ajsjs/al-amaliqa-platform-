@@ -161,9 +161,20 @@ function tick(room, now) {
   }
   if (room.status !== 'playing') return ok({ room, changed: false });
 
-  // forfeit: a player silent >60s while the opponent is present
+  // forfeit: a player silent >60s while the opponent is present;
+  // both silent >60s (stale/abandoned match) also ends it — never blocks forever
   const [a, b] = room.players;
   const absent = (p) => now - p.lastSeenAt > FORFEIT_ABSENT_MS;
+  if (absent(a) && absent(b)) {
+    finish(room, now, 'forfeit');
+    return ok({ room, changed: true });
+  }
+  // max-duration sweep: a match can never outlive its questions + grace
+  if (room.startedAt && now > room.startedAt +
+      room.settings.count * (room.settings.perQuestionSec * 1000 + REVEAL_MS) + 120000) {
+    finish(room, now, 'completed');
+    return ok({ room, changed: true });
+  }
   if (absent(a) !== absent(b)) {
     finish(room, now, 'forfeit');
     return ok({ room, changed: true });
