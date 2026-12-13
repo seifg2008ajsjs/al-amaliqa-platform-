@@ -624,3 +624,39 @@ body.quran-on #app{padding-bottom:210px}
 .calc-grid{direction:ltr}
 .profile-premium-body .row .btn,.profile-premium-body .row .chip{flex:0 1 auto;margin-top:0}
 .profile-premium-body .profile-head-info{min-width:180px}
+
+/* v20261213g: friends + crop editor (no continuous animation) */
+.friend-code{font-size:26px;font-weight:800;letter-spacing:.18em;text-align:center;
+  padding:12px;border:1px dashed color-mix(in srgb,var(--accent) 55%,transparent);
+  border-radius:14px;background:var(--surface2);color:var(--accent-strong);margin-bottom:6px}
+.friend-actions{display:flex;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.friend-actions .btn{width:auto;margin:0}
+.crop-overlay{position:fixed;inset:0;z-index:130;display:flex;align-items:center;
+  justify-content:center;background:rgba(4,7,14,.78);padding:12px}
+.crop-sheet{width:100%;max-width:520px;background:var(--surface);border:1px solid var(--border);
+  border-radius:22px;padding:16px;box-shadow:var(--shadow-pop);max-height:94vh;overflow-y:auto}
+.crop-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.crop-head b{flex:1;font-size:17px}
+.crop-head .chip{flex:none}
+.crop-stage{position:relative;overflow:hidden;margin:12px auto;background:var(--surface2);
+  touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.crop-stage:active{cursor:grabbing}
+.crop-stage img{position:absolute;left:0;top:0;max-width:none;pointer-events:none}
+.crop-avatar{width:min(280px,78vw);aspect-ratio:1/1;border-radius:50%;
+  border:4px solid color-mix(in srgb,var(--accent) 65%,transparent);
+  box-shadow:0 0 24px rgba(240,178,62,.35)}
+.crop-cover{width:100%;aspect-ratio:1200/504;border-radius:16px;
+  outline:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+.crop-sheet input[type=range]{width:100%;accent-color:var(--accent);height:32px}
+@media(max-width:480px){
+  .friend-actions{flex-direction:column}
+  .friend-actions .btn{padding:9px 14px}
+  .friend-code{font-size:22px}
+}
+
+/* banner avatar must not flex-stretch; friend share row stays one row */
+.invite-banner>span:not(.avatar){flex:1;min-width:0}
+.invite-banner .avatar{flex:none}
+.friend-share-row{display:flex;gap:8px;flex-wrap:wrap}
+.friend-share-row>*{flex:1 1 30%;width:auto;margin:0;min-width:104px}
+.crop-sheet input[type=range]{direction:ltr}

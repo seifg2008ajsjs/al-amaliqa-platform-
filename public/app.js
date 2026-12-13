@@ -121,6 +121,7 @@ const GROUPS = [
   ]],
   ['حسابي والمجتمع', [
     ['profile','profile','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
+    ['friends','users','أصدقائي','ضيف صاحبك بكوده الشخصي واتحداه مباشرة — الاسم والصورة بس','#34d3be',''],
     ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
     ['addbot','users','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
     ['guide','bookmark','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
@@ -131,7 +132,7 @@ let current = 'home';
 function go(view, arg) {
   current = view;
   if (view === 'teacher' || view === 'support') view = 'home'; /* removed sections */
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile' };
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -245,7 +246,36 @@ function explHTML(e) {
   return '<div class="expl"><div class="expl-title">التفسير</div>' +
     (mainPart ? '<div class="expl-main">' + esc(mainPart) + '</div>' : '') + exclHTML + '</div>';
 }
+
+/* Display-only rounding for اختبر نفسك options/explanations. Never models/past
+   exams, never writes back; correct_index untouched. Escalates precision if
+   rounding would make two options look identical. */
+function quizDisplay(q) {
+  const NUM = /-?\d+\.\d+/g;
+  const dec = x => x.split('.')[1].length;
+  const sig = x => (x.replace('-','').replace('.','').replace(/^0+/,'').replace(/0+$/,'').length || 1);
+  const ugly = x => dec(x) >= 4 || (dec(x) >= 3 && sig(x) >= 6);
+  const opts = (q.o || []).map(String);
+  if (!opts.some(o => (o.match(NUM) || []).some(ugly))) return q;
+  const roundSF = (x, sf) => {
+    if (x === 0) return '0';
+    const d = sf - 1 - Math.floor(Math.log10(Math.abs(x)));
+    const f = Math.pow(10, d);
+    const r = Math.round(x * f) / f;
+    return String(Number(r.toFixed(Math.max(d, 0))));
+  };
+  const fmtText = (t, sf) => String(t || '').replace(NUM, m =>
+    (ugly(m) || dec(m) >= 3) ? roundSF(parseFloat(m), sf) : m);
+  for (let sf = 3; sf <= 6; sf++) {
+    const disp = opts.map(o => fmtText(o, sf));
+    if (new Set(disp).size === disp.length)
+      return Object.assign({}, q, { o: disp, e: fmtText(q.e, sf) });
+  }
+  return q;
+}
+
 function reviewCard(q, mine, opts) {
+  if (opts && opts.roundNumbers) q = quizDisplay(q);
   opts = opts || {};
   const correct = q.c;
   const state = mine === correct ? 'ok' : (mine === null || mine === undefined ? 'none' : 'bad');
@@ -281,7 +311,7 @@ function reviewCard(q, mine, opts) {
 }
 
 /* ---------------- shared exam engine (deferred grading) ---------------- */
-function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec, note, onFinish, showPassageBtn, essays, backView, backLabel }) {
+function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec, note, onFinish, showPassageBtn, essays, backView, backLabel, roundNumbers }) {
   const answers = new Array(questions.length).fill(null);
   const expired = new Array(questions.length).fill(false);
   const session = (window._examSession = (window._examSession || 0) + 1);
@@ -339,7 +369,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       (showPassageBtn && passageFor(i) && !here.length
         ? '<button class="chip" id="showPassage" style="margin-bottom:12px">القطعة</button><div id="passageSlot"></div>' : '') +
       '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
-      q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
+      (roundNumbers ? quizDisplay(q).o : q.o).map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
         (expired[i] ? ' disabled' : '') + '>' +
         'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
       '<div class="row">' +
@@ -391,7 +421,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       (note ? '<div class="q-note">' + esc(note) + '</div>' : '') +
       '<h3 style="margin:14px 0 10px">المراجعة الكاملة</h3>' +
       questions.map((q, qi) => reviewCard(q, answers[qi],
-        { label: 'سؤال ' + (qi + 1), expired: expired[qi] })).join('') +
+        { label: 'سؤال ' + (qi + 1), expired: expired[qi], roundNumbers })).join('') +
       ((essays && essays.length) ? '<h3 style="margin:14px 0 10px">الأسئلة المقالية وحلولها</h3>' + essays.map(es => '<div class="panel review"><div class="qhead"><span>سؤال مقالي ' + esc(es.n) + '</span></div><div class="qtext">' + esc(es.question) + '</div>' + (es.figure ? '<img class="qfig" src="' + es.figure + '" alt="رسمة السؤال" loading="lazy">' : '') + explHTML(es.solution) + '</div>').join('') : '') +
       (backView ? '<button class="btn" data-go="' + backView + '">' + esc(backLabel || 'رجوع') + '</button>' : '') +
       '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
@@ -460,7 +490,7 @@ async function viewQuiz() {
       const d = await api('/api/questions?' + qs);
       if (!d.questions.length) { $('#quizErr').innerHTML = errBox('لا توجد أسئلة مطابقة لاختيارك بعد، جرّب درس أو صعوبة تانية.'); return; }
       const sName = data.subjects[code].name;
-      runExam({ title: 'اختبار ' + sName, questions: d.questions, minutes: minutes || null,
+      runExam({ title: 'اختبار ' + sName, questions: d.questions, minutes: minutes || null, roundNumbers: true,
         onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length);
           logActivity('quiz:' + code, score); } });
     } catch (e) { $('#quizErr').innerHTML = errBox(e); }
@@ -967,6 +997,8 @@ function viewGuide() {
     ['لمّ المتراكم', 'اختار المادة وعلّم على الدروس المتراكمة وعدد الأيام، وهنقسمها خطة يومية: ملخص وأسئلة، والدرس يخلص لو جبت فوق 80٪.'],
     ['الآلة الحاسبة', 'زر الآلة الحاسبة موجود مع كل سؤال في الاختبارات والنماذج والتحدي، وبيفتح فوق السؤال من غير ما إجابتك أو وقتك يضيعوا.'],
     ['القرآن والأذكار', 'ابحث عن قارئ وسورة وشغّل التلاوة، والمشغل بيكمل معاك وانت بتحل. والأذكار صور صباح ومساء مع زوم.'],
+    ['أصدقائي', 'كل طالب ليه كود ورابط أصدقاء شخصي من قسم «أصدقائي» — ضيف صاحبك بيه واتحداه مباشرة، وهيوصله بانر قبول جوه المنصة (وإشعار على البوت لو مفعّل). اللي بيظهر لصحابك اسمك وصورتك بس.'],
+    ['ملفي', 'غيّر اسم العرض لأي اسم يعجبك (مش مربوط بتيليجرام)، واضبط صورتك والغلاف بالسحب والتكبير قبل الحفظ — المعاينة زي ما هتظهر بالظبط.'],
     ['بومودورو + جدول', 'نظّم وقتك بجلسات تركيز ومهام يومية بتتحفظ على جهازك.'],
   ];
   main.innerHTML = head('دليل الاستخدام') + rows.map(r =>
@@ -1042,7 +1074,8 @@ window.go = go;
   logActivity('open', null);
   /* defer until the whole script (incl. challenge views) has loaded */
   setTimeout(() => {
-    if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
+    if (/^f_[A-Za-z0-9]{8}$/i.test(param)) go('friends', param.slice(2).toUpperCase());
+    else if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
     else if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
     else go('home');
   }, 0);
@@ -1085,6 +1118,13 @@ window.__sessionTick = function (heartbeat) {
       if (d && d.banned) showBanned();
       if (d && d.session) store.set('sessionToken', d.session);
       if (d && d.me && d.me.photo) me.photo = d.me.photo;
+      if (d && d.me && d.me.name) { me.name = d.me.name; store.set('name', d.me.name);
+        if (profileCache && profileCache.name !== d.me.name) {
+          profileCache = Object.assign({}, profileCache, { name: d.me.name });
+          store.set('profile', profileCache); } }
+      if (d && d.me && d.me.friendCode) {
+        store.set('friendCode', d.me.friendCode);
+        store.set('friendLink', d.me.friendLink || ''); }
       if (window.__onPendingInvite) window.__onPendingInvite(d && d.pendingInvite);
       return d;
     }).catch(() => null);
@@ -1159,7 +1199,7 @@ async function viewQuiz2() {
       const d = await api('/api/questions?' + qs);
       if (!d.questions.length) { $('#quizErr').innerHTML = errBox('لا توجد أسئلة مطابقة لاختيارك بعد.'); return; }
       const sName = data.subjects[code].name;
-      runExam({ title: 'اختبار ' + sName, questions: d.questions,
+      runExam({ title: 'اختبار ' + sName, questions: d.questions, roundNumbers: true,
         totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
         onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length);
           post('/api/activity', { tg_id: me.id, anon_id: me.anon||'', name: me.name, username: me.username, action:'quiz:'+code, score }).catch(()=>{}); } });
@@ -2486,12 +2526,13 @@ function wireChSettingsForm(data, defaults) {
 }
 function chTabs(active) {
   return '<div class="chips mode-tabs">' +
-    [['online','متصلون الآن'],['live','مباريات مباشرة'],['history','تاريخي'],['create','تحدي جديد']]
+    [['online','متصلون الآن'],['friends','أصدقائي'],['live','مباريات مباشرة'],['history','تاريخي'],['create','تحدي جديد']]
     .map(([k, label]) => '<button class="chip' + (k === active ? ' on' : '') +
       '" data-chtab="' + k + '">' + label + '</button>').join('') + '</div>';
 }
 function wireChTabs() {
-  main.querySelectorAll('[data-chtab]').forEach(b => b.onclick = () => viewChallengeTab(b.dataset.chtab));
+  main.querySelectorAll('[data-chtab]').forEach(b => b.onclick = () =>
+    b.dataset.chtab === 'friends' ? go('friends') : viewChallengeTab(b.dataset.chtab));
 }
 async function viewChallenge(arg) {
   stopChallengePoll();
@@ -2514,9 +2555,17 @@ async function viewChallenge(arg) {
     }
   }
   if (arg && /^[A-Za-z0-9]{4,10}$/.test(String(arg))) {
-    /* old duel room code (pre-upgrade links keep working) */
     loading('بنفتح الغرفة…');
     try {
+      /* plain challenge code (bot invite button: startapp=<roomcode>) */
+      if (String(arg).length === 8) {
+        try {
+          await ensureChallengeSession();
+          const cd = await post('/api/challenge/' + String(arg).toUpperCase() + '/join', {});
+          return chRoom(String(arg).toUpperCase(), cd.room);
+        } catch (e) { if (!e || e.status !== 404) throw e; }
+      }
+      /* old duel room code (pre-upgrade links keep working) */
       const d = await post('/api/duel/join', { code: String(arg).toUpperCase(), name: me.name });
       return duelRoom(d.code, d.duel, false);
     } catch (e) {
@@ -2572,7 +2621,7 @@ async function chCreateForm(target) {
   try { channelEnabled = !!(await getHealth()).challengeChannel; } catch {}
   const form = await chSettingsFormHTML({});
   main.innerHTML = head(target ? 'تحدي ' + esc(target.name) : 'تحدي جديد',
-    target ? 'هيوصله إشعار جوه المنصة، وانت هتستناه في غرفة VS. الدعوة سارية 15 دقيقة.'
+    target ? 'هيوصله بانر «' + esc(me.name) + ' بيتحداك» جوه المنصة، ولو إشعارات البوت مفعّلة هيوصله على البوت كمان. الدعوة سارية 15 دقيقة.'
            : 'اختار الإعدادات، وبعدين ابعت رابط الدعوة لصاحبك أو خليه تحدي مفتوح لأي طالب.') +
     (target ? '' : chTabs('create')) +
     '<div class="panel">' + form.html +
@@ -2600,6 +2649,10 @@ async function chCreateForm(target) {
         ? { targetPubId: target.pubId }
         : { isPublic: kind === 'open', announce: !!($('#chAnnounce') && $('#chAnnounce').checked) });
       const d = await post('/api/challenge/create', body);
+      if (target && d.notify) window.__chNotifyMsg = d.notify.sent
+        ? 'وصل إشعار التحدي لـ' + target.name + ' على البوت، وهيظهرله جوه المنصة كمان.'
+        : 'إشعار البوت مش مفعّل دلوقتي — الدعوة هتظهر لـ' + target.name +
+          ' جوه المنصة بس لما يفتحها (بانر قبول/رفض).';
       chRoom(d.code, d.room);
     } catch (e) {
       if (e.data && e.data.code) return chRoom(e.data.code, e.data.room);
@@ -2641,11 +2694,14 @@ async function chRoom(code, initialRoom) {
       return;
     }
     const meP = room.players.find(p => p.isMe);
+    if (room.players.length >= 2) window.__chNotifyMsg = '';
     const isHost = meP && meP.isHost;
     const invite = room.inviteLink;
     const share = 'https://t.me/share/url?url=' + encodeURIComponent(invite) +
       '&text=' + encodeURIComponent('تعالى اتحداني في QBank — ' + chSettingsSummary(room));
     main.innerHTML = head('غرفة التحدي', chSettingsSummary(room)) + chVsHead(room) +
+      (window.__chNotifyMsg ? '<div class="panel"><div class="okbox">' +
+        esc(window.__chNotifyMsg) + '</div></div>' : '') +
       '<div class="panel">' +
       '<div class="kv"><span>حالة الغرفة</span><b>' +
         (room.status === 'ready' ? 'الطرفين موجودين — دوسوا «أنا جاهز»' : 'مستنيين المنافس') + '</b></div>' +
@@ -4113,7 +4169,7 @@ async function viewProfile4() {
     '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
     '<div class="profile-premium-body">' +
     '<div id="pAvatarSlot" class="profile-avatar-overlap">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
-    '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
+    '<div class="profile-head-info"><b id="pHeadName">' + esc(prof.name) + '</b>' +
     (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
     '<span class="online-line"><i class="online-dot"></i>متصل الآن</span>' +
     '<span class="profile-badges">' +
@@ -4123,8 +4179,10 @@ async function viewProfile4() {
     '<div class="row" style="margin-top:8px">' +
     '<label class="btn cyan small profile-upload" for="pPhoto">رفع صورة شخصية</label>' +
     '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
-    (uploadedPhoto ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
-    (uploadedCover ? '<button class="chip" id="pCoverRemove" type="button">حذف الغلاف</button>' : '') +
+    (uploadedPhoto ? '<button class="chip" id="pPhotoAdjust" type="button">ضبط الصورة</button>' +
+      '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
+    (uploadedCover ? '<button class="chip" id="pCoverAdjust" type="button">ضبط الغلاف</button>' +
+      '<button class="chip" id="pCoverRemove" type="button">حذف الغلاف</button>' : '') +
     '</div></div></div></div>' +
     '<div class="panel stat-grid">' +
     '<div class="statcell"><b>' + fmt(points) + '</b><span>نقطي</span></div>' +
@@ -4137,8 +4195,10 @@ async function viewProfile4() {
     '<div class="statcell"><b>' + fmt(store.get('mistakes', []).length) + '</b><span>أخطاء للمراجعة</span></div>' +
     '<div class="statcell"><b>' + (lammPct === null ? '—' : fmt(lammPct) + '٪') + '</b><span>لمّ المتراكم' +
     (lammPlan ? ' (' + esc(lammPlan.subjectName) + ')' : '') + '</span></div></div>' +
-    '<div class="panel"><label class="f">اسم العرض</label>' +
+    '<div class="panel"><label class="f">اسم العرض (اللي بيظهر في المنصة)</label>' +
     '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
+    '<p class="muted" style="margin-top:6px">تقدر تغيّره لأي اسم يعجبك — مش مربوط باسم تيليجرام، ' +
+    'وهو اللي هيظهر في التحديات ولوحة الشرف وعند أصدقائك. سيبه فاضي عشان ترجع لاسم تيليجرام.</p>' +
     '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
     '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="مثال: طالب علمي علوم، هدفي طب">' + esc(prof.bio || '') + '</textarea>' +
     '<label class="f">النظام</label><select class="in" id="pBranch">' +
@@ -4152,35 +4212,49 @@ async function viewProfile4() {
     '<p class="muted" style="margin-top:10px">اللي بيظهر للطلاب في التحديات ولوحة الشرف: اسمك وصورتك بس. ' +
     'اليوزرنيم والـ ID مش بيظهروا لحد — لوحة المطور بس هي اللي تشوفهم.</p>' +
     '<div class="row"><button class="btn cyan small" data-go="lamm">خطة لمّ المتراكم</button>' +
-    '<button class="btn ghost small" data-go="duel">التحديات المباشرة</button></div>' +
+    '<button class="btn ghost small" data-go="duel">التحديات المباشرة</button>' +
+    '<button class="btn ghost small" data-go="friends">أصدقائي' +
+    ((prof.friendCode || store.get('friendCode', ''))
+      ? ' — كودي: <span dir="ltr">' + esc(prof.friendCode || store.get('friendCode', '')) + '</span>' : '') +
+    '</button></div>' +
     '</div></div>';
   const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
   const drawAvatar = () => { const slot = $('#pAvatarSlot');
     if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
+  $('#pName').addEventListener('input', () => {
+    const h = $('#pHeadName');
+    if (h) h.textContent = $('#pName').value.trim() || prof.name;
+  });
   const drawCover = () => { const slot = $('#pCoverSlot');
     if (!slot) return;
     const img = slot.querySelector('.profile-cover-img, .profile-cover-empty');
     if (img) img.outerHTML = coverHTML(); };
+  const pickPhoto = async (source) => {
+    const cropped = await openCropEditor(source, 'photo');
+    if (!cropped) return;
+    photo = cropped; uploadedPhoto = cropped; drawAvatar();
+    msg('<div class="okbox">الصورة مضبوطة زي المعاينة — دوس «حفظ الملف» عشان تتثبت.</div>');
+  };
   $('#pPhoto').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    msg('<p class="muted"><span class="spin"></span> بنجهّز الصورة…</p>');
-    try {
-      photo = await compressPhoto(file); uploadedPhoto = photo; drawAvatar();
-      msg('<div class="okbox">الصورة جاهزة — دوس «حفظ الملف» عشان تتثبت.</div>');
-    } catch (err) { msg(errBox(err)); }
     e.target.value = '';
+    if (file) pickPhoto(file);
   });
+  const adjPhoto = $('#pPhotoAdjust');
+  if (adjPhoto) adjPhoto.onclick = () => { if (uploadedPhoto) pickPhoto(uploadedPhoto); };
+  const pickCover = async (source) => {
+    const cropped = await openCropEditor(source, 'cover');
+    if (!cropped) return;
+    cover = cropped; uploadedCover = cropped; drawCover();
+    msg('<div class="okbox">الغلاف مضبوط زي المعاينة — دوس «حفظ الملف» عشان يتثبت.</div>');
+  };
   $('#pCover').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    msg('<p class="muted"><span class="spin"></span> بنجهّز صورة الغلاف…</p>');
-    try {
-      cover = await compressCover(file); uploadedCover = cover; drawCover();
-      msg('<div class="okbox">الغلاف جاهز — دوس «حفظ الملف» عشان يتثبت.</div>');
-    } catch (err) { msg(errBox(err)); }
     e.target.value = '';
+    if (file) pickCover(file);
   });
+  const adjCover = $('#pCoverAdjust');
+  if (adjCover) adjCover.onclick = () => { if (uploadedCover) pickCover(uploadedCover); };
   const rm = $('#pPhotoRemove');
   if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = ''; drawAvatar();
     msg('<p class="muted">اتشالت الصورة المرفوعة من المعاينة — دوس حفظ للتثبيت.</p>'); };
@@ -4188,19 +4262,28 @@ async function viewProfile4() {
   if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = ''; drawCover();
     msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>'); };
   $('#pSave').onclick = async () => {
-    const name = $('#pName').value.trim() || me.name;
-    const payload = { tg_id: me.id, anon_id: me.anon || '', name,
+    const name = $('#pName').value.trim();
+    const payload = { tg_id: me.id, anon_id: me.anon || '', name, displayName: name,
       username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
       branch: $('#pBranch').value, track: $('#pTrack').value.trim(),
       photo: uploadedPhoto || '', cover: uploadedCover || '',
       initData: (tg && tg.initData) || '' };
-    profileCache = { name, bio: payload.bio, branch: payload.branch,
-      track: payload.track, photo: uploadedPhoto || photo, cover: uploadedCover || cover };
+    profileCache = { name: name || prof.name, bio: payload.bio, branch: payload.branch,
+      track: payload.track, photo: uploadedPhoto || photo, cover: uploadedCover || cover,
+      friendCode: prof.friendCode || store.get('friendCode', '') };
     store.set('profile', profileCache);
-    me.name = name; store.set('name', name);
+    if (name) { me.name = name; store.set('name', name); }
     const btn = $('#pSave'); btn.disabled = true;
     try {
-      await post('/api/profile', payload);
+      const saved = await post('/api/profile', payload);
+      const finalName = saved && saved.profile && saved.profile.name;
+      if (finalName) {
+        me.name = finalName; store.set('name', finalName);
+        profileCache = Object.assign({}, profileCache, { name: finalName });
+        store.set('profile', profileCache);
+        const h = $('#pHeadName'); if (h) h.textContent = finalName;
+        if (!name) $('#pName').value = finalName;
+      }
       msg('<div class="okbox">اتحفظ ملفك على المنصة بنجاح.</div>');
       logActivity('profile:update', null,
         { detail: (uploadedPhoto ? 'with-photo' : 'no-photo') + (uploadedCover ? '+cover' : '') });
@@ -4210,3 +4293,231 @@ async function viewProfile4() {
   };
 }
 VIEWS.profile = viewProfile4;
+
+/* ================= v20261213g: friends + crop editor + display name =================
+   Friends: personal code/link only; public view name+photo+online.
+   Challenge a friend = targeted live room (banner in-platform, bot DM
+   when BOT_TOKEN is configured server-side). No username/ID shown. */
+async function ensureFriendsSession() {
+  const d = window.__sessionTick ? await window.__sessionTick(true) : null;
+  if (!store.get('sessionToken', ''))
+    throw new Error('الأصدقاء بيشتغلوا بهويتك من تيليجرام — افتح المنصة من بوت @QuestionBank_1bot عشان اسمك وصورتك يظهروا لصحابك.');
+  return d;
+}
+function openFriendChallenge(p) {
+  current = 'duel';
+  document.querySelectorAll('#bottomNav button')
+    .forEach(b => b.classList.toggle('on', b.dataset.nav === 'quiz'));
+  chCreateForm({ pubId: p.pubId, name: p.name });
+}
+async function viewFriends(argCode) {
+  stopChallengePoll();
+  loading('بنجهّز أصدقائك…');
+  try { await ensureFriendsSession(); }
+  catch (e) {
+    main.innerHTML = head('أصدقائي') + errBox(e) +
+      '<a class="btn cyan" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">افتح المنصة من البوت</a></div>';
+    return;
+  }
+  let data = null, notice = '';
+  try {
+    data = await api('/api/friends');
+    if (argCode && String(argCode).toUpperCase() !== data.me.friendCode) {
+      try {
+        data = await post('/api/friends/add', { code: String(argCode).toUpperCase() });
+        notice = data.already ? 'انتوا أصدقاء أصلاً ✓'
+          : 'بقيتوا أصدقاء انت و' + (data.friend ? data.friend.name : 'صاحبك') + ' ✓';
+      } catch (e) { notice = e.message; }
+    } else if (argCode) notice = 'ده رابط الأصدقاء بتاعك انت — ابعته لصاحبك عشان يضيفك.';
+  } catch (e) {
+    main.innerHTML = head('أصدقائي') + errBox(e) + '</div>'; return;
+  }
+  const draw = () => {
+    const meF = data.me;
+    const share = 'https://t.me/share/url?url=' + encodeURIComponent(meF.friendLink) +
+      '&text=' + encodeURIComponent('ضيفني صديق في QBank واتحداني — ' + meF.name);
+    main.innerHTML = head('أصدقائي',
+      'ضيف صاحبك بكوده الشخصي أو رابطه، واتحداه مباشرة. اللي بيظهر لصحابك: اسمك وصورتك بس — اليوزرنيم والـ ID مش بيظهروا لحد.') +
+      chTabs('friends') +
+      (notice ? '<div class="panel"><div class="okbox">' + esc(notice) + '</div></div>' : '') +
+      '<div class="panel"><label class="f">كود الأصدقاء بتاعك</label>' +
+      '<div class="friend-code" dir="ltr">' + esc(meF.friendCode) + '</div>' +
+      '<label class="f">رابط الأصدقاء بتاعك</label>' +
+      '<input class="in" id="frLink" readonly value="' + esc(meF.friendLink) +
+      '" style="direction:ltr;text-align:left">' +
+      '<div class="friend-share-row">' +
+      '<button class="btn cyan small" id="frCopyCode">نسخ الكود</button>' +
+      '<button class="btn small" id="frCopyLink">نسخ الرابط</button>' +
+      '<a class="btn ghost small" style="text-decoration:none;text-align:center" href="' +
+      esc(share) + '" target="_blank" rel="noopener">مشاركة عبر تيليجرام</a></div>' +
+      '<p class="muted" style="margin-top:10px">' + (data.botNotify
+        ? 'إشعار التحدي بيوصل صاحبك على البوت، وبيظهرله بانر جوه المنصة كمان.'
+        : 'إشعار البوت مش مفعّل دلوقتي — دعوة التحدي هتظهر لصاحبك جوه المنصة بس لما يفتحها.') +
+      '</p></div>' +
+      '<div class="panel"><label class="f">ضيف صديق بالكود أو الرابط</label>' +
+      '<input class="in" id="frAddInput" maxlength="120" placeholder="الصق كود صاحبك أو رابط الأصدقاء بتاعه" autocomplete="off">' +
+      '<div id="frErr"></div><button class="btn" id="frAdd">إضافة صديق</button></div>' +
+      '<h3 class="chapter-head">أصدقائي (' + fmt(data.count) + ')</h3>' +
+      '<div class="panel">' + (data.friends.length ? data.friends.map(p =>
+        '<div class="player-row">' + avatarHTML(p.photo, p.name, 'avatar-md') +
+        '<span class="player-info"><b>' + esc(p.name) + '</b>' +
+        '<span class="online-line"><i class="' + (p.online ? 'online-dot' : 'offline-dot') +
+        '"></i>' + (p.online ? 'متصل الآن' : 'مش متصل دلوقتي') +
+        (p.title ? ' • ' + esc(p.title) : '') + '</span></span>' +
+        '<span class="friend-actions">' +
+        '<button class="btn small ch-challenge-btn" data-fr-challenge="' + esc(p.pubId) +
+        '" data-name="' + esc(p.name) + '">تحدى</button>' +
+        '<button class="btn ghost small" data-fr-remove="' + esc(p.pubId) +
+        '" data-name="' + esc(p.name) + '">إزالة</button></span></div>').join('')
+        : '<p class="muted">لسه مفيش أصدقاء — ابعت كودك أو رابطك لصاحبك، أو الصق الكود بتاعه فوق.</p>') +
+      '</div></div>';
+    wireChTabs();
+    const copy = (txt, btn, label) => {
+      const done = () => { btn.textContent = 'اتنسخ ✓';
+        setTimeout(() => { btn.textContent = label; }, 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done).catch(() => {});
+      else { const i = $('#frLink'); if (i) { i.select(); try { document.execCommand('copy'); done(); } catch {} } }
+    };
+    $('#frCopyCode').onclick = (e) => copy(meF.friendCode, e.target, 'نسخ الكود');
+    $('#frCopyLink').onclick = (e) => copy(meF.friendLink, e.target, 'نسخ الرابط');
+    const addBtn = $('#frAdd');
+    const doAdd = async () => {
+      const v = $('#frAddInput').value.trim();
+      if (!v) { $('#frErr').innerHTML = errBox('الصق كود صاحبك أو رابطه الأول'); return; }
+      addBtn.disabled = true;
+      try {
+        data = await post('/api/friends/add', { code: v });
+        notice = data.already ? 'انتوا أصدقاء أصلاً ✓'
+          : 'بقيتوا أصدقاء انت و' + (data.friend ? data.friend.name : 'صاحبك') + ' ✓';
+        draw();
+      } catch (e) { $('#frErr').innerHTML = errBox(e); addBtn.disabled = false; }
+    };
+    addBtn.onclick = doAdd;
+    $('#frAddInput').addEventListener('keydown', e => { if (e.key === 'Enter') doAdd(); });
+    main.querySelectorAll('[data-fr-challenge]').forEach(b => b.onclick = () =>
+      openFriendChallenge({ pubId: b.dataset.frChallenge, name: b.dataset.name }));
+    main.querySelectorAll('[data-fr-remove]').forEach(b => b.onclick = async () => {
+      if (!confirm('تشيل ' + b.dataset.name + ' من أصدقائك؟')) return;
+      b.disabled = true;
+      try {
+        data = await post('/api/friends/remove', { pubId: b.dataset.frRemove });
+        notice = 'اتشال ' + b.dataset.name + ' من أصدقائك.';
+        draw();
+      } catch (e) { b.disabled = false; alert(e.message); }
+    });
+  };
+  draw();
+}
+VIEWS.friends = viewFriends;
+
+/* ---- crop editor: drag to reposition + zoom slider, exact preview ----
+   Stage has the same shape/aspect as the final display (circle avatar /
+   cover banner), and confirm renders exactly the visible stage region
+   to canvas — what you see is what gets saved. No animation. */
+function openCropEditor(source, kind) {
+  return new Promise((resolve) => {
+    const isCover = kind === 'cover';
+    const outW0 = isCover ? 1200 : 384, outH0 = isCover ? 504 : 384;
+    const LIMIT = isCover ? 180 * 1024 : 110 * 1024;
+    const overlay = document.createElement('div');
+    overlay.className = 'crop-overlay';
+    overlay.innerHTML = '<div class="crop-sheet" role="dialog" aria-label="ضبط الصورة">' +
+      '<div class="crop-head"><b>' + (isCover ? 'ضبط صورة الغلاف' : 'ضبط الصورة الشخصية') +
+      '</b><button type="button" class="chip" id="cropCancel">إلغاء</button></div>' +
+      '<p class="muted">اسحب الصورة بإصبعك عشان تظبط مكانها، وكبّر أو صغّر بالسلايدر. ' +
+      'المعاينة دي زي ما هتظهر بالظبط بعد الحفظ.</p>' +
+      '<div class="crop-stage ' + (isCover ? 'crop-cover' : 'crop-avatar') + '" id="cropStage">' +
+      '<img id="cropImg" alt="" draggable="false"></div>' +
+      '<label class="f">التكبير</label>' +
+      '<input type="range" id="cropZoom" min="1" max="3" step="0.01" value="1" aria-label="تكبير الصورة">' +
+      '<div id="cropErr"></div>' +
+      '<button type="button" class="btn" id="cropOk">تأكيد القص</button></div>';
+    document.body.appendChild(overlay);
+    const stage = overlay.querySelector('#cropStage');
+    const img = overlay.querySelector('#cropImg');
+    const zoomEl = overlay.querySelector('#cropZoom');
+    let iw = 0, ih = 0, zoom = 1, x = 0, y = 0, url = '';
+    const cleanup = (val) => { overlay.remove(); if (url) URL.revokeObjectURL(url); resolve(val); };
+    overlay.querySelector('#cropCancel').onclick = () => cleanup(null);
+    const geom = () => {
+      const W = stage.clientWidth, H = stage.clientHeight;
+      const base = Math.max(W / iw, H / ih);
+      const scale = base * zoom;
+      return { W, H, scale, dw: iw * scale, dh: ih * scale };
+    };
+    const clampPos = () => {
+      const g = geom();
+      x = Math.min(0, Math.max(g.W - g.dw, x));
+      y = Math.min(0, Math.max(g.H - g.dh, y));
+    };
+    const render = () => {
+      if (!iw) return;
+      clampPos();
+      const g = geom();
+      img.style.width = g.dw + 'px'; img.style.height = g.dh + 'px';
+      img.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    };
+    img.onload = () => {
+      iw = img.naturalWidth; ih = img.naturalHeight;
+      const g = geom();
+      x = (g.W - g.dw) / 2; y = (g.H - g.dh) / 2;
+      render();
+    };
+    img.onerror = () => {
+      overlay.querySelector('#cropErr').innerHTML = errBox('تعذر قراءة الصورة دي، جرّب صورة تانية.');
+    };
+    if (typeof source === 'string') img.src = source;
+    else { url = URL.createObjectURL(source); img.src = url; }
+    zoomEl.addEventListener('input', () => {
+      if (!iw) return;
+      const g0 = geom();
+      const cx = (g0.W / 2 - x) / g0.scale, cy = (g0.H / 2 - y) / g0.scale;
+      zoom = +zoomEl.value || 1;
+      const g = geom();
+      x = g.W / 2 - cx * g.scale; y = g.H / 2 - cy * g.scale;
+      render();
+    });
+    let drag = null;
+    stage.addEventListener('pointerdown', (e) => {
+      drag = { px: e.clientX, py: e.clientY, x, y };
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+      e.preventDefault();
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      x = drag.x + (e.clientX - drag.px);
+      y = drag.y + (e.clientY - drag.py);
+      render();
+    });
+    const endDrag = () => { drag = null; };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+    overlay.querySelector('#cropOk').onclick = () => {
+      if (!iw) return;
+      clampPos();
+      const g = geom();
+      /* visible stage region in source pixels — exactly the preview */
+      const sx = -x / g.scale, sy = -y / g.scale;
+      const sw = g.W / g.scale, sh = g.H / g.scale;
+      const widths = isCover ? [1200, 1000, 840, 680] : [384, 320, 256, 192];
+      const qualities = [0.82, 0.68, 0.52, 0.38];
+      let best = '';
+      for (const w of widths) {
+        /* output aspect = exact stage aspect: no stretch vs preview */
+        const h = Math.round(w * g.H / g.W);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        for (const q of qualities) {
+          let out = canvas.toDataURL('image/webp', q);
+          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', q);
+          if (!best || out.length < best.length) best = out;
+          if (out.length * 0.75 <= LIMIT) return cleanup(out);
+        }
+      }
+      if (best && best.length * 0.75 <= LIMIT * 1.15) return cleanup(best);
+      overlay.querySelector('#cropErr').innerHTML =
+        errBox('الصورة كبيرة أوي حتى بعد الضغط، جرّب صورة أصغر.');
+    };
+  });
+}

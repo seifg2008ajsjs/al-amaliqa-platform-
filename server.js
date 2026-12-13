@@ -6,7 +6,8 @@
      data/models.json, data/summaries/index.json, data/summaries/<code>.json,
      public/logo.b64.txt
    Env: PORT, ADMIN_PIN, ADMIN_TELEGRAM_ID (optional owner
-        allowlist), BOT_TOKEN (optional, verifies Telegram initData).
+        allowlist), BOT_TOKEN (optional: verifies Telegram initData +
+        sends challenge-invite DMs; absent => in-platform banner only).
    No secrets in code. Missing data => zeros/empty, never crash. */
 const http = require('http');
 const fs = require('fs');
@@ -17,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213f-lamm-past-quran';
+const VERSION = 'qbank-altare-20261213g-friends-crop-name';
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -325,11 +326,15 @@ function duelView(d) {
   const view = { code: d.code, subject: d.subject, count: d.questions.length,
     timer: d.timer || { totalSec: 0, perQuestionSec: 0 },
     status: finished ? 'finished' : (d.players.length < 2 ? 'waiting' : 'playing'),
-    players: d.players.map(p => ({ name: p.name, answered: Array.isArray(p.answers),
+    players: d.players.map(p => ({ name: (p.id && runtime.users[p.id] &&
+        (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
+      answered: Array.isArray(p.answers),
       photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '',
       score: finished ? p.score : null })),
     questions: d.questions.map(q => finished ? fullQ(q) : { p: q.p, d: q.d, q: q.q, o: q.o }) };
-  if (finished) view.answers = d.players.map(p => ({ name: p.name, answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '' }));
+  if (finished) view.answers = d.players.map(p => ({ name: (p.id && runtime.users[p.id] &&
+    (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
+    answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '' }));
   return view;
 }
 
@@ -364,6 +369,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
     firstSeen:now, lastSeen:now, logins:0, exams:0, points:0, pomoPoints:0, studyMinutes:0, cycles:0,
     streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
     bio:'', branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
+    displayName:'', tgName:'', friendCode:'', friends:[],
     verified:!!verified, banned:false };
   if (u.bio === undefined) u.bio = '';
   if (u.branch === undefined) u.branch = '';
@@ -375,9 +381,12 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (u.scoreCount === undefined) u.scoreCount = 0;
   if (!u.pubId) u.pubId = newPubId();
   if (u.displayName === undefined) u.displayName = '';
+  if (u.tgName === undefined) u.tgName = '';
+  ensureFriendFields(u);
   if (u.tgPhoto === undefined) u.tgPhoto = '';
   if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
   if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) u.tgPhoto = String(tgPhoto).slice(0, 300);
+  if (verified && name) u.tgName = cleanName(name);
   /* display name chosen by the student wins; heartbeat never overwrites it */
   if (u.displayName) u.name = u.displayName;
   else if (name) u.name = cleanName(name);
@@ -651,6 +660,95 @@ function pendingInviteFor(u, now) {
     lessonName: room.lessonName || null,
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)) };
 }
+
+/* ---------- friends (inside platform only) ----------
+   Personal friend code/link is the only handle a student shares; the
+   public view is name+photo+online only. Username/Telegram ID never
+   leave the server except to the developer dashboard. Friendships are
+   mutual and persisted on the runtime user record (verified Telegram
+   id, or the local anon id when BOT_TOKEN is unset — same identity
+   rule as the profile/challenge session). */
+const FRIEND_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newFriendCode() {
+  let code;
+  do { code = [...crypto.randomBytes(8)]
+      .map(b => FRIEND_CODE_ALPHABET[b % FRIEND_CODE_ALPHABET.length]).join(''); }
+  while (Object.values(runtime.users).some(u => u.friendCode === code));
+  return code;
+}
+function ensureFriendFields(u) {
+  if (!u) return u;
+  if (!/^[A-Z0-9]{8}$/.test(String(u.friendCode || ''))) u.friendCode = newFriendCode();
+  if (!Array.isArray(u.friends)) u.friends = [];
+  u.friends = [...new Set(u.friends.map(x => String(x).slice(0, 32))
+    .filter(x => x && x !== u.pubId))].slice(0, 200);
+  return u;
+}
+const friendLinkOf = (u) =>
+  'https://t.me/QuestionBank_1bot/Quiz?startapp=f_' + ensureFriendFields(u).friendCode;
+function parseFriendCode(raw) {
+  const t = String(raw || '').trim();
+  const m = t.match(/(?:startapp=|f_)?([A-Za-z0-9]{8})\s*$/);
+  if (!m) return null;
+  /* a bare 8-char token, an f_CODE, or a full t.me link ending in f_CODE */
+  if (!/^(?:[A-Za-z0-9]{8}|f_[A-Za-z0-9]{8}|https?:\/\/t\.me\/\S*startapp=f_[A-Za-z0-9]{8})$/.test(t))
+    return null;
+  return m[1].toUpperCase();
+}
+function friendView(u, now) {
+  ensurePub(u);
+  const online = u.lastSeen > now - 75000;
+  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+    photo: publicPhoto(u), online,
+    status: online ? 'online' : 'offline',
+    title: u.activeTitle || '',
+    challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } };
+}
+function friendsPayload(meUser, now) {
+  ensurePub(meUser); ensureFriendFields(meUser);
+  const byPub = new Map(Object.values(runtime.users).map(u => [ensurePub(u).pubId, u]));
+  const friends = meUser.friends.map(pub => byPub.get(pub))
+    .filter(u => u && !runtime.bans[u.id])
+    .sort((a, b) => (b.lastSeen > now - 75000) - (a.lastSeen > now - 75000) ||
+      b.lastSeen - a.lastSeen)
+    .map(u => friendView(u, now));
+  return { me: { name: meUser.displayName || meUser.name || 'طالب',
+      photo: publicPhoto(meUser), friendCode: meUser.friendCode,
+      friendLink: friendLinkOf(meUser) },
+    friends, count: friends.length,
+    botNotify: !!process.env.BOT_TOKEN };
+}
+/* Challenge invite DM via the bot. Honest result: no token / no numeric
+   Telegram id / Telegram refusal => in-platform banner only. */
+async function notifyChallengeInvite(room, hostUser, targetUser) {
+  if (!targetUser) return { channel: 'none', sent: false };
+  if (!process.env.BOT_TOKEN)
+    return { channel: 'in-platform', sent: false, reason: 'no-bot-token' };
+  if (!/^\d{5,20}$/.test(String(targetUser.id || '')))
+    return { channel: 'in-platform', sent: false, reason: 'no-telegram-id' };
+  if (room.botNotifiedAt) return { channel: 'bot', sent: true, already: true };
+  const subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
+  const text = (hostUser.displayName || hostUser.name || 'طالب') + ' بيتحداك في QBank — ' +
+    subjectName + (room.lessonName ? ' (' + room.lessonName + ')' : '') + '، ' +
+    room.settings.count + ' أسئلة، ' + room.settings.perQuestionSec +
+    ' ثانية للسؤال. الدعوة سارية 15 دقيقة.';
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: targetUser.id, text,
+        reply_markup: { inline_keyboard: [[
+          { text: 'قبول التحدي',
+            url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=' + room.code },
+        ]] } }),
+      signal: AbortSignal.timeout(5000),
+    });
+    const d = await r.json().catch(() => null);
+    if (d && d.ok) { room.botNotifiedAt = Date.now(); saveRuntime();
+      return { channel: 'bot', sent: true }; }
+    return { channel: 'in-platform', sent: false, reason: 'telegram-refused' };
+  } catch { return { channel: 'in-platform', sent: false, reason: 'telegram-unreachable' }; }
+}
+
 let lastChannelPostByUser = {};
 async function announceChallenge(room, hostUser) {
   const channel = process.env.CHALLENGE_CHANNEL_ID;
@@ -703,7 +801,8 @@ async function api(req, res, url) {
       models: models().models.length,
       modelsLocked: models().models.filter(m => m.locked).length,
       pastExams: pastExams().exams.length, version: VERSION,
-      challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN) });
+      challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN),
+      botNotify: !!process.env.BOT_TOKEN });
   }
   if (req.method === 'GET' && url.pathname === '/api/subjects') {
     const idx = bankIndex();
@@ -984,7 +1083,8 @@ async function api(req, res, url) {
     return json(res, 200, { ok:true, banned:!!runtime.bans[id], verified:!!verifiedUser,
       signatureChecked: !!process.env.BOT_TOKEN, online: onlineCount(),
       session: canChallenge ? issueSession(u) : null,
-      me: { name: u.displayName || u.name, photo: publicPhoto(u) },
+      me: { name: u.displayName || u.name, photo: publicPhoto(u),
+        friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
       pendingInvite: canChallenge ? pendingInviteFor(u, Date.now()) : null });
   }
   if (req.method === 'GET' && url.pathname === '/api/online')
@@ -1043,6 +1143,63 @@ async function api(req, res, url) {
     return json(res, 200, { ok:true });
   }
 
+
+
+  /* ---------- friends APIs (session token required, name+photo only) ---------- */
+  if (parts[1] === 'friends') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان تستخدم الأصدقاء بهويتك' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    meUser.lastSeen = Date.now();
+    ensurePub(meUser); ensureFriendFields(meUser);
+    const now = Date.now();
+    const rlF = (bucket, limit) => rateLimited(req, res, 'fr-' + bucket, limit, meUser.id) ||
+      rateLimited(req, res, 'fr-ip-' + bucket, limit * 4);
+    if (req.method === 'GET' && !parts[2]) {
+      if (rlF('list', 30)) return;
+      saveRuntime();
+      return json(res, 200, friendsPayload(meUser, now));
+    }
+    if (req.method === 'POST' && parts[2] === 'add') {
+      if (rlF('add', 20)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const code = parseFriendCode(body.code || body.link || body.friendCode);
+      if (!code) return json(res, 400, { error: 'الكود أو الرابط مش صحيح — الصق كود صاحبك أو رابط الأصدقاء بتاعه' });
+      if (code === meUser.friendCode)
+        return json(res, 400, { error: 'ده كودك انت — ابعته لصاحبك عشان يضيفك' });
+      const other = Object.values(runtime.users)
+        .find(u => ensureFriendFields(u).friendCode === code);
+      if (!other || runtime.bans[other.id])
+        return json(res, 404, { error: 'مش لاقيين طالب بالكود ده — تأكد من الكود' });
+      ensurePub(other);
+      const already = meUser.friends.includes(other.pubId);
+      if (!already) {
+        if (meUser.friends.length >= 200 || other.friends.length >= 200)
+          return json(res, 409, { error: 'وصلت لحد الأصدقاء الأقصى (٢٠٠)' });
+        meUser.friends.push(other.pubId);
+        if (!other.friends.includes(meUser.pubId)) other.friends.push(meUser.pubId);
+        saveRuntime();
+        logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+          action: 'friend:add' });
+      }
+      return json(res, 200, { ok: true, already,
+        friend: friendView(other, now), ...friendsPayload(meUser, now) });
+    }
+    if (req.method === 'POST' && parts[2] === 'remove') {
+      if (rlF('remove', 20)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const pub = String(body.pubId || '').slice(0, 32);
+      const other = Object.values(runtime.users).find(u => u.pubId === pub);
+      meUser.friends = meUser.friends.filter(x => x !== pub);
+      if (other) { ensureFriendFields(other);
+        other.friends = other.friends.filter(x => x !== meUser.pubId); }
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'friend:remove' });
+      return json(res, 200, { ok: true, ...friendsPayload(meUser, now) });
+    }
+    return json(res, 404, { error: 'غير موجود' });
+  }
 
   /* ---------- challenge APIs (session token required) ---------- */
   if ((parts[1] === 'avatar' || parts[1] === 'cover') && parts[2] &&
@@ -1103,7 +1260,11 @@ async function api(req, res, url) {
             subjectName: (SUBJECTS[e.settings.subject] || [e.settings.subject])[0],
             outcome: CH.outcomeFor(e, meUser.id, meUser.pubId),
             myScore: meP ? meP.score : null,
-            opponent: opp ? { pubId: opp.pubId, name: opp.name, photo: opp.photo, score: opp.score } : null };
+            opponent: opp ? (() => { const cur = Object.values(runtime.users)
+                .find(x => x.pubId === opp.pubId);
+              return { pubId: opp.pubId,
+                name: cur ? (cur.displayName || cur.name) : opp.name,
+                photo: cur ? publicPhoto(cur) : opp.photo, score: opp.score }; })() : null };
         });
       return json(res, 200, { history: mine,
         stats: meUser.challengeStats || { wins: 0, losses: 0, draws: 0 } });
@@ -1149,7 +1310,10 @@ async function api(req, res, url) {
         action: 'challenge:create', meta: { subject: settings.subject, detail: room.code } });
       let announced = false;
       if (isPublic && body.announce !== false) announced = await announceChallenge(room, meUser);
-      return json(res, 200, { code: room.code, announced,
+      const notify = targetUser
+        ? await notifyChallengeInvite(room, meUser, targetUser)
+        : { channel: 'none', sent: false };
+      return json(res, 200, { code: room.code, announced, notify,
         inviteLink: 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code,
         room: challengeRoomView(room, now, meUser.id, false) });
     }
@@ -1266,7 +1430,7 @@ async function api(req, res, url) {
     if (req.method === 'GET' && parts[2] === 'top') {
       const top = Object.values(runtime.users).filter(u=>(u.pomoPoints||0)>0 || (u.studyMinutes||0)>0)
         .sort((a,b)=>(b.pomoPoints-a.pomoPoints)||(b.studyMinutes-a.studyMinutes)).slice(0,10)
-        .map(u=>({ name:(u.name||'طالب').split(' ')[0], title:u.activeTitle||'', points:u.pomoPoints||0,
+        .map(u=>({ name:u.displayName||u.name||'طالب', photo:publicPhoto(u), title:u.activeTitle||'', points:u.pomoPoints||0,
           minutes:Math.round(u.studyMinutes||0), streak:u.streak||0 }));
       return json(res, 200, { top });
     }
@@ -1344,8 +1508,10 @@ async function api(req, res, url) {
     if (!meUser || (id && meUser.id !== id))
       return json(res, 403, { error: 'الملف الشخصي خاص بصاحبه' });
     const u = meUser;
-    return json(res, 200, { name: u.displayName || u.name, bio: u.bio || '',
+    return json(res, 200, { name: u.displayName || u.name,
+      displayName: u.displayName || '', bio: u.bio || '',
       branch: u.branch || '', track: u.track || '',
+      friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       photo: (u.photo && u.photo.length <= 170000) ? u.photo : (u.tgPhoto || ''),
       hasUploadedPhoto: !!u.photo,
       cover: (u.cover && u.cover.length <= 260000) ? u.cover : '',
@@ -1387,8 +1553,12 @@ async function api(req, res, url) {
     const u = touchUser(id, (verifiedUser && verifiedUser.name) || body.name,
       (verifiedUser && verifiedUser.username) || body.username, !!verifiedUser,
       verifiedUser && verifiedUser.photo);
-    if (body.name !== undefined && String(body.name).trim()) {
-      u.displayName = cleanName(body.name); u.name = u.displayName;
+    const wantedName = body.displayName !== undefined ? body.displayName : body.name;
+    if (wantedName !== undefined) {
+      const dn = String(wantedName || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (dn) { u.displayName = dn; u.name = dn; }
+      else { u.displayName = ''; u.name = u.tgName || u.name || 'طالب'; }
     }
     if (body.bio !== undefined) u.bio = String(body.bio || '').slice(0, 160);
     if (body.branch !== undefined) u.branch = String(body.branch || '');
@@ -1399,6 +1569,8 @@ async function api(req, res, url) {
     saveRuntime();
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
     return json(res, 200, { ok: true, profile: { name: u.displayName || u.name,
+      displayName: u.displayName || '',
+      friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       bio: u.bio || '', branch: u.branch || '', track: u.track || '',
       photo: u.photo || u.tgPhoto || '', hasUploadedPhoto: !!u.photo,
       cover: u.cover || '', hasCover: !!u.cover,
@@ -1495,7 +1667,9 @@ async function api(req, res, url) {
         bio:u.bio||'', branch:u.branch||'', track:u.track||'',
         photo:(u.photo && u.photo.length <= 170000) ? u.photo : '',
         avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - 75000,
-        challengeStats:u.challengeStats||{wins:0,losses:0,draws:0} }))
+        challengeStats:u.challengeStats||{wins:0,losses:0,draws:0},
+        displayName:u.displayName||'', tgName:u.tgName||'',
+        friendsCount:Array.isArray(u.friends)?u.friends.length:0 }))
         .sort((x,y)=>y.lastSeen-x.lastSeen);
       if (search) users = users.filter(u => (u.name+' '+u.username+' '+u.id).toLowerCase().includes(search));
       const isQuiz = (ev) => /^quiz(:|$)/.test(String(ev.action || ''));
@@ -1570,6 +1744,8 @@ async function api(req, res, url) {
       const id = String(body.id || '').slice(0,64);
       const gone = runtime.users[id];
       delete runtime.users[id];
+      if (gone && gone.pubId) for (const u of Object.values(runtime.users))
+        if (Array.isArray(u.friends)) u.friends = u.friends.filter(x => x !== gone.pubId);
       runtime.activity = runtime.activity.filter(ev => ev.tg_id !== id && ev.id !== id);
       saveRuntime();
       logEvent({ id: '', name: 'admin', action: 'admin:delete-user',
