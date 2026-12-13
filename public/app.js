@@ -73,14 +73,14 @@ const ICONS = {
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
   summaries: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   models: '<path d="M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10"/><path d="m2 10 10-7 10 7z"/>',
-  teacher: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="14" r="1" fill="currentColor"/><circle cx="15" cy="14" r="1" fill="currentColor"/><path d="M9.5 17.5h5"/>',
+  lamm: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 18 9 5 9-5"/>',
+  past: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M5.5 3.5 3 6M18.5 3.5 21 6"/>',
   pomodoro: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
   calc: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
   schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   mistakes: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
   leaderboard: '<path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4"/><path d="M12 15v3M8 21h8M12 18v3"/>',
   invite: '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13"/><path d="M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3zM12 8a3 3 0 1 0-3-3c0 2 3 3 3 3z"/>',
-  support: '<path d="M12 20.5S3.5 15.5 3.5 9.3A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.5 3.3c0 6.2-8.5 11.2-8.5 11.2z"/>',
   guide: '<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/>',
   admin: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/>',
   crown: '<path d="m3 8 4.5 4L12 5l4.5 7L21 8l-1.6 10H4.6z"/><path d="M5 21h14"/>',
@@ -103,26 +103,26 @@ const GROUPS = [
   ['الاختبار والتحدي', [
     ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
+    ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
     ['mistakes','notebook','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
     ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
   ]],
   ['المذاكرة والأدوات', [
+    ['lamm','lamm','لمّ المتراكم','علّم على الدروس المتراكمة وهنعملك خطة يومية لحد ما تخلّصها','#ff8fb2','lamm'],
     ['summaries','scroll','الملخصات','٣١٣ ملخص بريميوم لكل المواد + أصلية Eng. Saif','#34d3be','summaries'],
     ['books','books','مكتبة الكتب','٣٠٬٧٩٧ كتاب ومذكرة ومراجعة — بحث وتحميل','#5cc8ff','books'],
     ['pomodoro','pomodoro','البومودورو','تركيز وراحة ومهام ونقاط','#9a8cff',''],
     ['countdown','tent','معسكر المذاكرة','خطة يومية وعدّاد الامتحان','#3ddc84','days'],
     ['schedule','schedule','جدول المذاكرة','دروس أسبوعية ومهام بتاريخ','#6bd5e0',''],
     ['calc','calc','الآلة الحاسبة','علمية DEG/RAD مع سجل','#b8c25c',''],
-    ['teacher','teacher','المدرس الذكي AI','شرح بالذكاء الاصطناعي','#7aa2ff',''],
-    ['azkar','moon','الأذكار','صباح ومساء ودعاء قبل المذاكرة','#2dd4ee',''],
-    ['quran','guide','القرآن الكريم','تلاوة صوتية لأي سورة','#3ddc84',''],
+    ['azkar','moon','الأذكار','أذكار الصباح والمساء بالصور مع زوم','#2dd4ee',''],
+    ['quran','guide','القرآن الكريم','ابحث عن قارئ وسورة واسمع وانت بتحل','#3ddc84',''],
   ]],
   ['حسابي والمجتمع', [
     ['profile','profile','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
     ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
     ['addbot','users','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
-    ['support','heart','فضفضة ودعم نفسي','اكتب اللي مضايقك واحنا معاك','#3ddc84',''],
     ['guide','bookmark','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
   ]],
 ];
@@ -130,7 +130,8 @@ const SECTIONS = GROUPS.flatMap(g => g[1]);
 let current = 'home';
 function go(view, arg) {
   current = view;
-  const NAVMAP = { models:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile' };
+  if (view === 'teacher' || view === 'support') view = 'home'; /* removed sections */
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -168,6 +169,12 @@ async function viewHome() {
   const badge = (kind, h) => {
     if (kind === 'bank') return h ? fmt(h.bankTotal) : '٢٠٥٬٥١٦';
     if (kind === 'models') return h ? fmt(h.models) : '١٠';
+    if (kind === 'past') return h && h.pastExams ? fmt(h.pastExams) : 'قريباً';
+    if (kind === 'lamm') { const lp = store.get('lammState', null);
+      const plan = lp && lp.plans && lp.active ? lp.plans[lp.active] : null;
+      if (plan && plan.lessons && plan.lessons.length)
+        return fmt(Math.round(plan.lessons.filter(l => l.status === 'done').length / plan.lessons.length * 100)) + '٪';
+      return 'خطة جديدة'; }
     if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
     if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
     if (kind === 'mistakes') return mistakes ? fmt(mistakes) : '';
@@ -274,7 +281,7 @@ function reviewCard(q, mine, opts) {
 }
 
 /* ---------------- shared exam engine (deferred grading) ---------------- */
-function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec, note, onFinish, showPassageBtn, essays }) {
+function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec, note, onFinish, showPassageBtn, essays, backView, backLabel }) {
   const answers = new Array(questions.length).fill(null);
   const expired = new Array(questions.length).fill(false);
   const session = (window._examSession = (window._examSession || 0) + 1);
@@ -325,7 +332,8 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       (left !== null ? '<span class="timer" id="examTimer"></span>' : '') +
       (perQuestionSec ? '<span class="timer" id="qTimer"></span>' : '') +
       (expired[i] ? '<span class="verdict bad">⏰ انتهى وقت السؤال ده</span>' : '') +
-      '<span>تمت إجابة ' + answers.filter(a => a !== null).length + '</span></div>' +
+      '<span>تمت إجابة ' + answers.filter(a => a !== null).length + '</span>' +
+      '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
       here.map(p => '<div class="passage"><h4>' + esc(p.title || 'القطعة') + (p.kind ? ' — ' + esc(p.kind) : '') + (p.range ? ' (أسئلة ' + p.range[0] + '–' + p.range[1] + ')' : '') + '</h4>' + esc(p.text) + '</div>').join('') +
       (showPassageBtn && passageFor(i) && !here.length
@@ -385,7 +393,8 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       questions.map((q, qi) => reviewCard(q, answers[qi],
         { label: 'سؤال ' + (qi + 1), expired: expired[qi] })).join('') +
       ((essays && essays.length) ? '<h3 style="margin:14px 0 10px">الأسئلة المقالية وحلولها</h3>' + essays.map(es => '<div class="panel review"><div class="qhead"><span>سؤال مقالي ' + esc(es.n) + '</span></div><div class="qtext">' + esc(es.question) + '</div>' + (es.figure ? '<img class="qfig" src="' + es.figure + '" alt="رسمة السؤال" loading="lazy">' : '') + explHTML(es.solution) + '</div>').join('') : '') +
-      '<button class="btn" data-go="home">رجوع للرئيسية</button></div>';
+      (backView ? '<button class="btn" data-go="' + backView + '">' + esc(backLabel || 'رجوع') + '</button>' : '') +
+      '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
     window.scrollTo(0, 0);
   }
   if (left !== null) timerId = setInterval(tick, 1000);
@@ -573,7 +582,8 @@ function duelPlay(code, duel) {
       '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span>' +
       (left !== null ? '<span class="timer" id="duelTimer"></span>' : '') +
       (timer.perQuestionSec ? '<span class="timer" id="duelQTimer"></span>' : '') +
-      (expired[i] ? '<span class="verdict bad">⏰ انتهى وقت السؤال ده</span>' : '') + '</div>' +
+      (expired[i] ? '<span class="verdict bad">⏰ انتهى وقت السؤال ده</span>' : '') +
+      '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
       '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
       q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
@@ -776,31 +786,6 @@ async function viewModels() {
   showSubjects();
 }
 
-/* ---------------- teacher ---------------- */
-function viewTeacher() {
-  main.innerHTML = head('المدرس الذكي', 'اسأل عن أي درس في منهج تالتة ثانوي (عام وأزهر) وهيشرحهولك خطوة بخطوة.') +
-    '<div class="chat" id="chat"><div class="msg ai">أهلاً يا ' + esc(me.name) + ' أنا مدرسك الذكي. اسألني عن أي درس أو مسألة واقفة معاك.</div></div>' +
-    '<div class="chatbar"><input class="in" id="tInput" placeholder="اكتب سؤالك هنا…">' +
-    '<button class="btn small" id="tSend" style="margin:0">إرسال</button></div></div>';
-  const chat = $('#chat'), input = $('#tInput');
-  async function send() {
-    const text = input.value.trim(); if (!text) return;
-    input.value = '';
-    chat.insertAdjacentHTML('beforeend', '<div class="msg me">' + esc(text) + '</div>' +
-      '<div class="msg ai" id="tWait"><span class="spin"></span> بفكّر…</div>');
-    window.scrollTo(0, document.body.scrollHeight);
-    try {
-      const d = await post('/api/teacher', { message: text });
-      $('#tWait').outerHTML = '<div class="msg ai">' + esc(d.reply) + '</div>';
-    } catch (e) {
-      $('#tWait').outerHTML = '<div class="msg ai">' + esc(e.message) + '</div>';
-    }
-    window.scrollTo(0, document.body.scrollHeight);
-  }
-  $('#tSend').onclick = send;
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
-}
-
 /* ---------------- pomodoro (inputs fully clearable) ---------------- */
 let pomoId = null;
 function viewPomodoro() {
@@ -848,7 +833,8 @@ function viewPomodoro() {
 }
 
 /* ---------------- calculator (safe expression parser, no eval) ---------------- */
-function calcEval(src) {
+function calcEval(src, degMode) {
+  const DEG = degMode !== false;
   const s = String(src).replace(/π/g, 'pi').replace(/×/g, '*').replace(/\u00f7/g, '/').replace(/−/g, '-');
   let pos = 0;
   const peek = () => s[pos];
@@ -858,7 +844,12 @@ function calcEval(src) {
     while (peek() === '*' || peek() === '/' || peek() === '%') { const op = s[pos++]; const r = parseFactor();
       v = op === '*' ? v * r : op === '/' ? v / r : v % r; } return v; }
   function parseFactor() { let v = parseUnary();
-    while (peek() === '^') { pos++; v = Math.pow(v, parseUnary()); } return v; }
+    while (peek() === '!' || peek() === '^') {
+      if (peek() === '!') { pos++;
+        if (!Number.isInteger(v) || v < 0 || v > 170) throw new Error('المضروب لعدد صحيح موجب بس');
+        let f = 1; for (let k = 2; k <= v; k++) f *= k; v = f;
+      } else { pos++; v = Math.pow(v, parseUnary()); }
+    } return v; }
   function parseUnary() { if (peek() === '-') { pos++; return -parseUnary(); }
     if (peek() === '+') { pos++; return parseUnary(); } return parseAtom(); }
   function parseAtom() {
@@ -871,11 +862,12 @@ function calcEval(src) {
       if (f[0] === 'e') return Math.E;
       if (peek() !== '(') throw new Error('افتح قوس بعد ' + f[0]);
       pos++; const v = parseExpr(); if (peek() !== ')') throw new Error('قوس ناقص'); pos++;
-      const rad = v * Math.PI / 180, deg = v * 180 / Math.PI;
+      const rad = DEG ? v * Math.PI / 180 : v;
+      const inv = DEG ? 180 / Math.PI : 1;
       return { sin: Math.sin(rad), cos: Math.cos(rad), tan: Math.tan(rad),
-        asin: Math.asin(v) * 180 / Math.PI, acos: Math.acos(v) * 180 / Math.PI,
-        atan: Math.atan(v) * 180 / Math.PI, sqrt: Math.sqrt(v),
-        log: Math.log10(v), ln: Math.log(v), abs: Math.abs(v) }[f[0]] ?? deg; }
+        asin: Math.asin(v) * inv, acos: Math.acos(v) * inv,
+        atan: Math.atan(v) * inv, sqrt: Math.sqrt(v),
+        log: Math.log10(v), ln: Math.log(v), abs: Math.abs(v) }[f[0]]; }
     throw new Error('تعبير غير صالح');
   }
   const v = parseExpr();
@@ -964,24 +956,17 @@ function viewInvite() {
   $('#copyInvite').onclick = (e) => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
     .then(() => { e.target.textContent = 'اتنسخ'; }).catch(() => prompt('انسخ الرابط:', link)); };
 }
-function viewSupport() {
-  main.innerHTML = head('فضفضة ودعم') +
-    '<div class="panel" style="line-height:2;font-size:15px">' +
-    '<p>لو حاسس بضغط أو تعب من المذاكرة، ده طبيعي جداً في تالتة ثانوي، وانت مش لوحدك</p>' +
-    '<p>خد نفس عميق، اشرب مية، وافتكر إن يوم وحش مش معناه سنة وحشة. المهم تكمل خطوة صغيرة كل يوم.</p>' +
-    '<p>جرّب: جلسة بومودورو قصيرة (25 دقيقة) وبعدها راحة، نام كويس، وكلّم حد قريب منك لو الضغط زاد.</p>' +
-    '<p>لو الإحساس بالتعب أو الحزن مكمل ومأثر على يومك، اتكلم مع أهلك أو مدرس تثق فيه أو مختص — طلب المساعدة قوة مش ضعف.</p>' +
-    '<p><b>انت بتعمل اللي عليك، وده كفاية النهاردة. بكرة يوم جديد</b></p></div>' +
-    '<button class="btn cyan" data-go="pomodoro">ابدأ جلسة تركيز خفيفة</button></div>';
-}
 function viewGuide() {
   const rows = [
     ['اختبر نفسك', 'اختار مجموعة ومادة ودرس وصعوبة وعدد أسئلة، جاوب براحتك والتصحيح والشرح هيظهروا في الآخر، وأخطاءك بتتحفظ في بنك أخطائي.'],
     ['تحدي 1 ضد 1', 'اعمل غرفة وابعت رابط المشاركة لصاحبك، أو ادخل بالكود اللي يبعتهولك. النتيجة تظهر لما الاتنين يخلّصوا.'],
     ['الملخصات', 'مجموعة ← مادة ← درس، واضغط أي صفحة لعرضها ملء الشاشة مع زوم وتنقّل.'],
     ['الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.'],
-    ['النماذج الاسترشادية', 'نماذج عربي رسمية بمؤقت 3 ساعات، القطعة بتظهر قبل أسئلتها وفيه زر «القطعة» للرجوع لها.'],
-    ['المدرس الذكي', 'اسأله عن أي درس وهيشرحه خطوة بخطوة.'],
+    ['النماذج الاسترشادية', 'نماذج رسمية لكل مادة، تحلها بالنماذج أو بالدرس أو بالباب وبمؤقت تختاره.'],
+    ['امتحانات السنوات السابقة', 'امتحانات حقيقية مرتبة بالسنة والدور، وبالدرس أو بالباب زي النماذج.'],
+    ['لمّ المتراكم', 'اختار المادة وعلّم على الدروس المتراكمة وعدد الأيام، وهنقسمها خطة يومية: ملخص وأسئلة، والدرس يخلص لو جبت فوق 80٪.'],
+    ['الآلة الحاسبة', 'زر الآلة الحاسبة موجود مع كل سؤال في الاختبارات والنماذج والتحدي، وبيفتح فوق السؤال من غير ما إجابتك أو وقتك يضيعوا.'],
+    ['القرآن والأذكار', 'ابحث عن قارئ وسورة وشغّل التلاوة، والمشغل بيكمل معاك وانت بتحل. والأذكار صور صباح ومساء مع زوم.'],
     ['بومودورو + جدول', 'نظّم وقتك بجلسات تركيز ومهام يومية بتتحفظ على جهازك.'],
   ];
   main.innerHTML = head('دليل الاستخدام') + rows.map(r =>
@@ -1043,9 +1028,9 @@ function viewAdmin() {
 }
 
 const VIEWS = { home: viewHome, quiz: viewQuiz, duel: viewDuel, summaries: viewSummaries,
-  books: viewBooks, models: viewModels, teacher: viewTeacher, pomodoro: viewPomodoro,
+  books: viewBooks, models: viewModels, pomodoro: viewPomodoro,
   calc: viewCalc, schedule: viewSchedule, mistakes: viewMistakes, leaderboard: viewLeaderboard,
-  invite: viewInvite, support: viewSupport, guide: viewGuide, profile: viewProfile, admin: viewAdmin };
+  invite: viewInvite, guide: viewGuide, profile: viewProfile, admin: viewAdmin };
 window.go = go;
 
 /* start_param: room code via startapp / start_param opens duel directly */
@@ -1546,7 +1531,7 @@ if (current === 'home') go('home');
 function safePhoto(p) {
   p = String(p || '');
   return (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ||
-    /^https:\/\/t\.me\//.test(p) || /^\/api\/avatar\/p[\w-]+$/.test(p)) ? p : '';
+    /^https:\/\/t\.me\//.test(p) || /^\/api\/(avatar|cover)\/p[\w-]+$/.test(p)) ? p : '';
 }
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
@@ -2765,7 +2750,8 @@ async function chPlay(code) {
       '<span>' + fmt(opp ? opp.score || 0 : 0) + ' <b>' + esc(opp ? opp.name : '') + '</b> ' +
         avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm') + '</span></div>' +
       '<div class="panel"><div class="qhead"><span>السؤال ' + fmt(room.qIndex + 1) + '</span>' +
-      '<span class="timer" id="chQTimer"></span></div>' +
+      '<span class="timer" id="chQTimer"></span>' +
+      '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
       '<div class="qtext">' + esc(q.q) + '</div>' +
       (q.o || []).map((o, oi) => {
         let cls = 'opt', tag = '';
@@ -3112,3 +3098,1115 @@ async function viewProfile3() {
   };
 }
 VIEWS.profile = viewProfile3;
+
+/* ================= v20261213f: لمّ المتراكم + امتحانات سابقة + قرآن شغال
+   + أذكار بالصور + آلة حاسبة مع كل سؤال + بروفايل بغلاف =================
+   No AI and no free-text anywhere in لمّ المتراكم: choices only. */
+
+/* ---------- shared helpers ---------- */
+const normArClient = (s) => String(s || '').toLowerCase()
+  .replace(/[ً-ٰٟـ]/g, '')
+  .replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+  .replace(/\s+/g, ' ').trim();
+const todayKey = () => {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+    '-' + String(d.getDate()).padStart(2, '0');
+};
+const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const addDaysKey = (key, n) => {
+  const d = new Date(Date.parse(key) + n * 86400000);
+  return d.toISOString().slice(0, 10);
+};
+const fmtDayAr = (key) => {
+  const d = new Date(key + 'T12:00:00');
+  return isNaN(d) ? key : d.toLocaleDateString('ar-EG',
+    { weekday: 'long', day: 'numeric', month: 'long' });
+};
+
+/* ---------- scientific calculator overlay (every question) ----------
+   Opens above the question; the exam/duel/challenge state, chosen
+   answer and timers underneath are untouched (timers keep running). */
+let calcOverlayEl = null, calcExpr = '', calcDeg = true, calcAns = '';
+function openCalculator() {
+  if (calcOverlayEl) { calcOverlayEl.classList.add('on'); return; }
+  const el = document.createElement('div');
+  el.id = 'calcOverlay';
+  el.className = 'calc-overlay on';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'آلة حاسبة علمية');
+  const keys = [
+    ['C', 'clear'], ['⌫', 'back'], ['(', '('], [')', ')'], ['÷', '÷'],
+    ['sin(', 'sin('], ['cos(', 'cos('], ['tan(', 'tan('], ['π', 'π'], ['×', '×'],
+    ['√', 'sqrt('], ['x²', '^2'], ['xʸ', '^'], ['e', 'e'], ['−', '−'],
+    ['7', '7'], ['8', '8'], ['9', '9'], ['log(', 'log('], ['+', '+'],
+    ['4', '4'], ['5', '5'], ['6', '6'], ['ln(', 'ln('], ['%', '%'],
+    ['1', '1'], ['2', '2'], ['3', '3'], ['1/x', 'inv'], ['!', '!'],
+    ['0', '0'], ['.', '.'], ['ANS', 'ans'], ['=', '='],
+  ];
+  el.innerHTML =
+    '<div class="calc-sheet">' +
+    '<div class="calc-head"><b>' + icon('calc') + ' آلة حاسبة علمية</b>' +
+    '<button type="button" class="chip" id="calcDegBtn">DEG</button>' +
+    '<button type="button" class="chip" id="calcClose">✕ إغلاق</button></div>' +
+    '<div class="calc-display" id="calcOverlayDisp">0</div>' +
+    '<div class="calc-grid calc-grid-overlay">' + keys.map(([label, k]) =>
+      '<button type="button" data-ck="' + esc(k) + '" class="' +
+      (k === '=' ? 'eq' : '×÷−+^%!'.includes(k) ? 'op' : '') + '">' + esc(label) + '</button>').join('') +
+    '</div><p class="muted center" style="margin-top:10px">إجابتك ووقتك زي ما هما — الآلة فوق السؤال بس.</p></div>';
+  document.body.appendChild(el);
+  calcOverlayEl = el;
+  const disp = el.querySelector('#calcOverlayDisp');
+  const show = () => { disp.textContent = calcExpr || '0'; };
+  const close = () => el.classList.remove('on');
+  el.querySelector('#calcClose').onclick = close;
+  el.addEventListener('click', e => { if (e.target === el) close(); });
+  el.querySelector('#calcDegBtn').onclick = (e) => {
+    calcDeg = !calcDeg;
+    e.target.textContent = calcDeg ? 'DEG' : 'RAD';
+  };
+  el.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => {
+    const k = b.dataset.ck;
+    if (k === 'clear') calcExpr = '';
+    else if (k === 'back')
+      calcExpr = calcExpr.replace(/(sin\(|cos\(|tan\(|asin\(|acos\(|atan\(|log\(|ln\(|sqrt\()$/, '')
+        .slice(0, -1) || calcExpr.slice(0, -1);
+    else if (k === 'inv') calcExpr = calcExpr ? '1/(' + calcExpr + ')' : '1/(';
+    else if (k === 'ans') calcExpr += calcAns;
+    else if (k === '=') {
+      try {
+        const v = calcEval(calcExpr, calcDeg);
+        calcAns = String(v);
+        calcExpr = String(v);
+      } catch (err) { disp.textContent = err.message; return; }
+    } else calcExpr += k;
+    show();
+  });
+  show();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-calc-open]');
+  if (b) { e.preventDefault(); openCalculator(); }
+});
+document.addEventListener('keydown', e => {
+  if (!calcOverlayEl || !calcOverlayEl.classList.contains('on')) return;
+  if (e.key === 'Escape') calcOverlayEl.classList.remove('on');
+});
+
+/* ---------- adhkar: morning/evening images, zoomable ---------- */
+function viewAzkar2() {
+  const hour = new Date().getHours();
+  let tab = (hour >= 4 && hour < 15) ? 'morning' : 'evening';
+  let zoom = 100;
+  function draw() {
+    main.innerHTML = head('الأذكار', 'أذكار الصباح والمساء — دوس على الصورة أو زر الزوم عشان تكبّرها.') +
+      '<div class="chips mode-tabs">' +
+      [['morning', 'أذكار الصباح'], ['evening', 'أذكار المساء']].map(([k, label]) =>
+        '<button class="chip' + (k === tab ? ' on' : '') + '" data-azkar="' + k + '">' + label + '</button>').join('') +
+      '</div>' +
+      '<div class="row" style="margin-bottom:12px">' +
+      '<button class="btn ghost small" id="azZoomOut">تصغير −</button>' +
+      '<button class="btn ghost small" id="azZoomIn">تكبير +</button>' +
+      '<button class="btn cyan small" id="azFull">ملء الشاشة</button></div>' +
+      '<div class="adhkar-stage"><img id="azImg" alt="' +
+      (tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء') +
+      '" src="/api/adhkar/' + tab + '?v=20261213f" style="width:' + zoom + '%"></div></div>';
+    main.querySelectorAll('[data-azkar]').forEach(b => b.onclick = () => {
+      tab = b.dataset.azkar; zoom = 100; draw();
+    });
+    const img = $('#azImg');
+    const applyZoom = () => { if (img) img.style.width = zoom + '%'; };
+    $('#azZoomIn').onclick = () => { zoom = Math.min(260, zoom + 30); applyZoom(); };
+    $('#azZoomOut').onclick = () => { zoom = Math.max(70, zoom - 30); applyZoom(); };
+    const full = () => summaryViewer(
+      [{ title: tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء',
+         img: '/api/adhkar/' + tab + '?v=20261213f' }], 0);
+    $('#azFull').onclick = full;
+    if (img) img.onclick = full;
+  }
+  draw();
+}
+VIEWS.azkar = viewAzkar2;
+
+/* ---------- quran: search reciter + surah, persistent mini-player ----------
+   Root cause of the old breakage: api.mp3quran.net 404s; the live API is
+   www.mp3quran.net and audio is on cdn.mp3quran.net (both curl-verified).
+   Order: server proxy/cache -> direct API -> embedded verified reciters. */
+const SURAH_NAMES = ["الفاتحة","البقرة","آل عمران","النساء","المائدة","الأنعام","الأعراف","الأنفال","التوبة","يونس","هود","يوسف","الرعد","إبراهيم","الحجر","النحل","الإسراء","الكهف","مريم","طه","الأنبياء","الحج","المؤمنون","النور","الفرقان","الشعراء","النمل","القصص","العنكبوت","الروم","لقمان","السجدة","الأحزاب","سبأ","فاطر","يس","الصافات","ص","الزمر","غافر","فصلت","الشورى","الزخرف","الدخان","الجاثية","الأحقاف","محمد","الفتح","الحجرات","ق","الذاريات","الطور","النجم","القمر","الرحمن","الواقعة","الحديد","المجادلة","الحشر","الممتحنة","الصف","الجمعة","المنافقون","التغابن","الطلاق","التحريم","الملك","القلم","الحاقة","المعارج","نوح","الجن","المزمل","المدثر","القيامة","الإنسان","المرسلات","النبأ","النازعات","عبس","التكوير","الإنفطار","المطففين","الإنشقاق","البروج","الطارق","الأعلى","الغاشية","الفجر","البلد","الشمس","الليل","الضحى","الشرح","التين","العلق","القدر","البينة","الزلزلة","العاديات","القارعة","التكاثر","العصر","الهمزة","الفيل","قريش","الماعون","الكوثر","الكافرون","النصر","المسد","الإخلاص","الفلق","الناس"];
+const QURAN_FALLBACK = [
+  { id: 123, name: 'مشاري العفاسي', moshaf: [{ name: 'حفص عن عاصم - مرتل', server: 'https://cdn.mp3quran.net/audio/mishary-alafasy/r1/', surah_total: 114, surah_list: '' }] },
+  { id: 102, name: 'ماهر المعيقلي', moshaf: [{ name: 'حفص عن عاصم - مرتل', server: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/', surah_total: 114, surah_list: '' }] },
+  { id: 51, name: 'عبدالباسط عبدالصمد', moshaf: [{ name: 'حفص عن عاصم - مرتل', server: 'https://cdn.mp3quran.net/audio/abdulbasit-abdulsamad/r3/', surah_total: 114, surah_list: '' }] },
+  { id: 118, name: 'محمود خليل الحصري', moshaf: [{ name: 'حفص عن عاصم - مرتل', server: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r1/', surah_total: 114, surah_list: '' }] },
+  { id: 112, name: 'محمد صديق المنشاوي', moshaf: [{ name: 'حفص عن عاصم - مرتل', server: 'https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/', surah_total: 114, surah_list: '' }] },
+  { id: 30, name: 'سعد الغامدي', moshaf: [{ name: 'حفص عن عاصم - مرتل', server: 'https://cdn.mp3quran.net/audio/saad-ghamdi/r1/', surah_total: 114, surah_list: '' }] },
+  { id: 5, name: 'أحمد بن علي العجمي', moshaf: [{ name: 'حفص عن عاصم - مرتل', server: 'https://cdn.mp3quran.net/audio/ahmad-ajmi/r1/', surah_total: 114, surah_list: '' }] },
+  { id: 1, name: 'إبراهيم الأخضر', moshaf: [{ name: 'حفص عن عاصم - مرتل', server: 'https://cdn.mp3quran.net/audio/ibrahim-akhdar/r1/', surah_total: 114, surah_list: '' }] },
+];
+let quranRecitersCache = null;
+async function loadReciters() {
+  if (quranRecitersCache) return quranRecitersCache;
+  const clean = (list) => (list || [])
+    .filter(x => x && x.name && Array.isArray(x.moshaf) && x.moshaf.length)
+    .map(x => ({ id: x.id, name: String(x.name),
+      moshaf: x.moshaf.filter(m => m && /^https:\/\/[\w.-]*mp3quran\.net\//.test(String(m.server || '')))
+        .map(m => ({ name: String(m.name || ''), server: String(m.server),
+          surah_total: m.surah_total || 0, surah_list: String(m.surah_list || '') })) }))
+    .filter(x => x.moshaf.length);
+  try {
+    const d = await api('/api/quran/reciters');
+    const list = clean(d.reciters);
+    if (list.length) { quranRecitersCache = list; return list; }
+    throw new Error('empty');
+  } catch {}
+  try {
+    const r = await fetch('https://www.mp3quran.net/api/v3/reciters?language=ar');
+    if (!r.ok) throw new Error('mp3quran ' + r.status);
+    const d = await r.json();
+    const list = clean(d.reciters);
+    if (list.length) { quranRecitersCache = list; return list; }
+    throw new Error('empty');
+  } catch {}
+  quranRecitersCache = QURAN_FALLBACK;
+  return QURAN_FALLBACK;
+}
+function moshafHas(m, surah) {
+  if (!m.surah_list) return true;
+  return m.surah_list.split(',').map(x => +x).includes(surah);
+}
+function pickMoshaf(reciter, surah, preferred) {
+  const list = (reciter && reciter.moshaf) || [];
+  if (preferred && list.includes(preferred) && moshafHas(preferred, surah)) return preferred;
+  const has = list.filter(m => moshafHas(m, surah));
+  return has.find(m => /حفص/.test(m.name) && /مرتل/.test(m.name) && m.surah_total >= 114) ||
+    has.find(m => m.surah_total >= 114) || has[0] || list[0] || null;
+}
+/* mini-player lives on <body>, outside #main: survives every view change */
+let quranAudio = null, quranNow = null;
+function ensureMiniPlayer() {
+  if (quranAudio) return quranAudio;
+  const bar = document.createElement('div');
+  bar.id = 'quranMini';
+  bar.className = 'quran-mini';
+  bar.innerHTML =
+    '<button type="button" class="quran-mini-play" id="qmPlay" aria-label="تشغيل أو إيقاف">▶</button>' +
+    '<div class="quran-mini-info"><b id="qmTitle">القرآن الكريم</b>' +
+    '<span id="qmSub"></span>' +
+    '<input type="range" id="qmSeek" min="0" max="100" value="0" aria-label="موضع التلاوة"></div>' +
+    '<span class="quran-mini-time" id="qmTime">0:00</span>' +
+    '<button type="button" class="chip" id="qmOpen">القرآن</button>' +
+    '<button type="button" class="chip" id="qmClose" aria-label="إغلاق المشغل">✕</button>' +
+    '<audio id="qmAudio" preload="auto"></audio>';
+  document.body.appendChild(bar);
+  quranAudio = bar.querySelector('#qmAudio');
+  const playBtn = bar.querySelector('#qmPlay');
+  const seek = bar.querySelector('#qmSeek');
+  const timeEl = bar.querySelector('#qmTime');
+  const fmtT = (sec) => {
+    sec = Math.max(0, Math.floor(sec || 0));
+    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  };
+  playBtn.onclick = () => {
+    if (quranAudio.paused) quranAudio.play().catch(() => {});
+    else quranAudio.pause();
+  };
+  bar.querySelector('#qmClose').onclick = () => {
+    quranAudio.pause();
+    bar.classList.remove('on');
+    document.body.classList.remove('quran-on');
+  };
+  bar.querySelector('#qmOpen').onclick = () => go('quran');
+  seek.addEventListener('input', () => {
+    if (quranAudio.duration) quranAudio.currentTime = seek.value / 100 * quranAudio.duration;
+  });
+  quranAudio.addEventListener('play', () => { playBtn.textContent = '❚❚'; });
+  quranAudio.addEventListener('pause', () => { playBtn.textContent = '▶'; });
+  quranAudio.addEventListener('timeupdate', () => {
+    if (quranAudio.duration) seek.value = Math.round(quranAudio.currentTime / quranAudio.duration * 100);
+    timeEl.textContent = fmtT(quranAudio.currentTime) +
+      (quranAudio.duration ? ' / ' + fmtT(quranAudio.duration) : '');
+  });
+  quranAudio.addEventListener('ended', () => {
+    if (quranNow && quranNow.surah < 114)
+      playQuran(quranNow.reciter, quranNow.surah + 1, quranNow.moshaf, true);
+  });
+  quranAudio.addEventListener('error', () => {
+    /* direct CDN blocked in some webviews: retry once via server proxy */
+    if (quranNow && quranNow.url && !quranNow.proxied) {
+      quranNow.proxied = true;
+      quranAudio.src = '/api/quran/audio?u=' + encodeURIComponent(quranNow.url);
+      quranAudio.play().catch(() => {});
+      return;
+    }
+    const sub = bar.querySelector('#qmSub');
+    if (sub) sub.textContent = 'تعذر تحميل التلاوة — جرّب قارئاً أو سورة تانية';
+  });
+  return quranAudio;
+}
+async function playQuran(reciter, surah, preferredMoshaf, autoNext) {
+  const audio = ensureMiniPlayer();
+  const moshaf = pickMoshaf(reciter, surah, preferredMoshaf);
+  if (!moshaf) throw new Error('القارئ ده معندوش السورة دي في المصحف المختار');
+  quranNow = { reciter, surah, moshaf };
+  store.set('quranLast', { reciterId: reciter.id, reciterName: reciter.name, surah });
+  const bar = document.getElementById('quranMini');
+  bar.classList.add('on');
+  document.body.classList.add('quran-on');
+  bar.querySelector('#qmTitle').textContent =
+    'سورة ' + SURAH_NAMES[surah - 1] + ' (' + fmt(surah) + ')';
+  bar.querySelector('#qmSub').textContent = reciter.name + ' — ' + moshaf.name;
+  quranNow.url = moshaf.server.replace(/\/?$/, '/') + String(surah).padStart(3, '0') + '.mp3';
+  quranNow.proxied = false;
+  audio.src = quranNow.url;
+  try {
+    await audio.play();
+  } catch (e) {
+    /* error handler retries via proxy; only fail if that also fails */
+    await new Promise(r => setTimeout(r, 1200));
+    if (audio.error && quranNow.proxied) {
+      await new Promise(r => setTimeout(r, 1500));
+      if (audio.error) throw e;
+    } else if (audio.paused && audio.readyState === 0 && !quranNow.proxied) throw e;
+  }
+  if (!autoNext) logActivity('quran:play', null, { detail: String(surah) });
+  return quranNow;
+}
+async function viewQuran2() {
+  main.innerHTML = head('القرآن الكريم',
+    'ابحث عن الشيخ أو القارئ، واختار السورة بالاسم أو الرقم. التلاوة بتكمل في المشغل الصغير وانت بتحل.') +
+    '<div class="panel"><label class="f">ابحث عن قارئ / شيخ</label>' +
+    '<input class="in" id="qrSearch" placeholder="مثال: العفاسي، الحصري، ماهر…">' +
+    '<div id="qrList" class="quran-list"><p class="muted"><span class="spin"></span> بنحمّل القراء…</p></div>' +
+    '<div id="qrChosen"></div>' +
+    '<label class="f">الرواية / المصحف</label><select class="in" id="qrMoshaf"></select>' +
+    '<label class="f">ابحث عن سورة بالاسم أو الرقم</label>' +
+    '<input class="in" id="qsSearch" placeholder="مثال: الكهف أو 18">' +
+    '<div id="qErr"></div></div>' +
+    '<div class="surah-grid" id="surahGrid"></div></div>';
+  const reciters = await loadReciters();
+  const last = store.get('quranLast', null);
+  let chosen = reciters.find(r => last && r.id === last.reciterId) ||
+    reciters.find(r => /العفاسي/.test(r.name)) || reciters[0];
+  let chosenMoshaf = null;
+  const err = (e) => { const el = $('#qErr'); if (el) el.innerHTML = e ? errBox(e) : ''; };
+  function drawChosen() {
+    $('#qrChosen').innerHTML = '<div class="okbox" style="margin-top:12px">القارئ: <b>' +
+      esc(chosen.name) + '</b></div>';
+    $('#qrMoshaf').innerHTML = chosen.moshaf.map((m, i) =>
+      '<option value="' + i + '">' + esc(m.name) +
+      (m.surah_total ? ' (' + fmt(m.surah_total) + ' سورة)' : '') + '</option>').join('');
+    chosenMoshaf = pickMoshaf(chosen, (last && last.surah) || 1, null);
+    const idx = chosen.moshaf.indexOf(chosenMoshaf);
+    if (idx >= 0) $('#qrMoshaf').value = String(idx);
+  }
+  function drawReciters(query) {
+    const q = normArClient(query);
+    const list = (q ? reciters.filter(r => normArClient(r.name).includes(q)) : reciters).slice(0, 30);
+    $('#qrList').innerHTML = list.length ? list.map(r =>
+      '<button type="button" class="list-item quran-reciter' + (r === chosen ? ' on' : '') +
+      '" data-reciter="' + esc(r.id) + '"><b>' + esc(r.name) + '</b><span>' +
+      fmt(r.moshaf.length) + ' مصحف ←</span></button>').join('')
+      : '<p class="muted">مفيش قارئ بالاسم ده — جرّب اسم تاني.</p>';
+    main.querySelectorAll('[data-reciter]').forEach(b => b.onclick = () => {
+      chosen = reciters.find(r => String(r.id) === b.dataset.reciter) || chosen;
+      drawChosen(); drawReciters($('#qrSearch').value); drawSurahs($('#qsSearch').value);
+    });
+  }
+  function drawSurahs(query) {
+    const q = normArClient(query);
+    const num = /^\d+$/.test(q) ? +q : null;
+    const items = SURAH_NAMES.map((name, i) => ({ n: i + 1, name }))
+      .filter(x => !q || x.n === num || normArClient(x.name).includes(q));
+    $('#surahGrid').innerHTML = items.length ? items.map(x => {
+      const avail = chosenMoshaf ? moshafHas(chosenMoshaf, x.n) : true;
+      const playing = quranNow && quranNow.surah === x.n && quranNow.reciter === chosen;
+      return '<button type="button" class="surah-btn' + (playing ? ' on' : '') +
+        '" data-surah="' + x.n + '"' + (avail ? '' : ' disabled') + '>' +
+        '<span class="surah-no">' + fmt(x.n) + '</span><b>' + esc(x.name) + '</b>' +
+        '<span>' + (avail ? '▶ تشغيل' : 'غير متاحة') + '</span></button>';
+    }).join('') : '<div class="panel center"><p class="muted">مفيش سورة مطابقة — اكتب الاسم أو رقم من 1 لـ 114.</p></div>';
+    main.querySelectorAll('[data-surah]').forEach(b => b.onclick = async () => {
+      err('');
+      b.disabled = true;
+      try {
+        await playQuran(chosen, +b.dataset.surah, chosenMoshaf);
+        drawSurahs($('#qsSearch').value);
+      } catch (e) {
+        err('تعذر تشغيل التلاوة دلوقتي — اتأكد من النت وجرّب قارئاً تانياً.');
+      } finally { b.disabled = false; }
+    });
+  }
+  $('#qrSearch').addEventListener('input', e => drawReciters(e.target.value));
+  $('#qsSearch').addEventListener('input', e => drawSurahs(e.target.value));
+  $('#qrMoshaf').addEventListener('change', e => {
+    chosenMoshaf = chosen.moshaf[+e.target.value] || null;
+    drawSurahs($('#qsSearch').value);
+  });
+  drawChosen(); drawReciters(''); drawSurahs('');
+  if (quranNow) {
+    const el = $('#qrChosen');
+    if (el) el.insertAdjacentHTML('beforeend',
+      '<p class="muted">شغال دلوقتي: سورة ' + esc(SURAH_NAMES[quranNow.surah - 1]) +
+      ' بصوت ' + esc(quranNow.reciter.name) + ' — المشغل تحت بيكمل معاك في أي قسم.</p>');
+  }
+}
+VIEWS.quran = viewQuran2;
+
+/* ---------- لمّ المتراكم: full plan system, choices only (no AI) ----------
+   Pick subject -> tick accumulated lessons (real names from
+   /api/subjects chapters = data/lessons.json) -> pick days -> daily plan
+   (summary + bank questions). >80% = lesson done, otherwise extra
+   questions next day. Missed days auto-compress into the days left.
+   Pace/difficulty adapt from results. localStorage + server profile. */
+function lammState() {
+  const st = store.get('lammState', null);
+  return (st && st.plans) ? st : { plans: {}, active: '' };
+}
+function saveLamm(st, sync) {
+  st.updatedAt = Date.now();
+  store.set('lammState', st);
+  if (sync !== false) syncLammToServer(st);
+}
+let lammSyncTimer = null;
+function syncLammToServer(st) {
+  clearTimeout(lammSyncTimer);
+  lammSyncTimer = setTimeout(() => {
+    post('/api/profile', { tg_id: me.id, anon_id: me.anon || '',
+      name: (profileCache && profileCache.name) || me.name,
+      username: me.username || '', lamm: st,
+      initData: (tg && tg.initData) || '' }).catch(() => {});
+  }, 600);
+}
+async function pullLammFromServer() {
+  try {
+    const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
+    const local = lammState();
+    if (d && d.lamm && d.lamm.plans &&
+        (d.lamm.updatedAt || 0) > (local.updatedAt || 0)) {
+      store.set('lammState', d.lamm);
+      return d.lamm;
+    }
+    return local;
+  } catch { return lammState(); }
+}
+function lammPlanStats(plan) {
+  const total = plan.lessons.length;
+  const done = plan.lessons.filter(l => l.status === 'done').length;
+  const extra = plan.lessons.filter(l => l.status === 'extra').length;
+  const elapsed = Math.max(0, dayDiff(plan.startDay, todayKey()));
+  const daysLeft = Math.max(1, plan.days - elapsed);
+  const remaining = total - done;
+  const perDay = remaining ? Math.ceil(remaining / daysLeft) : 0;
+  const overdue = elapsed >= plan.days && remaining > 0;
+  const missed = elapsed > 0 && remaining > 0 &&
+    done < Math.floor(total * Math.min(1, elapsed / plan.days));
+  const pct = total ? Math.round(done / total * 100) : 0;
+  const finishDay = addDaysKey(todayKey(), Math.max(0, daysLeft - 1));
+  return { total, done, extra, elapsed, daysLeft, remaining, perDay,
+    overdue, missed, pct, finishDay };
+}
+function lammTodayLessons(plan) {
+  const st = lammPlanStats(plan);
+  if (!st.remaining) return [];
+  const queue = plan.lessons.filter(l => l.status !== 'done')
+    .sort((a, b) => (a.status === 'extra' ? 0 : 1) - (b.status === 'extra' ? 0 : 1) ||
+      a.order - b.order);
+  return queue.slice(0, st.perDay);
+}
+function lammQuestionCount(plan, lesson) {
+  const st = lammPlanStats(plan);
+  let base = st.perDay >= 4 ? 10 : st.perDay >= 2 ? 15 : 20;
+  if (lesson && lesson.status === 'extra') base += 10; /* extra questions */
+  return Math.min(30, base);
+}
+function lammDifficulty(plan) {
+  const scored = plan.lessons.filter(l => l.lastScore !== null && l.lastScore !== undefined);
+  if (!scored.length) return '';
+  const avg = scored.reduce((a, l) => a + l.lastScore, 0) / scored.length;
+  return avg >= 90 ? 'hard' : avg >= 70 ? 'med' : 'easy';
+}
+const DIFF_AR = { '': 'مختلطة', easy: 'سهلة', med: 'متوسطة', hard: 'صعبة' };
+let summariesIndexCache = null;
+async function lammSummaryMatch(subjectCode, lessonName) {
+  if (!summariesIndexCache) summariesIndexCache = await api('/api/summaries');
+  let subject = null;
+  for (const g of (summariesIndexCache.groups || []))
+    for (const s of (g.subjects || [])) if (s.code === subjectCode) subject = s;
+  if (!subject || !(subject.pages || []).length) return null;
+  const stop = new Set(['في', 'من', 'الى', 'إلى', 'على', 'عن', 'مع', 'و', 'او', 'أو', 'الدرس', 'باب']);
+  const tokens = (t) => normArClient(t).split(/[^a-z0-9\u0600-\u06ff]+/)
+    .filter(w => w.length > 2 && !stop.has(w));
+  const lt = tokens(lessonName);
+  if (!lt.length) return null;
+  let best = null;
+  subject.pages.forEach((pg, i) => {
+    const tt = new Set(tokens(pg.title));
+    const hit = lt.filter(w => tt.has(w) ||
+      [...tt].some(x => x.includes(w) || w.includes(x))).length;
+    const score = hit / lt.length;
+    if (!best || score > best.score) best = { index: i, title: pg.title, score };
+  });
+  return best && best.score >= 0.34 ? best : null;
+}
+async function viewLamm() {
+  loading('بنجهّز خطة لمّ المتراكم…');
+  const [data, st] = await Promise.all([getSubjects(), pullLammFromServer()]);
+  const plan = st.active ? st.plans[st.active] : null;
+  if (plan && plan.lessons && plan.lessons.length) return lammDashboard(data, st, plan);
+  return lammWizard(data, st, null);
+}
+function lammWizard(data, st, existing) {
+  const subs = Object.values(data.subjects).filter(s => (s.chapters || []).length);
+  let group = existing ? (data.subjects[existing.subject] || {}).group || data.groups[0] : data.groups[0];
+  let code = existing ? existing.subject :
+    (subs.find(s => s.group === group) || subs[0]).code;
+  let days = existing ? existing.days : 7;
+  const selected = new Set(existing ? existing.lessons.map(l => l.path) : []);
+  main.innerHTML = head('لمّ المتراكم',
+    'اختار المادة، وعلّم على الدروس اللي متراكمة عليك، واختار هتخلّصها في كام يوم — وهنقسمها عليك خطة يومية بملخص وأسئلة.') +
+    '<div class="panel lamm-hero"><b>إزاي بتشتغل؟</b>' +
+    '<p class="muted">كل يوم هتلاقي دروس النهاردة: افتح ملخص الدرس وبعدين حل أسئلته من البنك. ' +
+    'لو جبت فوق ٨٠٪ الدرس بيخلص، ولو أقل هيرجعلك تاني يوم بأسئلة زيادة. ' +
+    'ولو فاتك يوم، الخطة بتتضغط لوحدها على الأيام اللي فاضلة.</p></div>' +
+    '<div class="panel"><label class="f">١) المجموعة</label><div class="chips" id="lammGroups">' +
+    data.groups.map(g => '<button class="chip' + (g === group ? ' on' : '') +
+      '" data-lgroup="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>' +
+    '<label class="f">المادة</label><div class="chips" id="lammSubjects"></div>' +
+    '<label class="f">٢) علّم على الدروس المتراكمة <span id="lammSelCount" class="lamm-count"></span></label>' +
+    '<div class="row" style="margin-bottom:10px">' +
+    '<button class="btn ghost small" id="lammAll">علّم على الكل</button>' +
+    '<button class="btn ghost small" id="lammNone">امسح التحديد</button></div>' +
+    '<div id="lammLessons"></div>' +
+    '<label class="f">٣) هتخلّصها في كام يوم؟</label><div class="chips" id="lammDays">' +
+    [3, 5, 7, 10, 14, 21, 30].map(d => '<button class="chip' + (d === days ? ' on' : '') +
+      '" data-ldays="' + d + '">' + fmt(d) + ' أيام</button>').join('') + '</div>' +
+    '<div class="row" style="margin-top:10px;align-items:center">' +
+    '<span class="muted" style="flex:1">أو عدد أيام مخصص:</span>' +
+    '<input class="in" id="lammDaysCustom" type="number" min="1" max="90" value="' + days +
+    '" style="flex:0 0 110px"></div>' +
+    '<div id="lammPreview" class="lamm-preview"></div>' +
+    '<div id="lammErr"></div>' +
+    '<button class="btn" id="lammCreate">' +
+    (existing ? 'حفظ تعديل الخطة' : 'ابدأ خطة لمّ المتراكم') + '</button>' +
+    (existing ? '<button class="btn ghost" id="lammBackPlan">رجوع لخطتي</button>' : '') +
+    '</div></div>';
+  const subjectLessons = () => {
+    const out = [];
+    for (const ch of ((data.subjects[code] || {}).chapters || []))
+      for (const l of (ch.lessons || []))
+        out.push({ path: l.path, name: l.name, chapter: ch.name, count: l.count || 0 });
+    return out;
+  };
+  function preview() {
+    const n = selected.size;
+    const perDay = n ? Math.ceil(n / days) : 0;
+    const q = perDay >= 4 ? 10 : perDay >= 2 ? 15 : 20;
+    $('#lammSelCount').textContent = n ? '— اخترت ' + fmt(n) + ' درس' : '';
+    $('#lammPreview').innerHTML = n
+      ? '<b>خطتك:</b> ' + fmt(n) + ' درس في ' + fmt(days) + ' أيام = حوالي ' + fmt(perDay) +
+        ' درس في اليوم، وكل درس حوالي ' + fmt(q) + ' سؤال. هتخلّص يوم ' +
+        esc(fmtDayAr(addDaysKey(todayKey(), days - 1))) + '.' +
+        (perDay >= 5 ? '<br><span class="lamm-warn">ده ضغط كبير — لو تقدر زوّد الأيام شوية عشان تثبت المعلومة.</span>' : '')
+      : 'علّم على درس واحد على الأقل عشان نعملك الخطة.';
+  }
+  function drawSubjects() {
+    const list = subs.filter(s => s.group === group);
+    if (!list.some(s => s.code === code)) code = list[0] && list[0].code;
+    $('#lammSubjects').innerHTML = list.map(s =>
+      '<button class="chip' + (s.code === code ? ' on' : '') + '" data-lsubj="' + s.code + '">' +
+      esc(s.name) + '</button>').join('');
+    main.querySelectorAll('[data-lsubj]').forEach(b => b.onclick = () => {
+      code = b.dataset.lsubj; selected.clear(); drawSubjects(); drawLessons();
+    });
+  }
+  function drawLessons() {
+    const chapters = (data.subjects[code] || {}).chapters || [];
+    $('#lammLessons').innerHTML = '<div class="lesson-box lamm-lesson-box">' +
+      chapters.map(ch =>
+        (ch.lessons.length > 1 && ch.name
+          ? '<div class="lesson-chapter">' + esc(ch.name) +
+            ' <button type="button" class="chip lamm-chapter-all" data-chapter="' +
+            esc(ch.name) + '">علّم على الباب كله</button></div>' : '') +
+        ch.lessons.map(l =>
+          '<button type="button" class="lesson-item lamm-lesson' +
+          (selected.has(l.path) ? ' on' : '') + '" data-lesson="' + esc(l.path) + '">' +
+          '<span class="lamm-check">' + (selected.has(l.path) ? '✓' : '') + '</span>' +
+          '<b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال</span></button>').join('')
+      ).join('') + '</div>';
+    main.querySelectorAll('[data-lesson]').forEach(b => b.onclick = () => {
+      const p = b.dataset.lesson;
+      if (selected.has(p)) selected.delete(p); else selected.add(p);
+      b.classList.toggle('on', selected.has(p));
+      b.querySelector('.lamm-check').textContent = selected.has(p) ? '✓' : '';
+      preview();
+    });
+    main.querySelectorAll('[data-chapter]').forEach(b => b.onclick = () => {
+      const ch = chapters.find(c => c.name === b.dataset.chapter);
+      if (!ch) return;
+      const allOn = ch.lessons.every(l => selected.has(l.path));
+      ch.lessons.forEach(l => allOn ? selected.delete(l.path) : selected.add(l.path));
+      drawLessons();
+    });
+    preview();
+  }
+  $('#lammGroups').addEventListener('click', e => {
+    const b = e.target.closest('[data-lgroup]'); if (!b) return;
+    group = b.dataset.lgroup;
+    main.querySelectorAll('[data-lgroup]').forEach(x => x.classList.toggle('on', x === b));
+    selected.clear(); drawSubjects(); drawLessons();
+  });
+  $('#lammAll').onclick = () => {
+    subjectLessons().forEach(l => selected.add(l.path)); drawLessons();
+  };
+  $('#lammNone').onclick = () => { selected.clear(); drawLessons(); };
+  $('#lammDays').addEventListener('click', e => {
+    const b = e.target.closest('[data-ldays]'); if (!b) return;
+    days = +b.dataset.ldays;
+    $('#lammDaysCustom').value = days;
+    main.querySelectorAll('[data-ldays]').forEach(x => x.classList.toggle('on', x === b));
+    preview();
+  });
+  $('#lammDaysCustom').addEventListener('input', e => {
+    const v = parseInt(e.target.value, 10);
+    if (Number.isFinite(v) && v >= 1 && v <= 90) { days = v; preview(); }
+  });
+  const backPlan = $('#lammBackPlan');
+  if (backPlan) backPlan.onclick = () => viewLamm();
+  $('#lammCreate').onclick = () => {
+    if (!selected.size) {
+      $('#lammErr').innerHTML = errBox('علّم على درس متراكم واحد على الأقل الأول.');
+      return;
+    }
+    const prev = existing && existing.subject === code ? existing : null;
+    const prevByPath = {};
+    if (prev) prev.lessons.forEach(l => { prevByPath[l.path] = l; });
+    const lessons = subjectLessons().filter(l => selected.has(l.path))
+      .map((l, i) => {
+        const old = prevByPath[l.path];
+        return { path: l.path, name: l.name, chapter: l.chapter, count: l.count,
+          order: i, status: old ? old.status : 'pending',
+          attempts: old ? old.attempts : 0, best: old ? old.best : null,
+          lastScore: old ? old.lastScore : null, extra: old ? old.extra : 0,
+          doneDay: old ? old.doneDay : null };
+      });
+    const plan = { subject: code, subjectName: data.subjects[code].name,
+      days, startDay: prev ? prev.startDay : todayKey(),
+      createdAt: prev ? prev.createdAt : Date.now(),
+      lessons, history: prev ? prev.history : [] };
+    st.plans[code] = plan;
+    st.active = code;
+    saveLamm(st);
+    logActivity('lamm:start', null, { subject: code, total: lessons.length });
+    lammDashboard(data, st, plan);
+  };
+  drawSubjects(); drawLessons();
+}
+function lammDashboard(data, st, plan) {
+  const s = lammPlanStats(plan);
+  const today = lammTodayLessons(plan);
+  const diff = lammDifficulty(plan);
+  const otherPlans = Object.values(st.plans).filter(p => p.subject !== plan.subject);
+  main.innerHTML = head('لمّ المتراكم — ' + esc(plan.subjectName),
+    'خطتك شغالة من ' + esc(fmtDayAr(plan.startDay)) + ' على ' + fmt(plan.days) + ' أيام.') +
+    '<div class="panel lamm-hero">' +
+    '<div class="lamm-progress-head"><b>تقدمك: ' + fmt(s.pct) + '٪</b>' +
+    '<span class="muted">خلّصت ' + fmt(s.done) + ' من ' + fmt(s.total) + ' درس</span></div>' +
+    '<div class="progress"><i style="width:' + s.pct + '%"></i></div>' +
+    '<div class="stat-grid">' +
+    '<div class="statcell"><b>' + fmt(s.remaining) + '</b><span>درس فاضل</span></div>' +
+    '<div class="statcell"><b>' + fmt(s.daysLeft) + '</b><span>يوم فاضل</span></div>' +
+    '<div class="statcell"><b>' + fmt(s.perDay) + '</b><span>درس في اليوم</span></div>' +
+    '<div class="statcell"><b>' + DIFF_AR[diff] + '</b><span>صعوبة أسئلة النهاردة</span></div>' +
+    '</div>' +
+    (s.remaining
+      ? '<p class="muted">هتخلّص على الخطة دي يوم ' + esc(fmtDayAr(s.finishDay)) + '.</p>'
+      : '<p class="muted"><b>خلّصت كل المتراكم في المادة دي يا بطل!</b> اعمل خطة لمادة تانية أو راجع أخطاءك.</p>') +
+    (s.overdue ? '<div class="err">عدّت أيام الخطة ولسه فيه دروس — ضغطنا اللي فاضل كله في النهاردة. لو تقدر، مدّد الخطة من «تعديل الخطة».</div>'
+      : s.missed ? '<div class="q-note">فاتك جزء من الخطة، فوزّعنا اللي فاضل على الأيام اللي جاية — بقى ' +
+        fmt(s.perDay) + ' درس في اليوم بدل ما يتراكم أكتر.</div>' : '') +
+    (s.extra ? '<p class="muted">عندك ' + fmt(s.extra) + ' درس محتاج إعادة بأسئلة زيادة (جبت فيه ٨٠٪ أو أقل).</p>' : '') +
+    '</div>' +
+    (today.length
+      ? '<h3 class="chapter-head">دروس النهاردة (' + esc(fmtDayAr(todayKey())) + ')</h3>' +
+        today.map(l => {
+          const qn = lammQuestionCount(plan, l);
+          return '<div class="panel lamm-task">' +
+            '<div class="lamm-task-head"><b>' + esc(l.name) + '</b>' +
+            (l.status === 'extra'
+              ? '<span class="verdict bad">إعادة — أسئلة زيادة</span>'
+              : '<span class="badge-large">جديد</span>') + '</div>' +
+            '<p class="muted">' + esc(l.chapter || '') +
+            (l.attempts ? ' • حاولت ' + fmt(l.attempts) + ' مرة، أحسن نتيجة ' + fmt(l.best) + '٪' : '') +
+            ' • النهاردة: ملخص + ' + fmt(qn) + ' سؤال (' + DIFF_AR[diff] + ')</p>' +
+            '<div class="row">' +
+            '<button class="btn ghost small" data-lamm-summary="' + esc(l.path) + '">افتح ملخص الدرس</button>' +
+            '<button class="btn small" data-lamm-quiz="' + esc(l.path) + '">حل أسئلة الدرس</button>' +
+            '</div><div id="lammMsg-' + esc(l.path.replace(/\./g, '-')) + '"></div></div>';
+        }).join('')
+      : '') +
+    '<div class="panel"><h3 style="margin-bottom:8px">كل دروس الخطة</h3>' +
+    plan.lessons.map(l =>
+      '<div class="kv"><span>' + (l.status === 'done' ? '✓ ' : l.status === 'extra' ? '↻ ' : '• ') +
+      esc(l.name) + '</span><b>' +
+      (l.status === 'done' ? 'خلص (' + fmt(l.best) + '٪)'
+        : l.status === 'extra' ? 'إعادة (' + fmt(l.lastScore) + '٪)' : 'لسه') +
+      '</b></div>').join('') + '</div>' +
+    (otherPlans.length
+      ? '<div class="panel"><h3 style="margin-bottom:8px">خطط مواد تانية</h3>' +
+        otherPlans.map(p => {
+          const ps = lammPlanStats(p);
+          return '<button class="list-item" data-lamm-switch="' + esc(p.subject) + '"><b>' +
+            esc(p.subjectName) + '</b><span>' + fmt(ps.pct) + '٪ — ' + fmt(ps.done) + '/' +
+            fmt(ps.total) + ' درس ←</span></button>';
+        }).join('') + '</div>' : '') +
+    '<div class="row">' +
+    '<button class="btn ghost small" id="lammEdit">تعديل الخطة</button>' +
+    '<button class="btn cyan small" id="lammNew">خطة مادة تانية</button>' +
+    '<button class="btn ghost small" id="lammDelete">حذف الخطة</button></div></div>';
+  main.querySelectorAll('[data-lamm-switch]').forEach(b => b.onclick = () => {
+    st.active = b.dataset.lammSwitch;
+    saveLamm(st);
+    lammDashboard(data, st, st.plans[st.active]);
+  });
+  $('#lammEdit').onclick = () => lammWizard(data, st, plan);
+  $('#lammNew').onclick = () => lammWizard(data, st, null);
+  $('#lammDelete').onclick = () => {
+    if (!confirm('تحذف خطة ' + plan.subjectName + ' كلها بتقدمها؟')) return;
+    delete st.plans[plan.subject];
+    st.active = Object.keys(st.plans)[0] || '';
+    saveLamm(st);
+    viewLamm();
+  };
+  main.querySelectorAll('[data-lamm-summary]').forEach(b => b.onclick = async () => {
+    const lesson = plan.lessons.find(l => l.path === b.dataset.lammSummary);
+    const slot = document.getElementById('lammMsg-' + lesson.path.replace(/\./g, '-'));
+    b.disabled = true;
+    try {
+      const match = await lammSummaryMatch(plan.subject, lesson.name);
+      if (match) {
+        const d = await api('/api/summaries/' + encodeURIComponent(plan.subject));
+        summaryViewer(d.pages || [], match.index);
+      } else if (slot) {
+        slot.innerHTML = '<p class="muted" style="margin-top:10px">مفيش ملخص بعنوان مطابق للدرس ده بالظبط.</p>' +
+          '<button class="btn ghost small" id="lammOpenSums">افتح ملخصات ' + esc(plan.subjectName) + '</button>';
+        const open = slot.querySelector('#lammOpenSums');
+        if (open) open.onclick = () => summarySubject(plan.subject, plan.subjectName);
+      }
+    } catch (e) {
+      if (slot) slot.innerHTML = errBox(e);
+    } finally { b.disabled = false; }
+  });
+  main.querySelectorAll('[data-lamm-quiz]').forEach(b => b.onclick = async () => {
+    const lesson = plan.lessons.find(l => l.path === b.dataset.lammQuiz);
+    const slot = document.getElementById('lammMsg-' + lesson.path.replace(/\./g, '-'));
+    b.disabled = true;
+    if (slot) slot.innerHTML = '<p class="muted"><span class="spin"></span> بنجيب أسئلة الدرس…</p>';
+    try {
+      const count = lammQuestionCount(plan, lesson);
+      const fetchQs = async (difficulty) => {
+        const qs = new URLSearchParams({ subject: plan.subject, count, path: lesson.path });
+        if (difficulty) qs.set('difficulty', difficulty);
+        return (await api('/api/questions?' + qs)).questions || [];
+      };
+      let questions = await fetchQs(diff);
+      if (questions.length < Math.min(5, count)) questions = await fetchQs('');
+      if (!questions.length) throw new Error('مفيش أسئلة متاحة للدرس ده في البنك دلوقتي.');
+      runExam({
+        title: 'لمّ المتراكم — ' + lesson.name,
+        questions,
+        note: 'لو جبت فوق ٨٠٪ الدرس هيتعلّم إنه خلص، ولو أقل هيرجعلك بأسئلة زيادة.',
+        backView: 'lamm', backLabel: 'رجوع لخطة لمّ المتراكم',
+        onFinish: (score, answers) => {
+          const pct = Math.round(score / questions.length * 100);
+          lesson.attempts++;
+          lesson.lastScore = pct;
+          lesson.best = Math.max(lesson.best || 0, pct);
+          if (pct > 80) { lesson.status = 'done'; lesson.doneDay = todayKey(); }
+          else { lesson.status = 'extra'; lesson.extra++; }
+          plan.history.push({ day: todayKey(), path: lesson.path, score,
+            total: questions.length, pct });
+          st.plans[plan.subject] = plan;
+          st.active = plan.subject;
+          saveLamm(st);
+          saveMistakes(plan.subjectName + ' — ' + lesson.name, questions, answers);
+          bumpStats(score, questions.length);
+          logActivity('lamm:' + plan.subject, score,
+            { subject: plan.subject, total: questions.length });
+        },
+      });
+    } catch (e) {
+      if (slot) slot.innerHTML = errBox(e);
+      b.disabled = false;
+    }
+  });
+}
+VIEWS.lamm = viewLamm;
+
+/* ---------- past-year exams: same structure/player as models ----------
+   Reads /api/past-exams (data/past-exams.json when the coordinator adds
+   it). Subjects without data say «قريباً» honestly — nothing invented. */
+function setupExamShared({ title, sub, note, defaultMinutes, countChoice, back, load, onFinish }) {
+  main.innerHTML = '<button class="back" id="setupBack">→ رجوع</button>' +
+    '<div class="view"><h2 class="title">' + esc(title) + '</h2>' +
+    (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') +
+    (note ? '<div class="q-note">' + esc(note) + '</div>' : '') +
+    '<div class="panel">' +
+    (countChoice ? '<label class="f">عدد الأسئلة</label><select class="in" id="setupCount">' +
+      '<option value="0">كل الأسئلة المتاحة</option>' +
+      [10, 20, 30, 44].map(n => '<option value="' + n + '">' + n + ' سؤال</option>').join('') +
+      '</select>' : '') +
+    timerPickerHTML('setupTimer', defaultMinutes) +
+    '<div id="setupErr"></div><button class="btn" id="setupStart">ابدأ الحل</button></div></div>';
+  wireTimerPicker('setupTimer');
+  main.querySelector('#setupBack').onclick = back;
+  main.querySelector('#setupStart').onclick = async () => {
+    const timer = readTimerPicker('setupTimer');
+    const count = countChoice ? (+main.querySelector('#setupCount').value || 0) : 0;
+    const err = main.querySelector('#setupErr');
+    err.innerHTML = '<p class="muted"><span class="spin"></span> بنفتح الأسئلة…</p>';
+    try {
+      const loaded = await load(count);
+      runExam({ title, questions: loaded.questions, passages: loaded.passages,
+        essays: loaded.essays, note: loaded.note || note,
+        totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
+        showPassageBtn: true, backView: 'past', backLabel: 'رجوع لامتحانات السنوات السابقة',
+        onFinish: (score, answers) => onFinish(score, answers, loaded.questions) });
+    } catch (e) { err.innerHTML = errBox(e); }
+  };
+}
+async function viewPastExams() {
+  loading('بنحمّل امتحانات السنوات السابقة…');
+  const d = await api('/api/past-exams');
+  const exams = d.exams || [];
+  const SUBJECTS = [['arabic', 'اللغة العربية'], ['eng', 'اللغة الإنجليزية'], ['hist', 'التاريخ'],
+    ['geo', 'الجغرافيا'], ['stat_lit', 'الإحصاء'], ['bio', 'الأحياء'], ['phys', 'الفيزياء'],
+    ['chem', 'الكيمياء'], ['math_gen', 'الرياضيات']];
+  const BRANCHES = [['math_pure', 'رياضيات بحتة'], ['math_applied', 'رياضيات تطبيقية']];
+  const countFor = (code) => code === 'math_gen'
+    ? exams.filter(m => m.subject === 'math_pure' || m.subject === 'math_applied').length
+    : exams.filter(m => m.subject === code).length;
+  const shuffle = (arr) => { const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a; };
+  const examLabel = (m) => [m.year ? 'سنة ' + m.year : '', m.round || '']
+    .filter(Boolean).join(' — ');
+
+  function showSubjects() {
+    main.innerHTML = head('امتحانات السنوات السابقة',
+      'امتحانات الثانوية العامة الحقيقية مرتبة بالسنة والدور — حل الامتحان كامل أو بالدرس أو بالباب، بمؤقت تختاره وتصحيح ومراجعة كاملة.') +
+      (exams.length ? '' :
+        '<div class="panel center"><p class="muted">الامتحانات لسه بتتجهّز وتترفع — أول مادة هتظهر هنا قريباً.</p></div>') +
+      SUBJECTS.map(([code, name]) => {
+        const n = countFor(code);
+        const locked = exams.filter(m => m.subject === code && m.locked).length;
+        return '<button class="list-item" data-subject="' + code + '"><b>' + name + '</b><span>' +
+          (n ? fmt(n) + ' امتحان' + (locked ? ' (منها ' + fmt(locked) + ' إجاباته لسه مش متاحة)' : '') + ' ←'
+             : 'قريباً') + '</span></button>';
+      }).join('') + '</div>';
+    main.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => {
+      const code = b.dataset.subject;
+      if (code === 'math_gen') return showBranches();
+      showList(code, SUBJECTS.find(x => x[0] === code)[1], showSubjects);
+    });
+  }
+  function showBranches() {
+    main.innerHTML = head('امتحانات الرياضيات السابقة', 'اختار الفرع.') +
+      BRANCHES.map(([code, name]) => {
+        const n = exams.filter(m => m.subject === code).length;
+        return '<button class="list-item" data-branch="' + code + '"><b>' + name + '</b><span>' +
+          (n ? fmt(n) + ' امتحان ←' : 'قريباً') + '</span></button>';
+      }).join('') +
+      '<button class="btn ghost" id="backSubjects">رجوع للمواد</button></div>';
+    main.querySelectorAll('[data-branch]').forEach(b => b.onclick = () =>
+      showList(b.dataset.branch, BRANCHES.find(x => x[0] === b.dataset.branch)[1], showBranches));
+    const back = main.querySelector('#backSubjects'); if (back) back.onclick = showSubjects;
+  }
+  function modeTabs(active) {
+    return '<div class="chips mode-tabs">' +
+      [['exams', 'بالامتحانات'], ['lesson', 'بالدرس'], ['chapter', 'بالباب']]
+        .map(([mode, label]) => '<button class="chip' + (mode === active ? ' on' : '') +
+          '" data-mode="' + mode + '">' + label + '</button>').join('') + '</div>';
+  }
+  function wireModes(code, name, backFn) {
+    main.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+      if (b.dataset.mode === 'exams') showList(code, name, backFn);
+      else showByLesson(code, name, backFn, b.dataset.mode);
+    });
+    const back = main.querySelector('#backList'); if (back) back.onclick = backFn;
+  }
+  function showList(code, name, backFn) {
+    const ms = exams.filter(m => m.subject === code)
+      .sort((x, y) => String(y.year || '').localeCompare(String(x.year || '')) ||
+        String(x.round || '').localeCompare(String(y.round || '')) ||
+        (x.modelNo || 0) - (y.modelNo || 0));
+    main.innerHTML = head('امتحانات ' + name + ' السابقة', 'اختار طريقة الحل والامتحان.') +
+      modeTabs('exams') +
+      (ms.length ? ms.map(m => m.locked
+        ? '<div class="list-item locked-item"><b>' + esc(m.title) + '</b><span>🔒 إجاباته لسه مش متاحة</span></div>' +
+          '<p class="muted lock-note">' + esc(m.lockNote || '') + '</p>'
+        : '<button class="list-item" data-exam="' + esc(m.id) + '"><b>' + esc(m.title) +
+          (examLabel(m) ? ' <span class="badge-large">' + esc(examLabel(m)) + '</span>' : '') +
+          '</b><span>' + fmt(m.count) + ' سؤال' + (m.essays ? ' + ' + fmt(m.essays) + ' مقالي' : '') +
+          ' • ' + fmt(m.durationMinutes || 180) + ' دقيقة ←</span></button>').join('')
+        : '<div class="panel center"><p class="muted">قريباً — لسه مفيش امتحانات سابقة مضافة للمادة دي.</p></div>') +
+      '<button class="btn ghost" id="backList">رجوع</button></div>';
+    wireModes(code, name, backFn);
+    main.querySelectorAll('[data-exam]').forEach(mb => mb.onclick = () => {
+      const meta = ms.find(m => m.id === mb.dataset.exam);
+      setupExamShared({
+        title: meta.title,
+        sub: (examLabel(meta) ? examLabel(meta) + ' • ' : '') + fmt(meta.count) +
+          ' سؤال اختيار من متعدد' +
+          (meta.essays ? ' + ' + fmt(meta.essays) + ' سؤال مقالي بحلولها في المراجعة' : '') +
+          ' — التصحيح بعد ما تخلّص خالص.',
+        note: meta.note, defaultMinutes: meta.durationMinutes || 180,
+        back: () => showList(code, name, backFn),
+        load: async () => {
+          const m = await api('/api/past-exams/' + encodeURIComponent(meta.id));
+          if (m.locked) throw new Error(m.lockNote || 'إجاباته لسه مش متاحة');
+          return { questions: m.questions, passages: m.passages, essays: m.essays, note: m.note };
+        },
+        onFinish: (score, answers, questions) => { saveMistakes(meta.title, questions, answers);
+          bumpStats(score, questions.length); logActivity('past:' + meta.id, score); },
+      });
+    });
+  }
+  async function showByLesson(code, name, backFn, mode) {
+    loading('بنجهّز ' + (mode === 'lesson' ? 'الدروس' : 'الأبواب') + '…');
+    let idx;
+    try { idx = await api('/api/past-exams/lessons?subject=' + encodeURIComponent(code)); }
+    catch (e) { main.innerHTML = errBox(e) + '<button class="btn ghost" id="backList">رجوع</button>';
+      const b = main.querySelector('#backList'); if (b) b.onclick = () => showList(code, name, backFn); return; }
+    let body = '';
+    if (!idx.total) {
+      body = '<div class="panel center"><p class="muted">قريباً — لسه مفيش أسئلة امتحانات سابقة مصنفة للمادة دي.</p></div>';
+    } else if (mode === 'chapter') {
+      body = idx.chapters.map(ch =>
+        '<button class="list-item" data-chapter="' + esc(ch.name) + '"><b>' + esc(ch.name) +
+        '</b><span>' + fmt(ch.count) + ' سؤال ←</span></button>').join('') +
+        (idx.unclassified ? '<button class="list-item" data-unclassified="1"><b>غير مصنف</b><span>' +
+          fmt(idx.unclassified) + ' سؤال ←</span></button>' : '');
+    } else {
+      body = idx.chapters.map(ch =>
+        '<h3 class="chapter-head">' + esc(ch.name) + ' <span class="muted">(' + fmt(ch.count) + ' سؤال)</span></h3>' +
+        ch.lessons.map(l =>
+          '<button class="list-item" data-path="' + esc(l.path) + '" data-lesson="' + esc(l.name) +
+          '"><b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال ←</span></button>').join('') +
+        (ch.chapterOnly ? '<button class="list-item" data-chapter-only="' + esc(ch.name) +
+          '"><b>غير مصنف لدرس محدد داخل الباب</b><span>' + fmt(ch.chapterOnly) + ' سؤال ←</span></button>' : '')
+      ).join('') +
+      (idx.unclassified ? '<h3 class="chapter-head">غير مصنف</h3>' +
+        '<button class="list-item" data-unclassified="1"><b>غير مصنف</b><span>' +
+        fmt(idx.unclassified) + ' سؤال ←</span></button>' : '');
+    }
+    main.innerHTML = head('امتحانات ' + name + ' السابقة ' + (mode === 'lesson' ? 'بالدرس' : 'بالباب'),
+      'أسئلة امتحانات السنوات السابقة مجمعة ' + (mode === 'lesson' ? 'حسب الدرس' : 'حسب الباب') +
+      ' — الأعداد حقيقية من الامتحانات المتاحة بإجاباتها.') +
+      modeTabs(mode) + body +
+      '<button class="btn ghost" id="backList">رجوع</button></div>';
+    wireModes(code, name, backFn);
+    const start = (title, params) => setupExamShared({
+      title, sub: 'أسئلة من امتحانات السنوات السابقة — اختار العدد والوقت، والتصحيح بعد ما تخلّص.',
+      note: null, defaultMinutes: 0, countChoice: true,
+      back: () => showByLesson(code, name, backFn, mode),
+      load: async (count) => {
+        const qs = new URLSearchParams(Object.assign({ subject: code }, params));
+        const r = await api('/api/past-exams/by-lesson?' + qs);
+        if (!r.questions.length) throw new Error('لا توجد أسئلة هنا بعد.');
+        let questions = shuffle(r.questions);
+        if (count && count < questions.length) questions = questions.slice(0, count);
+        const passages = [];
+        questions.forEach((q, qi) => {
+          if (q.passage && q.passage.text)
+            passages.push({ title: q.passage.title || 'القطعة', text: q.passage.text, before: qi });
+        });
+        return { questions, passages, essays: [] };
+      },
+      onFinish: (score, answers, questions) => { saveMistakes(title, questions, answers);
+        bumpStats(score, questions.length); logActivity('past-lesson:' + code, score); },
+    });
+    main.querySelectorAll('[data-chapter]').forEach(b => b.onclick = () =>
+      start(name + ' — ' + b.dataset.chapter, { chapter: b.dataset.chapter }));
+    main.querySelectorAll('[data-path]').forEach(b => b.onclick = () =>
+      start(name + ' — ' + b.dataset.lesson, { path: b.dataset.path }));
+    main.querySelectorAll('[data-chapter-only]').forEach(b => b.onclick = () =>
+      start(name + ' — ' + b.dataset.chapterOnly + ' (غير مصنف لدرس)',
+        { chapter: b.dataset.chapterOnly, chapter_only: '1' }));
+    main.querySelectorAll('[data-unclassified]').forEach(b => b.onclick = () =>
+      start(name + ' — غير مصنف', { unclassified: '1' }));
+  }
+  showSubjects();
+}
+VIEWS.past = viewPastExams;
+
+/* ---------- premium profile: cover + photo (public: name+photo) ---------- */
+function compressCover(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const LIMIT = 180 * 1024;
+      const widths = [1200, 1000, 840, 680];
+      const qualities = [0.8, 0.65, 0.5, 0.38];
+      let best = '';
+      for (const w of widths) {
+        const h = Math.round(w * 0.42);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+        const sw = w / scale, sh = h / scale;
+        const sx = (img.naturalWidth - sw) / 2, sy = (img.naturalHeight - sh) / 2;
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        for (const q of qualities) {
+          let out = canvas.toDataURL('image/webp', q);
+          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', q);
+          if (!best || out.length < best.length) best = out;
+          if (out.length * 0.75 <= LIMIT) return resolve(out);
+        }
+      }
+      if (best && best.length * 0.75 <= LIMIT * 1.1) return resolve(best);
+      reject(new Error('صورة الغلاف كبيرة أوي حتى بعد الضغط، جرّب صورة أصغر.'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('تعذر قراءة الصورة دي، جرّب صورة تانية.')); };
+    img.src = url;
+  });
+}
+async function viewProfile4() {
+  stopChallengePoll();
+  const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
+  const localPct = s.answered ? Math.round(s.correct / s.answered * 100) : 0;
+  loading('بنحمّل ملفك…');
+  let prof = Object.assign({ name: me.name, bio: '', branch: '', track: '',
+    photo: me.photo || '', cover: '' }, profileCache || {});
+  delete prof.username;
+  try {
+    await window.__sessionTick(true);
+    const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
+    if (d && typeof d === 'object')
+      Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
+  } catch {}
+  if (!prof.name) prof.name = me.name;
+  let photo = safePhoto(prof.photo);
+  let uploadedPhoto = prof.hasUploadedPhoto ? photo : '';
+  let cover = safePhoto(prof.cover);
+  let uploadedCover = prof.hasCover ? cover : '';
+  const points = prof.points !== undefined && prof.points !== null ? prof.points : s.points;
+  const exams = prof.exams !== undefined && prof.exams !== null ? prof.exams : s.exams;
+  const avg = prof.avgScore !== undefined && prof.avgScore !== null ? avgText(prof.avgScore) : fmt(localPct) + '٪';
+  const cs = prof.challengeStats || { wins: 0, losses: 0, draws: 0 };
+  const lammSt = lammState();
+  const lammPlan = lammSt.active ? lammSt.plans[lammSt.active] : null;
+  const lammPct = lammPlan && lammPlan.lessons.length
+    ? Math.round(lammPlan.lessons.filter(l => l.status === 'done').length /
+        lammPlan.lessons.length * 100) : null;
+  const coverHTML = () => cover
+    ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '">'
+    : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
+  main.innerHTML = head('ملفي وإحصائياتي') +
+    '<div class="panel profile-premium">' +
+    '<div class="profile-cover" id="pCoverSlot">' + coverHTML() +
+    '<label class="btn ghost small profile-cover-btn" for="pCover">تغيير الغلاف</label>' +
+    '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
+    '<div class="profile-premium-body">' +
+    '<div id="pAvatarSlot" class="profile-avatar-overlap">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
+    '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
+    (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
+    '<span class="online-line"><i class="online-dot"></i>متصل الآن</span>' +
+    '<span class="profile-badges">' +
+    (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
+    (prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '') + '</span>' +
+    (prof.bio ? '<span class="muted">' + esc(prof.bio) + '</span>' : '') +
+    '<div class="row" style="margin-top:8px">' +
+    '<label class="btn cyan small profile-upload" for="pPhoto">رفع صورة شخصية</label>' +
+    '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
+    (uploadedPhoto ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
+    (uploadedCover ? '<button class="chip" id="pCoverRemove" type="button">حذف الغلاف</button>' : '') +
+    '</div></div></div></div>' +
+    '<div class="panel stat-grid">' +
+    '<div class="statcell"><b>' + fmt(points) + '</b><span>نقطي</span></div>' +
+    '<div class="statcell"><b>' + fmt(exams) + '</b><span>اختبارات</span></div>' +
+    '<div class="statcell"><b>' + avg + '</b><span>متوسط الدرجات</span></div>' +
+    '<div class="statcell"><b>' + fmt(prof.streak || store.get('streak', 0)) + '</b><span>ستريك</span></div>' +
+    '<div class="statcell"><b>' + fmt(cs.wins) + ' / ' + fmt(cs.losses) + '</b><span>فوز / خسارة تحديات</span></div>' +
+    '<div class="statcell"><b>' + fmt(s.answered) + '</b><span>أسئلة مجابة</span></div>' +
+    '<div class="statcell"><b>' + fmt(localPct) + '٪</b><span>نسبة الصح على جهازك</span></div>' +
+    '<div class="statcell"><b>' + fmt(store.get('mistakes', []).length) + '</b><span>أخطاء للمراجعة</span></div>' +
+    '<div class="statcell"><b>' + (lammPct === null ? '—' : fmt(lammPct) + '٪') + '</b><span>لمّ المتراكم' +
+    (lammPlan ? ' (' + esc(lammPlan.subjectName) + ')' : '') + '</span></div></div>' +
+    '<div class="panel"><label class="f">اسم العرض</label>' +
+    '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
+    '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
+    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="مثال: طالب علمي علوم، هدفي طب">' + esc(prof.bio || '') + '</textarea>' +
+    '<label class="f">النظام</label><select class="in" id="pBranch">' +
+    '<option value=""' + (!prof.branch ? ' selected' : '') + '>اختر…</option>' +
+    '<option value="عام"' + (prof.branch === 'عام' ? ' selected' : '') + '>عام</option>' +
+    '<option value="أزهر"' + (prof.branch === 'أزهر' ? ' selected' : '') + '>أزهر</option></select>' +
+    '<label class="f">الشعبة / المسار</label>' +
+    '<input class="in" id="pTrack" maxlength="60" placeholder="مثال: علمي علوم / علمي رياضة / أدبي" value="' + esc(prof.track || '') + '">' +
+    '<div id="pMsg" style="margin-top:10px"></div>' +
+    '<button class="btn" id="pSave">حفظ الملف</button>' +
+    '<p class="muted" style="margin-top:10px">اللي بيظهر للطلاب في التحديات ولوحة الشرف: اسمك وصورتك بس. ' +
+    'اليوزرنيم والـ ID مش بيظهروا لحد — لوحة المطور بس هي اللي تشوفهم.</p>' +
+    '<div class="row"><button class="btn cyan small" data-go="lamm">خطة لمّ المتراكم</button>' +
+    '<button class="btn ghost small" data-go="duel">التحديات المباشرة</button></div>' +
+    '</div></div>';
+  const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
+  const drawAvatar = () => { const slot = $('#pAvatarSlot');
+    if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
+  const drawCover = () => { const slot = $('#pCoverSlot');
+    if (!slot) return;
+    const img = slot.querySelector('.profile-cover-img, .profile-cover-empty');
+    if (img) img.outerHTML = coverHTML(); };
+  $('#pPhoto').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    msg('<p class="muted"><span class="spin"></span> بنجهّز الصورة…</p>');
+    try {
+      photo = await compressPhoto(file); uploadedPhoto = photo; drawAvatar();
+      msg('<div class="okbox">الصورة جاهزة — دوس «حفظ الملف» عشان تتثبت.</div>');
+    } catch (err) { msg(errBox(err)); }
+    e.target.value = '';
+  });
+  $('#pCover').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    msg('<p class="muted"><span class="spin"></span> بنجهّز صورة الغلاف…</p>');
+    try {
+      cover = await compressCover(file); uploadedCover = cover; drawCover();
+      msg('<div class="okbox">الغلاف جاهز — دوس «حفظ الملف» عشان يتثبت.</div>');
+    } catch (err) { msg(errBox(err)); }
+    e.target.value = '';
+  });
+  const rm = $('#pPhotoRemove');
+  if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = ''; drawAvatar();
+    msg('<p class="muted">اتشالت الصورة المرفوعة من المعاينة — دوس حفظ للتثبيت.</p>'); };
+  const rmCover = $('#pCoverRemove');
+  if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = ''; drawCover();
+    msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>'); };
+  $('#pSave').onclick = async () => {
+    const name = $('#pName').value.trim() || me.name;
+    const payload = { tg_id: me.id, anon_id: me.anon || '', name,
+      username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
+      branch: $('#pBranch').value, track: $('#pTrack').value.trim(),
+      photo: uploadedPhoto || '', cover: uploadedCover || '',
+      initData: (tg && tg.initData) || '' };
+    profileCache = { name, bio: payload.bio, branch: payload.branch,
+      track: payload.track, photo: uploadedPhoto || photo, cover: uploadedCover || cover };
+    store.set('profile', profileCache);
+    me.name = name; store.set('name', name);
+    const btn = $('#pSave'); btn.disabled = true;
+    try {
+      await post('/api/profile', payload);
+      msg('<div class="okbox">اتحفظ ملفك على المنصة بنجاح.</div>');
+      logActivity('profile:update', null,
+        { detail: (uploadedPhoto ? 'with-photo' : 'no-photo') + (uploadedCover ? '+cover' : '') });
+    } catch (err) {
+      msg(errBox('اتحفظ على جهازك بس، والسيرفر رفض الحفظ دلوقتي: ' + err.message));
+    } finally { btn.disabled = false; }
+  };
+}
+VIEWS.profile = viewProfile4;
