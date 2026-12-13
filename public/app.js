@@ -2642,6 +2642,13 @@ async function chOnline() {
     main.innerHTML = head('تحدي 1 ضد 1 مباشر',
       'اتحدى طالب متصل دلوقتي — نفس الأسئلة للطرفين، سؤال بسؤال، ومن غير أي نقط: الفائز بيكسب المباراة وبس.') +
       chTabs('online') +
+      '<h3 class="chapter-head">تحديات مفتوحة للكل (' + fmt((d.open||[]).length) + ')</h3>' +
+      ((d.open||[]).length ? d.open.map(room => { const host=room.players[0]; const mine=host.isMe;
+        return '<div class="panel live-card">' + chPlayerRow({name:host.name,photo:host.photo,status:'waiting'},
+        mine ? '<button class="btn small" data-myroom="'+esc(room.code)+'">غرفتي</button>'
+             : '<button class="btn small ch-challenge-btn" data-joinopen="'+esc(room.code)+'">ادخل التحدي</button>') +
+        '<p class="muted">' + chSettingsSummary(room) + ' • ينتهي خلال ' + fmt(Math.ceil(room.expiresInSec/60)) + ' دقيقة</p></div>'; }).join('')
+        : '<div class="panel center"><p class="muted">مفيش تحديات مفتوحة دلوقتي — اعمل واحد من «تحدي جديد» وهيظهر هنا لكل المتصلين.</p></div>') +
       '<div class="panel"><div class="kv"><span>متصلون الآن</span><b>' + fmt(d.count) + ' طالب</b></div>' +
       (d.online.length ? d.online.map(p => chPlayerRow(p,
         '<button class="btn small ch-challenge-btn" data-challenge="' + esc(p.pubId) +
@@ -2651,6 +2658,12 @@ async function chOnline() {
     wireChTabs();
     main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
       chCreateForm({ pubId: b.dataset.challenge, name: b.dataset.name }));
+    main.querySelectorAll('[data-joinopen]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await chJoin(b.dataset.joinopen); chRoom(b.dataset.joinopen, r.room); }
+      catch (e) { alert(e.message); draw().catch(()=>{}); }
+    });
+    main.querySelectorAll('[data-myroom]').forEach(b => b.onclick = () => chRoom(b.dataset.myroom));
   };
   try { await draw(); } catch (e) { main.innerHTML = head('تحدي 1 ضد 1') + errBox(e) + '</div>'; return; }
   chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
@@ -2663,20 +2676,20 @@ async function chCreateForm(target) {
   const form = await chSettingsFormHTML({});
   main.innerHTML = head(target ? 'تحدي ' + esc(target.name) : 'تحدي جديد',
     target ? 'هيوصله بانر «' + esc(me.name) + ' بيتحداك» جوه المنصة، ولو إشعارات البوت مفعّلة هيوصله على البوت كمان. الدعوة سارية 15 دقيقة.'
-           : 'اختار الإعدادات، وبعدين ابعت رابط الدعوة لصاحبك أو خليه تحدي مفتوح لأي طالب.') +
+           : 'اختار المادة والدرس وعدد الأسئلة — التحدي المفتوح هيظهر لكل الطلاب المتصلين وأي حد يدوس «ادخل التحدي» يلعب معاك على طول.') +
     (target ? '' : chTabs('create')) +
     '<div class="panel">' + form.html +
     (target ? '' :
       '<label class="f">نوع التحدي</label><div class="chips" id="chKind">' +
-      '<button type="button" class="chip on" data-kind="link">دعوة برابط لصاحبي</button>' +
-      '<button type="button" class="chip" data-kind="open">تحدي مفتوح لأي طالب</button></div>' +
+      '<button type="button" class="chip" data-kind="link">دعوة برابط لصاحبي</button>' +
+      '<button type="button" class="chip on" data-kind="open">تحدي مفتوح للكل 🌍</button></div>' +
       (channelEnabled
         ? '<label class="ch-check"><input type="checkbox" id="chAnnounce" checked> انشر التحدي المفتوح في قناة المنصة</label>'
         : '<p class="muted" style="margin-top:8px">إعلانات القناة لسه مش مفعّلة من الإدارة.</p>')) +
     '<div id="chErr"></div><button class="btn" id="chCreate">إنشاء غرفة التحدي</button></div></div>';
   if (!target) wireChTabs();
   const read = wireChSettingsForm(form.data, {});
-  let kind = 'link';
+  let kind = 'open';
   const kindBox = $('#chKind');
   if (kindBox) kindBox.addEventListener('click', e => {
     const b = e.target.closest('[data-kind]'); if (!b) return;

@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213h-challenge-stale-fix';
+const VERSION = 'qbank-altare-20261213i-public-lobby';
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -579,9 +579,9 @@ function finalizeChallenge(room) {
       else if (oc === 'draw') u.challengeStats.draws++;
     }
   }
-  if ((room.finishReason === 'declined' || room.finishReason === 'expired') && room.targetPubId) {
+  if (room.finishReason === 'declined' && room.targetPubId) {
     const target = Object.values(runtime.users).find(u => u.pubId === room.targetPubId);
-    if (target) runtime.challengeCooldowns[room.hostId + '>' + target.id] = Date.now() + 5 * 60 * 1000;
+    if (target) runtime.challengeCooldowns[room.hostId + '>' + target.id] = Date.now() + 60 * 1000;
   }
   for (const p of room.players)
     logEvent({ id: p.id, name: p.name, username: p.username || '',
@@ -1252,7 +1252,12 @@ async function api(req, res, url) {
     if (req.method === 'GET' && parts[2] === 'online') {
       if (rl('online', 30)) return;
       const online = onlinePlayers(meUser, now);
-      return json(res, 200, { online, count: online.length + 1,
+      tickAllChallenges(now);
+      const open = Object.values(runtime.challenges)
+        .filter(r => r.status === 'open' && r.isPublic && !r.targetPubId)
+        .sort((a,b)=>b.createdAt-a.createdAt).slice(0,30)
+        .map(r => challengeRoomView(r, now, meUser.id, false));
+      return json(res, 200, { online, open, count: online.length + 1,
         pendingInvite: pendingInviteFor(meUser, now) });
     }
     if (req.method === 'GET' && parts[2] === 'live') {
@@ -1321,8 +1326,9 @@ async function api(req, res, url) {
         targetUser = Object.values(runtime.users).find(u => u.pubId === targetPubId);
         if (!targetUser || targetUser.id === meUser.id)
           return json(res, 400, { error: 'الطالب ده مش متاح للتحدي' });
-        const cd = runtime.challengeCooldowns[meUser.id + '>' + targetUser.id] || 0;
-        if (cd > now) return json(res, 429, { error: 'الطالب رفض أو انتهت دعوتك قبل كده — استنى شوية قبل ما تبعتله تاني' });
+        const isFriend = ensureFriendFields(meUser).friends.includes(targetUser.pubId);
+        const cd = isFriend ? 0 : (runtime.challengeCooldowns[meUser.id + '>' + targetUser.id] || 0);
+        if (cd > now) return json(res, 429, { error: 'الطالب رفض دعوتك من شوية — تقدر تبعتله تاني بعد ' + Math.ceil((cd-now)/1000) + ' ثانية', retryAfterSec: Math.ceil((cd-now)/1000) });
       }
       const created = CH.createRoom({ code: newChallengeCode(), host: challengePlayer(meUser),
         settings, targetPubId, isPublic, now });
