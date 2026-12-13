@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213i-public-lobby';
+const VERSION = 'qbank-altare-20261213j-notifications-maintenance';
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -247,8 +247,18 @@ function fillPastFigs(m) {
 
 /* ---------- runtime state (duels / activity / bans) ---------- */
 const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
-let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {} };
-try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {} }; } catch {}
+const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
+let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
+  notifications: [], broadcasts: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 } } };
+try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
+  notifications: Array.isArray(r.notifications) ? r.notifications : [],
+  broadcasts: Array.isArray(r.broadcasts) ? r.broadcasts : [],
+  settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
+if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
+if (!runtime.settings.maintenance || typeof runtime.settings.maintenance !== 'object')
+  runtime.settings.maintenance = { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 };
+runtime.settings.maintenance.enabled = !!runtime.settings.maintenance.enabled;
+runtime.settings.maintenance.message = String(runtime.settings.maintenance.message || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500);
 let saveTimer = null;
 function saveRuntime() {
   clearTimeout(saveTimer);
@@ -369,7 +379,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
     firstSeen:now, lastSeen:now, logins:0, exams:0, points:0, pomoPoints:0, studyMinutes:0, cycles:0,
     streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
     bio:'', branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
-    displayName:'', tgName:'', friendCode:'', friends:[],
+    displayName:'', tgName:'', friendCode:'', friends:[], notifyBot:true,
     verified:!!verified, banned:false };
   if (u.bio === undefined) u.bio = '';
   if (u.branch === undefined) u.branch = '';
@@ -383,6 +393,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (u.displayName === undefined) u.displayName = '';
   if (u.tgName === undefined) u.tgName = '';
   ensureFriendFields(u);
+  if (u.notifyBot === undefined) u.notifyBot = true;
   if (u.tgPhoto === undefined) u.tgPhoto = '';
   if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
   if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) u.tgPhoto = String(tgPhoto).slice(0, 300);
@@ -561,6 +572,125 @@ function challengePlayer(u) {
   return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب',
     photo: publicPhoto(u), username: u.username || '' };
 }
+
+/* ---------- notifications centre + bot push + maintenance ----------
+   In-platform notifications persist per student in runtime.notifications.
+   Public actor identity is name+photo only. Bot push is best-effort and
+   honest: no BOT_TOKEN / student preference off / no numeric Telegram id /
+   Telegram refusal (e.g. student never started the bot) => in-platform only. */
+const maintenanceState = () => ({
+  enabled: !!(runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.enabled),
+  message: String((runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.message) || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500),
+  updatedAt: (runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.updatedAt) || 0,
+});
+const displayNameOf = (u) => (u && (u.displayName || u.name)) || 'طالب';
+function notificationView(n) {
+  return { id: n.id, type: n.type, title: n.title, body: n.body || '', at: n.at,
+    read: !!n.readAt, actor: n.actor || null, link: n.link || null };
+}
+function unreadNotifications(u) {
+  if (!u) return 0;
+  return runtime.notifications.filter(n => n.userId === u.id && !n.readAt).length;
+}
+function pruneNotifications(userId) {
+  const mine = runtime.notifications.filter(n => n.userId === userId);
+  if (mine.length > 200) {
+    const drop = new Set(mine.slice(0, mine.length - 200).map(n => n.id));
+    runtime.notifications = runtime.notifications.filter(n => !drop.has(n.id));
+  }
+  if (runtime.notifications.length > 30000)
+    runtime.notifications = runtime.notifications.slice(-30000);
+}
+function createNotification(user, opts) {
+  if (!user || !user.id || runtime.bans[user.id]) return null;
+  opts = opts || {};
+  if (opts.dedupeKey) {
+    const old = runtime.notifications.find(n => n.userId === user.id && n.dedupeKey === opts.dedupeKey);
+    if (old) return old;
+  }
+  const actor = opts.actorUser ? { name: displayNameOf(opts.actorUser), photo: publicPhoto(opts.actorUser) }
+    : (opts.actor || null);
+  const n = { id: 'n' + Date.now().toString(36) + crypto.randomBytes(6).toString('base64url'),
+    userId: user.id, type: String(opts.type || 'info').slice(0, 60),
+    title: String(opts.title || 'إشعار جديد').slice(0, 160),
+    body: String(opts.body || '').slice(0, 700), at: Date.now(), readAt: 0,
+    actor, link: opts.link || null, dedupeKey: opts.dedupeKey || '' };
+  runtime.notifications.push(n);
+  pruneNotifications(user.id);
+  saveRuntime();
+  return n;
+}
+async function sendBotMessage(user, text, buttonText, startapp) {
+  if (!user) return { channel: 'none', sent: false, reason: 'no-user' };
+  if (user.notifyBot === false)
+    return { channel: 'in-platform', sent: false, reason: 'bot-off' };
+  if (!process.env.BOT_TOKEN)
+    return { channel: 'in-platform', sent: false, reason: 'no-bot-token' };
+  if (!/^\d{5,20}$/.test(String(user.id || '')))
+    return { channel: 'in-platform', sent: false, reason: 'no-telegram-id' };
+  const url = 'https://t.me/QuestionBank_1bot/Quiz' + (startapp ? '?startapp=' + encodeURIComponent(startapp) : '');
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: user.id, text: String(text || '').slice(0, 3500),
+        reply_markup: { inline_keyboard: [[{ text: buttonText || 'افتح QBank', url }]] } }),
+      signal: AbortSignal.timeout(5000),
+    });
+    const d = await r.json().catch(() => null);
+    if (d && d.ok) return { channel: 'bot', sent: true };
+    return { channel: 'in-platform', sent: false, reason: 'telegram-refused' };
+  } catch { return { channel: 'in-platform', sent: false, reason: 'telegram-unreachable' }; }
+}
+/* Create the in-platform notification first (always persisted), then bot-push
+   when requested. Returns {notification, notify} — notify is honest. */
+async function notifyUser(user, opts) {
+  const n = createNotification(user, opts);
+  if (!n) return { notification: null, notify: { channel: 'none', sent: false } };
+  if (!opts || opts.bot === false)
+    return { notification: n, notify: { channel: 'in-platform', sent: false, reason: 'in-platform-only' } };
+  const text = opts.botText || ((opts.title || 'إشعار جديد') + (opts.body ? '\n' + opts.body : ''));
+  const notify = await sendBotMessage(user, text, opts.buttonText, opts.startapp);
+  return { notification: n, notify };
+}
+function notifyUserLater(user, opts) {
+  /* synchronous callers (finalize/tick): in-platform now, bot push async */
+  const n = createNotification(user, opts);
+  if (n && (!opts || opts.bot !== false)) {
+    const text = opts.botText || ((opts.title || 'إشعار جديد') + (opts.body ? '\n' + opts.body : ''));
+    sendBotMessage(user, text, opts.buttonText, opts.startapp).catch(() => {});
+  }
+  return n;
+}
+async function broadcastToAll({ type, title, body, bot, link, startapp, buttonText }) {
+  const users = Object.values(runtime.users).filter(u => !runtime.bans[u.id]);
+  const batchId = 'b' + Date.now().toString(36) + crypto.randomBytes(4).toString('base64url');
+  let created = 0;
+  for (const u of users) {
+    if (createNotification(u, { type: type || 'broadcast', title, body, link: link || { view: 'notifications' },
+      dedupeKey: batchId })) created++;
+  }
+  let botAttempted = 0, botSent = 0, botSkipped = 0;
+  if (bot) {
+    const text = title + (body ? '\n' + body : '');
+    for (let i = 0; i < users.length; i += 20) {
+      const chunk = users.slice(i, i + 20);
+      const results = await Promise.all(chunk.map(u => sendBotMessage(u, text, buttonText || 'افتح QBank', startapp || '')));
+      for (const r of results) {
+        if (r.sent) { botAttempted++; botSent++; }
+        else if (r.reason === 'telegram-refused' || r.reason === 'telegram-unreachable') botAttempted++;
+        else botSkipped++;
+      }
+      if (i + 20 < users.length) await new Promise(r => setTimeout(r, 700));
+    }
+  }
+  const rec = { id: batchId, type: type || 'broadcast', title, body: body || '', at: Date.now(),
+    recipients: created, bot: !!bot, botAttempted, botSent, botSkipped };
+  runtime.broadcasts.push(rec);
+  if (runtime.broadcasts.length > 200) runtime.broadcasts = runtime.broadcasts.slice(-200);
+  saveRuntime();
+  return rec;
+}
+
 function finalizeChallenge(room) {
   if (!room || room._finalized) return;
   if (!['finished', 'cancelled', 'expired'].includes(room.status)) return;
@@ -583,6 +713,46 @@ function finalizeChallenge(room) {
     const target = Object.values(runtime.users).find(u => u.pubId === room.targetPubId);
     if (target) runtime.challengeCooldowns[room.hostId + '>' + target.id] = Date.now() + 60 * 1000;
   }
+  /* notifications: result to both, decline/cancel/expire to the other side */
+  try {
+    const subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
+    const hostUser = runtime.users[room.hostId];
+    if (room.status === 'finished' && room.players.length === 2) {
+      for (const p of room.players) {
+        const u = runtime.users[p.id]; if (!u) continue;
+        const opp = room.players.find(x => x.id !== p.id);
+        const oc = CH.outcomeFor(entry, p.id, p.pubId);
+        const verdict = oc === 'win' ? 'كسبت التحدي 🏆' : oc === 'loss' ? 'خسرت التحدي' : 'التحدي خلص تعادل';
+        notifyUserLater(u, { type: 'challenge_finished', title: verdict,
+          body: 'ضد ' + (opp ? opp.name : 'منافسك') + ' في ' + subjectName +
+            ' — نتيجتك ' + p.score + ' مقابل ' + (opp ? opp.score : 0) + '.',
+          actorUser: opp ? runtime.users[opp.id] : null,
+          link: { view: 'duel', code: room.code }, dedupeKey: 'ch-result:' + room.code,
+          botText: verdict + ' ضد ' + (opp ? opp.name : 'منافسك') + ' في QBank — ' + subjectName +
+            '، نتيجتك ' + p.score + ' مقابل ' + (opp ? opp.score : 0) + '.',
+          buttonText: 'شوف النتيجة', startapp: 'c_' + room.code });
+      }
+    } else if (room.finishReason === 'declined' && hostUser) {
+      const target = room.targetPubId
+        ? Object.values(runtime.users).find(u => u.pubId === room.targetPubId) : null;
+      notifyUserLater(hostUser, { type: 'challenge_declined',
+        title: (target ? displayNameOf(target) : 'الطالب') + ' رفض التحدي',
+        body: 'دعوة تحدي ' + subjectName + ' اترفضت — تقدر تتحدى طالب تاني أو تعمل تحدي مفتوح للكل.',
+        actorUser: target, link: { view: 'duel' }, dedupeKey: 'ch-declined:' + room.code, bot: false });
+    } else if (room.status === 'expired' && hostUser) {
+      notifyUserLater(hostUser, { type: 'challenge_expired', title: 'انتهت دعوة التحدي',
+        body: 'تحدي ' + subjectName + ' محدش قبله في الوقت المحدد — اعمل تحدي جديد لما تحب.',
+        link: { view: 'duel' }, dedupeKey: 'ch-expired:' + room.code, bot: false });
+    } else if (room.status === 'cancelled') {
+      for (const p of room.players) {
+        if (p.id === room.hostId && room.players.length < 2) continue;
+        const u = runtime.users[p.id]; if (!u) continue;
+        notifyUserLater(u, { type: 'challenge_cancelled', title: 'التحدي اتلغى',
+          body: 'تحدي ' + subjectName + ' اتلغى قبل ما يكمل.',
+          link: { view: 'duel' }, dedupeKey: 'ch-cancelled:' + room.code, bot: false });
+      }
+    }
+  } catch {}
   for (const p of room.players)
     logEvent({ id: p.id, name: p.name, username: p.username || '',
       action: 'challenge:' + (room.status === 'finished' ? 'finish' : room.finishReason || room.status),
@@ -745,33 +915,19 @@ function friendsPayload(meUser, now) {
    Telegram id / Telegram refusal => in-platform banner only. */
 async function notifyChallengeInvite(room, hostUser, targetUser) {
   if (!targetUser) return { channel: 'none', sent: false };
-  if (!process.env.BOT_TOKEN)
-    return { channel: 'in-platform', sent: false, reason: 'no-bot-token' };
-  if (!/^\d{5,20}$/.test(String(targetUser.id || '')))
-    return { channel: 'in-platform', sent: false, reason: 'no-telegram-id' };
-  if (room.botNotifiedAt) return { channel: 'bot', sent: true, already: true };
   const subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
-  const text = (hostUser.displayName || hostUser.name || 'طالب') + ' بيتحداك في QBank — ' +
-    subjectName + (room.lessonName ? ' (' + room.lessonName + ')' : '') + '، ' +
-    room.settings.count + ' أسئلة، ' + room.settings.perQuestionSec +
-    ' ثانية للسؤال. الدعوة سارية 15 دقيقة.';
-  try {
-    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: targetUser.id, text,
-        reply_markup: { inline_keyboard: [[
-          { text: 'قبول التحدي',
-            url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=' + room.code },
-        ]] } }),
-      signal: AbortSignal.timeout(5000),
-    });
-    const d = await r.json().catch(() => null);
-    if (d && d.ok) { room.botNotifiedAt = Date.now(); saveRuntime();
-      return { channel: 'bot', sent: true }; }
-    return { channel: 'in-platform', sent: false, reason: 'telegram-refused' };
-  } catch { return { channel: 'in-platform', sent: false, reason: 'telegram-unreachable' }; }
+  const hostName = displayNameOf(hostUser);
+  const body = subjectName + (room.lessonName ? ' (' + room.lessonName + ')' : '') + ' — ' +
+    room.settings.count + ' أسئلة، ' + room.settings.perQuestionSec + ' ثانية للسؤال. الدعوة سارية 15 دقيقة.';
+  const { notify } = await notifyUser(targetUser, {
+    type: 'challenge_invite', title: hostName + ' بيتحداك في QBank', body,
+    actorUser: hostUser, link: { view: 'duel', code: room.code },
+    dedupeKey: 'ch-invite:' + room.code,
+    botText: hostName + ' بيتحداك في QBank — ' + body,
+    buttonText: 'قبول التحدي', startapp: room.code });
+  if (notify.sent) { room.botNotifiedAt = Date.now(); saveRuntime(); }
+  return notify;
 }
-
 let lastChannelPostByUser = {};
 async function announceChallenge(room, hostUser) {
   const channel = process.env.CHALLENGE_CHANNEL_ID;
@@ -805,6 +961,12 @@ async function announceChallenge(room, hostUser) {
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
   const q = url.searchParams;
+  /* maintenance mode: students get a clear 503; admin + session + health stay up */
+  const maint = maintenanceState();
+  if (maint.enabled && !['/api/health', '/api/maintenance', '/api/session'].includes(url.pathname) &&
+      !url.pathname.startsWith('/api/admin/') && !url.pathname.startsWith('/api/avatar/') &&
+      !url.pathname.startsWith('/api/cover/') && !url.pathname.startsWith('/api/notifications'))
+    return json(res, 503, { error: maint.message, maintenance: true, message: maint.message });
   if (url.pathname === '/api/questions' && rateLimited(req, res, 'questions', 60)) return;
   if (url.pathname.startsWith('/api/models') && rateLimited(req, res, 'models', 60)) return;
   if (url.pathname.startsWith('/api/past-exams') && rateLimited(req, res, 'past-exams', 60)) return;
@@ -825,7 +987,11 @@ async function api(req, res, url) {
       modelsLocked: models().models.filter(m => m.locked).length,
       pastExams: pastExams().exams.length, version: VERSION,
       challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN),
+      maintenance: maintenanceState(),
       botNotify: !!process.env.BOT_TOKEN });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/maintenance') {
+    return json(res, 200, { maintenance: maintenanceState() });
   }
   if (req.method === 'GET' && url.pathname === '/api/subjects') {
     const idx = bankIndex();
@@ -1108,6 +1274,9 @@ async function api(req, res, url) {
       session: canChallenge ? issueSession(u) : null,
       me: { name: u.displayName || u.name, photo: publicPhoto(u),
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
+      maintenance: maintenanceState(),
+      notificationsUnread: unreadNotifications(u),
+      notifyBot: u.notifyBot !== false,
       pendingInvite: canChallenge ? pendingInviteFor(u, Date.now()) : null });
   }
   if (req.method === 'GET' && url.pathname === '/api/online')
@@ -1168,6 +1337,45 @@ async function api(req, res, url) {
 
 
 
+
+  /* ---------- notifications centre (session token required) ---------- */
+  if (parts[1] === 'notifications') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان تشوف إشعاراتك' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    meUser.lastSeen = Date.now();
+    if (rateLimited(req, res, 'notif', 60, meUser.id)) return;
+    if (req.method === 'GET' && !parts[2]) {
+      const limit = clampInt(q.get('limit'), 50, 1, 100);
+      const list = runtime.notifications.filter(n => n.userId === meUser.id)
+        .sort((a, b) => b.at - a.at).slice(0, limit).map(notificationView);
+      return json(res, 200, { notifications: list, unread: unreadNotifications(meUser),
+        notifyBot: meUser.notifyBot !== false, botNotify: !!process.env.BOT_TOKEN,
+        maintenance: maintenanceState() });
+    }
+    if (req.method === 'POST' && parts[2] === 'read') {
+      const body = await readBody(req) || {};
+      const now = Date.now();
+      if (body.all) {
+        for (const n of runtime.notifications)
+          if (n.userId === meUser.id && !n.readAt) n.readAt = now;
+      } else if (body.id) {
+        const n = runtime.notifications.find(x => x.id === String(body.id) && x.userId === meUser.id);
+        if (n && !n.readAt) n.readAt = now;
+      }
+      saveRuntime();
+      return json(res, 200, { ok: true, unread: unreadNotifications(meUser) });
+    }
+    if (req.method === 'POST' && parts[2] === 'prefs') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      if (body.notifyBot !== undefined) meUser.notifyBot = !!body.notifyBot;
+      saveRuntime();
+      return json(res, 200, { ok: true, notifyBot: meUser.notifyBot !== false,
+        botNotify: !!process.env.BOT_TOKEN });
+    }
+    return json(res, 404, { error: 'غير موجود' });
+  }
+
   /* ---------- friends APIs (session token required, name+photo only) ---------- */
   if (parts[1] === 'friends') {
     const meUser = sessionUser(req);
@@ -1204,6 +1412,11 @@ async function api(req, res, url) {
         saveRuntime();
         logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
           action: 'friend:add' });
+        notifyUserLater(other, { type: 'friend_added',
+          title: displayNameOf(meUser) + ' ضافك صديق في QBank',
+          body: 'بقيتوا أصدقاء — تقدر تتحداه مباشرة من قسم أصدقائي.',
+          actorUser: meUser, link: { view: 'friends' },
+          dedupeKey: 'friend:' + meUser.pubId + ':' + other.pubId, bot: false });
       }
       return json(res, 200, { ok: true, already,
         friend: friendView(other, now), ...friendsPayload(meUser, now) });
@@ -1397,6 +1610,21 @@ async function api(req, res, url) {
       saveRuntime();
       logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
         action: 'challenge:accept', meta: { subject: room.settings.subject, detail: room.code } });
+      if (!r.already && room.hostId !== meUser.id) {
+        const hostUser = runtime.users[room.hostId];
+        const subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
+        if (hostUser) await notifyUser(hostUser, {
+          type: room.isPublic ? 'challenge_public_taken' : 'challenge_accepted',
+          title: displayNameOf(meUser) + ' قبل تحديك ⚔️',
+          body: (room.isPublic ? 'تحديك المفتوح للكل اتاخد — ' : 'صاحبك قبل التحدي — ') +
+            subjectName + (room.lessonName ? ' (' + room.lessonName + ')' : '') +
+            '، ادخل الغرفة واضغط جاهز عشان تبدأوا.',
+          actorUser: meUser, link: { view: 'duel', code: room.code },
+          dedupeKey: 'ch-accepted:' + room.code + ':' + meUser.pubId,
+          botText: displayNameOf(meUser) + ' قبل تحديك في QBank — ' + subjectName +
+            '. ادخل الغرفة واضغط جاهز عشان تبدأوا.',
+          buttonText: 'ادخل التحدي', startapp: 'c_' + room.code });
+      }
       return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
     }
     if (req.method === 'POST' && action === 'decline') {
@@ -1763,23 +1991,80 @@ async function api(req, res, url) {
         pomoGroups: Object.values(runtime.pomoGroups).sort((x, y) => y.created - x.created)
           .slice(0, 100).map(g => ({ code: g.code, owner: g.owner,
             participants: g.participants || [], created: g.created })),
-        challenges: Object.values(runtime.challenges)
-          .sort((x, y) => y.createdAt - x.createdAt).slice(0, 100)
-          .map(r => { tickChallenge(r, now); return { code: r.code, status: r.status,
-            finishReason: r.finishReason, subject: r.settings.subject,
-            subjectName: (SUBJECTS[r.settings.subject] || [r.settings.subject])[0],
-            lessonName: r.lessonName || null, count: r.settings.count,
-            perQuestionSec: r.settings.perQuestionSec, isPublic: r.isPublic,
-            createdAt: r.createdAt,
-            players: r.players.map(pl => ({ name: pl.name, username: pl.username || '',
-              id: pl.id, score: pl.score })) }; }),
+        challenges: (() => {
+          tickAllChallenges(now);
+          const byCode = new Map();
+          for (const e of runtime.challengeHistory) {
+            byCode.set(e.code, { code: e.code, status: e.status, finishReason: e.finishReason,
+              subject: e.settings.subject,
+              subjectName: (SUBJECTS[e.settings.subject] || [e.settings.subject])[0],
+              lessonName: null, count: e.settings.count, perQuestionSec: e.settings.perQuestionSec,
+              isPublic: false, targeted: false, createdAt: e.at, finishedAt: e.at,
+              players: e.players.map((pl, i) => { const u = runtime.users[e.playerIds[i]];
+                return { name: pl.name, username: (u && u.username) || '',
+                  id: e.playerIds[i] || '', score: pl.score }; }) });
+          }
+          for (const r of Object.values(runtime.challenges)) {
+            byCode.set(r.code, { code: r.code, status: r.status, finishReason: r.finishReason,
+              subject: r.settings.subject,
+              subjectName: (SUBJECTS[r.settings.subject] || [r.settings.subject])[0],
+              lessonName: r.lessonName || null, count: r.settings.count,
+              perQuestionSec: r.settings.perQuestionSec, isPublic: !!r.isPublic,
+              targeted: !!r.targetPubId, createdAt: r.createdAt, finishedAt: r.finishedAt || null,
+              players: r.players.map(pl => ({ name: pl.name, username: pl.username || '',
+                id: pl.id, score: pl.score })) });
+          }
+          return [...byCode.values()]
+            .sort((x, y) => (y.finishedAt || y.createdAt || 0) - (x.finishedAt || x.createdAt || 0))
+            .slice(0, 300);
+        })(),
         challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN),
         note: 'مجموعات تيليجرام الخارجية مش ظاهرة للمنصة؛ اللي ظاهر هنا غرف التحدي وقائمة الانتظار وجلسات بومودورو داخل المنصة بس.' };
       return json(res, 200, { users, totalUsers: stats.totalUsers, todayUsers: stats.todayUsers,
         online: stats.online, waiting: stats.waiting,
         signatureChecked: !!process.env.BOT_TOKEN, allowlist: !!process.env.ADMIN_TELEGRAM_ID,
         recent: runtime.activity.slice(-200).reverse(), bans: Object.keys(runtime.bans),
+        maintenance: maintenanceState(), botNotify: !!process.env.BOT_TOKEN,
+        broadcasts: runtime.broadcasts.slice(-30).reverse(),
         duels: Object.keys(runtime.duels).length, stats, charts, groups });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/maintenance') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const msg = String(body.message || '').trim().slice(0, 500);
+      runtime.settings.maintenance = { enabled: !!body.enabled,
+        message: msg || DEFAULT_MAINTENANCE_MESSAGE, updatedAt: Date.now() };
+      saveRuntime();
+      logEvent({ id: '', name: 'admin', action: body.enabled ? 'admin:maintenance-on' : 'admin:maintenance-off',
+        meta: { detail: runtime.settings.maintenance.message.slice(0, 120) } });
+      return json(res, 200, { ok: true, maintenance: maintenanceState() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/broadcast') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const title = String(body.title || '').trim().slice(0, 160);
+      const text = String(body.body || '').trim().slice(0, 700);
+      if (!title) return json(res, 400, { error: 'اكتب عنوان الإشعار' });
+      const rec = await broadcastToAll({ type: 'broadcast', title, body: text,
+        bot: body.bot !== false, link: { view: 'notifications' }, buttonText: 'افتح QBank' });
+      logEvent({ id: '', name: 'admin', action: 'admin:broadcast',
+        meta: { detail: title.slice(0, 120), total: String(rec.recipients) } });
+      return json(res, 200, { ok: true, broadcast: rec, botNotify: !!process.env.BOT_TOKEN });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/announce-content') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const KINDS = { questions: ['أسئلة جديدة في البنك 📚', 'quiz'],
+        models: ['نماذج استرشادية جديدة 📝', 'models'],
+        past: ['امتحانات سنين سابقة جديدة 🗂️', 'past'],
+        books: ['كتب جديدة في المكتبة 📖', 'books'],
+        summaries: ['ملخصات جديدة ✨', 'summaries'] };
+      const kind = KINDS[String(body.kind || '')] ? String(body.kind) : 'questions';
+      const title = String(body.title || '').trim().slice(0, 160) || KINDS[kind][0];
+      const text = String(body.body || '').trim().slice(0, 700) ||
+        'ضفنا محتوى جديد في QBank — ادخل شوفه وحل دلوقتي.';
+      const rec = await broadcastToAll({ type: 'content_' + kind, title, body: text,
+        bot: body.bot !== false, link: { view: KINDS[kind][1] }, buttonText: 'شوف الجديد' });
+      logEvent({ id: '', name: 'admin', action: 'admin:announce-content',
+        meta: { detail: kind + ': ' + title.slice(0, 100), total: String(rec.recipients) } });
+      return json(res, 200, { ok: true, broadcast: rec, botNotify: !!process.env.BOT_TOKEN });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/delete-user') {
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
@@ -1789,6 +2074,7 @@ async function api(req, res, url) {
       if (gone && gone.pubId) for (const u of Object.values(runtime.users))
         if (Array.isArray(u.friends)) u.friends = u.friends.filter(x => x !== gone.pubId);
       runtime.activity = runtime.activity.filter(ev => ev.tg_id !== id && ev.id !== id);
+      runtime.notifications = runtime.notifications.filter(n => n.userId !== id);
       saveRuntime();
       logEvent({ id: '', name: 'admin', action: 'admin:delete-user',
         meta: { detail: id + (gone ? ' ' + gone.name : '') } });

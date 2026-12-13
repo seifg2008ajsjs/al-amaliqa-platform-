@@ -1126,6 +1126,7 @@ window.__sessionTick = function (heartbeat) {
         store.set('friendCode', d.me.friendCode);
         store.set('friendLink', d.me.friendLink || ''); }
       if (window.__onPendingInvite) window.__onPendingInvite(d && d.pendingInvite);
+      if (window.__onSessionData) window.__onSessionData(d);
       return d;
     }).catch(() => null);
 };
@@ -1837,6 +1838,8 @@ function actionLabel(ev) {
 }
 function viewAdmin3() {
   let pin = '', data = null, filter = 'all', sort = 'last', query = '', selectedId = null;
+  let chFilter = 'all', maintDraft = null, bcTitle = '', bcBody = '', bcBot = true;
+  let contentKind = 'questions', contentTitle = '', contentBody = '', contentBot = true, adminNotice = '';
   let autoTimer = null;
   main.innerHTML = head('لوحة المطور', 'لصاحب المنصة فقط: إحصائيات ورسوم ونشاط مباشر وكل من دخل المنصة.') +
     '<div class="panel"><label class="f">رقم PIN الخاص بالمطور</label>' +
@@ -1940,6 +1943,43 @@ function viewAdmin3() {
         'تنبيه: توقيع تليجرام غير موثق بعد — ضع BOT_TOKEN في أسرار الخادم للتحقق الكامل.') +
       (d.allowlist ? ' قائمة السماح مفعلة: اللوحة لمعرفك فقط.' :
         ' ضع ADMIN_TELEGRAM_ID في الأسرار لقصر اللوحة على معرفك.') + '</p></div>' +
+
+
+      '<div class="panel"><h3 class="admin-h">التحكم والإشعارات</h3>' +
+      (adminNotice ? '<div class="okbox">' + esc(adminNotice) + '</div>' : '') +
+      '<div class="admin-control-grid"><div>' +
+      '<h4 class="admin-sub">وضع الصيانة</h4>' +
+      '<div class="switch-row"><span>' + ((d.maintenance && d.maintenance.enabled)
+        ? 'الصيانة شغالة — الطلاب شايفين شاشة الصيانة' : 'الصيانة مقفولة — المنصة شغالة للطلاب') +
+      '</span><input type="checkbox" id="aMaintOn"' +
+      (((maintDraft ? maintDraft.enabled : (d.maintenance && d.maintenance.enabled))) ? ' checked' : '') + '></div>' +
+      '<label class="f">رسالة الصيانة للطلاب</label>' +
+      '<textarea class="in" id="aMaintMsg" rows="3" maxlength="500">' +
+      esc(maintDraft ? maintDraft.message : ((d.maintenance && d.maintenance.message) || '')) + '</textarea>' +
+      '<button class="btn small" id="aMaintSave" style="margin-top:10px">حفظ وضع الصيانة</button>' +
+      '<p class="muted" style="margin-top:8px">انت تقدر تدخل لوحة المطور عادي بـ 3 دوسات على اللوجو والـ PIN حتى والصيانة شغالة.</p></div>' +
+      '<div><h4 class="admin-sub">بث إشعار لكل الطلاب</h4>' +
+      '<label class="f">العنوان</label><input class="in" id="aBcTitle" maxlength="160" value="' + esc(bcTitle) + '" placeholder="مثال: مراجعة ليلة الامتحان نزلت">' +
+      '<label class="f">نص الإشعار</label><textarea class="in" id="aBcBody" rows="3" maxlength="700" placeholder="اكتب اللي عايز توصله للطلاب…">' + esc(bcBody) + '</textarea>' +
+      '<div class="switch-row"><span>إرسال على البوت كمان' + (d.botNotify ? '' : ' (BOT_TOKEN مش متعين — جوه المنصة بس)') +
+      '</span><input type="checkbox" id="aBcBot"' + (bcBot ? ' checked' : '') + '></div>' +
+      '<button class="btn cyan small" id="aBcSend" style="margin-top:10px">ابعت البث</button></div></div>' +
+      '<h4 class="admin-sub" style="margin-top:16px">إعلان محتوى جديد</h4>' +
+      '<div class="row"><div><label class="f">نوع المحتوى</label><select class="in" id="aContentKind">' +
+      [['questions','أسئلة جديدة'],['models','نماذج استرشادية'],['past','امتحانات سنين سابقة'],['books','كتب'],['summaries','ملخصات']]
+        .map(o => '<option value="' + o[0] + '"' + (contentKind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+      '</select></div><div><label class="f">عنوان (اختياري)</label>' +
+      '<input class="in" id="aContentTitle" maxlength="160" value="' + esc(contentTitle) + '" placeholder="سيبه فاضي للعنوان الجاهز"></div></div>' +
+      '<label class="f">تفاصيل (اختياري)</label><textarea class="in" id="aContentBody" rows="2" maxlength="700" placeholder="مثال: ضفنا 11 امتحان كيمياء سنين سابقة بالإجابات">' + esc(contentBody) + '</textarea>' +
+      '<div class="switch-row"><span>إرسال على البوت كمان</span><input type="checkbox" id="aContentBot"' + (contentBot ? ' checked' : '') + '></div>' +
+      '<button class="btn small" id="aContentSend" style="margin-top:10px">أعلن عن المحتوى الجديد</button>' +
+      ((d.broadcasts && d.broadcasts.length)
+        ? '<h4 class="admin-sub" style="margin-top:16px">آخر البثوث</h4>' + d.broadcasts.slice(0, 5).map(b =>
+          '<div class="kv"><span>' + esc(b.title) + '</span><b>' + fmt(b.recipients) + ' طالب' +
+          (b.bot ? ' • بوت: ' + fmt(b.botSent) + '/' + fmt(b.botAttempted) : '') +
+          ' • ' + fmtDate(b.at) + '</b></div>').join('')
+        : '') +
+      '</div>' +
 
       '<div class="admin-stats">' +
       statCard('إجمالي الداخلين', st.totalUsers) +
@@ -2056,21 +2096,34 @@ function viewAdmin3() {
     const chs = groups.challenges || [];
     const chLive = chs.filter(r => r.status === 'playing').length;
     const chOpen = chs.filter(r => r.status === 'open' || r.status === 'ready').length;
+    const chDone = chs.filter(r => ['finished','cancelled','expired'].includes(r.status)).length;
+    const chShown = chs.filter(r => chFilter === 'all' ? true
+      : chFilter === 'live' ? r.status === 'playing'
+      : chFilter === 'waiting' ? ['open','ready'].includes(r.status)
+      : ['finished','cancelled','expired'].includes(r.status));
+    const chStatusAr = (r) => r.status === 'playing' ? 'مباشر دلوقتي'
+      : r.status === 'open' ? 'مفتوح / منتظر' : r.status === 'ready' ? 'استعداد'
+      : r.status === 'finished' ? 'خلص' : r.status === 'expired' ? 'انتهت دعوته' : 'اتلغى';
     const people = v => Array.isArray(v) ? v.map(x => esc(typeof x === 'object' ? (x.name || x.id || '') : x)).join('، ')
       : fmt(v);
     return '<div class="panel"><h3 class="admin-h">التحديات المباشرة</h3>' +
       '<div class="kv"><span>مباشر الآن</span><b>' + fmt(chLive) + '</b></div>' +
       '<div class="kv"><span>مفتوحة / استعداد</span><b>' + fmt(chOpen) + '</b></div>' +
+      '<div class="kv"><span>خلصت / اتلغت / انتهت</span><b>' + fmt(chDone) + '</b></div>' +
       '<div class="kv"><span>إعلانات القناة</span><b>' + (groups.challengeChannel ? 'مفعّلة' : 'مقفولة (CHALLENGE_CHANNEL_ID مش متعين)') + '</b></div>' +
-      (chs.length ? chs.slice(0, 30).map(r => '<div class="kv"><span style="direction:ltr">' + esc(r.code) + '</span>' +
+      '<div class="chips" style="margin:10px 0">' +
+      [['all','كل التحديات'],['live','مباشر'],['waiting','منتظر'],['done','خلصت']].map(f =>
+        '<button class="chip' + (chFilter === f[0] ? ' on' : '') + '" data-chfilter="' + f[0] + '">' + f[1] + '</button>').join('') +
+      '</div>' +
+      (chShown.length ? chShown.slice(0, 100).map(r => '<div class="kv"><span style="direction:ltr">' + esc(r.code) + '</span>' +
         '<b>' + esc(r.subjectName || r.subject) + (r.lessonName ? ' — ' + esc(r.lessonName) : '') +
-        ' • ' + esc(r.status) + (r.finishReason ? '/' + esc(r.finishReason) : '') + ' • ' +
+        ' • ' + esc(chStatusAr(r)) + (r.isPublic ? ' • مفتوح للكل' : r.targeted ? ' • موجه' : '') + ' • ' +
         r.players.map(pl => esc(pl.name) + (pl.username ? ' (@' + esc(pl.username) + ')' : '') +
           ' [' + esc(pl.id) + '] ' + fmt(pl.score)).join(' ضد ') +
         (['open','ready','playing'].includes(r.status)
           ? ' <button class="chip" data-chcancel="' + esc(r.code) + '">إلغاء الغرفة</button>' : '') +
         '</b></div>').join('')
-        : '<p class="muted">مفيش تحديات مباشرة لسه.</p>') + '</div>' +
+        : '<p class="muted">مفيش تحديات في الفلتر ده.</p>') + '</div>' +
       '<div class="panel"><h3 class="admin-h">الغرف والمجموعات داخل المنصة</h3>' +
       '<h4 class="admin-sub">غرف تحدي نشطة (' + fmt(rooms.length) + ')</h4>' +
       (rooms.length ? rooms.map(r => '<div class="kv"><span style="direction:ltr">' + esc(r.code || '—') + '</span>' +
@@ -2092,13 +2145,70 @@ function viewAdmin3() {
       '</p></div>';
   }
   function wire() {
+    const maintOn = $('#aMaintOn'), maintMsg = $('#aMaintMsg');
+    const syncMaintDraft = () => { maintDraft = { enabled: !!(maintOn && maintOn.checked),
+      message: maintMsg ? maintMsg.value : '' }; };
+    if (maintOn) maintOn.onchange = syncMaintDraft;
+    if (maintMsg) maintMsg.oninput = syncMaintDraft;
+    const maintSave = $('#aMaintSave');
+    if (maintSave) maintSave.onclick = async () => {
+      syncMaintDraft();
+      if (maintDraft.enabled && !confirm('تشغّل وضع الصيانة؟ الطلاب هيشوفوا شاشة الصيانة ومش هيقدروا يستخدموا المنصة لحد ما تقفله.')) return;
+      maintSave.disabled = true;
+      try {
+        const d = await post('/api/admin/maintenance', maintDraft, headers());
+        adminNotice = d.maintenance.enabled ? 'وضع الصيانة اشتغل — الطلاب شايفين رسالة الصيانة.' : 'وضع الصيانة اتقفل — المنصة رجعت للطلاب.';
+        maintDraft = null;
+        if (window.__onMaintenance) window.__onMaintenance(d.maintenance);
+        await load(false);
+      } catch (e) { maintSave.disabled = false; $('#aErr').innerHTML = errBox(e); }
+    };
+    const bcT = $('#aBcTitle'), bcB = $('#aBcBody'), bcBotEl = $('#aBcBot');
+    if (bcT) bcT.oninput = () => { bcTitle = bcT.value; };
+    if (bcB) bcB.oninput = () => { bcBody = bcB.value; };
+    if (bcBotEl) bcBotEl.onchange = () => { bcBot = bcBotEl.checked; };
+    const bcSend = $('#aBcSend');
+    if (bcSend) bcSend.onclick = async () => {
+      bcTitle = bcT.value.trim(); bcBody = bcB.value.trim(); bcBot = bcBotEl.checked;
+      if (!bcTitle) { $('#aErr').innerHTML = errBox('اكتب عنوان الإشعار الأول'); return; }
+      if (!confirm('تبعت البث ده لكل الطلاب' + (bcBot ? ' جوه المنصة وعلى البوت؟' : ' جوه المنصة بس؟'))) return;
+      bcSend.disabled = true; bcSend.textContent = 'بيتبعت…';
+      try {
+        const d = await post('/api/admin/broadcast', { title: bcTitle, body: bcBody, bot: bcBot }, headers());
+        adminNotice = 'البث وصل جوه المنصة لـ ' + fmt(d.broadcast.recipients) + ' طالب' +
+          (bcBot ? (d.botNotify ? '، وعلى البوت اتبعت ' + fmt(d.broadcast.botSent) + ' من ' + fmt(d.broadcast.botAttempted) + ' محاولة (اللي مبدأش البوت مش هيوصله).'
+            : '، وإشعار البوت مش مفعّل لأن BOT_TOKEN مش متعين.') : '.');
+        bcTitle = ''; bcBody = '';
+        await load(false);
+      } catch (e) { bcSend.disabled = false; bcSend.textContent = 'ابعت البث'; $('#aErr').innerHTML = errBox(e); }
+    };
+    const cKind = $('#aContentKind'), cT = $('#aContentTitle'), cB = $('#aContentBody'), cBotEl = $('#aContentBot');
+    if (cKind) cKind.onchange = () => { contentKind = cKind.value; };
+    if (cT) cT.oninput = () => { contentTitle = cT.value; };
+    if (cB) cB.oninput = () => { contentBody = cB.value; };
+    if (cBotEl) cBotEl.onchange = () => { contentBot = cBotEl.checked; };
+    const cSend = $('#aContentSend');
+    if (cSend) cSend.onclick = async () => {
+      contentKind = cKind.value; contentTitle = cT.value.trim(); contentBody = cB.value.trim(); contentBot = cBotEl.checked;
+      if (!confirm('تعلن عن المحتوى الجديد لكل الطلاب؟')) return;
+      cSend.disabled = true; cSend.textContent = 'بيتبعت…';
+      try {
+        const d = await post('/api/admin/announce-content',
+          { kind: contentKind, title: contentTitle, body: contentBody, bot: contentBot }, headers());
+        adminNotice = 'إعلان المحتوى وصل جوه المنصة لـ ' + fmt(d.broadcast.recipients) + ' طالب' +
+          (contentBot && d.botNotify ? '، وعلى البوت اتبعت ' + fmt(d.broadcast.botSent) + '.' : '.');
+        contentTitle = ''; contentBody = '';
+        await load(false);
+      } catch (e) { cSend.disabled = false; cSend.textContent = 'أعلن عن المحتوى الجديد'; $('#aErr').innerHTML = errBox(e); }
+    };
+    main.querySelectorAll('[data-chfilter]').forEach(b => b.onclick = () => { chFilter = b.dataset.chfilter; draw(); });
     const refresh = $('#aRefresh'); if (refresh) refresh.onclick = () => load(false);
     const auto = $('#aAuto');
     if (auto) auto.onclick = () => {
       if (autoTimer) { stopAuto(); draw(); return; }
       autoTimer = setInterval(() => {
         if (current !== 'admin' || !$('#aBody')) return stopAuto();
-        if (document.activeElement && document.activeElement.id === 'aSearch3') return;
+        if (document.activeElement && ['aSearch3','aMaintMsg','aBcTitle','aBcBody','aContentTitle','aContentBody'].includes(document.activeElement.id)) return;
         load(true);
       }, 15000);
       draw();
@@ -4574,3 +4684,135 @@ function openCropEditor(source, kind) {
     };
   });
 }
+
+/* ================= v20261213j: notifications centre + maintenance =================
+   Bell + unread badge in the header, persisted per-student notifications,
+   bot-push preference, and a maintenance screen for students. The developer
+   panel stays reachable during maintenance via 3 logo taps + PIN. */
+let maintenanceOn = false, maintenanceMsg = '', maintenanceShown = false;
+function updateNotifBadge(n) {
+  const badge = document.getElementById('notifBadge');
+  if (!badge) return;
+  const count = Math.max(0, +n || 0);
+  badge.hidden = count === 0;
+  badge.textContent = count > 99 ? '99+' : fmt(count);
+}
+function showMaintenance() {
+  maintenanceShown = true;
+  current = 'maintenance';
+  stopChallengePoll();
+  const banner = document.getElementById('inviteBanner');
+  if (banner) banner.remove();
+  main.innerHTML = '<div class="panel maintenance-box"><div class="maint-ic">🛠️</div>' +
+    '<h2 class="title">المنصة في صيانة</h2>' +
+    '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
+    '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
+}
+window.__onMaintenance = function (m) {
+  if (!m) return;
+  const was = maintenanceOn;
+  maintenanceOn = !!m.enabled;
+  maintenanceMsg = m.message || '';
+  if (maintenanceOn && current !== 'admin') showMaintenance();
+  else if (!maintenanceOn && (maintenanceShown || was) && current !== 'admin') {
+    maintenanceShown = false;
+    go('home');
+  }
+};
+window.__onSessionData = function (d) {
+  if (!d) return;
+  if (typeof d.notificationsUnread === 'number') updateNotifBadge(d.notificationsUnread);
+  if (d.maintenance) window.__onMaintenance(d.maintenance);
+};
+const goBeforeMaintenance = go;
+go = function (view, arg) {
+  if (maintenanceOn && view !== 'admin') { showMaintenance(); return; }
+  if (view !== 'maintenance') maintenanceShown = false;
+  goBeforeMaintenance(view, arg);
+};
+function notifTime(at) {
+  const diff = Date.now() - (+at || 0);
+  if (diff < 60000) return 'دلوقتي';
+  if (diff < 3600000) return 'من ' + fmt(Math.floor(diff / 60000)) + ' دقيقة';
+  if (diff < 86400000) return 'من ' + fmt(Math.floor(diff / 3600000)) + ' ساعة';
+  try { return new Date(at).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }); }
+  catch { return ''; }
+}
+async function viewNotifications() {
+  stopChallengePoll();
+  loading('بنحمّل إشعاراتك…');
+  let data;
+  try {
+    if (window.__sessionTick) await window.__sessionTick(true);
+    data = await api('/api/notifications?limit=80');
+  } catch (e) {
+    main.innerHTML = head('الإشعارات') + errBox(e) +
+      '<a class="btn cyan" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">افتح المنصة من البوت</a></div>';
+    return;
+  }
+  updateNotifBadge(data.unread);
+  const draw = () => {
+    main.innerHTML = head('الإشعارات',
+      'دعوات التحدي ونتايجه والأصدقاء والمحتوى الجديد وبث الإدارة — كلها هنا.') +
+      '<div class="panel"><div class="switch-row"><span>إشعارات البوت على تيليجرام' +
+      (data.botNotify ? ' — توصلك حتى والمنصة مقفولة' : ' — مش مفعّلة من الإدارة دلوقتي، الإشعارات جوه المنصة بس') +
+      '</span><input type="checkbox" id="notifBotPref"' + (data.notifyBot ? ' checked' : '') + '></div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn ghost small" id="notifReadAll" style="margin:0">علّم الكل كمقروء</button>' +
+      '<button class="btn ghost small" id="notifRefresh" style="margin:0">تحديث</button></div>' +
+      '<div id="notifErr"></div></div>' +
+      (data.notifications.length ? data.notifications.map(n =>
+        '<button class="notif-row' + (n.read ? '' : ' unread') + '" data-notif="' + esc(n.id) + '">' +
+        (n.actor ? avatarHTML(n.actor.photo, n.actor.name, 'avatar-md')
+          : '<span class="avatar avatar-md"><span>🔔</span></span>') +
+        '<span class="notif-main"><b>' + esc(n.title) + '</b>' +
+        (n.body ? '<p>' + esc(n.body) + '</p>' : '') + '</span>' +
+        (n.read ? '' : '<span class="notif-dot"></span>') +
+        '<span class="notif-time">' + esc(notifTime(n.at)) + '</span></button>').join('')
+        : '<div class="panel center"><p class="muted">مفيش إشعارات لسه — لما حد يتحداك أو ينزل محتوى جديد هتلاقيه هنا.</p></div>') +
+      '</div>';
+    const pref = $('#notifBotPref');
+    if (pref) pref.onchange = async () => {
+      try {
+        const d = await post('/api/notifications/prefs', { notifyBot: pref.checked });
+        data.notifyBot = d.notifyBot;
+      } catch (e) { pref.checked = !pref.checked; $('#notifErr').innerHTML = errBox(e); }
+    };
+    const readAll = $('#notifReadAll');
+    if (readAll) readAll.onclick = async () => {
+      try {
+        const d = await post('/api/notifications/read', { all: true });
+        data.notifications.forEach(n => { n.read = true; });
+        data.unread = d.unread; updateNotifBadge(d.unread); draw();
+      } catch (e) { $('#notifErr').innerHTML = errBox(e); }
+    };
+    const refresh = $('#notifRefresh');
+    if (refresh) refresh.onclick = () => viewNotifications();
+    main.querySelectorAll('[data-notif]').forEach(b => b.onclick = async () => {
+      const n = data.notifications.find(x => x.id === b.dataset.notif);
+      if (!n) return;
+      if (!n.read) {
+        n.read = true;
+        try {
+          const d = await post('/api/notifications/read', { id: n.id });
+          data.unread = d.unread; updateNotifBadge(d.unread);
+        } catch {}
+      }
+      const link = n.link || {};
+      if (link.view === 'duel' && link.code) {
+        go('duel');
+        try { const d = await api('/api/challenge/' + encodeURIComponent(link.code)); chRoom(link.code, d.room); }
+        catch { viewChallengeTab('online'); }
+      } else if (link.view && VIEWS[link.view]) go(link.view);
+      else draw();
+    });
+  };
+  draw();
+}
+VIEWS.notifications = viewNotifications;
+(function initNotifications() {
+  const btn = document.getElementById('notifBtn');
+  if (btn) btn.addEventListener('click', () => go('notifications'));
+  api('/api/maintenance').then(d => {
+    if (d && d.maintenance) window.__onMaintenance(d.maintenance);
+  }).catch(() => {});
+})();
