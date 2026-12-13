@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213k-section-locks';
+const VERSION = 'qbank-altare-20261213l-cleanq-profiles-chat';
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -249,11 +249,13 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
   broadcasts: Array.isArray(r.broadcasts) ? r.broadcasts : [],
+  chats: (r.chats && typeof r.chats === 'object' && !Array.isArray(r.chats)) ? r.chats : {},
+  chatReports: Array.isArray(r.chatReports) ? r.chatReports : [],
   settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
 if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
 if (!runtime.settings.maintenance || typeof runtime.settings.maintenance !== 'object')
@@ -347,7 +349,9 @@ function duelView(d) {
   const view = { code: d.code, subject: d.subject, count: d.questions.length,
     timer: d.timer || { totalSec: 0, perQuestionSec: 0 },
     status: finished ? 'finished' : (d.players.length < 2 ? 'waiting' : 'playing'),
-    players: d.players.map(p => ({ name: (p.id && runtime.users[p.id] &&
+    players: d.players.map(p => ({ pubId: (p.id && runtime.users[p.id])
+        ? ensurePub(runtime.users[p.id]).pubId : null,
+      name: (p.id && runtime.users[p.id] &&
         (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
       answered: Array.isArray(p.answers),
       photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '',
@@ -390,7 +394,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
     firstSeen:now, lastSeen:now, logins:0, exams:0, points:0, pomoPoints:0, studyMinutes:0, cycles:0,
     streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
     bio:'', branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
-    displayName:'', tgName:'', friendCode:'', friends:[], notifyBot:true,
+    displayName:'', tgName:'', friendCode:'', friends:[], notifyBot:true, acceptMessages:false, blockedPubs:[],
     verified:!!verified, banned:false };
   if (u.bio === undefined) u.bio = '';
   if (u.branch === undefined) u.branch = '';
@@ -405,6 +409,8 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (u.tgName === undefined) u.tgName = '';
   ensureFriendFields(u);
   if (u.notifyBot === undefined) u.notifyBot = true;
+  if (u.acceptMessages === undefined) u.acceptMessages = false; /* opt-in chat: OFF by default */
+  if (!Array.isArray(u.blockedPubs)) u.blockedPubs = [];
   if (u.tgPhoto === undefined) u.tgPhoto = '';
   if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
   if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) u.tgPhoto = String(tgPhoto).slice(0, 300);
@@ -652,7 +658,7 @@ function createNotification(user, opts) {
     const old = runtime.notifications.find(n => n.userId === user.id && n.dedupeKey === opts.dedupeKey);
     if (old) return old;
   }
-  const actor = opts.actorUser ? { name: displayNameOf(opts.actorUser), photo: publicPhoto(opts.actorUser) }
+  const actor = opts.actorUser ? { pubId: ensurePub(opts.actorUser).pubId, name: displayNameOf(opts.actorUser), photo: publicPhoto(opts.actorUser) }
     : (opts.actor || null);
   const n = { id: 'n' + Date.now().toString(36) + crypto.randomBytes(6).toString('base64url'),
     userId: user.id, type: String(opts.type || 'info').slice(0, 60),
@@ -892,7 +898,7 @@ function pendingInviteFor(u, now) {
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!room) return null;
   const host = room.players[0];
-  return { code: room.code, host: { name: host.name, photo: host.photo },
+  return { code: room.code, host: { pubId: host.pubId || null, name: host.name, photo: host.photo },
     settings: room.settings, subjectName: (SUBJECTS[room.settings.subject] || [''])[0],
     lessonName: room.lessonName || null,
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)) };
@@ -955,6 +961,85 @@ function friendsPayload(meUser, now) {
     friends, count: friends.length,
     botNotify: !!process.env.BOT_TOKEN };
 }
+
+/* ---------- public profiles + opt-in chat ----------
+   Public identity is the opaque pubId only: name/photo/cover/bio/branch/
+   stats. Username/Telegram ID never leave the server except to the
+   developer dashboard. Chat rule (exact): a student can message another
+   only if they are friends OR the recipient enabled «استقبال الرسائل»
+   (default OFF). Blocking overrides both, silently. */
+function ensureChatFields(u) {
+  if (!u) return u;
+  ensurePub(u); ensureFriendFields(u);
+  if (u.acceptMessages === undefined) u.acceptMessages = false;
+  if (!Array.isArray(u.blockedPubs)) u.blockedPubs = [];
+  u.blockedPubs = [...new Set(u.blockedPubs.map(x => String(x).slice(0, 32))
+    .filter(x => x && x !== u.pubId))].slice(0, 200);
+  return u;
+}
+const userByPub = (pub) => Object.values(runtime.users)
+  .find(u => u.pubId === String(pub || '').slice(0, 32)) || null;
+const areFriends = (a, b) => !!(a && b && ensureFriendFields(a).friends.includes(ensurePub(b).pubId));
+const blockedBetween = (a, b) => !!(a && b &&
+  (ensureChatFields(a).blockedPubs.includes(ensurePub(b).pubId) ||
+   ensureChatFields(b).blockedPubs.includes(ensurePub(a).pubId)));
+function canChatWith(meUser, other) {
+  if (!meUser || !other || meUser.id === other.id) return false;
+  if (runtime.bans[meUser.id] || runtime.bans[other.id]) return false;
+  if (blockedBetween(meUser, other)) return false;
+  return areFriends(meUser, other) || ensureChatFields(other).acceptMessages === true;
+}
+function publicProfileView(u, meUser, now) {
+  ensureChatFields(u);
+  const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
+  const isMe = !!(meUser && meUser.id === u.id);
+  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+    photo: publicPhoto(u), cover: publicCover(u),
+    bio: u.bio || '', branch: u.branch || '', track: u.track || '',
+    title: u.activeTitle || '', online: u.lastSeen > (now || Date.now()) - 75000,
+    acceptMessages: u.acceptMessages === true,
+    isMe, isFriend: !isMe && areFriends(meUser, u),
+    blockedByMe: !!(meUser && !isMe &&
+      ensureChatFields(meUser).blockedPubs.includes(u.pubId)),
+    canChat: !isMe && canChatWith(meUser, u),
+    stats: { points: (u.points || 0) + (u.pomoPoints || 0),
+      quizzes: u.exams || 0, avgScore: avgScoreOf(u),
+      wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0 },
+    challengeStats: { wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0 } };
+}
+const chatKeyOf = (a, b) => [ensurePub(a).pubId, ensurePub(b).pubId].sort().join('|');
+function chatConv(meUser, other, create) {
+  const key = chatKeyOf(meUser, other);
+  let conv = runtime.chats[key];
+  if (!conv && create) {
+    conv = runtime.chats[key] = { key, pubs: key.split('|'),
+      messages: [], updatedAt: Date.now() };
+  }
+  if (conv && !Array.isArray(conv.messages)) conv.messages = [];
+  return conv || null;
+}
+const chatMessageView = (m, meUser) => ({ id: m.id,
+  mine: m.fromPub === ensurePub(meUser).pubId,
+  text: m.text, at: m.at, read: !!m.readAt });
+function chatUnreadFor(meUser) {
+  ensurePub(meUser);
+  let n = 0;
+  for (const conv of Object.values(runtime.chats)) {
+    if (!conv || !Array.isArray(conv.pubs) || !conv.pubs.includes(meUser.pubId)) continue;
+    for (const m of conv.messages || [])
+      if (m.fromPub !== meUser.pubId && !m.readAt) n++;
+  }
+  return n;
+}
+function chatPeerView(u, now) {
+  ensurePub(u);
+  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+    photo: publicPhoto(u), online: u.lastSeen > now - 75000 };
+}
+const cleanChatText = (v) => String(v || '')
+  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+  .trim().slice(0, 1000);
+
 /* Challenge invite DM via the bot. Honest result: no token / no numeric
    Telegram id / Telegram refusal => in-platform banner only. */
 async function notifyChallengeInvite(room, hostUser, targetUser) {
@@ -1326,6 +1411,8 @@ async function api(req, res, url) {
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
       maintenance: maintenanceState(),
       notificationsUnread: unreadNotifications(u),
+      chatUnread: chatUnreadFor(u),
+      acceptMessages: ensureChatFields(u).acceptMessages === true,
       notifyBot: u.notifyBot !== false,
       pendingInvite: canChallenge ? pendingInviteFor(u, Date.now()) : null });
   }
@@ -1444,14 +1531,23 @@ async function api(req, res, url) {
     if (req.method === 'POST' && parts[2] === 'add') {
       if (rlF('add', 20)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-      const code = parseFriendCode(body.code || body.link || body.friendCode);
-      if (!code) return json(res, 400, { error: 'الكود أو الرابط مش صحيح — الصق كود صاحبك أو رابط الأصدقاء بتاعه' });
-      if (code === meUser.friendCode)
-        return json(res, 400, { error: 'ده كودك انت — ابعته لصاحبك عشان يضيفك' });
-      const other = Object.values(runtime.users)
-        .find(u => ensureFriendFields(u).friendCode === code);
-      if (!other || runtime.bans[other.id])
-        return json(res, 404, { error: 'مش لاقيين طالب بالكود ده — تأكد من الكود' });
+      let other = null;
+      if (body.pubId) { /* add straight from a public profile */
+        other = userByPub(body.pubId);
+        if (other && other.id === meUser.id)
+          return json(res, 400, { error: 'ده ملفك انت — متقدرش تضيف نفسك' });
+        if (!other || runtime.bans[other.id])
+          return json(res, 404, { error: 'الطالب ده مش موجود' });
+      } else {
+        const code = parseFriendCode(body.code || body.link || body.friendCode);
+        if (!code) return json(res, 400, { error: 'الكود أو الرابط مش صحيح — الصق كود صاحبك أو رابط الأصدقاء بتاعه' });
+        if (code === meUser.friendCode)
+          return json(res, 400, { error: 'ده كودك انت — ابعته لصاحبك عشان يضيفك' });
+        other = Object.values(runtime.users)
+          .find(u => ensureFriendFields(u).friendCode === code);
+        if (!other || runtime.bans[other.id])
+          return json(res, 404, { error: 'مش لاقيين طالب بالكود ده — تأكد من الكود' });
+      }
       ensurePub(other);
       const already = meUser.friends.includes(other.pubId);
       if (!already) {
@@ -1464,7 +1560,7 @@ async function api(req, res, url) {
           action: 'friend:add' });
         notifyUserLater(other, { type: 'friend_added',
           title: displayNameOf(meUser) + ' ضافك صديق في QBank',
-          body: 'بقيتوا أصدقاء — تقدر تتحداه مباشرة من قسم أصدقائي.',
+          body: 'بقيتوا أصدقاء — تقدر تتحداه وتبعتله رسايل من قسم أصدقائي.',
           actorUser: meUser, link: { view: 'friends' },
           dedupeKey: 'friend:' + meUser.pubId + ':' + other.pubId, bot: false });
       }
@@ -1483,6 +1579,159 @@ async function api(req, res, url) {
       logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
         action: 'friend:remove' });
       return json(res, 200, { ok: true, ...friendsPayload(meUser, now) });
+    }
+    return json(res, 404, { error: 'غير موجود' });
+  }
+
+
+  /* ---------- opt-in chat APIs (session token required) ----------
+     Send rule: friends OR recipient enabled «استقبال الرسائل».
+     Block overrides both. Public identity: pubId + name + photo only. */
+  if (parts[1] === 'chat') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان تستخدم الرسائل بهويتك' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    meUser.lastSeen = Date.now();
+    ensureChatFields(meUser);
+    const now = Date.now();
+    const rlC = (bucket, limit) => rateLimited(req, res, 'chat-' + bucket, limit, meUser.id) ||
+      rateLimited(req, res, 'chat-ip-' + bucket, limit * 4);
+    if (req.method === 'POST' && parts[2] === 'prefs') {
+      if (rlC('prefs', 20)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      if (body.acceptMessages !== undefined)
+        meUser.acceptMessages = body.acceptMessages === true;
+      saveRuntime();
+      return json(res, 200, { ok: true, acceptMessages: meUser.acceptMessages === true });
+    }
+    if (req.method === 'GET' && !parts[2]) {
+      if (rlC('list', 30)) return;
+      const conversations = Object.values(runtime.chats)
+        .filter(c => c && Array.isArray(c.pubs) && c.pubs.includes(meUser.pubId) &&
+          Array.isArray(c.messages) && c.messages.length)
+        .map(c => {
+          const peerPub = c.pubs.find(x => x !== meUser.pubId);
+          const peer = userByPub(peerPub);
+          if (!peer || runtime.bans[peer.id]) return null;
+          const last = c.messages[c.messages.length - 1];
+          return { peer: chatPeerView(peer, now),
+            lastMessage: { text: last.text.slice(0, 140), at: last.at,
+              mine: last.fromPub === meUser.pubId },
+            unread: c.messages.filter(m => m.fromPub !== meUser.pubId && !m.readAt).length,
+            updatedAt: c.updatedAt || last.at,
+            isFriend: areFriends(meUser, peer),
+            blockedByMe: meUser.blockedPubs.includes(peer.pubId),
+            canChat: canChatWith(meUser, peer) };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, 100);
+      return json(res, 200, { conversations,
+        acceptMessages: meUser.acceptMessages === true,
+        unreadTotal: chatUnreadFor(meUser) });
+    }
+    const peer = parts[2] ? userByPub(decodeURIComponent(parts[2])) : null;
+    if (!peer || runtime.bans[peer.id])
+      return json(res, 404, { error: 'الطالب ده مش موجود' });
+    if (peer.id === meUser.id)
+      return json(res, 400, { error: 'متقدرش تبعت رسالة لنفسك' });
+    ensureChatFields(peer);
+    const threadMeta = () => ({ peer: chatPeerView(peer, now),
+      profile: publicProfileView(peer, meUser, now),
+      isFriend: areFriends(meUser, peer),
+      acceptMessages: peer.acceptMessages === true,
+      myAcceptMessages: meUser.acceptMessages === true,
+      blockedByMe: meUser.blockedPubs.includes(peer.pubId),
+      canChat: canChatWith(meUser, peer) });
+    if (req.method === 'GET' && !parts[3]) {
+      if (rlC('thread', 60)) return;
+      const conv = chatConv(meUser, peer, false);
+      let changed = false;
+      const messages = conv ? conv.messages.slice(-200).map(m => {
+        if (m.fromPub !== meUser.pubId && !m.readAt) { m.readAt = now; changed = true; }
+        return chatMessageView(m, meUser);
+      }) : [];
+      if (changed) {
+        for (const n of runtime.notifications)
+          if (n.userId === meUser.id && n.type === 'chat_message' && !n.readAt &&
+              n.link && n.link.pubId === peer.pubId) n.readAt = now;
+        saveRuntime();
+      }
+      return json(res, 200, { ...threadMeta(), messages,
+        unreadTotal: chatUnreadFor(meUser) });
+    }
+    if (req.method === 'POST' && parts[3] === 'send') {
+      if (rlC('send', 30)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const text = cleanChatText(body.text);
+      if (!text) return json(res, 400, { error: 'اكتب رسالة الأول' });
+      if (!canChatWith(meUser, peer))
+        return json(res, 403, { error: meUser.blockedPubs.includes(peer.pubId)
+          ? 'انت حاظر الطالب ده — فك الحظر الأول عشان تبعتله'
+          : 'الرسائل مقفولة عند الطالب ده — الرسائل بين الأصدقاء بس، أو لو هو مفعّل «استقبال الرسائل» من ملفه',
+          chatLocked: true });
+      const conv = chatConv(meUser, peer, true);
+      const msg = { id: 'm' + now.toString(36) + crypto.randomBytes(6).toString('base64url'),
+        fromPub: meUser.pubId, text, at: now, readAt: 0 };
+      conv.messages.push(msg);
+      if (conv.messages.length > 500) conv.messages = conv.messages.slice(-500);
+      conv.updatedAt = now;
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'chat:send' });
+      /* in-platform notification always; bot push via the existing helper
+         (respects the recipient's notifyBot preference) only while the
+         recipient is offline, so an open conversation doesn't spam the bot */
+      notifyUserLater(peer, { type: 'chat_message',
+        title: displayNameOf(meUser) + ' بعتلك رسالة في QBank',
+        body: text.slice(0, 140), actorUser: meUser,
+        link: { view: 'chat', pubId: meUser.pubId },
+        bot: peer.lastSeen <= now - 75000,
+        botText: displayNameOf(meUser) + ' بعتلك رسالة في QBank: ' + text.slice(0, 300),
+        buttonText: 'افتح الرسائل', startapp: 'chat' });
+      return json(res, 200, { ok: true, message: chatMessageView(msg, meUser),
+        ...threadMeta() });
+    }
+    if (req.method === 'POST' && parts[3] === 'block') {
+      if (rlC('block', 20)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const blocked = body.blocked !== false;
+      meUser.blockedPubs = blocked
+        ? [...new Set([...meUser.blockedPubs, peer.pubId])].slice(0, 200)
+        : meUser.blockedPubs.filter(x => x !== peer.pubId);
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: blocked ? 'chat:block' : 'chat:unblock' });
+      return json(res, 200, { ok: true, ...threadMeta() });
+    }
+    if (req.method === 'POST' && parts[3] === 'report') {
+      if (rlC('report', 10)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const conv = chatConv(meUser, peer, false);
+      let reportedMsg = null;
+      if (body.messageId && conv)
+        reportedMsg = conv.messages.find(m => m.id === String(body.messageId) &&
+          m.fromPub === peer.pubId) || null;
+      if (body.messageId && !reportedMsg)
+        return json(res, 404, { error: 'الرسالة دي مش موجودة في المحادثة' });
+      const dupe = runtime.chatReports.find(r => r.status === 'open' &&
+        r.reporterPub === meUser.pubId && r.reportedPub === peer.pubId &&
+        (r.messageId || '') === (reportedMsg ? reportedMsg.id : ''));
+      if (!dupe) {
+        runtime.chatReports.push({ id: 'r' + now.toString(36) +
+            crypto.randomBytes(6).toString('base64url'),
+          at: now, status: 'open',
+          reporterPub: meUser.pubId, reportedPub: peer.pubId,
+          messageId: reportedMsg ? reportedMsg.id : '',
+          messageText: reportedMsg ? reportedMsg.text.slice(0, 1000) : '',
+          reason: cleanChatText(body.reason).slice(0, 200) });
+        if (runtime.chatReports.length > 1000)
+          runtime.chatReports = runtime.chatReports.slice(-1000);
+        saveRuntime();
+        logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+          action: 'chat:report' });
+      }
+      return json(res, 200, { ok: true, already: !!dupe });
     }
     return json(res, 404, { error: 'غير موجود' });
   }
@@ -1750,7 +1999,7 @@ async function api(req, res, url) {
     if (req.method === 'GET' && parts[2] === 'top') {
       const top = Object.values(runtime.users).filter(u=>(u.pomoPoints||0)>0 || (u.studyMinutes||0)>0)
         .sort((a,b)=>(b.pomoPoints-a.pomoPoints)||(b.studyMinutes-a.studyMinutes)).slice(0,10)
-        .map(u=>({ name:u.displayName||u.name||'طالب', photo:publicPhoto(u), title:u.activeTitle||'', points:u.pomoPoints||0,
+        .map(u=>({ pubId:ensurePub(u).pubId, name:u.displayName||u.name||'طالب', photo:publicPhoto(u), title:u.activeTitle||'', points:u.pomoPoints||0,
           minutes:Math.round(u.studyMinutes||0), streak:u.streak||0 }));
       return json(res, 200, { top });
     }
@@ -1815,13 +2064,11 @@ async function api(req, res, url) {
        Own profile needs the session token. Username/ID never leave here. */
     const pub = String(q.get('pub') || '');
     if (pub) {
-      const u = Object.values(runtime.users).find(x => x.pubId === pub);
-      if (!u) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
-      return json(res, 200, { name: u.displayName || u.name, bio: u.bio || '',
-        branch: u.branch || '', track: u.track || '', photo: publicPhoto(u),
-        cover: publicCover(u),
-        title: u.activeTitle || '', online: u.lastSeen > Date.now() - 75000,
-        challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
+      const u = userByPub(pub);
+      if (!u || runtime.bans[u.id]) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
+      if (rateLimited(req, res, 'pub-profile', 60)) return;
+      /* relation (friend/blocked/canChat) only when the viewer has a session */
+      return json(res, 200, publicProfileView(u, sessionUser(req), Date.now()));
     }
     const meUser = sessionUser(req);
     const id = String(q.get('id') || '').slice(0, 64);
@@ -1837,6 +2084,7 @@ async function api(req, res, url) {
       cover: (u.cover && u.cover.length <= 260000) ? u.cover : '',
       hasCover: !!u.cover,
       lamm: (sectionLocked('lamm') && !isAdminRequest(req)) ? null : (u.lammPlan || null),
+      acceptMessages: ensureChatFields(u).acceptMessages === true,
       points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
       avgScore: avgScoreOf(u), streak: u.streak || 0, title: u.activeTitle || '',
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
@@ -1889,12 +2137,15 @@ async function api(req, res, url) {
     if (body.photo !== undefined) u.photo = String(body.photo || '');
     if (body.cover !== undefined) u.cover = String(body.cover || '');
     if (body.lamm !== undefined) u.lammPlan = body.lamm;
+    if (body.acceptMessages !== undefined)
+      ensureChatFields(u).acceptMessages = body.acceptMessages === true;
     saveRuntime();
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
     return json(res, 200, { ok: true, profile: { name: u.displayName || u.name,
       displayName: u.displayName || '',
       friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       bio: u.bio || '', branch: u.branch || '', track: u.track || '',
+      acceptMessages: ensureChatFields(u).acceptMessages === true,
       photo: u.photo || u.tgPhoto || '', hasUploadedPhoto: !!u.photo,
       cover: u.cover || '', hasCover: !!u.cover,
       points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, avgScore: avgScoreOf(u),
@@ -1903,8 +2154,10 @@ async function api(req, res, url) {
 
   /* leaderboard (public: no ids/usernames) */
   if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
+    const meLb = sessionUser(req);
     const top = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
-      .map(u => ({ name: u.displayName || u.name, photo: publicPhoto(u),
+      .map(u => ({ pubId: ensurePub(u).pubId, isMe: !!(meLb && meLb.id === u.id),
+        name: u.displayName || u.name, photo: publicPhoto(u),
         points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, title: u.activeTitle || '' }))
       .sort((a, b) => b.points - a.points).slice(0, 20);
     return json(res, 200, { top });
@@ -2009,7 +2262,9 @@ async function api(req, res, url) {
         challengeLive: Object.values(runtime.challenges).filter(r => r.status === 'playing').length,
         challengeOpen: Object.values(runtime.challenges).filter(r => r.status === 'open' || r.status === 'ready').length,
         challengeToday: runtime.challengeHistory.filter(e => e.at >= dayStart).length,
-        pomoGroups: Object.keys(runtime.pomoGroups).length };
+        pomoGroups: Object.keys(runtime.pomoGroups).length,
+        chatConversations: Object.keys(runtime.chats).length,
+        chatReportsOpen: runtime.chatReports.filter(r => r.status === 'open').length };
       /* charts (Cairo = UTC+2, same convention as cairoDay/cairoHour) */
       const cairoDayOf = (ts) => new Date(ts + 2 * 3600 * 1000).toISOString().slice(0, 10);
       const days = [];
@@ -2078,6 +2333,11 @@ async function api(req, res, url) {
         signatureChecked: !!process.env.BOT_TOKEN, allowlist: !!process.env.ADMIN_TELEGRAM_ID,
         recent: runtime.activity.slice(-200).reverse(), bans: Object.keys(runtime.bans),
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(), botNotify: !!process.env.BOT_TOKEN,
+        chatReports: runtime.chatReports.slice(-100).reverse().map(r => {
+          const rep2 = userByPub(r.reporterPub), repd = userByPub(r.reportedPub);
+          const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
+          return { id: r.id, at: r.at, status: r.status, reason: r.reason || '',
+            messageText: r.messageText || '', reporter: who(rep2), reported: who(repd) }; }),
         broadcasts: runtime.broadcasts.slice(-30).reverse(),
         duels: Object.keys(runtime.duels).length, stats, charts, groups });
     }
@@ -2144,8 +2404,13 @@ async function api(req, res, url) {
       const id = String(body.id || '').slice(0,64);
       const gone = runtime.users[id];
       delete runtime.users[id];
-      if (gone && gone.pubId) for (const u of Object.values(runtime.users))
+      if (gone && gone.pubId) for (const u of Object.values(runtime.users)) {
         if (Array.isArray(u.friends)) u.friends = u.friends.filter(x => x !== gone.pubId);
+        if (Array.isArray(u.blockedPubs)) u.blockedPubs = u.blockedPubs.filter(x => x !== gone.pubId);
+      }
+      if (gone && gone.pubId) for (const k of Object.keys(runtime.chats))
+        if (runtime.chats[k] && Array.isArray(runtime.chats[k].pubs) &&
+            runtime.chats[k].pubs.includes(gone.pubId)) delete runtime.chats[k];
       runtime.activity = runtime.activity.filter(ev => ev.tg_id !== id && ev.id !== id);
       runtime.notifications = runtime.notifications.filter(n => n.userId !== id);
       saveRuntime();
@@ -2164,6 +2429,16 @@ async function api(req, res, url) {
       }
       logEvent({ id: '', name: 'admin', action: 'admin:challenge-cancel',
         meta: { detail: room.code } });
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/chat-report-resolve') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const r = runtime.chatReports.find(x => x.id === String(body.id || ''));
+      if (!r) return json(res, 404, { error: 'البلاغ غير موجود' });
+      r.status = 'resolved'; r.resolvedAt = Date.now();
+      saveRuntime();
+      logEvent({ id: '', name: 'admin', action: 'admin:chat-report-resolve',
+        meta: { detail: r.id } });
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/ban') {

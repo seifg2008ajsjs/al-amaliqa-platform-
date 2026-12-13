@@ -95,6 +95,7 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   flame: '<path d="M12 3c1 3-2 4.5-2 7a2 2 0 0 0 4 0c0-1-.5-1.8-.5-1.8S17 10 17 14a5 5 0 0 1-10 0c0-4 4-6 5-11z"/>',
   tent: '<path d="M12 4 2 20h20z"/><path d="M12 12 7.5 20h9z"/>',
+  chat: '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 5a3.5 3.5 0 0 1 0 6.6M18.5 14.8c2 .7 3 2.3 3 5.2"/>',
   check2: '<path d="m4 12.5 5 5L20 6.5"/><path d="m13 17.5 2 2L21.5 13"/>',
   notebook: '<path d="M5 3h13a1 1 0 0 1 1 1v17H6a1 1 0 0 1-1-1z"/><path d="M5 17h14M9 7h6M9 11h4"/>',
@@ -127,6 +128,7 @@ const GROUPS = [
   ['حسابي والمجتمع', [
     ['profile','profile','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
     ['friends','users','أصدقائي','ضيف صاحبك بكوده الشخصي واتحداه مباشرة — الاسم والصورة بس','#34d3be',''],
+    ['chat','chat','رسائلي','كلم أصدقائك، أو فعّل استقبال الرسائل من ملفك','#5cc8ff',''],
     ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
     ['addbot','users','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
     ['guide','bookmark','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
@@ -153,7 +155,7 @@ async function sectionIsLocked(section) {
 function go(view, arg) {
   current = view;
   if (view === 'teacher' || view === 'support') view = 'home'; /* removed sections */
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile' };
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', chat:'profile', pubprofile:'profile' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -1103,7 +1105,8 @@ window.go = go;
   logActivity('open', null);
   /* defer until the whole script (incl. challenge views) has loaded */
   setTimeout(() => {
-    if (/^f_[A-Za-z0-9]{8}$/i.test(param)) go('friends', param.slice(2).toUpperCase());
+    if (param === 'chat') go('chat');
+    else if (/^f_[A-Za-z0-9]{8}$/i.test(param)) go('friends', param.slice(2).toUpperCase());
     else if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
     else if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
     else go('home');
@@ -1834,9 +1837,12 @@ async function viewLeaderboard2() {
       ? '<div class="panel lb-list">' + top.map((u, i) =>
           '<div class="lb-row' + (i < 3 ? ' lb-top lb-' + (i + 1) : '') + '">' +
           '<span class="lb-rank">' + fmt(i + 1) + '</span>' +
-          avatarHTML(u.photo, u.name, 'avatar-md') +
-          '<span class="lb-name"><b>' + esc(u.name || 'طالب') + '</b>' +
-          (u.title ? '<span class="muted">' + esc(u.title) + '</span>' : '') + '</span>' +
+          (u.isMe ? avatarHTML(u.photo, u.name, 'avatar-md') +
+              '<span class="lb-name"><b>' + esc(u.name || 'طالب') + ' (أنت)</b>' +
+              (u.title ? '<span class="muted">' + esc(u.title) + '</span>' : '') + '</span>'
+            : pubWrap(u.pubId, avatarHTML(u.photo, u.name, 'avatar-md') +
+              '<span class="lb-name"><b>' + esc(u.name || 'طالب') + '</b>' +
+              (u.title ? '<span class="muted">' + esc(u.title) + '</span>' : '') + '</span>', 'pub-row')) +
           '<span class="lb-pts"><b>' + fmt(u.points) + '</b><span class="muted">نقطة • ' + fmt(u.exams) + ' اختبار</span></span>' +
           '</div>').join('') + '</div>'
       : '<div class="panel center"><p class="muted">لوحة الشرف لسه فاضية — محدش جمع نقاط على السيرفر بعد. كن أول اسم يظهر هنا.</p></div>') +
@@ -2021,6 +2027,23 @@ function viewAdmin3() {
           ' • ' + fmtDate(b.at) + '</b></div>').join('')
         : '') +
       '</div>' +
+
+      '<div class="panel"><h3 class="admin-h">بلاغات الرسائل (' +
+      fmt((d.chatReports || []).filter(r => r.status === 'open').length) + ' مفتوح)</h3>' +
+      ((d.chatReports && d.chatReports.length) ? d.chatReports.slice(0, 30).map(r =>
+        '<div class="kv" style="align-items:flex-start"><span>' +
+        '<b>' + esc(r.reported ? r.reported.name : 'طالب') + '</b>' +
+        (r.reported && r.reported.username ? ' <span class="muted" style="direction:ltr">@' + esc(r.reported.username) + '</span>' : '') +
+        (r.reported ? ' <span class="muted">ID: ' + esc(r.reported.id) + '</span>' : '') +
+        '<br><span class="muted">بلّغ عنه: ' + esc(r.reporter ? r.reporter.name : 'طالب') +
+        (r.reporter && r.reporter.username ? ' (@' + esc(r.reporter.username) + ')' : '') +
+        ' • ' + fmtDate(r.at) + (r.status === 'resolved' ? ' • اتحل ✓' : '') + '</span>' +
+        (r.messageText ? '<br>الرسالة: «' + esc(r.messageText) + '»' : '<br><span class="muted">بلاغ عن الطالب نفسه</span>') +
+        (r.reason ? '<br><span class="muted">السبب: ' + esc(r.reason) + '</span>' : '') +
+        '</span>' + (r.status === 'open'
+          ? '<button class="btn ghost small" data-report-resolve="' + esc(r.id) + '">تم الحل</button>' : '') +
+        '</div>').join('')
+        : '<p class="muted">مفيش بلاغات رسائل لسه.</p>') + '</div>' +
 
       '<div class="admin-stats">' +
       statCard('إجمالي الداخلين', st.totalUsers) +
@@ -2258,6 +2281,11 @@ function viewAdmin3() {
         await load(false);
       } catch (e) { cSend.disabled = false; cSend.textContent = 'أعلن عن المحتوى الجديد'; $('#aErr').innerHTML = errBox(e); }
     };
+    main.querySelectorAll('[data-report-resolve]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await post('/api/admin/chat-report-resolve', { id: b.dataset.reportResolve }, headers()); await load(false); }
+      catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
+    });
     main.querySelectorAll('[data-chfilter]').forEach(b => b.onclick = () => { chFilter = b.dataset.chfilter; draw(); });
     const refresh = $('#aRefresh'); if (refresh) refresh.onclick = () => load(false);
     const auto = $('#aAuto');
@@ -2649,10 +2677,16 @@ async function ensureChallengeSession() {
 }
 const chStatusText = (st) => st === 'playing' ? 'في مباراة دلوقتي'
   : st === 'waiting' ? 'منتظر تحدي' : 'متصل الآن';
+function pubWrap(pubId, inner, cls) {
+  if (!pubId) return inner;
+  return '<button type="button" class="pub-link ' + (cls || '') +
+    '" data-pub-profile="' + esc(pubId) + '" aria-label="فتح الملف الشخصي">' + inner + '</button>';
+}
 function chPlayerRow(p, btn) {
-  return '<div class="player-row">' + avatarHTML(p.photo, p.name, 'avatar-md') +
-    '<span class="player-info"><b>' + esc(p.name) + '</b>' +
-    '<span class="online-line"><i class="online-dot"></i>' + chStatusText(p.status) + '</span></span>' +
+  return '<div class="player-row">' + pubWrap(p.pubId,
+      avatarHTML(p.photo, p.name, 'avatar-md') +
+      '<span class="player-info"><b>' + esc(p.name) + '</b>' +
+      '<span class="online-line"><i class="online-dot"></i>' + chStatusText(p.status) + '</span></span>', 'pub-row') +
     (btn || '') + '</div>';
 }
 function chSettingsSummary(room) {
@@ -2811,7 +2845,7 @@ async function chOnline() {
       chTabs('online') +
       '<h3 class="chapter-head">تحديات مفتوحة للكل (' + fmt((d.open||[]).length) + ')</h3>' +
       ((d.open||[]).length ? d.open.map(room => { const host=room.players[0]; const mine=host.isMe;
-        return '<div class="panel live-card">' + chPlayerRow({name:host.name,photo:host.photo,status:'waiting'},
+        return '<div class="panel live-card">' + chPlayerRow({pubId:host.pubId,name:host.name,photo:host.photo,status:'waiting'},
         mine ? '<button class="btn small" data-myroom="'+esc(room.code)+'">غرفتي</button>'
              : '<button class="btn small ch-challenge-btn" data-joinopen="'+esc(room.code)+'">ادخل التحدي</button>') +
         '<p class="muted">' + chSettingsSummary(room) + ' • ينتهي خلال ' + fmt(Math.ceil(room.expiresInSec/60)) + ' دقيقة</p></div>'; }).join('')
@@ -2883,8 +2917,10 @@ async function chCreateForm(target) {
 function chVsHead(room) {
   const [a, b] = room.players;
   const side = (p, emptyLabel) => p
-    ? '<div class="vs-player">' + avatarHTML(p.photo, p.name, 'avatar-lg') +
-      '<b>' + esc(p.name) + (p.isMe ? ' (أنت)' : '') + '</b>' +
+    ? '<div class="vs-player">' + (p.isMe
+        ? avatarHTML(p.photo, p.name, 'avatar-lg') + '<b>' + esc(p.name) + ' (أنت)</b>'
+        : pubWrap(p.pubId, avatarHTML(p.photo, p.name, 'avatar-lg') +
+            '<b>' + esc(p.name) + '</b>', 'pub-vs')) +
       '<span class="muted">' + (room.status === 'playing' || room.status === 'finished'
         ? 'النتيجة: ' + fmt(p.score || 0)
         : p.ready ? 'جاهز ✓' : 'لسه مش جاهز') + '</span></div>'
@@ -3023,8 +3059,9 @@ async function chPlay(code) {
       '<div class="panel ch-score">' +
       '<span>' + avatarHTML(meP.photo, meP.name, 'avatar-sm') + ' <b>' + esc(meP.name) + '</b> ' + fmt(meP.score || 0) + '</span>' +
       '<b class="ch-vs">VS</b>' +
-      '<span>' + fmt(opp ? opp.score || 0 : 0) + ' <b>' + esc(opp ? opp.name : '') + '</b> ' +
-        avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm') + '</span></div>' +
+      '<span>' + fmt(opp ? opp.score || 0 : 0) + ' ' +
+        pubWrap(opp && opp.pubId, '<b>' + esc(opp ? opp.name : '') + '</b> ' +
+          avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm')) + '</span></div>' +
       '<div class="panel"><div class="qhead"><span>السؤال ' + fmt(room.qIndex + 1) + '</span>' +
       '<span class="timer" id="chQTimer"></span>' +
       '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
@@ -3130,9 +3167,9 @@ async function chLive() {
     const liveCard = (room) => {
       const [a, b] = room.players;
       return '<div class="panel live-card"><div class="live-players">' +
-        '<span>' + avatarHTML(a.photo, a.name, 'avatar-md') + '<b>' + esc(a.name) + '</b></span>' +
+        pubWrap(a.pubId, avatarHTML(a.photo, a.name, 'avatar-md') + '<b>' + esc(a.name) + '</b>', 'pub-live') +
         '<b class="live-score">' + fmt(a.score || 0) + ' — ' + fmt(b ? b.score || 0 : 0) + '</b>' +
-        '<span>' + avatarHTML(b && b.photo, b && b.name, 'avatar-md') + '<b>' + esc(b ? b.name : '') + '</b></span></div>' +
+        pubWrap(b && b.pubId, avatarHTML(b && b.photo, b && b.name, 'avatar-md') + '<b>' + esc(b ? b.name : '') + '</b>', 'pub-live') + '</div>' +
         '<p class="muted center">' + chSettingsSummary(room) +
         (room.qIndex !== null && room.qIndex !== undefined
           ? ' • سؤال ' + fmt(room.qIndex + 1) + ' من ' + fmt(room.settings.count) : '') + '</p>' +
@@ -3141,7 +3178,7 @@ async function chLive() {
     const openCard = (room) => {
       const host = room.players[0];
       return '<div class="panel live-card">' + chPlayerRow(
-        { name: host.name, photo: host.photo, status: 'waiting' },
+        { pubId: host.pubId, name: host.name, photo: host.photo, status: 'waiting' },
         '<button class="btn small ch-challenge-btn" data-join="' + esc(room.code) + '">العب</button>') +
         '<p class="muted">' + chSettingsSummary(room) + ' • الدعوة تنتهي خلال ' +
         fmt(Math.ceil(room.expiresInSec / 60)) + ' دقيقة</p></div>';
@@ -3230,11 +3267,16 @@ async function chHistory() {
     '<div class="statcell"><b>' + fmt(d.stats.draws) + '</b><span>تعادل</span></div></div>' +
     (d.history.length ? d.history.map(h =>
       '<div class="panel history-row">' +
-      (h.opponent ? avatarHTML(h.opponent.photo, h.opponent.name, 'avatar-md') : avatarHTML('', '?', 'avatar-md')) +
-      '<span class="player-info"><b>' + esc(h.opponent ? h.opponent.name : 'بدون منافس') + '</b>' +
-      '<span class="muted">' + esc(h.subjectName) + ' • ' + fmt(h.settings.count) + ' أسئلة • ' +
-      fmtDate(h.at) + (h.myScore !== null && h.opponent
-        ? ' • النتيجة ' + fmt(h.myScore) + ' — ' + fmt(h.opponent.score) : '') + '</span></span>' +
+      (h.opponent ? pubWrap(h.opponent.pubId,
+          avatarHTML(h.opponent.photo, h.opponent.name, 'avatar-md') +
+          '<span class="player-info"><b>' + esc(h.opponent.name) + '</b>' +
+          '<span class="muted">' + esc(h.subjectName) + ' • ' + fmt(h.settings.count) + ' أسئلة • ' +
+          fmtDate(h.at) + (h.myScore !== null
+            ? ' • النتيجة ' + fmt(h.myScore) + ' — ' + fmt(h.opponent.score) : '') + '</span></span>', 'pub-row')
+        : avatarHTML('', '?', 'avatar-md') +
+          '<span class="player-info"><b>بدون منافس</b>' +
+          '<span class="muted">' + esc(h.subjectName) + ' • ' + fmt(h.settings.count) + ' أسئلة • ' +
+          fmtDate(h.at) + '</span></span>') +
       '<span class="outcome outcome-' + esc(h.outcome) + '">' + (labels[h.outcome] || esc(h.outcome)) + '</span>' +
       (h.opponent ? '<button class="btn cyan small" data-rematch="' + esc(h.code) + '">العب تاني</button>' : '') +
       '</div>').join('')
@@ -4427,11 +4469,16 @@ async function viewProfile4() {
     '<option value="أزهر"' + (prof.branch === 'أزهر' ? ' selected' : '') + '>أزهر</option></select>' +
     '<label class="f">الشعبة / المسار</label>' +
     '<input class="in" id="pTrack" maxlength="60" placeholder="مثال: علمي علوم / علمي رياضة / أدبي" value="' + esc(prof.track || '') + '">' +
+    '<div class="switch-row" style="margin-top:14px"><span><b>استقبال الرسائل</b><br>' +
+    '<span class="muted">لو مقفولة، أصدقائك بس يقدروا يبعتولك. لو مفعّلة، أي طالب يقدر يبعتلك رسالة جوه المنصة. ' +
+    'اليوزرنيم والـ ID مش بيظهروا لحد في الحالتين.</span></span>' +
+    '<input type="checkbox" id="pAcceptMsg"' + (prof.acceptMessages ? ' checked' : '') + '></div>' +
     '<div id="pMsg" style="margin-top:10px"></div>' +
     '<button class="btn" id="pSave">حفظ الملف</button>' +
     '<p class="muted" style="margin-top:10px">اللي بيظهر للطلاب في التحديات ولوحة الشرف: اسمك وصورتك بس. ' +
     'اليوزرنيم والـ ID مش بيظهروا لحد — لوحة المطور بس هي اللي تشوفهم.</p>' +
-    '<div class="row"><button class="btn cyan small" data-go="lamm">خطة لمّ المتراكم</button>' +
+    '<div class="row"><button class="btn cyan small" data-go="chat">رسائلي</button>' +
+    '<button class="btn cyan small" data-go="lamm">خطة لمّ المتراكم</button>' +
     '<button class="btn ghost small" data-go="duel">التحديات المباشرة</button>' +
     '<button class="btn ghost small" data-go="friends">أصدقائي' +
     ((prof.friendCode || store.get('friendCode', ''))
@@ -4478,6 +4525,16 @@ async function viewProfile4() {
   const rm = $('#pPhotoRemove');
   if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = ''; drawAvatar();
     msg('<p class="muted">اتشالت الصورة المرفوعة من المعاينة — دوس حفظ للتثبيت.</p>'); };
+  const acceptMsgEl = $('#pAcceptMsg');
+  if (acceptMsgEl) acceptMsgEl.onchange = async () => {
+    try {
+      const d = await post('/api/chat/prefs', { acceptMessages: acceptMsgEl.checked });
+      prof.acceptMessages = d.acceptMessages;
+      msg('<div class="okbox">' + (d.acceptMessages
+        ? 'استقبال الرسائل اتفعّل — أي طالب يقدر يبعتلك جوه المنصة.'
+        : 'استقبال الرسائل اتقفل — أصدقائك بس يقدروا يبعتولك.') + '</div>');
+    } catch (e) { acceptMsgEl.checked = !acceptMsgEl.checked; msg(errBox(e)); }
+  };
   const rmCover = $('#pCoverRemove');
   if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = ''; drawCover();
     msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>'); };
@@ -4487,6 +4544,7 @@ async function viewProfile4() {
       username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
       branch: $('#pBranch').value, track: $('#pTrack').value.trim(),
       photo: uploadedPhoto || '', cover: uploadedCover || '',
+      acceptMessages: !!($('#pAcceptMsg') && $('#pAcceptMsg').checked),
       initData: (tg && tg.initData) || '' };
     profileCache = { name: name || prof.name, bio: payload.bio, branch: payload.branch,
       track: payload.track, photo: uploadedPhoto || photo, cover: uploadedCover || cover,
@@ -4579,12 +4637,14 @@ async function viewFriends(argCode) {
       '<div id="frErr"></div><button class="btn" id="frAdd">إضافة صديق</button></div>' +
       '<h3 class="chapter-head">أصدقائي (' + fmt(data.count) + ')</h3>' +
       '<div class="panel">' + (data.friends.length ? data.friends.map(p =>
-        '<div class="player-row">' + avatarHTML(p.photo, p.name, 'avatar-md') +
-        '<span class="player-info"><b>' + esc(p.name) + '</b>' +
-        '<span class="online-line"><i class="' + (p.online ? 'online-dot' : 'offline-dot') +
-        '"></i>' + (p.online ? 'متصل الآن' : 'مش متصل دلوقتي') +
-        (p.title ? ' • ' + esc(p.title) : '') + '</span></span>' +
+        '<div class="player-row">' + pubWrap(p.pubId,
+          avatarHTML(p.photo, p.name, 'avatar-md') +
+          '<span class="player-info"><b>' + esc(p.name) + '</b>' +
+          '<span class="online-line"><i class="' + (p.online ? 'online-dot' : 'offline-dot') +
+          '"></i>' + (p.online ? 'متصل الآن' : 'مش متصل دلوقتي') +
+          (p.title ? ' • ' + esc(p.title) : '') + '</span></span>', 'pub-row') +
         '<span class="friend-actions">' +
+        '<button class="btn cyan small" data-fr-chat="' + esc(p.pubId) + '">رسالة</button>' +
         '<button class="btn small ch-challenge-btn" data-fr-challenge="' + esc(p.pubId) +
         '" data-name="' + esc(p.name) + '">تحدى</button>' +
         '<button class="btn ghost small" data-fr-remove="' + esc(p.pubId) +
@@ -4616,6 +4676,8 @@ async function viewFriends(argCode) {
     $('#frAddInput').addEventListener('keydown', e => { if (e.key === 'Enter') doAdd(); });
     main.querySelectorAll('[data-fr-challenge]').forEach(b => b.onclick = () =>
       openFriendChallenge({ pubId: b.dataset.frChallenge, name: b.dataset.name }));
+    main.querySelectorAll('[data-fr-chat]').forEach(b => b.onclick = () =>
+      go('chat', b.dataset.frChat));
     main.querySelectorAll('[data-fr-remove]').forEach(b => b.onclick = async () => {
       if (!confirm('تشيل ' + b.dataset.name + ' من أصدقائك؟')) return;
       b.disabled = true;
@@ -4859,7 +4921,8 @@ async function viewNotifications() {
         go('duel');
         try { const d = await api('/api/challenge/' + encodeURIComponent(link.code)); chRoom(link.code, d.room); }
         catch { viewChallengeTab('online'); }
-      } else if (link.view && VIEWS[link.view]) go(link.view);
+      } else if (link.view === 'chat') go('chat', link.pubId || '');
+      else if (link.view && VIEWS[link.view]) go(link.view);
       else draw();
     });
   };
@@ -4873,3 +4936,309 @@ VIEWS.notifications = viewNotifications;
     if (d && d.maintenance) window.__onMaintenance(d.maintenance);
   }).catch(() => {});
 })();
+
+/* ================= v20261213l: public profiles + opt-in chat =================
+   Tapping a student's name/photo (challenge room, online list, public
+   lobby, leaderboard, friends, history) opens their public profile:
+   name/photo/cover/bio/branch/stats only — username/Telegram ID are
+   never sent to students. Chat: friends, or recipient enabled
+   «استقبال الرسائل» (default OFF). Block + report included. */
+let chatPoll = null, chatSeq = 0, pubProfileFrom = 'home';
+function stopChatPoll() { if (chatPoll) { clearInterval(chatPoll); chatPoll = null; } }
+const goBeforeChat = go;
+go = function (view, arg) {
+  if (view !== 'chat') stopChatPoll();
+  if (view !== 'pubprofile' && view !== 'chat') pubProfileFrom = view;
+  goBeforeChat(view, arg);
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-pub-profile]');
+  if (!b) return;
+  e.preventDefault();
+  go('pubprofile', b.dataset.pubProfile);
+});
+async function ensureSocialSession() {
+  if (window.__sessionTick) await window.__sessionTick(true);
+  if (!store.get('sessionToken', ''))
+    throw new Error('افتح المنصة من بوت @QuestionBank_1bot عشان تستخدم الأصدقاء والرسائل بهويتك.');
+}
+async function viewPublicProfile(pubId) {
+  stopChallengePoll(); stopChatPoll();
+  const seq = ++chatSeq;
+  loading('بنحمّل الملف الشخصي…');
+  let prof;
+  try {
+    await ensureSocialSession().catch(() => {});
+    prof = await api('/api/profile?pub=' + encodeURIComponent(pubId || ''));
+  } catch (e) {
+    main.innerHTML = head('الملف الشخصي') + errBox(e) +
+      '<button class="btn ghost" id="ppBack">رجوع</button></div>';
+    $('#ppBack').onclick = () => go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom);
+    return;
+  }
+  if (seq !== chatSeq || current !== 'pubprofile') return;
+  if (prof.isMe) return go('profile');
+  const draw = () => {
+    const st = prof.stats || {};
+    const cover = safePhoto(prof.cover);
+    main.innerHTML =
+      '<button class="back" id="ppBack">→ رجوع</button><div class="view">' +
+      '<div class="panel profile-premium">' +
+      '<div class="profile-cover">' + (cover
+        ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '">'
+        : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
+      '</div><div class="profile-premium-body">' +
+      '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
+      '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
+      (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
+      '<span class="online-line"><i class="' + (prof.online ? 'online-dot' : 'offline-dot') + '"></i>' +
+      (prof.online ? 'متصل الآن' : 'مش متصل دلوقتي') + '</span>' +
+      '<span class="profile-badges">' +
+      (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
+      (prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '') +
+      (prof.isFriend ? '<span class="badge-large">صديقك ✓</span>' : '') + '</span>' +
+      (prof.bio ? '<span class="muted">' + esc(prof.bio) + '</span>' : '') +
+      '</div></div></div>' +
+      '<div class="panel stat-grid">' +
+      '<div class="statcell"><b>' + fmt(st.points) + '</b><span>نقطة</span></div>' +
+      '<div class="statcell"><b>' + fmt(st.quizzes) + '</b><span>اختبارات</span></div>' +
+      '<div class="statcell"><b>' + avgText(st.avgScore) + '</b><span>متوسط الدرجات</span></div>' +
+      '<div class="statcell"><b>' + fmt(st.wins) + '</b><span>فوز تحديات</span></div>' +
+      '<div class="statcell"><b>' + fmt(st.losses) + '</b><span>خسارة تحديات</span></div>' +
+      '<div class="statcell"><b>' + fmt(st.draws) + '</b><span>تعادل</span></div></div>' +
+      '<div class="panel"><div id="ppErr"></div><div class="row pub-actions">' +
+      (prof.isFriend
+        ? '<button class="btn ghost small" id="ppFriend">صديقك ✓ — إزالة</button>'
+        : '<button class="btn cyan small" id="ppFriend">إضافة صديق</button>') +
+      '<button class="btn small" id="ppChallenge">تحدي</button>' +
+      (prof.canChat
+        ? '<button class="btn cyan small" id="ppChat">رسالة</button>'
+        : '<button class="btn ghost small" disabled>الرسائل مقفولة</button>') +
+      '</div>' +
+      (prof.canChat ? ''
+        : '<p class="muted" style="margin-top:8px">' + (prof.blockedByMe
+            ? 'انت حاظر الطالب ده — فك الحظر عشان تقدر تبعتله.'
+            : 'الرسائل بين الأصدقاء بس، أو لو الطالب مفعّل «استقبال الرسائل» من ملفه. ضيفه صديق عشان تكلمه.') + '</p>') +
+      '<div class="row" style="margin-top:10px">' +
+      '<button class="btn ghost small" id="ppBlock">' + (prof.blockedByMe ? 'فك الحظر' : 'حظر') + '</button>' +
+      '<button class="btn ghost small" id="ppReport">إبلاغ عن الطالب</button></div>' +
+      '<p class="muted" style="margin-top:10px">اللي بيظهر هنا الاسم والصورة والإحصائيات بس — اليوزرنيم والـ ID مش بيظهروا لحد.</p>' +
+      '</div></div>';
+    $('#ppBack').onclick = () => go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom);
+    const err = (e) => { const el = $('#ppErr'); if (el) el.innerHTML = errBox(e); };
+    $('#ppFriend').onclick = async (ev) => {
+      ev.target.disabled = true;
+      try {
+        if (prof.isFriend) {
+          if (!confirm('تشيل ' + prof.name + ' من أصدقائك؟')) { ev.target.disabled = false; return; }
+          await post('/api/friends/remove', { pubId: prof.pubId });
+          prof.isFriend = false;
+          prof.canChat = !!prof.acceptMessages && !prof.blockedByMe;
+        } else {
+          await ensureSocialSession();
+          await post('/api/friends/add', { pubId: prof.pubId });
+          prof.isFriend = true;
+          prof.canChat = !prof.blockedByMe;
+        }
+        draw();
+      } catch (e) { err(e); ev.target.disabled = false; }
+    };
+    $('#ppChallenge').onclick = () => openFriendChallenge({ pubId: prof.pubId, name: prof.name });
+    const chatBtn = $('#ppChat');
+    if (chatBtn) chatBtn.onclick = () => go('chat', prof.pubId);
+    $('#ppBlock').onclick = async (ev) => {
+      if (!prof.blockedByMe && !confirm('تحظر ' + prof.name + '؟ مش هيقدر يبعتلك رسائل.')) return;
+      ev.target.disabled = true;
+      try {
+        const d = await post('/api/chat/' + encodeURIComponent(prof.pubId) + '/block',
+          { blocked: !prof.blockedByMe });
+        prof.blockedByMe = d.blockedByMe; prof.canChat = d.canChat;
+        draw();
+      } catch (e) { err(e); ev.target.disabled = false; }
+    };
+    $('#ppReport').onclick = async (ev) => {
+      const reason = prompt('سبب البلاغ (اختياري):', '');
+      if (reason === null) return;
+      ev.target.disabled = true;
+      try {
+        await post('/api/chat/' + encodeURIComponent(prof.pubId) + '/report', { reason });
+        ev.target.textContent = 'اتسجل البلاغ ✓';
+      } catch (e) { err(e); ev.target.disabled = false; }
+    };
+  };
+  draw();
+}
+VIEWS.pubprofile = viewPublicProfile;
+
+async function viewChat(peerPub) {
+  stopChallengePoll(); stopChatPoll();
+  const seq = ++chatSeq;
+  loading('بنجهّز رسائلك…');
+  try { await ensureSocialSession(); }
+  catch (e) {
+    main.innerHTML = head('رسائلي') + errBox(e) +
+      '<a class="btn cyan" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">افتح المنصة من البوت</a></div>';
+    return;
+  }
+  if (seq !== chatSeq || current !== 'chat') return;
+  if (peerPub) return chatThread(String(peerPub), seq);
+  let data;
+  try { data = await api('/api/chat'); }
+  catch (e) { main.innerHTML = head('رسائلي') + errBox(e) + '</div>'; return; }
+  if (seq !== chatSeq || current !== 'chat') return;
+  const draw = () => {
+    main.innerHTML = head('رسائلي',
+      'كلم أصدقائك جوه المنصة. اللي بيظهر: الاسم والصورة بس — اليوزرنيم والـ ID مش بيظهروا لحد.') +
+      '<div class="panel"><div class="switch-row"><span><b>استقبال الرسائل</b><br>' +
+      '<span class="muted">' + (data.acceptMessages
+        ? 'مفعّلة — أي طالب يقدر يبعتلك رسالة.'
+        : 'مقفولة — أصدقائك بس يقدروا يبعتولك.') + '</span></span>' +
+      '<input type="checkbox" id="chatAccept"' + (data.acceptMessages ? ' checked' : '') + '></div>' +
+      '<div id="chatErr"></div></div>' +
+      (data.conversations.length
+        ? '<div class="panel">' + data.conversations.map(c =>
+            '<div class="player-row">' + pubWrap(c.peer.pubId,
+              avatarHTML(c.peer.photo, c.peer.name, 'avatar-md') +
+              '<span class="player-info"><b>' + esc(c.peer.name) + '</b>' +
+              '<span class="muted chat-last">' + (c.lastMessage.mine ? 'انت: ' : '') +
+              esc(c.lastMessage.text) + '</span></span>', 'pub-row') +
+            (c.unread ? '<span class="chat-unread">' + fmt(c.unread) + '</span>' : '') +
+            '<span class="notif-time">' + esc(notifTime(c.updatedAt)) + '</span>' +
+            '<button class="btn cyan small" data-chat-open="' + esc(c.peer.pubId) + '">افتح</button>' +
+            '</div>').join('') + '</div>'
+        : '<div class="panel center"><p class="muted">لسه مفيش محادثات — افتح ملف صاحبك من «أصدقائي» ودوس «رسالة»، أو فعّل استقبال الرسائل.</p>' +
+          '<button class="btn cyan" data-go="friends">روح لأصدقائي</button></div>') +
+      '</div>';
+    const acc = $('#chatAccept');
+    acc.onchange = async () => {
+      try {
+        const d = await post('/api/chat/prefs', { acceptMessages: acc.checked });
+        data.acceptMessages = d.acceptMessages; draw();
+      } catch (e) { acc.checked = !acc.checked; $('#chatErr').innerHTML = errBox(e); }
+    };
+    main.querySelectorAll('[data-chat-open]').forEach(b => b.onclick = () =>
+      go('chat', b.dataset.chatOpen));
+  };
+  draw();
+}
+async function chatThread(peerPub, seq) {
+  let data;
+  try { data = await api('/api/chat/' + encodeURIComponent(peerPub)); }
+  catch (e) {
+    main.innerHTML = head('المحادثة') + errBox(e) +
+      '<button class="btn ghost" data-go="chat">رجوع لرسائلي</button></div>';
+    return;
+  }
+  if (seq !== chatSeq || current !== 'chat') return;
+  let lastKey = '';
+  const draw = (force) => {
+    const key = JSON.stringify([data.messages.length,
+      data.messages.length && data.messages[data.messages.length - 1].id,
+      data.canChat, data.blockedByMe, data.isFriend]);
+    if (!force && key === lastKey) return;
+    lastKey = key;
+    const peer = data.peer;
+    const draft = ($('#chatInput') && $('#chatInput').value) || '';
+    main.innerHTML =
+      '<button class="back" id="chatBack">→ رسائلي</button><div class="view">' +
+      '<div class="panel chat-head">' + pubWrap(peer.pubId,
+        avatarHTML(peer.photo, peer.name, 'avatar-md') +
+        '<span class="player-info"><b>' + esc(peer.name) + '</b>' +
+        '<span class="online-line"><i class="' + (peer.online ? 'online-dot' : 'offline-dot') + '"></i>' +
+        (peer.online ? 'متصل الآن' : 'مش متصل دلوقتي') +
+        (data.isFriend ? ' • صديقك ✓' : '') + '</span></span>', 'pub-row') +
+      '<span class="friend-actions">' +
+      '<button class="btn small" id="chatChallenge">تحدي</button>' +
+      '<button class="btn ghost small" id="chatBlock">' + (data.blockedByMe ? 'فك الحظر' : 'حظر') + '</button>' +
+      '<button class="btn ghost small" id="chatReport">إبلاغ</button></span></div>' +
+      '<div class="panel chat-thread" id="chatThread">' +
+      (data.messages.length ? data.messages.map(m =>
+        '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '">' +
+        '<p>' + esc(m.text) + '</p>' +
+        '<span class="chat-meta">' + esc(notifTime(m.at)) +
+        (m.mine ? (m.read ? ' • اتقرت ✓' : ' • اتبعتت') : '') + '</span>' +
+        (m.mine ? '' : '<button type="button" class="chat-report-msg" data-report-msg="' +
+          esc(m.id) + '">إبلاغ</button>') +
+        '</div>').join('')
+        : '<p class="muted center">لسه مفيش رسائل — ابدأ الكلام.</p>') +
+      '</div><div id="chatErr"></div>' +
+      (data.canChat
+        ? '<div class="chat-compose"><textarea class="in" id="chatInput" rows="1" maxlength="1000" ' +
+          'placeholder="اكتب رسالتك…">' + esc(draft) + '</textarea>' +
+          '<button class="btn cyan" id="chatSend">ابعت</button></div>'
+        : '<div class="panel center"><p class="muted">' + (data.blockedByMe
+            ? 'انت حاظر الطالب ده — فك الحظر عشان تبعتله.'
+            : 'الرسائل مقفولة — لازم تبقوا أصدقاء، أو الطالب يفعّل «استقبال الرسائل» من ملفه.') +
+          '</p>' + (!data.isFriend && !data.blockedByMe
+            ? '<button class="btn cyan" id="chatAddFriend">إضافة صديق</button>' : '') + '</div>') +
+      '</div>';
+    const thread = $('#chatThread');
+    if (thread) thread.scrollTop = thread.scrollHeight;
+    $('#chatBack').onclick = () => go('chat');
+    $('#chatChallenge').onclick = () =>
+      openFriendChallenge({ pubId: peer.pubId, name: peer.name });
+    const err = (e) => { const el = $('#chatErr'); if (el) el.innerHTML = errBox(e); };
+    $('#chatBlock').onclick = async (ev) => {
+      if (!data.blockedByMe && !confirm('تحظر ' + peer.name + '؟ مش هيقدر يبعتلك رسائل.')) return;
+      ev.target.disabled = true;
+      try {
+        const d = await post('/api/chat/' + encodeURIComponent(peerPub) + '/block',
+          { blocked: !data.blockedByMe });
+        data.blockedByMe = d.blockedByMe; data.canChat = d.canChat;
+        draw(true);
+      } catch (e) { err(e); ev.target.disabled = false; }
+    };
+    const report = async (messageId) => {
+      const reason = prompt('سبب البلاغ (اختياري):', '');
+      if (reason === null) return;
+      try {
+        await post('/api/chat/' + encodeURIComponent(peerPub) + '/report',
+          { messageId: messageId || '', reason });
+        alert('اتسجل البلاغ ✓ الإدارة هتشوفه في لوحة المطور.');
+      } catch (e) { err(e); }
+    };
+    $('#chatReport').onclick = () => report('');
+    main.querySelectorAll('[data-report-msg]').forEach(b => b.onclick = () =>
+      report(b.dataset.reportMsg));
+    const addF = $('#chatAddFriend');
+    if (addF) addF.onclick = async () => {
+      addF.disabled = true;
+      try {
+        await post('/api/friends/add', { pubId: peerPub });
+        data.isFriend = true; data.canChat = !data.blockedByMe;
+        draw(true);
+      } catch (e) { err(e); addF.disabled = false; }
+    };
+    const sendBtn = $('#chatSend'), input = $('#chatInput');
+    if (sendBtn && input) {
+      const send = async () => {
+        const text = input.value.trim();
+        if (!text) return;
+        sendBtn.disabled = true;
+        try {
+          const d = await post('/api/chat/' + encodeURIComponent(peerPub) + '/send', { text });
+          data.messages.push(d.message);
+          data.canChat = d.canChat;
+          input.value = '';
+          draw(true);
+          const ni = $('#chatInput'); if (ni) ni.focus();
+        } catch (e) { err(e); sendBtn.disabled = false; }
+      };
+      sendBtn.onclick = send;
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+      });
+    }
+  };
+  draw(true);
+  stopChatPoll();
+  chatPoll = setInterval(async () => {
+    if (current !== 'chat' || seq !== chatSeq) return stopChatPoll();
+    try {
+      const d = await api('/api/chat/' + encodeURIComponent(peerPub));
+      if (seq !== chatSeq || current !== 'chat') return;
+      data = d; draw(false);
+    } catch {}
+  }, 4000);
+}
+VIEWS.chat = viewChat;
