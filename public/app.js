@@ -15,7 +15,8 @@ let me = { id: '', name: store.get('name', '') };
 try {
   if (tg) { tg.ready(); tg.expand(); }
   const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
-  if (u) me = { id: String(u.id || ''), name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '' };
+  if (u) me = { id: String(u.id || ''), username: u.username || '', photo: u.photo_url || '',
+    name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '' };
 } catch {}
 if (!me.name) me.name = 'طالب';
 const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
@@ -39,6 +40,9 @@ fetch('/logo.b64.txt').then(r => r.ok ? r.text() : '').then(t => {
 }).catch(() => {});
 
 async function api(path, opts) {
+  opts = opts || {};
+  const tok = store.get('sessionToken', '');
+  if (tok) opts.headers = Object.assign({ 'x-qbank-session': tok }, opts.headers || {});
   const r = await fetch(path, opts);
   let data = null; try { data = await r.json(); } catch {}
   if (!r.ok) throw Object.assign(new Error((data && data.error) || 'حصلت مشكلة، حاول تاني'), { status: r.status, data });
@@ -99,7 +103,7 @@ const GROUPS = [
   ['الاختبار والتحدي', [
     ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
-    ['duel','duel','تحدي 1 ضد 1','غرفة بلينك تلجرام أو تحدي عشوائي ضد طالب فاتح','#ff8fb2',''],
+    ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
     ['mistakes','notebook','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
     ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
   ]],
@@ -240,6 +244,7 @@ function reviewCard(q, mine, opts) {
   const state = mine === correct ? 'ok' : (mine === null || mine === undefined ? 'none' : 'bad');
   const verdict = state === 'ok' ? '<span class="verdict ok">✓ صح</span>'
     : state === 'bad' ? '<span class="verdict bad">✗ غلط</span>'
+    : opts.expired ? '<span class="verdict bad">⏰ انتهى الوقت — بدون إجابة</span>'
     : '<span class="verdict none">بدون إجابة</span>';
   const optText = (i) => (i === null || i === undefined || !(q.o || [])[i] && (q.o || [])[i] !== '')
     ? 'لم تُجب' : optLetter(i) + ') ' + (q.o || [])[i];
@@ -262,13 +267,20 @@ function reviewCard(q, mine, opts) {
       '<div class="answer-line good"><b>الإجابة الصحيحة:</b> ' + esc(optText(correct)) + ' ✓</div>' +
       (opp ? '<div class="answer-line"><b>إجابة ' + esc(opp.name) + ':</b> ' + esc(optText(opp.answer)) +
         (opp.answer === correct ? ' ✓ صح' : opp.answer === null || opp.answer === undefined ? '' : ' ✗ غلط') + '</div>' : '') +
-    '</div>' + explHTML(q.e) + '</div>';
+    '</div>' + (q.note ? '<div class="q-note">' + esc(q.note) + '</div>' : '') +
+    (q.modelTitle ? '<div class="meta">من: ' + esc(q.modelTitle) +
+      (q.lessonName ? ' • ' + esc(q.lessonName) : '') + '</div>' : '') +
+    explHTML(q.e) + '</div>';
 }
 
 /* ---------------- shared exam engine (deferred grading) ---------------- */
-function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn, essays }) {
+function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec, note, onFinish, showPassageBtn, essays }) {
   const answers = new Array(questions.length).fill(null);
-  let i = 0, left = minutes ? minutes * 60 : null, timerId = null;
+  const expired = new Array(questions.length).fill(false);
+  const session = (window._examSession = (window._examSession || 0) + 1);
+  let i = 0, left = totalSec ? totalSec : (minutes ? minutes * 60 : null), timerId = null;
+  let qLeft = null, qTimerId = null, finished = false;
+  const fmtClock = (sec) => String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   const passageAt = {};
   (passages || []).forEach(p => { (passageAt[p.before] = passageAt[p.before] || []).push(p); });
   const passageFor = (idx) => {
@@ -277,23 +289,50 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
     return found;
   };
   function tick() {
+    if (session !== window._examSession) { clearInterval(timerId); clearInterval(qTimerId); return; }
     const el = $('#examTimer'); if (el && left !== null)
-      el.textContent = '' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+      el.textContent = 'الوقت الكلي ' + fmtClock(Math.max(0, left));
     if (left !== null && --left < 0) { clearInterval(timerId); finish(); }
   }
+  function qTick() {
+    if (session !== window._examSession) { clearInterval(qTimerId); return; }
+    const el = $('#qTimer');
+    if (qLeft === null) return;
+    if (el) el.textContent = 'وقت السؤال ' + fmtClock(Math.max(0, qLeft));
+    if (--qLeft < 0) {
+      clearInterval(qTimerId); qTimerId = null;
+      if (answers[i] === null && !expired[i]) {
+        expired[i] = true;
+        if (i < questions.length - 1) { i++; draw(); } else finish();
+      }
+    }
+  }
+  function armQuestionTimer() {
+    clearInterval(qTimerId); qTimerId = null; qLeft = null;
+    if (!perQuestionSec || finished) return;
+    if (answers[i] !== null || expired[i]) return;
+    qLeft = perQuestionSec;
+    const el = $('#qTimer'); if (el) el.textContent = 'وقت السؤال ' + fmtClock(qLeft);
+    qTimerId = setInterval(qTick, 1000);
+  }
   function draw() {
+    if (session !== window._examSession) { clearInterval(timerId); clearInterval(qTimerId); return; }
     const q = questions[i];
     const here = passageAt[i] || [];
     main.innerHTML = backBtn() + '<div class="view"><h2 class="title">' + esc(title) + '</h2>' +
+      (note ? '<div class="q-note">' + esc(note) + '</div>' : '') +
       '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span>' +
       (left !== null ? '<span class="timer" id="examTimer"></span>' : '') +
+      (perQuestionSec ? '<span class="timer" id="qTimer"></span>' : '') +
+      (expired[i] ? '<span class="verdict bad">⏰ انتهى وقت السؤال ده</span>' : '') +
       '<span>تمت إجابة ' + answers.filter(a => a !== null).length + '</span></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
       here.map(p => '<div class="passage"><h4>' + esc(p.title || 'القطعة') + (p.kind ? ' — ' + esc(p.kind) : '') + (p.range ? ' (أسئلة ' + p.range[0] + '–' + p.range[1] + ')' : '') + '</h4>' + esc(p.text) + '</div>').join('') +
       (showPassageBtn && passageFor(i) && !here.length
         ? '<button class="chip" id="showPassage" style="margin-bottom:12px">القطعة</button><div id="passageSlot"></div>' : '') +
       '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
-      q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '">' +
+      q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
+        (expired[i] ? ' disabled' : '') + '>' +
         'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
       '<div class="row">' +
       '<button class="btn ghost small" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
@@ -303,13 +342,17 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
       '</div>' +
       (i < questions.length - 1 ? '<button class="btn ghost" id="finishQ2">إنهاء وتصحيح الآن</button>' : '') +
       '</div>';
-    if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = '' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
+    if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = 'الوقت الكلي ' + fmtClock(Math.max(0, left)); }
+    armQuestionTimer();
     const optBtns = main.querySelectorAll('[data-opt]');
     const answeredEl = main.querySelector('.qhead span:last-child');
     optBtns.forEach(b => b.addEventListener('click', () => {
+      if (expired[i]) return;
       const v = +b.dataset.opt;
       if (answers[i] === v) return;
       answers[i] = v;
+      clearInterval(qTimerId); qTimerId = null; qLeft = null;
+      const qt = $('#qTimer'); if (qt) qt.textContent = '';
       optBtns.forEach(x => x.classList.toggle('sel', x === b));
       if (answeredEl) answeredEl.textContent = 'تمت إجابة ' + answers.filter(a => a !== null).length;
     }));
@@ -330,14 +373,17 @@ function runExam({ title, questions, passages, minutes, onFinish, showPassageBtn
     finish();
   }
   function finish() {
-    clearInterval(timerId);
+    if (finished) return; finished = true;
+    clearInterval(timerId); clearInterval(qTimerId);
     const score = questions.reduce((s, q, qi) => s + (answers[qi] === q.c ? 1 : 0), 0);
     if (onFinish) onFinish(score, answers);
     main.innerHTML = backBtn() + '<div class="view"><h2 class="title">نتيجتك في ' + esc(title) + '</h2>' +
       '<div class="panel center"><div class="big-score">' + score + ' / ' + questions.length + '</div>' +
       '<p class="muted">' + (score / questions.length >= 0.85 ? 'ممتاز يا بطل!' : score / questions.length >= 0.6 ? 'كويس، كمّل وراجع أخطاءك' : 'راجع الشرح تحت وحاول تاني، هتتحسن') + '</p></div>' +
+      (note ? '<div class="q-note">' + esc(note) + '</div>' : '') +
       '<h3 style="margin:14px 0 10px">المراجعة الكاملة</h3>' +
-      questions.map((q, qi) => reviewCard(q, answers[qi], { label: 'سؤال ' + (qi + 1) })).join('') +
+      questions.map((q, qi) => reviewCard(q, answers[qi],
+        { label: 'سؤال ' + (qi + 1), expired: expired[qi] })).join('') +
       ((essays && essays.length) ? '<h3 style="margin:14px 0 10px">الأسئلة المقالية وحلولها</h3>' + essays.map(es => '<div class="panel review"><div class="qhead"><span>سؤال مقالي ' + esc(es.n) + '</span></div><div class="qtext">' + esc(es.question) + '</div>' + (es.figure ? '<img class="qfig" src="' + es.figure + '" alt="رسمة السؤال" loading="lazy">' : '') + explHTML(es.solution) + '</div>').join('') : '') +
       '<button class="btn" data-go="home">رجوع للرئيسية</button></div>';
     window.scrollTo(0, 0);
@@ -456,6 +502,9 @@ function duelRoom(code, duel, isCreator) {
     const mine = d.players.find(p => p.name === me.name);
     main.innerHTML = backBtn() + '<div class="view"><h2 class="title">غرفة التحدي</h2>' +
       '<div class="panel center"><p class="muted">كود الغرفة</p><div class="code-big">' + esc(code) + '</div>' +
+      (d.timer && (d.timer.totalSec || d.timer.perQuestionSec)
+        ? '<p class="muted">⏱ ' + [d.timer.totalSec ? 'وقت كلي ' + Math.round(d.timer.totalSec / 60) + ' دقيقة' : '',
+            d.timer.perQuestionSec ? 'وقت كل سؤال ' + d.timer.perQuestionSec + ' ثانية' : ''].filter(Boolean).join(' • ') + '</p>' : '') +
       '<p class="muted">' + d.players.map(p => (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p.photo || '') ? avatarHTML(p.photo, p.name, 'avatar-sm') + ' ' : '') + esc(p.name) + (p.answered ? ' خلّص' : '')).join(' &nbsp;ضد&nbsp; ') + '</p>' +
       (d.status === 'waiting' ? '<p class="muted" style="margin-top:8px">مستنيين صاحبك يدخل… ابعتله الرابط ده:</p>' : '') +
       '<div class="row" style="margin-top:12px"><button class="btn cyan small" id="copyLink">نسخ رابط المشاركة</button>' +
@@ -484,28 +533,72 @@ function duelRoom(code, duel, isCreator) {
 function duelPlay(code, duel) {
   stopDuelPoll();
   const questions = duel.questions, answers = new Array(questions.length).fill(null);
-  let i = 0;
+  const expired = new Array(questions.length).fill(false);
+  const timer = duel.timer || { totalSec: 0, perQuestionSec: 0 };
+  const session = (window._examSession = (window._examSession || 0) + 1);
+  let i = 0, left = timer.totalSec || null, qLeft = null, timerId = null, qTimerId = null, sent = false;
+  const fmtClock = (sec) => String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+  async function send() {
+    if (sent) return; sent = true;
+    clearInterval(timerId); clearInterval(qTimerId);
+    window._duelExpired = expired.slice();
+    try {
+      const d = await post('/api/duel/' + code + '/answer', { name: me.name, answers });
+      logActivity('duel:' + code, null);
+      if (d.duel.status === 'finished') duelResult(d.duel); else duelRoom(code, d.duel, false);
+    } catch (e) { sent = false; const el = $('#duelErr'); if (el) el.innerHTML = errBox(e); }
+  }
+  function armQuestionTimer() {
+    clearInterval(qTimerId); qTimerId = null; qLeft = null;
+    if (!timer.perQuestionSec || sent || answers[i] !== null || expired[i]) return;
+    qLeft = timer.perQuestionSec;
+    const el = $('#duelQTimer'); if (el) el.textContent = 'وقت السؤال ' + fmtClock(qLeft);
+    qTimerId = setInterval(() => {
+      const el2 = $('#duelQTimer');
+      if (qLeft === null) return;
+      if (el2) el2.textContent = 'وقت السؤال ' + fmtClock(Math.max(0, qLeft));
+      if (--qLeft < 0) {
+        clearInterval(qTimerId); qTimerId = null;
+        if (answers[i] === null && !expired[i]) {
+          expired[i] = true;
+          if (i < questions.length - 1) { i++; draw(); } else send();
+        }
+      }
+    }, 1000);
+  }
   function draw() {
+    if (session !== window._examSession) { clearInterval(timerId); clearInterval(qTimerId); return; }
     const q = questions[i];
     main.innerHTML = '<div class="view"><h2 class="title">التحدي شغال</h2>' +
-      '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span></div>' +
+      '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span>' +
+      (left !== null ? '<span class="timer" id="duelTimer"></span>' : '') +
+      (timer.perQuestionSec ? '<span class="timer" id="duelQTimer"></span>' : '') +
+      (expired[i] ? '<span class="verdict bad">⏰ انتهى وقت السؤال ده</span>' : '') + '</div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
       '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
-      q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '">' + 'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
+      q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
+        (expired[i] ? ' disabled' : '') + '>' + 'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
       '<div class="row"><button class="btn ghost small" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
       (i < questions.length - 1 ? '<button class="btn cyan small" id="nextQ">التالي</button>'
         : '<button class="btn small" id="sendAns">إرسال الإجابات</button>') + '</div><div id="duelErr"></div></div>';
-    main.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => { answers[i] = +b.dataset.opt; draw(); });
+    if (left !== null) { const el = $('#duelTimer'); if (el) el.textContent = 'الوقت الكلي ' + fmtClock(Math.max(0, left)); }
+    armQuestionTimer();
+    main.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => {
+      if (expired[i]) return;
+      answers[i] = +b.dataset.opt;
+      clearInterval(qTimerId); qTimerId = null; qLeft = null;
+      main.querySelectorAll('[data-opt]').forEach(x => x.classList.toggle('sel', x === b));
+      const qt = $('#duelQTimer'); if (qt) qt.textContent = '';
+    });
     if ($('#prevQ')) $('#prevQ').onclick = () => { i--; draw(); };
     if ($('#nextQ')) $('#nextQ').onclick = () => { i++; draw(); };
-    if ($('#sendAns')) $('#sendAns').onclick = async () => {
-      try {
-        const d = await post('/api/duel/' + code + '/answer', { name: me.name, answers });
-        logActivity('duel:' + code, null);
-        if (d.duel.status === 'finished') duelResult(d.duel); else duelRoom(code, d.duel, false);
-      } catch (e) { $('#duelErr').innerHTML = errBox(e); }
-    };
+    if ($('#sendAns')) $('#sendAns').onclick = send;
   }
+  if (left !== null) timerId = setInterval(() => {
+    const el = $('#duelTimer');
+    if (el) el.textContent = 'الوقت الكلي ' + fmtClock(Math.max(0, left));
+    if (--left < 0) { clearInterval(timerId); send(); }
+  }, 1000);
   draw();
 }
 function duelResult(d) {
@@ -522,7 +615,8 @@ function duelResult(d) {
     '<p style="margin-top:10px;font-size:17px">' + (winner ? 'الفائز: <b>' + esc(winner.name) + '</b>' : 'تعادل! لعبتم حلو انتوا الاتنين') + '</p></div>' +
     '<h3 style="margin:14px 0 10px">مراجعة الأسئلة</h3>' +
     d.questions.map((q, qi) => reviewCard(q, myAnswers[qi],
-      { label: 'سؤال ' + (qi + 1), opponent: opp ? { name: opp.name, answer: opp.answers[qi] } : null })).join('') +
+      { label: 'سؤال ' + (qi + 1), expired: !!(window._duelExpired || [])[qi],
+        opponent: opp ? { name: opp.name, answer: opp.answers[qi] } : null })).join('') +
     '<button class="btn" data-go="duel">تحدي جديد</button></div>';
 }
 
@@ -961,8 +1055,12 @@ window.go = go;
   if (!param) { try { param = new URLSearchParams(location.search).get('startapp') || ''; } catch {} }
   param = String(param || '').trim();
   logActivity('open', null);
-  if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
-  else go('home');
+  /* defer until the whole script (incl. challenge views) has loaded */
+  setTimeout(() => {
+    if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
+    else if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
+    else go('home');
+  }, 0);
 })();
 
 /* ================= v20261212c: protection, session, lessons, random duel,
@@ -995,10 +1093,19 @@ window.go = go;
 me.username = '';
 try { const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user; if (u) me.username = u.username || ''; } catch {}
 if (!me.id) { me.anon = store.get('anon', ''); if (!me.anon) { me.anon = 'anon-' + Math.random().toString(36).slice(2, 12); store.set('anon', me.anon); } }
-post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name, username: me.username,
-  initData: (tg && tg.initData) || '' }).then(d => { if (d && d.banned) showBanned(); }).catch(() => {});
-setInterval(() => post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
-  username: me.username, initData: (tg && tg.initData) || '', heartbeat: true }).catch(() => {}), 60000);
+window.__sessionTick = function (heartbeat) {
+  return post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
+    username: me.username, initData: (tg && tg.initData) || '', heartbeat: !!heartbeat })
+    .then(d => {
+      if (d && d.banned) showBanned();
+      if (d && d.session) store.set('sessionToken', d.session);
+      if (d && d.me && d.me.photo) me.photo = d.me.photo;
+      if (window.__onPendingInvite) window.__onPendingInvite(d && d.pendingInvite);
+      return d;
+    }).catch(() => null);
+};
+window.__sessionTick(false);
+setInterval(() => window.__sessionTick(true), 30000);
 const myId = () => me.id || me.anon || '';
 
 /* premium lesson picker: real lesson names grouped by chapter */
@@ -1033,10 +1140,11 @@ async function viewQuiz2() {
     '<label class="f">الصعوبة</label><div class="chips" id="diffChips">' +
     [['','الكل'],['easy','سهل'],['med','متوسط'],['hard','صعب']].map((d,di) =>
       '<button class="chip' + (di===0?' on':'') + '" data-diff="' + d[0] + '">' + d[1] + '</button>').join('') + '</div>' +
-    '<div class="row"><div><label class="f">عدد الأسئلة</label><select class="in" id="qCount">' +
-    [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select></div>' +
-    '<div><label class="f">وقت بالدقائق (0 = بدون)</label><input class="in" id="qMinutes" type="number" min="0" max="300" value="0"></div></div>' +
+    '<label class="f">عدد الأسئلة</label><select class="in" id="qCount">' +
+    [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
+    timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn" id="startQuiz">ابدأ الاختبار</button></div></div>';
+  wireTimerPicker('quizTimer');
   let group = data.groups[0], diff = '', code = '', getPath = () => '';
   function fillSubjects() {
     const list = subs.filter(s => s.group === group);
@@ -1057,7 +1165,7 @@ async function viewQuiz2() {
     diff = b.dataset.diff; main.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('on', x===b)); });
   fillSubjects();
   $('#startQuiz').onclick = async () => {
-    const minutes = Math.max(0, parseInt($('#qMinutes').value, 10) || 0);
+    const timer = readTimerPicker('quizTimer');
     $('#quizErr').innerHTML = '<p class="muted"><span class="spin"></span> بنجيب الأسئلة…</p>';
     try {
       const qs = new URLSearchParams({ subject: code, count: $('#qCount').value });
@@ -1066,7 +1174,8 @@ async function viewQuiz2() {
       const d = await api('/api/questions?' + qs);
       if (!d.questions.length) { $('#quizErr').innerHTML = errBox('لا توجد أسئلة مطابقة لاختيارك بعد.'); return; }
       const sName = data.subjects[code].name;
-      runExam({ title: 'اختبار ' + sName, questions: d.questions, minutes: minutes || null,
+      runExam({ title: 'اختبار ' + sName, questions: d.questions,
+        totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
         onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length);
           post('/api/activity', { tg_id: me.id, anon_id: me.anon||'', name: me.name, username: me.username, action:'quiz:'+code, score }).catch(()=>{}); } });
     } catch (e) { $('#quizErr').innerHTML = errBox(e); }
@@ -1087,6 +1196,7 @@ async function viewDuel2(joinCode) {
     '<label class="f">الدرس (اختياري)</label><div id="dLessonSlot"></div>' +
     '<label class="f">عدد الأسئلة</label><select class="in" id="dCount">' +
     [5,10,15,20].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
+    timerPickerHTML('duelTimer', 0) +
     '<div id="duelErr"></div>' +
     '<button class="btn" id="randomDuel">تحدي عشوائي — العب ضد أي طالب فاتح دلوقتي</button>' +
     '<button class="btn cyan" id="createDuel">إنشاء غرفة لصاحبي</button></div>' +
@@ -1098,10 +1208,13 @@ async function viewDuel2(joinCode) {
     getPath = wireLessonPicker($('#lessonBox')); };
   $('#dSubject').addEventListener('change', fillLessons); fillLessons();
   api('/api/online').then(d => { const el = $('#onlineNow'); if (el) el.textContent = fmt(d.online) + ' طالب'; }).catch(()=>{});
+  wireTimerPicker('duelTimer');
   const saveName = () => { me.name = $('#dName').value.trim() || me.name; store.set('name', me.name); };
   $('#createDuel').onclick = async () => { saveName();
-    try { const d = await post('/api/duel/create', { name: me.name, subject: $('#dSubject').value,
-      count: +$('#dCount').value, path: getPath() || undefined }); duelRoom(d.code, d.duel, true); }
+    try { const t = readTimerPicker('duelTimer');
+      const d = await post('/api/duel/create', { name: me.name, subject: $('#dSubject').value,
+      count: +$('#dCount').value, path: getPath() || undefined,
+      totalSec: t.totalSec, perQuestionSec: t.perQuestionSec }); duelRoom(d.code, d.duel, true); }
     catch (e) { $('#duelErr').innerHTML = errBox(e); } };
   $('#joinDuel').onclick = async () => { saveName();
     const code = $('#joinCode').value.trim().toUpperCase(); if (!code) return;
@@ -1109,7 +1222,9 @@ async function viewDuel2(joinCode) {
     catch (e) { $('#duelErr').innerHTML = errBox(e); } };
   $('#randomDuel').onclick = async () => { saveName();
     try {
-      const d = await post('/api/duel/random', { name: me.name, subject: $('#dSubject').value, count: +$('#dCount').value });
+      const t = readTimerPicker('duelTimer');
+      const d = await post('/api/duel/random', { name: me.name, subject: $('#dSubject').value,
+        count: +$('#dCount').value, totalSec: t.totalSec, perQuestionSec: t.perQuestionSec });
       if (d.matched) return duelRoom(d.code, d.duel, false);
       randomWaiting(d.token);
     } catch (e) { $('#duelErr').innerHTML = errBox(e); } };
@@ -1430,7 +1545,8 @@ if (current === 'home') go('home');
 /* ---- shared helpers ---- */
 function safePhoto(p) {
   p = String(p || '');
-  return /^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ? p : '';
+  return (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ||
+    /^https:\/\/t\.me\//.test(p) || /^\/api\/avatar\/p[\w-]+$/.test(p)) ? p : '';
 }
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
@@ -1467,11 +1583,21 @@ logActivity = function (action, score, meta) {
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('.book .acts a.dl, .book .acts a.tg');
   if (!a) return;
-  const href = a.getAttribute('href') || '';
-  const m = href.match(/book[_-]?(\d+)/i) || href.match(/[?&](?:start|startapp)=([A-Za-z0-9_-]+)/);
-  const detail = m ? m[1] : '';
+  /* log the book id only — never the download URL / source host */
+  const card = a.closest('.book');
+  const bookId = (card && card.dataset.bookId) || '';
   logActivity(a.classList.contains('tg') ? 'book:telegram' : 'book:download', null,
-    { detail: detail || href.slice(0, 120) });
+    { detail: bookId });
+  if (a.classList.contains('dl') && a.dataset.dlUrl) {
+    try {
+      if (tg && typeof tg.downloadFile === 'function' &&
+          (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
+        e.preventDefault();
+        tg.downloadFile({ url: new URL(a.dataset.dlUrl, window.location.href).href,
+          file_name: a.dataset.dlName || 'book.pdf' }, () => {});
+      }
+    } catch { /* fall back to the normal anchor */ }
+  }
 });
 
 /* ---- home hero: profile photo + display name next to the greeting ---- */
@@ -1566,8 +1692,6 @@ async function viewProfile2() {
   main.innerHTML = head('ملفي وإحصائياتي', 'صورتك وبياناتك بتظهر في لوحة الشرف والتحديات.') +
     '<div class="panel profile-head"><div id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
     '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
-    (prof.username || me.username ? '<span class="muted" style="direction:ltr">@' + esc(prof.username || me.username) + '</span>' : '') +
-    (me.id ? '<span class="muted" style="direction:ltr">ID: ' + esc(me.id) + '</span>' : '') +
     '<label class="btn cyan small profile-upload" for="pPhoto">رفع صورة شخصية</label>' +
     '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
     (photo ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
@@ -1675,6 +1799,7 @@ function actionLabel(ev) {
   if (a.startsWith('quizstart:')) return 'بدأ اختبار ' + a.slice(10);
   if (a.startsWith('quiz:')) return 'اختبار ' + a.slice(5) + scoreTxt;
   if (a.startsWith('model')) return 'نموذج استرشادي' + (a.includes(':') ? ' ' + a.split(':')[1] : '') + scoreTxt;
+  if (a.startsWith('challenge')) return 'تحدي مباشر: ' + a.slice(10);
   if (a.startsWith('duel')) return 'تحدي 1 ضد 1' + scoreTxt;
   if (a === 'book:download') return 'تحميل كتاب' + (meta.detail ? ' رقم ' + meta.detail : '');
   if (a === 'book:telegram') return 'فتح كتاب على تليجرام' + (meta.detail ? ' رقم ' + meta.detail : '');
@@ -1903,9 +2028,25 @@ function viewAdmin3() {
   }
   function groupsHTML(groups) {
     const rooms = groups.duelRooms || [], queue = groups.queue || [], pomo = groups.pomoGroups || [];
+    const chs = groups.challenges || [];
+    const chLive = chs.filter(r => r.status === 'playing').length;
+    const chOpen = chs.filter(r => r.status === 'open' || r.status === 'ready').length;
     const people = v => Array.isArray(v) ? v.map(x => esc(typeof x === 'object' ? (x.name || x.id || '') : x)).join('، ')
       : fmt(v);
-    return '<div class="panel"><h3 class="admin-h">الغرف والمجموعات داخل المنصة</h3>' +
+    return '<div class="panel"><h3 class="admin-h">التحديات المباشرة</h3>' +
+      '<div class="kv"><span>مباشر الآن</span><b>' + fmt(chLive) + '</b></div>' +
+      '<div class="kv"><span>مفتوحة / استعداد</span><b>' + fmt(chOpen) + '</b></div>' +
+      '<div class="kv"><span>إعلانات القناة</span><b>' + (groups.challengeChannel ? 'مفعّلة' : 'مقفولة (CHALLENGE_CHANNEL_ID مش متعين)') + '</b></div>' +
+      (chs.length ? chs.slice(0, 30).map(r => '<div class="kv"><span style="direction:ltr">' + esc(r.code) + '</span>' +
+        '<b>' + esc(r.subjectName || r.subject) + (r.lessonName ? ' — ' + esc(r.lessonName) : '') +
+        ' • ' + esc(r.status) + (r.finishReason ? '/' + esc(r.finishReason) : '') + ' • ' +
+        r.players.map(pl => esc(pl.name) + (pl.username ? ' (@' + esc(pl.username) + ')' : '') +
+          ' [' + esc(pl.id) + '] ' + fmt(pl.score)).join(' ضد ') +
+        (['open','ready','playing'].includes(r.status)
+          ? ' <button class="chip" data-chcancel="' + esc(r.code) + '">إلغاء الغرفة</button>' : '') +
+        '</b></div>').join('')
+        : '<p class="muted">مفيش تحديات مباشرة لسه.</p>') + '</div>' +
+      '<div class="panel"><h3 class="admin-h">الغرف والمجموعات داخل المنصة</h3>' +
       '<h4 class="admin-sub">غرف تحدي نشطة (' + fmt(rooms.length) + ')</h4>' +
       (rooms.length ? rooms.map(r => '<div class="kv"><span style="direction:ltr">' + esc(r.code || '—') + '</span>' +
         '<b>' + esc(r.subject || '') + ' • ' + people(r.players) + ' • ' + esc(r.status || '') +
@@ -1960,6 +2101,11 @@ function viewAdmin3() {
       const det = main.querySelector('.user-detail');
       if (det) det.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+    main.querySelectorAll('[data-chcancel]').forEach(b => b.onclick = async () => {
+      if (!confirm('تلغي غرفة التحدي ' + b.dataset.chcancel + '؟')) return;
+      try { await post('/api/admin/challenge-cancel', { code: b.dataset.chcancel }, headers()); await load(false); }
+      catch (e) { $('#aErr').innerHTML = errBox(e); }
+    });
     const ban = $('#aDetailBan'), del = $('#aDetailDel'), close = $('#aDetailClose');
     if (close) close.onclick = () => { selectedId = null; draw(); };
     if (ban) ban.onclick = async () => {
@@ -1984,3 +2130,985 @@ function viewAdmin3() {
   $('#aPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('#aLoad').click(); });
 }
 VIEWS.admin = viewAdmin3;
+
+/* ================= v20261213d: complete models (100) + lesson/chapter
+   model quizzes + custom timers everywhere + large books ================= */
+
+/* ---- custom time picker: total minutes and/or per-question seconds.
+   Preset chips fill the input; the input is the source of truth and can
+   be cleared to empty/zero (= no timer for that dimension). ---- */
+function timerPickerHTML(prefix, defaultMinutes) {
+  const totalPresets = [[0, 'بدون وقت كلي'], [10, '10 دقائق'], [30, '30 دقيقة'], [60, 'ساعة'], [180, '3 ساعات']];
+  const perPresets = [[0, 'بدون وقت للسؤال'], [30, '30 ثانية'], [60, 'دقيقة'], [120, 'دقيقتان']];
+  return '<div class="timer-picker" id="' + prefix + '">' +
+    '<label class="f">الوقت الكلي (دقائق) — فاضي أو 0 = بدون</label>' +
+    '<div class="chips">' + totalPresets.map(p =>
+      '<button type="button" class="chip" data-tpreset="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>' +
+    '<input class="in" id="' + prefix + 'Total" type="number" inputmode="numeric" min="0" max="600" placeholder="وقت كلي مخصص بالدقائق" value="' +
+      (defaultMinutes ? defaultMinutes : '') + '">' +
+    '<label class="f">وقت كل سؤال (ثواني) — فاضي أو 0 = بدون، ولو خلص بيتنقل للسؤال اللي بعده ويتسجل بدون إجابة</label>' +
+    '<div class="chips">' + perPresets.map(p =>
+      '<button type="button" class="chip" data-ppreset="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>' +
+    '<input class="in" id="' + prefix + 'Per" type="number" inputmode="numeric" min="0" max="3600" placeholder="وقت مخصص لكل سؤال بالثواني" value="">' +
+    '</div>';
+}
+function wireTimerPicker(prefix) {
+  const box = document.getElementById(prefix); if (!box) return;
+  box.addEventListener('click', e => {
+    const t = e.target.closest('[data-tpreset]');
+    const p = e.target.closest('[data-ppreset]');
+    if (t) { const inp = document.getElementById(prefix + 'Total');
+      inp.value = (+t.dataset.tpreset) ? t.dataset.tpreset : '';
+      box.querySelectorAll('[data-tpreset]').forEach(x => x.classList.toggle('on', x === t)); }
+    if (p) { const inp = document.getElementById(prefix + 'Per');
+      inp.value = (+p.dataset.ppreset) ? p.dataset.ppreset : '';
+      box.querySelectorAll('[data-ppreset]').forEach(x => x.classList.toggle('on', x === p)); }
+  });
+}
+function readTimerPicker(prefix) {
+  const totalMin = parseFloat((document.getElementById(prefix + 'Total') || {}).value);
+  const perSec = parseFloat((document.getElementById(prefix + 'Per') || {}).value);
+  return {
+    totalSec: (isFinite(totalMin) && totalMin > 0) ? Math.round(Math.min(600, totalMin) * 60) : 0,
+    perQuestionSec: (isFinite(perSec) && perSec > 0) ? Math.round(Math.min(3600, perSec)) : 0,
+  };
+}
+
+/* ---- models: subject -> بالنماذج / بالدرس / بالباب ---- */
+async function viewModels2() {
+  loading('بنحمّل النماذج…');
+  const d = await api('/api/models');
+  const SUBJECTS = [['arabic','اللغة العربية'],['eng','اللغة الإنجليزية'],['hist','التاريخ'],
+    ['geo','الجغرافيا'],['stat_lit','الإحصاء'],['bio','الأحياء'],['phys','الفيزياء'],
+    ['chem','الكيمياء'],['math_gen','الرياضيات']];
+  const BRANCHES = [['math_pure','رياضيات بحتة'],['math_applied','رياضيات تطبيقية']];
+  const countFor = (code) => code === 'math_gen'
+    ? d.models.filter(m => m.subject === 'math_pure' || m.subject === 'math_applied').length
+    : d.models.filter(m => m.subject === code).length;
+  const shuffle = (arr) => { const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a; };
+
+  function showSubjects() {
+    main.innerHTML = head('النماذج الاسترشادية',
+      'نماذج الثانوية العامة الرسمية كاملة — اختار المادة، وبعدين حل بالنماذج أو بالدرس أو بالباب، بمؤقت تختاره وتصحيح بعد ما تخلّص مع مراجعة كاملة.') +
+      SUBJECTS.map(([code, name]) => {
+        const n = countFor(code);
+        const locked = d.models.filter(m => m.subject === code && m.locked).length;
+        return '<button class="list-item" data-subject="' + code + '"><b>' + name + '</b><span>' +
+          (n ? fmt(n) + ' نماذج' + (locked ? ' (منها ' + fmt(locked) + ' إجاباته لسه مش متاحة)' : '') + ' ←'
+             : 'لسه مفيش نماذج مضافة — هتتضاف قريب') + '</span></button>';
+      }).join('') + '</div>';
+    main.querySelectorAll('[data-subject]').forEach(b => b.onclick = () => {
+      const code = b.dataset.subject;
+      if (code === 'math_gen') return showBranches();
+      showModes(code, SUBJECTS.find(x => x[0] === code)[1], showSubjects);
+    });
+  }
+  function showBranches() {
+    main.innerHTML = head('نماذج الرياضيات', 'اختار الفرع.') +
+      BRANCHES.map(([code, name]) => {
+        const n = d.models.filter(m => m.subject === code).length;
+        return '<button class="list-item" data-branch="' + code + '"><b>' + name + '</b><span>' +
+          (n ? fmt(n) + ' نماذج ←' : 'لسه مفيش نماذج مضافة — هتتضاف قريب') + '</span></button>';
+      }).join('') +
+      '<button class="btn ghost" id="backSubjects">رجوع للمواد</button></div>';
+    main.querySelectorAll('[data-branch]').forEach(b => b.onclick = () =>
+      showModes(b.dataset.branch, BRANCHES.find(x => x[0] === b.dataset.branch)[1], showBranches));
+    const back = main.querySelector('#backSubjects'); if (back) back.onclick = showSubjects;
+  }
+  function modeTabs(code, name, backFn, active) {
+    return '<div class="chips mode-tabs">' +
+      [['models','بالنماذج'],['lesson','بالدرس'],['chapter','بالباب']].map(([mode, label]) =>
+        '<button class="chip' + (mode === active ? ' on' : '') + '" data-mode="' + mode + '">' + label + '</button>').join('') +
+      '</div>';
+  }
+  function wireModes(code, name, backFn) {
+    main.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+      if (b.dataset.mode === 'models') showList(code, name, backFn);
+      else showByLesson(code, name, backFn, b.dataset.mode);
+    });
+    const back = main.querySelector('#backList'); if (back) back.onclick = backFn;
+  }
+  function showModes(code, name, backFn) { showList(code, name, backFn); }
+
+  function showList(code, name, backFn) {
+    const ms = d.models.filter(m => m.subject === code)
+      .sort((x, y) => (x.modelNo || 0) - (y.modelNo || 0));
+    main.innerHTML = head('نماذج ' + name, 'اختار طريقة الحل والنموذج.') +
+      modeTabs(code, name, backFn, 'models') +
+      (ms.length ? ms.map(m => m.locked
+        ? '<div class="list-item locked-item"><b>' + esc(m.title) + '</b><span>🔒 إجاباته لسه مش متاحة</span></div>' +
+          '<p class="muted lock-note">' + esc(m.lockNote || '') + '</p>'
+        : '<button class="list-item" data-model="' + esc(m.id) + '"><b>' + esc(m.title) +
+          '</b><span>' + fmt(m.count) + ' سؤال' + (m.essays ? ' + ' + fmt(m.essays) + ' مقالي' : '') +
+          ' • ' + fmt(m.durationMinutes || 180) + ' دقيقة ←</span></button>').join('')
+        : '<div class="panel center"><p class="muted">لسه مفيش نماذج مضافة — هتتضاف قريب</p></div>') +
+      '<button class="btn ghost" id="backList">رجوع</button></div>';
+    wireModes(code, name, backFn);
+    main.querySelectorAll('[data-model]').forEach(mb => mb.onclick = () => {
+      const meta = ms.find(m => m.id === mb.dataset.model);
+      setupExam({
+        title: meta.title, sub: fmt(meta.count) + ' سؤال اختيار من متعدد' +
+          (meta.essays ? ' + ' + fmt(meta.essays) + ' سؤال مقالي بحلولها في المراجعة' : '') +
+          ' — التصحيح بعد ما تخلّص خالص.',
+        note: meta.note, defaultMinutes: meta.durationMinutes || 180,
+        back: () => showList(code, name, backFn),
+        load: async () => {
+          const m = await api('/api/models/' + encodeURIComponent(meta.id));
+          if (m.locked) throw new Error(m.lockNote || 'إجاباته لسه مش متاحة');
+          return { questions: m.questions, passages: m.passages, essays: m.essays, note: m.note };
+        },
+        onFinish: (score, answers, questions) => { saveMistakes(meta.title, questions, answers);
+          bumpStats(score, questions.length); logActivity('model:' + meta.id, score); },
+      });
+    });
+  }
+
+  async function showByLesson(code, name, backFn, mode) {
+    loading('بنجهّز ' + (mode === 'lesson' ? 'الدروس' : 'الأبواب') + '…');
+    let idx;
+    try { idx = await api('/api/models/lessons?subject=' + encodeURIComponent(code)); }
+    catch (e) { main.innerHTML = errBox(e) + '<button class="btn ghost" id="backList">رجوع</button>';
+      const b = main.querySelector('#backList'); if (b) b.onclick = () => showList(code, name, backFn); return; }
+    let body = '';
+    if (!idx.total) {
+      body = '<div class="panel center"><p class="muted">لسه مفيش أسئلة نماذج مصنفة للمادة دي.</p></div>';
+    } else if (mode === 'chapter') {
+      body = idx.chapters.map(ch =>
+        '<button class="list-item" data-chapter="' + esc(ch.name) + '"><b>' + esc(ch.name) +
+        '</b><span>' + fmt(ch.count) + ' سؤال ←</span></button>').join('') +
+        (idx.unclassified ? '<button class="list-item" data-unclassified="1"><b>غير مصنف</b><span>' +
+          fmt(idx.unclassified) + ' سؤال ←</span></button>' : '');
+    } else {
+      body = idx.chapters.map(ch =>
+        '<h3 class="chapter-head">' + esc(ch.name) + ' <span class="muted">(' + fmt(ch.count) + ' سؤال)</span></h3>' +
+        ch.lessons.map(l =>
+          '<button class="list-item" data-path="' + esc(l.path) + '" data-lesson="' + esc(l.name) +
+          '"><b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال ←</span></button>').join('') +
+        (ch.chapterOnly ? '<button class="list-item" data-chapter-only="' + esc(ch.name) +
+          '"><b>غير مصنف لدرس محدد داخل الباب</b><span>' + fmt(ch.chapterOnly) + ' سؤال ←</span></button>' : '')
+      ).join('') +
+      (idx.unclassified ? '<h3 class="chapter-head">غير مصنف</h3>' +
+        '<button class="list-item" data-unclassified="1"><b>غير مصنف</b><span>' +
+        fmt(idx.unclassified) + ' سؤال ←</span></button>' : '');
+    }
+    main.innerHTML = head('نماذج ' + name + (mode === 'lesson' ? ' بالدرس' : ' بالباب'),
+      'أسئلة النماذج الاسترشادية مجمعة ' + (mode === 'lesson' ? 'حسب الدرس' : 'حسب الباب') +
+      ' — الأعداد حقيقية من النماذج المتاحة بإجاباتها.') +
+      modeTabs(code, name, backFn, mode) + body +
+      '<button class="btn ghost" id="backList">رجوع</button></div>';
+    wireModes(code, name, backFn);
+    const start = (title, params) => setupExam({
+      title, sub: 'أسئلة من النماذج الاسترشادية — اختار العدد والوقت، والتصحيح بعد ما تخلّص.',
+      note: null, defaultMinutes: 0, countChoice: true,
+      back: () => showByLesson(code, name, backFn, mode),
+      load: async (count) => {
+        const qs = new URLSearchParams(Object.assign({ subject: code }, params));
+        const r = await api('/api/models/by-lesson?' + qs);
+        if (!r.questions.length) throw new Error('لا توجد أسئلة هنا بعد.');
+        let questions = shuffle(r.questions);
+        if (count && count < questions.length) questions = questions.slice(0, count);
+        const passages = [];
+        questions.forEach((q, qi) => {
+          if (q.passage && q.passage.text)
+            passages.push({ title: q.passage.title || 'القطعة', text: q.passage.text, before: qi });
+        });
+        return { questions, passages, essays: [] };
+      },
+      onFinish: (score, answers, questions) => { saveMistakes(title, questions, answers);
+        bumpStats(score, questions.length); logActivity('model-lesson:' + code, score); },
+    });
+    main.querySelectorAll('[data-chapter]').forEach(b => b.onclick = () =>
+      start(name + ' — ' + b.dataset.chapter, { chapter: b.dataset.chapter }));
+    main.querySelectorAll('[data-path]').forEach(b => b.onclick = () =>
+      start(name + ' — ' + b.dataset.lesson, { path: b.dataset.path }));
+    main.querySelectorAll('[data-chapter-only]').forEach(b => b.onclick = () =>
+      start(name + ' — ' + b.dataset.chapterOnly + ' (غير مصنف لدرس)',
+        { chapter: b.dataset.chapterOnly, chapter_only: '1' }));
+    main.querySelectorAll('[data-unclassified]').forEach(b => b.onclick = () =>
+      start(name + ' — غير مصنف', { unclassified: '1' }));
+  }
+
+  function setupExam({ title, sub, note, defaultMinutes, countChoice, back, load, onFinish }) {
+    main.innerHTML = '<button class="back" id="setupBack">→ رجوع</button>' +
+      '<div class="view"><h2 class="title">' + esc(title) + '</h2>' +
+      (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') +
+      (note ? '<div class="q-note">' + esc(note) + '</div>' : '') +
+      '<div class="panel">' +
+      (countChoice ? '<label class="f">عدد الأسئلة</label><select class="in" id="setupCount">' +
+        '<option value="0">كل الأسئلة المتاحة</option>' +
+        [10, 20, 30, 44].map(n => '<option value="' + n + '">' + n + ' سؤال</option>').join('') +
+        '</select>' : '') +
+      timerPickerHTML('setupTimer', defaultMinutes) +
+      '<div id="setupErr"></div><button class="btn" id="setupStart">ابدأ الحل</button></div></div>';
+    wireTimerPicker('setupTimer');
+    main.querySelector('#setupBack').onclick = back;
+    main.querySelector('#setupStart').onclick = async () => {
+      const timer = readTimerPicker('setupTimer');
+      const count = countChoice ? (+main.querySelector('#setupCount').value || 0) : 0;
+      const err = main.querySelector('#setupErr');
+      err.innerHTML = '<p class="muted"><span class="spin"></span> بنفتح الأسئلة…</p>';
+      try {
+        const data = await load(count);
+        runExam({ title, questions: data.questions, passages: data.passages,
+          essays: data.essays, note: data.note || note,
+          totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
+          showPassageBtn: true,
+          onFinish: (score, answers) => onFinish(score, answers, data.questions) });
+      } catch (e) { err.innerHTML = errBox(e); }
+    };
+  }
+  showSubjects();
+}
+VIEWS.models = viewModels2;
+
+/* ---- books: large-book phase 1 (direct download, no dead-end bot trip) ---- */
+function formatSizeAr(sizeMb) {
+  const z = Number(sizeMb) || 0;
+  if (!z) return '';
+  if (z >= 1024) return (z / 1024).toFixed(2).replace(/\.?0+$/, '') + ' جيجا';
+  if (z >= 10) return Math.round(z) + ' ميجا';
+  return z.toFixed(1).replace(/\.0$/, '') + ' ميجا';
+}
+async function viewBooks2() {
+  loading('بنجهّز المكتبة…');
+  const idx = await api('/api/books?meta=1');
+  const opts = (obj) => Object.entries(obj || {}).map(([k, v]) =>
+    '<option value="' + esc(k) + '">' + esc(typeof v === 'object' ? (v.name || k) : k) +
+    ' (' + fmt(typeof v === 'object' ? v.count : v) + ')</option>').join('');
+  main.innerHTML = head('الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.') +
+    '<div class="panel"><label class="f">بحث بالعنوان</label>' +
+    '<input class="in" id="bQ" placeholder="مثال: الامتحان فيزياء…">' +
+    '<div class="row"><div><label class="f">المادة</label><select class="in" id="bSubject"><option value="">الكل</option>' + opts(idx.subjects) + '</select></div>' +
+    '<div><label class="f">التصنيف</label><select class="in" id="bCategory"><option value="">الكل</option>' + opts(idx.categories) + '</select></div>' +
+    '<div><label class="f">النظام</label><select class="in" id="bSystem"><option value="">الكل</option>' + opts(idx.systems) + '</select></div></div>' +
+    '<button class="btn" id="bSearch">بحث</button></div><div id="bookResults"></div></div>';
+  let page = 1, debounce = null;
+  function bookCard(b) {
+    const size = formatSizeAr(b.size_mb ?? b.z);
+    const meta = [b.s, b.c, b.y, size].filter(Boolean).map(esc).join(' • ');
+    const dl = b.download_url
+      ? '<a class="dl" href="' + esc(b.download_url) + '" target="_blank" rel="noopener"' +
+        ' data-dl-url="' + esc(b.download_url) + '" data-dl-name="' + esc(b.file_name || '') + '">' +
+        (b.large ? 'تحميل الكتاب كامل' + (size ? ' (' + esc(size) + ')' : '') : 'تحميل') + '</a>' : '';
+    const tgBtn = (b.telegram_ok && b.telegram_url)
+      ? '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">على تليجرام</a>' : '';
+    const note = b.large
+      ? '<div class="book-note">كتاب كبير (' + esc(size) + ') — تليجرام مش بيبعت ملفات بالحجم ده عن طريق البوت، فالتحميل المباشر هو الطريق الأسرع. يفضّل واي فاي.</div>' : '';
+    const badge = b.large ? ' <span class="badge-large">كبير</span>' : '';
+    return '<div class="panel book" data-book-id="' + esc(b.i) + '"><b>' + esc(b.t) + badge + '</b>' +
+      '<div class="meta">' + meta + '</div>' + note +
+      '<div class="acts">' + dl + tgBtn + '</div></div>';
+  }
+  async function search() {
+    const box = $('#bookResults'); if (!box) return;
+    box.innerHTML = '<div class="panel center"><span class="spin"></span> <span class="muted">بندور…</span></div>';
+    const qs = new URLSearchParams({ page });
+    if ($('#bQ').value.trim()) qs.set('q', $('#bQ').value.trim());
+    if ($('#bSubject').value) qs.set('subject', $('#bSubject').value);
+    if ($('#bCategory').value) qs.set('category', $('#bCategory').value);
+    if ($('#bSystem').value) qs.set('system', $('#bSystem').value);
+    try {
+      const d = await api('/api/books?' + qs);
+      box.innerHTML = '<p class="muted" style="margin-bottom:10px">لقينا ' + fmt(d.total) + ' كتاب — صفحة ' + d.page + ' من ' + d.pages + '</p>' +
+        (d.items.length ? d.items.map(bookCard).join('')
+          : '<div class="panel center"><p class="muted">لا توجد نتائج مطابقة، جرّب كلمة تانية.</p></div>') +
+        '<div class="pager"><button id="bPrev" ' + (d.page <= 1 ? 'disabled' : '') + '>السابق</button>' +
+        '<span class="muted">' + d.page + ' / ' + d.pages + '</span>' +
+        '<button id="bNext" ' + (d.page >= d.pages ? 'disabled' : '') + '>التالي</button></div>';
+      if ($('#bPrev')) $('#bPrev').onclick = () => { page--; search(); window.scrollTo(0, 0); };
+      if ($('#bNext')) $('#bNext').onclick = () => { page++; search(); window.scrollTo(0, 0); };
+    } catch (e) { box.innerHTML = errBox(e); }
+  }
+  $('#bSearch').onclick = () => { page = 1; search(); };
+  $('#bQ').addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(() => { page = 1; search(); }, 500); });
+  ['bSubject', 'bCategory', 'bSystem'].forEach(id => $('#' + id).addEventListener('change', () => { page = 1; search(); }));
+  search();
+}
+VIEWS.books = viewBooks2;
+
+
+/* navigating away stops any running exam/duel timers from redrawing */
+(function () {
+  const goOrig = go;
+  go = function (view, arg) {
+    window._examSession = (window._examSession || 0) + 1;
+    return goOrig(view, arg);
+  };
+  window.go = go;
+})();
+
+/* ================= v20261213e: live challenge (NO points/betting) =================
+   Online players, VS room, synchronous server-timed play, live matches,
+   spectate (current question hidden), history/rematch, premium profile.
+   Public identity: name + photo only. Invite links: bot link only. */
+let chPoll = null, chTimer = null, chSeq = 0;
+function stopChallengePoll() {
+  if (chPoll) { clearInterval(chPoll); chPoll = null; }
+  if (chTimer) { clearInterval(chTimer); chTimer = null; }
+  stopDuelPoll();
+}
+async function ensureChallengeSession() {
+  const d = window.__sessionTick ? await window.__sessionTick(true) : null;
+  if (!store.get('sessionToken', ''))
+    throw new Error('التحدي المباشر بيشتغل بهويتك من تيليجرام — افتح المنصة من بوت @QuestionBank_1bot عشان اسمك وصورتك يظهروا تلقائياً.');
+  return d;
+}
+const chStatusText = (st) => st === 'playing' ? 'في مباراة دلوقتي'
+  : st === 'waiting' ? 'منتظر تحدي' : 'متصل الآن';
+function chPlayerRow(p, btn) {
+  return '<div class="player-row">' + avatarHTML(p.photo, p.name, 'avatar-md') +
+    '<span class="player-info"><b>' + esc(p.name) + '</b>' +
+    '<span class="online-line"><i class="online-dot"></i>' + chStatusText(p.status) + '</span></span>' +
+    (btn || '') + '</div>';
+}
+function chSettingsSummary(room) {
+  const s = room.settings;
+  return esc(room.subjectName || s.subject) + (room.lessonName ? ' — ' + esc(room.lessonName) : '') +
+    ' • ' + fmt(s.count) + ' أسئلة • ' + fmt(s.perQuestionSec) + ' ثانية للسؤال';
+}
+async function chSettingsFormHTML(defaults) {
+  const data = await getSubjects();
+  const subs = Object.values(data.subjects).filter(x => x.count > 0);
+  const d = defaults || {};
+  return { data, html:
+    '<label class="f">المادة</label><select class="in" id="chSubject">' +
+    subs.map(x => '<option value="' + x.code + '"' + (x.code === d.subject ? ' selected' : '') + '>' +
+      esc(x.name) + '</option>').join('') + '</select>' +
+    '<label class="f">الدرس (اختياري)</label><div id="chLessonSlot"></div>' +
+    '<div class="row"><div><label class="f">عدد الأسئلة</label><select class="in" id="chCount">' +
+    [5,10,15,20].map(n => '<option' + (n === (d.count || 10) ? ' selected' : '') + '>' + n + '</option>').join('') +
+    '</select></div><div><label class="f">وقت كل سؤال</label><select class="in" id="chPerQ">' +
+    [10,15,20,30,45,60].map(n => '<option value="' + n + '"' +
+      (n === (d.perQuestionSec || 20) ? ' selected' : '') + '>' + n + ' ثانية</option>').join('') +
+    '</select></div></div>' };
+}
+function wireChSettingsForm(data, defaults) {
+  let getPath = () => (defaults && defaults.path) || '';
+  const fill = () => {
+    const code = $('#chSubject').value;
+    $('#chLessonSlot').innerHTML = lessonPickerHTML(data.subjects[code]);
+    getPath = wireLessonPicker($('#lessonBox'));
+    if (defaults && defaults.path && code === defaults.subject) {
+      const b = main.querySelector('[data-path="' + defaults.path + '"]');
+      if (b) b.click();
+    }
+  };
+  $('#chSubject').addEventListener('change', fill); fill();
+  return () => ({ subject: $('#chSubject').value, path: getPath() || null,
+    count: +$('#chCount').value, perQuestionSec: +$('#chPerQ').value });
+}
+function chTabs(active) {
+  return '<div class="chips mode-tabs">' +
+    [['online','متصلون الآن'],['live','مباريات مباشرة'],['history','تاريخي'],['create','تحدي جديد']]
+    .map(([k, label]) => '<button class="chip' + (k === active ? ' on' : '') +
+      '" data-chtab="' + k + '">' + label + '</button>').join('') + '</div>';
+}
+function wireChTabs() {
+  main.querySelectorAll('[data-chtab]').forEach(b => b.onclick = () => viewChallengeTab(b.dataset.chtab));
+}
+async function viewChallenge(arg) {
+  stopChallengePoll();
+  const seq = ++chSeq;
+  if (arg && /^[cs]_/i.test(String(arg))) {
+    const kind = String(arg)[0].toLowerCase();
+    const code = String(arg).slice(2).toUpperCase();
+    loading(kind === 's' ? 'بنفتح المشاهدة…' : 'بنفتح غرفة التحدي…');
+    try {
+      await ensureChallengeSession();
+      if (kind === 's') return chSpectate(code);
+      const d = await post('/api/challenge/' + code + '/join', {});
+      return chRoom(code, d.room);
+    } catch (e) {
+      if (seq !== chSeq) return;
+      main.innerHTML = head('تحدي 1 ضد 1') + errBox(e) +
+        '<button class="btn" id="chBack">روح للتحديات</button></div>';
+      $('#chBack').onclick = () => viewChallengeTab('online');
+      return;
+    }
+  }
+  if (arg && /^[A-Za-z0-9]{4,10}$/.test(String(arg))) {
+    /* old duel room code (pre-upgrade links keep working) */
+    loading('بنفتح الغرفة…');
+    try {
+      const d = await post('/api/duel/join', { code: String(arg).toUpperCase(), name: me.name });
+      return duelRoom(d.code, d.duel, false);
+    } catch (e) {
+      main.innerHTML = head('تحدي 1 ضد 1') + errBox(e) +
+        '<button class="btn" id="chBack">روح للتحديات</button></div>';
+      $('#chBack').onclick = () => viewChallengeTab('online');
+      return;
+    }
+  }
+  return viewChallengeTab('online');
+}
+async function viewChallengeTab(tab) {
+  stopChallengePoll();
+  const seq = ++chSeq;
+  loading('بنجهّز التحدي المباشر…');
+  try { await ensureChallengeSession(); }
+  catch (e) {
+    main.innerHTML = head('تحدي 1 ضد 1 مباشر') + errBox(e) +
+      '<a class="btn cyan" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">افتح المنصة من البوت</a></div>';
+    return;
+  }
+  if (seq !== chSeq || current !== 'duel') return;
+  if (tab === 'create') return chCreateForm(null);
+  if (tab === 'history') return chHistory();
+  if (tab === 'live') return chLive();
+  return chOnline();
+}
+async function chOnline() {
+  const seq = chSeq;
+  const draw = async () => {
+    const d = await api('/api/challenge/online');
+    if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
+    main.innerHTML = head('تحدي 1 ضد 1 مباشر',
+      'اتحدى طالب متصل دلوقتي — نفس الأسئلة للطرفين، سؤال بسؤال، ومن غير أي نقط: الفائز بيكسب المباراة وبس.') +
+      chTabs('online') +
+      '<div class="panel"><div class="kv"><span>متصلون الآن</span><b>' + fmt(d.count) + ' طالب</b></div>' +
+      (d.online.length ? d.online.map(p => chPlayerRow(p,
+        '<button class="btn small ch-challenge-btn" data-challenge="' + esc(p.pubId) +
+        '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
+        : '<p class="muted">مفيش طلاب تانيين متصلين دلوقتي. اعمل تحدي مفتوح أو ابعت رابط دعوة لصاحبك من «تحدي جديد».</p>') +
+      '</div></div>';
+    wireChTabs();
+    main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
+      chCreateForm({ pubId: b.dataset.challenge, name: b.dataset.name }));
+  };
+  try { await draw(); } catch (e) { main.innerHTML = head('تحدي 1 ضد 1') + errBox(e) + '</div>'; return; }
+  chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
+}
+async function chCreateForm(target) {
+  stopChallengePoll(); ++chSeq;
+  loading('بنجهّز التحدي…');
+  let channelEnabled = false;
+  try { channelEnabled = !!(await getHealth()).challengeChannel; } catch {}
+  const form = await chSettingsFormHTML({});
+  main.innerHTML = head(target ? 'تحدي ' + esc(target.name) : 'تحدي جديد',
+    target ? 'هيوصله إشعار جوه المنصة، وانت هتستناه في غرفة VS. الدعوة سارية 15 دقيقة.'
+           : 'اختار الإعدادات، وبعدين ابعت رابط الدعوة لصاحبك أو خليه تحدي مفتوح لأي طالب.') +
+    (target ? '' : chTabs('create')) +
+    '<div class="panel">' + form.html +
+    (target ? '' :
+      '<label class="f">نوع التحدي</label><div class="chips" id="chKind">' +
+      '<button type="button" class="chip on" data-kind="link">دعوة برابط لصاحبي</button>' +
+      '<button type="button" class="chip" data-kind="open">تحدي مفتوح لأي طالب</button></div>' +
+      (channelEnabled
+        ? '<label class="ch-check"><input type="checkbox" id="chAnnounce" checked> انشر التحدي المفتوح في قناة المنصة</label>'
+        : '<p class="muted" style="margin-top:8px">إعلانات القناة لسه مش مفعّلة من الإدارة.</p>')) +
+    '<div id="chErr"></div><button class="btn" id="chCreate">إنشاء غرفة التحدي</button></div></div>';
+  if (!target) wireChTabs();
+  const read = wireChSettingsForm(form.data, {});
+  let kind = 'link';
+  const kindBox = $('#chKind');
+  if (kindBox) kindBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-kind]'); if (!b) return;
+    kind = b.dataset.kind;
+    kindBox.querySelectorAll('[data-kind]').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('#chCreate').onclick = async () => {
+    const btn = $('#chCreate'); btn.disabled = true;
+    try {
+      const body = Object.assign(read(), target
+        ? { targetPubId: target.pubId }
+        : { isPublic: kind === 'open', announce: !!($('#chAnnounce') && $('#chAnnounce').checked) });
+      const d = await post('/api/challenge/create', body);
+      chRoom(d.code, d.room);
+    } catch (e) {
+      if (e.data && e.data.code) return chRoom(e.data.code, e.data.room);
+      $('#chErr').innerHTML = errBox(e); btn.disabled = false;
+    }
+  };
+}
+function chVsHead(room) {
+  const [a, b] = room.players;
+  const side = (p, emptyLabel) => p
+    ? '<div class="vs-player">' + avatarHTML(p.photo, p.name, 'avatar-lg') +
+      '<b>' + esc(p.name) + (p.isMe ? ' (أنت)' : '') + '</b>' +
+      '<span class="muted">' + (room.status === 'playing' || room.status === 'finished'
+        ? 'النتيجة: ' + fmt(p.score || 0)
+        : p.ready ? 'جاهز ✓' : 'لسه مش جاهز') + '</span></div>'
+    : '<div class="vs-player">' + avatarHTML('', '?', 'avatar-lg') +
+      '<b>' + esc(emptyLabel) + '</b><span class="muted">مستنيينه يدخل…</span></div>';
+  return '<div class="panel vs-head">' + side(a, 'صاحب الغرفة') +
+    '<div class="vs-badge">VS</div>' + side(b, 'المنافس') + '</div>';
+}
+async function chRoom(code, initialRoom) {
+  stopChallengePoll();
+  const seq = ++chSeq;
+  let room = initialRoom || null;
+  let editing = false;
+  const draw = async () => {
+    if (!room) room = (await api('/api/challenge/' + code)).room;
+    if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
+    if (room.status === 'playing') return chPlay(code);
+    if (room.status === 'finished') return chResult(code, room);
+    if (['cancelled', 'expired'].includes(room.status)) {
+      stopChallengePoll();
+      main.innerHTML = head('غرفة التحدي') + '<div class="panel center"><p class="muted">' +
+        (room.status === 'expired' ? 'انتهت صلاحية الدعوة (15 دقيقة). اطلب تحدي جديد.'
+          : room.finishReason === 'declined' ? 'الطالب رفض الدعوة.'
+          : 'التحدي اتلغى.') + '</p>' +
+        '<button class="btn" id="chBack">رجوع للتحديات</button></div></div>';
+      $('#chBack').onclick = () => viewChallengeTab('online');
+      return;
+    }
+    const meP = room.players.find(p => p.isMe);
+    const isHost = meP && meP.isHost;
+    const invite = room.inviteLink;
+    const share = 'https://t.me/share/url?url=' + encodeURIComponent(invite) +
+      '&text=' + encodeURIComponent('تعالى اتحداني في QBank — ' + chSettingsSummary(room));
+    main.innerHTML = head('غرفة التحدي', chSettingsSummary(room)) + chVsHead(room) +
+      '<div class="panel">' +
+      '<div class="kv"><span>حالة الغرفة</span><b>' +
+        (room.status === 'ready' ? 'الطرفين موجودين — دوسوا «أنا جاهز»' : 'مستنيين المنافس') + '</b></div>' +
+      '<div class="kv"><span>الدعوة تنتهي خلال</span><b id="chExpiry">' + fmt(room.expiresInSec) + ' ثانية</b></div>' +
+      '<label class="f">رابط الدعوة (من البوت)</label>' +
+      '<input class="in" id="chInvite" readonly value="' + esc(invite) + '" style="direction:ltr;text-align:left">' +
+      '<div class="row ch-actions">' +
+      '<button class="btn cyan small" id="chCopy">نسخ الرابط</button>' +
+      '<a class="btn small" style="text-decoration:none;text-align:center" href="' + esc(share) +
+        '" target="_blank" rel="noopener">مشاركة عبر تيليجرام</a>' +
+      '<button class="btn ghost small" id="chCopyCode">نسخ الكود: ' + esc(code) + '</button></div>' +
+      '<div id="chErr"></div>' +
+      (room.players.length >= 2
+        ? '<button class="btn" id="chReady">' + (meP && meP.ready ? 'إلغاء الجاهزية' : 'أنا جاهز — ابدأ') + '</button>' : '') +
+      (isHost ? '<button class="btn cyan" id="chEdit">' + (editing ? 'إخفاء تعديل الإعدادات' : 'تعديل الإعدادات') + '</button>' : '') +
+      '<div id="chEditSlot"></div>' +
+      '<button class="btn ghost" id="chCancel">' + (isHost ? 'إلغاء التحدي' : 'خروج من الغرفة') + '</button>' +
+      '</div></div>';
+    const copy = (txt, btn, label) => {
+      const done = () => { btn.textContent = 'اتنسخ ✓'; setTimeout(() => { btn.textContent = label; }, 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done).catch(() => {});
+    };
+    $('#chCopy').onclick = (e) => copy(invite, e.target, 'نسخ الرابط');
+    $('#chCopyCode').onclick = (e) => copy(code, e.target, 'نسخ الكود: ' + code);
+    const readyBtn = $('#chReady');
+    if (readyBtn) readyBtn.onclick = async () => {
+      readyBtn.disabled = true;
+      try { room = (await post('/api/challenge/' + code + '/ready', { ready: !(meP && meP.ready) })).room; draw(); }
+      catch (e) { $('#chErr').innerHTML = errBox(e); readyBtn.disabled = false; }
+    };
+    $('#chCancel').onclick = async () => {
+      try { await post('/api/challenge/' + code + '/cancel', {}); } catch {}
+      viewChallengeTab('online');
+    };
+    const editBtn = $('#chEdit');
+    if (editBtn) editBtn.onclick = async () => {
+      editing = !editing;
+      if (!editing) return draw();
+      const form = await chSettingsFormHTML(room.settings);
+      $('#chEditSlot').innerHTML = '<div class="panel" style="margin-top:12px">' + form.html +
+        '<button class="btn" id="chSaveSettings">حفظ الإعدادات</button></div>';
+      const read = wireChSettingsForm(form.data, room.settings);
+      $('#chSaveSettings').onclick = async () => {
+        try {
+          room = (await post('/api/challenge/' + code + '/settings', read())).room;
+          editing = false; draw();
+        } catch (e) { $('#chErr').innerHTML = errBox(e); }
+      };
+    };
+    const offset = room.serverNow - Date.now();
+    clearInterval(chTimer);
+    chTimer = setInterval(() => {
+      const el = $('#chExpiry'); if (!el) return;
+      const left = Math.max(0, Math.round((room.expiresAt - (Date.now() + offset)) / 1000));
+      el.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' دقيقة';
+    }, 500);
+  };
+  try { await draw(); } catch (e) {
+    main.innerHTML = head('غرفة التحدي') + errBox(e) +
+      '<button class="btn" id="chBack">رجوع للتحديات</button></div>';
+    $('#chBack').onclick = () => viewChallengeTab('online');
+    return;
+  }
+  chPoll = setInterval(async () => {
+    if (current !== 'duel' || seq !== chSeq) return stopChallengePoll();
+    if (editing) return;
+    try {
+      const d = await api('/api/challenge/' + code + '/state');
+      const changed = JSON.stringify([d.room.status, d.room.players.map(p => [p.name, p.ready]),
+        d.room.settings, d.room.expiresInSec > 0]) !==
+        JSON.stringify([room.status, room.players.map(p => [p.name, p.ready]),
+        room.settings, room.expiresInSec > 0]);
+      room = d.room;
+      if (changed || room.status !== 'open' && room.status !== 'ready') draw();
+    } catch {}
+  }, 2500);
+}
+async function chPlay(code) {
+  stopChallengePoll();
+  const seq = ++chSeq;
+  let room = null, selected = null, lastKey = '', offset = 0;
+  const draw = () => {
+    if (!room || seq !== chSeq || current !== 'duel') return;
+    if (room.status === 'finished') return chResult(code, room);
+    if (room.status !== 'playing') return chRoom(code, room);
+    const meP = room.players.find(p => p.isMe) || room.players[0];
+    const opp = room.players.find(p => !p.isMe) || room.players[1];
+    const key = [room.qIndex, room.revealing, meP.answeredCurrent, opp && opp.answeredCurrent,
+      meP.score, opp && opp.score].join('|');
+    if (key === lastKey) return;
+    lastKey = key;
+    if (!meP.answeredCurrent && !room.revealing) selected = null;
+    const q = room.question || { q: '', o: [] };
+    const reveal = room.reveal;
+    const myChoice = reveal ? (reveal.choices.find(c => c.pubId === meP.pubId) || {}).choice : selected;
+    const oppChoice = reveal && opp ? (reveal.choices.find(c => c.pubId === opp.pubId) || {}).choice : null;
+    main.innerHTML = head('تحدي مباشر — ' + esc(room.subjectName || ''),
+      'سؤال ' + fmt(room.qIndex + 1) + ' من ' + fmt(room.settings.count)) +
+      '<div class="panel ch-score">' +
+      '<span>' + avatarHTML(meP.photo, meP.name, 'avatar-sm') + ' <b>' + esc(meP.name) + '</b> ' + fmt(meP.score || 0) + '</span>' +
+      '<b class="ch-vs">VS</b>' +
+      '<span>' + fmt(opp ? opp.score || 0 : 0) + ' <b>' + esc(opp ? opp.name : '') + '</b> ' +
+        avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm') + '</span></div>' +
+      '<div class="panel"><div class="qhead"><span>السؤال ' + fmt(room.qIndex + 1) + '</span>' +
+      '<span class="timer" id="chQTimer"></span></div>' +
+      '<div class="qtext">' + esc(q.q) + '</div>' +
+      (q.o || []).map((o, oi) => {
+        let cls = 'opt', tag = '';
+        if (reveal) {
+          if (oi === reveal.correctIndex) { cls += ' right'; tag = '<span class="opt-tag good">الإجابة الصحيحة ✓</span>'; }
+          if (oi === myChoice && oi !== reveal.correctIndex) { cls += ' wrong'; tag += '<span class="opt-tag bad">إجابتك ✗ غلط</span>'; }
+          if (oi === myChoice && oi === reveal.correctIndex) tag = '<span class="opt-tag good">إجابتك ✓ صح</span>';
+          if (opp && oi === oppChoice) tag += '<span class="opt-tag opp">إجابة ' + esc(opp.name) + '</span>';
+        } else if (oi === selected) cls += ' sel';
+        return '<button type="button" class="' + cls + '" data-choice="' + oi + '"' +
+          (reveal || meP.answeredCurrent ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
+      }).join('') +
+      '<p class="muted center" id="chPlayMsg">' +
+        (reveal ? (myChoice === reveal.correctIndex ? 'صح ✓' : myChoice === null || myChoice === undefined ? 'انتهى الوقت — بدون إجابة' : 'غلط ✗') +
+            ' — السؤال اللي جاي بعد ثواني…'
+          : meP.answeredCurrent ? 'اتسجلت إجابتك ✓ — مستنيين ' + esc(opp ? opp.name : 'المنافس') + '…'
+          : 'دوس على إجابتك — أول إجابة هي اللي بتتحسب') + '</p>' +
+      (reveal && reveal.explanation ? explHTML(reveal.explanation) : '') +
+      '<div id="chErr"></div>' +
+      '<button class="btn ghost small" id="chForfeit">انسحاب</button></div></div>';
+    main.querySelectorAll('[data-choice]').forEach(b => b.onclick = async () => {
+      if (selected !== null) return;
+      selected = +b.dataset.choice;
+      /* instant visual lock, server confirms */
+      main.querySelectorAll('[data-choice]').forEach(x => {
+        x.disabled = true; x.classList.toggle('sel', +x.dataset.choice === selected);
+      });
+      const msg = $('#chPlayMsg'); if (msg) msg.textContent = 'اتسجلت إجابتك ✓ — مستنيين الطرف التاني…';
+      try {
+        room = (await post('/api/challenge/' + code + '/answer',
+          { qIndex: room.qIndex, choice: selected })).room;
+        offset = room.serverNow - Date.now(); lastKey = ''; draw();
+      } catch (e) { const el = $('#chErr'); if (el) el.innerHTML = errBox(e); }
+    });
+    $('#chForfeit').onclick = async () => {
+      if (!confirm('تنسحب؟ الطرف التاني هيكسب المباراة.')) return;
+      try { room = (await post('/api/challenge/' + code + '/cancel', {})).room; } catch {}
+      if (room) chResult(code, room); else viewChallengeTab('history');
+    };
+  };
+  const poll = async () => {
+    try {
+      room = (await api('/api/challenge/' + code + '/state')).room;
+      offset = room.serverNow - Date.now();
+      draw();
+    } catch {}
+  };
+  await poll();
+  chPoll = setInterval(() => {
+    if (current !== 'duel' || seq !== chSeq) return stopChallengePoll();
+    poll();
+  }, 1200);
+  chTimer = setInterval(() => {
+    const el = $('#chQTimer'); if (!el || !room) return;
+    if (room.revealing) { el.textContent = 'كشف الإجابة'; return; }
+    if (room.questionDeadline) {
+      const left = Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000));
+      el.textContent = 'باقي ' + fmt(left) + ' ثانية';
+    }
+  }, 250);
+}
+function chResult(code, room) {
+  stopChallengePoll();
+  const meP = room.players.find(p => p.isMe) || room.players[0];
+  const opp = room.players.find(p => !p.isMe) || room.players[1];
+  const result = room.result || {};
+  const iWon = result.winnerPubId && meP && result.winnerPubId === meP.pubId;
+  const title = result.draw ? 'تعادل! لعبتوا حلو انتوا الاتنين'
+    : iWon ? 'كسبت التحدي 🏆' : 'خسرت التحدي — الجاية بتاعتك';
+  const myAnswers = ((room.answers || []).find(a => a.pubId === (meP && meP.pubId)) || {}).answers || [];
+  const oppAnswers = ((room.answers || []).find(a => a.pubId === (opp && opp.pubId)) || {}).answers || [];
+  main.innerHTML = head('نتيجة التحدي', chSettingsSummary(room)) + chVsHead(room) +
+    '<div class="panel center"><div class="big-score">' + fmt(meP ? meP.score || 0 : 0) +
+    ' — ' + fmt(opp ? opp.score || 0 : 0) + '</div>' +
+    '<p style="font-size:18px;font-weight:800">' + title + '</p>' +
+    (room.finishReason === 'forfeit' ? '<p class="muted">المباراة خلصت بانسحاب أو انقطاع أحد الطرفين.</p>' : '') +
+    '<p class="muted">من غير نقط — الفوز بيتسجل في تاريخ تحدياتك بس.</p></div>' +
+    ((room.reviewQuestions || []).length
+      ? '<h3 style="margin:14px 0 10px">مراجعة الأسئلة</h3>' +
+        room.reviewQuestions.map((q, qi) => reviewCard(q, myAnswers[qi],
+          { label: 'سؤال ' + (qi + 1),
+            opponent: opp ? { name: opp.name, answer: oppAnswers[qi] } : null })).join('')
+      : '') +
+    '<button class="btn" id="chRematch">العب تاني ضد ' + esc(opp ? opp.name : 'نفس المنافس') + '</button>' +
+    '<button class="btn cyan" id="chNew">تحدي جديد</button>' +
+    '<button class="btn ghost" id="chHist">تاريخ تحدياتي</button></div>';
+  $('#chRematch').onclick = async (e) => {
+    e.target.disabled = true;
+    try { const d = await post('/api/challenge/rematch', { code }); chRoom(d.code, d.room); }
+    catch (err) { e.target.disabled = false; alert(err.message); }
+  };
+  $('#chNew').onclick = () => viewChallengeTab('create');
+  $('#chHist').onclick = () => viewChallengeTab('history');
+}
+async function chLive() {
+  const seq = chSeq;
+  const draw = async () => {
+    const d = await api('/api/challenge/live');
+    if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
+    const liveCard = (room) => {
+      const [a, b] = room.players;
+      return '<div class="panel live-card"><div class="live-players">' +
+        '<span>' + avatarHTML(a.photo, a.name, 'avatar-md') + '<b>' + esc(a.name) + '</b></span>' +
+        '<b class="live-score">' + fmt(a.score || 0) + ' — ' + fmt(b ? b.score || 0 : 0) + '</b>' +
+        '<span>' + avatarHTML(b && b.photo, b && b.name, 'avatar-md') + '<b>' + esc(b ? b.name : '') + '</b></span></div>' +
+        '<p class="muted center">' + chSettingsSummary(room) +
+        (room.qIndex !== null && room.qIndex !== undefined
+          ? ' • سؤال ' + fmt(room.qIndex + 1) + ' من ' + fmt(room.settings.count) : '') + '</p>' +
+        '<button class="btn cyan small" data-spectate="' + esc(room.code) + '">شاهد مباشرة</button></div>';
+    };
+    const openCard = (room) => {
+      const host = room.players[0];
+      return '<div class="panel live-card">' + chPlayerRow(
+        { name: host.name, photo: host.photo, status: 'waiting' },
+        '<button class="btn small ch-challenge-btn" data-join="' + esc(room.code) + '">العب</button>') +
+        '<p class="muted">' + chSettingsSummary(room) + ' • الدعوة تنتهي خلال ' +
+        fmt(Math.ceil(room.expiresInSec / 60)) + ' دقيقة</p></div>';
+    };
+    main.innerHTML = head('مباريات مباشرة', 'شاهد المباريات الشغالة، أو ادخل تحدي مفتوح، أو اتحدى طالب متصل.') +
+      chTabs('live') +
+      '<h3 class="chapter-head">مباشر الآن (' + fmt(d.live.length) + ')</h3>' +
+      (d.live.length ? d.live.map(liveCard).join('')
+        : '<div class="panel center"><p class="muted">مفيش مباريات عامة شغالة دلوقتي.</p></div>') +
+      '<h3 class="chapter-head">تحديات مفتوحة (' + fmt(d.open.length) + ')</h3>' +
+      (d.open.length ? d.open.map(openCard).join('')
+        : '<div class="panel center"><p class="muted">مفيش تحديات مفتوحة — اعمل واحد من «تحدي جديد».</p></div>') +
+      '<h3 class="chapter-head">متصلون الآن (' + fmt(d.onlineCount) + ')</h3>' +
+      '<div class="panel">' + (d.online.length ? d.online.map(p => chPlayerRow(p,
+        '<button class="btn small ch-challenge-btn" data-challenge="' + esc(p.pubId) +
+        '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
+        : '<p class="muted">مفيش طلاب تانيين متصلين دلوقتي.</p>') + '</div></div>';
+    wireChTabs();
+    main.querySelectorAll('[data-spectate]').forEach(b => b.onclick = () => chSpectate(b.dataset.spectate));
+    main.querySelectorAll('[data-join]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await post('/api/challenge/' + b.dataset.join + '/join', {}); chRoom(b.dataset.join, r.room); }
+      catch (e) { b.disabled = false; alert(e.message); }
+    });
+    main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
+      chCreateForm({ pubId: b.dataset.challenge, name: b.dataset.name }));
+  };
+  try { await draw(); } catch (e) { main.innerHTML = head('مباريات مباشرة') + errBox(e) + '</div>'; return; }
+  chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
+}
+async function chSpectate(code) {
+  stopChallengePoll();
+  const seq = ++chSeq;
+  let lastKey = '';
+  const draw = async () => {
+    const room = (await api('/api/challenge/' + code + '/spectate')).room;
+    if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
+    const key = JSON.stringify([room.status, room.qIndex, room.revealing,
+      room.players.map(p => [p.score, p.answeredCurrent]), (room.revealedQuestions || []).length]);
+    if (key === lastKey) return;
+    lastKey = key;
+    const [a, b] = room.players;
+    main.innerHTML = head('مشاهدة مباشرة', chSettingsSummary(room)) + chVsHead(room) +
+      '<div class="panel center"><div class="big-score">' + fmt(a.score || 0) + ' — ' +
+      fmt(b ? b.score || 0 : 0) + '</div>' +
+      '<p class="muted">' + (room.status === 'finished' ? 'المباراة خلصت.'
+        : room.status === 'playing'
+          ? 'سؤال ' + fmt((room.qIndex || 0) + 1) + ' من ' + fmt(room.settings.count) +
+            ' • ' + esc(a.name) + (a.answeredCurrent ? ' جاوب ✓' : ' لسه بيجاوب') +
+            ' • ' + esc(b ? b.name : '') + (b && b.answeredCurrent ? ' جاوب ✓' : ' لسه بيجاوب')
+          : 'المباراة لسه مبدأتش.') + '</p>' +
+      '<p class="muted">السؤال الحالي بيظهر هنا بعد ما الطرفين يجاوبوا — عشان المشاهدة متبقاش باب غش.</p></div>' +
+      ((room.revealedQuestions || []).length
+        ? '<h3 style="margin:14px 0 10px">الأسئلة اللي خلصت</h3>' +
+          room.revealedQuestions.map(q => {
+            const ca = (q.choices.find(c => c.pubId === a.pubId) || {}).choice;
+            const cb = b ? (q.choices.find(c => c.pubId === b.pubId) || {}).choice : null;
+            return reviewCard(q, ca, { label: 'سؤال ' + (q.qIndex + 1),
+              opponent: b ? { name: b.name, answer: cb } : null });
+          }).join('')
+        : '') +
+      '<button class="btn ghost" id="chBack">رجوع للمباريات المباشرة</button></div>';
+    $('#chBack').onclick = () => viewChallengeTab('live');
+  };
+  try { await draw(); } catch (e) {
+    main.innerHTML = head('مشاهدة مباشرة') + errBox(e) +
+      '<button class="btn" id="chBack">رجوع</button></div>';
+    $('#chBack').onclick = () => viewChallengeTab('live');
+    return;
+  }
+  chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 2500);
+}
+async function chHistory() {
+  const seq = chSeq;
+  let d;
+  try { d = await api('/api/challenge/history'); }
+  catch (e) { main.innerHTML = head('تاريخ تحدياتي') + errBox(e) + '</div>'; return; }
+  if (seq !== chSeq || current !== 'duel') return;
+  const labels = { win: 'فوز 🏆', loss: 'خسارة', draw: 'تعادل', cancelled: 'ملغي',
+    expired: 'انتهت الدعوة', declined: 'اترفضت الدعوة' };
+  main.innerHTML = head('تاريخ تحدياتي', 'آخر تحدياتك — فوز وخسارة وإلغاء، من غير نقط.') +
+    chTabs('history') +
+    '<div class="panel stat-grid">' +
+    '<div class="statcell"><b>' + fmt(d.stats.wins) + '</b><span>فوز</span></div>' +
+    '<div class="statcell"><b>' + fmt(d.stats.losses) + '</b><span>خسارة</span></div>' +
+    '<div class="statcell"><b>' + fmt(d.stats.draws) + '</b><span>تعادل</span></div></div>' +
+    (d.history.length ? d.history.map(h =>
+      '<div class="panel history-row">' +
+      (h.opponent ? avatarHTML(h.opponent.photo, h.opponent.name, 'avatar-md') : avatarHTML('', '?', 'avatar-md')) +
+      '<span class="player-info"><b>' + esc(h.opponent ? h.opponent.name : 'بدون منافس') + '</b>' +
+      '<span class="muted">' + esc(h.subjectName) + ' • ' + fmt(h.settings.count) + ' أسئلة • ' +
+      fmtDate(h.at) + (h.myScore !== null && h.opponent
+        ? ' • النتيجة ' + fmt(h.myScore) + ' — ' + fmt(h.opponent.score) : '') + '</span></span>' +
+      '<span class="outcome outcome-' + esc(h.outcome) + '">' + (labels[h.outcome] || esc(h.outcome)) + '</span>' +
+      (h.opponent ? '<button class="btn cyan small" data-rematch="' + esc(h.code) + '">العب تاني</button>' : '') +
+      '</div>').join('')
+      : '<div class="panel center"><p class="muted">لسه ملعبتش أي تحدي. ابدأ من «متصلون الآن».</p></div>') +
+    '</div>';
+  wireChTabs();
+  main.querySelectorAll('[data-rematch]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await post('/api/challenge/rematch', { code: b.dataset.rematch }); chRoom(r.code, r.room); }
+    catch (e) { b.disabled = false; alert(e.message); }
+  });
+}
+/* pending invite banner (any screen, via 30s heartbeat) */
+window.__onPendingInvite = function (invite) {
+  let banner = document.getElementById('inviteBanner');
+  if (!invite) { if (banner) banner.remove(); return; }
+  if (banner && banner.dataset.code === invite.code) return;
+  if (banner) banner.remove();
+  banner = document.createElement('div');
+  banner.id = 'inviteBanner';
+  banner.className = 'invite-banner';
+  banner.dataset.code = invite.code;
+  banner.innerHTML = avatarHTML(invite.host.photo, invite.host.name, 'avatar-sm') +
+    '<span><b>' + esc(invite.host.name) + '</b> بيتحداك في ' + esc(invite.subjectName) +
+    (invite.lessonName ? ' — ' + esc(invite.lessonName) : '') + ' (' + fmt(invite.settings.count) +
+    ' أسئلة)</span>' +
+    '<button class="btn small" id="inviteAccept">قبول</button>' +
+    '<button class="btn ghost small" id="inviteDecline">رفض</button>';
+  document.body.appendChild(banner);
+  banner.querySelector('#inviteAccept').onclick = async () => {
+    banner.remove();
+    try {
+      await ensureChallengeSession();
+      const d = await post('/api/challenge/' + invite.code + '/join', {});
+      go('duel'); chRoom(invite.code, d.room);
+    } catch (e) { alert(e.message); }
+  };
+  banner.querySelector('#inviteDecline').onclick = async () => {
+    banner.remove();
+    try { await post('/api/challenge/' + invite.code + '/decline', {}); } catch {}
+  };
+};
+VIEWS.duel = viewChallenge;
+
+/* ---- premium profile (name+photo public; username/ID never shown) ---- */
+async function viewProfile3() {
+  stopChallengePoll();
+  const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
+  const localPct = s.answered ? Math.round(s.correct / s.answered * 100) : 0;
+  loading('بنحمّل ملفك…');
+  let prof = Object.assign({ name: me.name, bio: '', branch: '', track: '', photo: me.photo || '' },
+    profileCache || {});
+  delete prof.username;
+  try {
+    await window.__sessionTick(true);
+    const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
+    if (d && typeof d === 'object')
+      Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
+  } catch {}
+  if (!prof.name) prof.name = me.name;
+  let photo = safePhoto(prof.photo);
+  let uploadedPhoto = prof.hasUploadedPhoto ? photo : '';
+  const points = prof.points !== undefined && prof.points !== null ? prof.points : s.points;
+  const exams = prof.exams !== undefined && prof.exams !== null ? prof.exams : s.exams;
+  const avg = prof.avgScore !== undefined && prof.avgScore !== null ? avgText(prof.avgScore) : fmt(localPct) + '٪';
+  const cs = prof.challengeStats || { wins: 0, losses: 0, draws: 0 };
+  main.innerHTML = head('ملفي وإحصائياتي') +
+    '<div class="panel profile-hero"><div id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
+    '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
+    (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
+    '<span class="online-line"><i class="online-dot"></i>متصل الآن</span>' +
+    '<span class="profile-badges">' +
+    (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
+    (prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '') + '</span>' +
+    (prof.bio ? '<span class="muted">' + esc(prof.bio) + '</span>' : '') +
+    '<label class="btn cyan small profile-upload" for="pPhoto">رفع صورة شخصية</label>' +
+    '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
+    (uploadedPhoto ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة المرفوعة</button>' : '') +
+    '</div></div>' +
+    '<div class="panel stat-grid">' +
+    '<div class="statcell"><b>' + fmt(points) + '</b><span>نقطي</span></div>' +
+    '<div class="statcell"><b>' + fmt(exams) + '</b><span>اختبارات</span></div>' +
+    '<div class="statcell"><b>' + avg + '</b><span>متوسط الدرجات</span></div>' +
+    '<div class="statcell"><b>' + fmt(prof.streak || store.get('streak', 0)) + '</b><span>ستريك</span></div>' +
+    '<div class="statcell"><b>' + fmt(cs.wins) + ' / ' + fmt(cs.losses) + '</b><span>فوز / خسارة تحديات</span></div>' +
+    '<div class="statcell"><b>' + fmt(s.answered) + '</b><span>أسئلة مجابة</span></div></div>' +
+    '<div class="panel"><label class="f">اسم العرض</label>' +
+    '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
+    '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
+    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="مثال: طالب علمي علوم، هدفي طب">' + esc(prof.bio || '') + '</textarea>' +
+    '<label class="f">النظام</label><select class="in" id="pBranch">' +
+    '<option value=""' + (!prof.branch ? ' selected' : '') + '>اختر…</option>' +
+    '<option value="عام"' + (prof.branch === 'عام' ? ' selected' : '') + '>عام</option>' +
+    '<option value="أزهر"' + (prof.branch === 'أزهر' ? ' selected' : '') + '>أزهر</option></select>' +
+    '<label class="f">الشعبة / المسار</label>' +
+    '<input class="in" id="pTrack" maxlength="60" placeholder="مثال: علمي علوم / علمي رياضة / أدبي" value="' + esc(prof.track || '') + '">' +
+    '<div id="pMsg" style="margin-top:10px"></div>' +
+    '<button class="btn" id="pSave">حفظ الملف</button>' +
+    '<p class="muted" style="margin-top:10px">اللي بيظهر للطلاب في التحديات ولوحة الشرف: اسمك وصورتك بس. ' +
+    'اليوزرنيم والـ ID مش بيظهروا لحد — لوحة المطور بس هي اللي تشوفهم.</p>' +
+    '<button class="btn cyan" data-go="duel">روح للتحديات المباشرة</button>' +
+    '</div></div>';
+  const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
+  const drawAvatar = () => { const slot = $('#pAvatarSlot');
+    if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
+  $('#pPhoto').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    msg('<p class="muted"><span class="spin"></span> بنجهّز الصورة…</p>');
+    try {
+      photo = await compressPhoto(file); uploadedPhoto = photo; drawAvatar();
+      msg('<div class="okbox">الصورة جاهزة — دوس «حفظ الملف» عشان تتثبت.</div>');
+    } catch (err) { msg(errBox(err)); }
+    e.target.value = '';
+  });
+  const rm = $('#pPhotoRemove');
+  if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = ''; drawAvatar();
+    msg('<p class="muted">اتشالت الصورة المرفوعة من المعاينة — دوس حفظ للتثبيت، وهترجع صورة تيليجرام أو حرف اسمك.</p>'); };
+  $('#pSave').onclick = async () => {
+    const name = $('#pName').value.trim() || me.name;
+    const payload = { tg_id: me.id, anon_id: me.anon || '', name,
+      username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
+      branch: $('#pBranch').value, track: $('#pTrack').value.trim(),
+      photo: uploadedPhoto || '', initData: (tg && tg.initData) || '' };
+    profileCache = { name, bio: payload.bio, branch: payload.branch,
+      track: payload.track, photo: uploadedPhoto || photo };
+    store.set('profile', profileCache);
+    me.name = name; store.set('name', name);
+    const btn = $('#pSave'); btn.disabled = true;
+    try {
+      await post('/api/profile', payload);
+      msg('<div class="okbox">اتحفظ ملفك على المنصة بنجاح.</div>');
+      logActivity('profile:update', null, { detail: uploadedPhoto ? 'with-photo' : 'no-photo' });
+    } catch (err) {
+      msg(errBox('اتحفظ على جهازك بس، والسيرفر رفض الحفظ دلوقتي: ' + err.message));
+    } finally { btn.disabled = false; }
+  };
+}
+VIEWS.profile = viewProfile3;

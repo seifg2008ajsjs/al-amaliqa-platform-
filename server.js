@@ -19,7 +19,9 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213c-math-bio-models';
+const VERSION = 'qbank-altare-20261213e-challenge-live';
+const CH = require('./challenge-core');
+const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
 /* code: [Arabic name, group, stage/branch] */
@@ -127,14 +129,25 @@ function normQuestion(q) {
   if (opts && !Array.isArray(opts) && typeof opts === 'object') opts = Object.values(opts);
   let c = q.c ?? q.correct_index ?? q.correct ?? q.answer_index ?? q.answer;
   if (typeof c === 'string') { const i = 'abcdأبجد'.indexOf(c.trim().toLowerCase()); c = i >= 0 ? i % 4 : parseInt(c, 10); }
-  return { q: String(text), o: (opts || []).map(String), c: Number.isInteger(c) ? c : 0,
+  return { q: String(text), o: (opts || []).map(String), c: Number.isInteger(c) ? c : null,
            e: String(q.e ?? q.explanation ?? q.solution ?? ''),
            lesson: q.lesson || null, hasFigure: !!(q.has_figure ?? q.hasFigure), figure: q.figure || q.fig || null,
+           chapter: q.chapter || null, lessonPath: q.lesson_path || null,
+           lessonName: q.lesson_name || null, note: q.note || null,
            passage: q.passage ?? q.passage_text ?? q.passageText ?? null };
 }
 function models() {
   if (cache.models) return cache.models;
-  const raw = readJSON(path.join(DATA, 'models.json'));
+  /* models may be sharded models.partN.json (upload batch limits); shards win */
+  let raw = null;
+  const shardModels = [];
+  for (let n = 1; ; n++) {
+    const part = readJSON(path.join(DATA, 'models.part' + n + '.json'));
+    if (!part) break;
+    shardModels.push(...(Array.isArray(part) ? part : (part.models || [])));
+  }
+  if (shardModels.length) raw = { models: shardModels };
+  else raw = readJSON(path.join(DATA, 'models.json'));
   if (!raw) return { models: [] };
   const list = Array.isArray(raw) ? raw : (raw.models || raw.data || raw.items || []);
   const out = list.map((m, mi) => {
@@ -158,6 +171,7 @@ function models() {
              modelNo: m.model_no ?? null, subject: m.subject || 'arabic',
              subjectName: m.subject_name || null, branch: m.branch || null,
              durationMinutes: m.durationMinutes || m.duration || 180,
+             locked: !!m.locked, lockNote: m.lock_note || null, note: m.note || null,
              essays: Array.isArray(m.essays) ? m.essays : [],
              questions: qs, passages };
   });
@@ -167,8 +181,8 @@ function models() {
 
 /* ---------- runtime state (duels / activity / bans) ---------- */
 const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
-let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {} };
-try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {} }; } catch {}
+let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {} };
+try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {} }; } catch {}
 let saveTimer = null;
 function saveRuntime() {
   clearTimeout(saveTimer);
@@ -191,7 +205,7 @@ function send(res, status, body, type, extraHeaders) {
     'Cache-Control': 'no-store',
     'X-Permitted-Cross-Domain-Policies': 'none',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' https:; connect-src 'self' https://api.aladhan.com https://api.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' https:; connect-src 'self' https://api.aladhan.com https://api.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-DNS-Prefetch-Control': 'off',
@@ -219,10 +233,10 @@ function clientIp(req) {
   return xff || req.socket.remoteAddress || 'unknown';
 }
 /* returns true when the request was blocked (429 already sent) */
-function rateLimited(req, res, bucket, limit) {
+function rateLimited(req, res, bucket, limit, keyOverride) {
   const now = Date.now();
   if (rateBuckets.size > 10000) for (const [k, v] of rateBuckets) if (v.reset <= now) rateBuckets.delete(k);
-  const key = clientIp(req) + ':' + bucket;
+  const key = (keyOverride || clientIp(req)) + ':' + bucket;
   let b = rateBuckets.get(key);
   if (!b || b.reset <= now) { b = { count: 0, reset: now + 60000 }; rateBuckets.set(key, b); }
   b.count++;
@@ -280,6 +294,7 @@ const teacherKind = () => process.env.GEMINI_API_KEY ? 'gemini' : (process.env.M
 function duelView(d) {
   const finished = d.players.length >= 2 && d.players.every(p => Array.isArray(p.answers));
   const view = { code: d.code, subject: d.subject, count: d.questions.length,
+    timer: d.timer || { totalSec: 0, perQuestionSec: 0 },
     status: finished ? 'finished' : (d.players.length < 2 ? 'waiting' : 'playing'),
     players: d.players.map(p => ({ name: p.name, answered: Array.isArray(p.answers),
       photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '',
@@ -305,10 +320,14 @@ function verifyInitData(initData) {
     const a=Buffer.from(calc), b=Buffer.from(hash);
     if (a.length!==b.length || !crypto.timingSafeEqual(a,b)) return null;
     const user = JSON.parse(params.get('user') || '{}');
-    return { id: String(user.id||''), username: user.username||'', name: [user.first_name,user.last_name].filter(Boolean).join(' ') };
+    const authDate = parseInt(params.get('auth_date') || '0', 10) || 0;
+    return { id: String(user.id||''), username: user.username||'',
+      name: [user.first_name,user.last_name].filter(Boolean).join(' ') || user.username || '',
+      photo: /^https:\/\/t\.me\//.test(String(user.photo_url || '')) ? String(user.photo_url) : '',
+      authDate };
   } catch { return null; }
 }
-function touchUser(id, name, username, verified) {
+function touchUser(id, name, username, verified, tgPhoto) {
   const key = String(id || '').slice(0,64); if (!key) return null;
   const now = Date.now();
   let u = runtime.users[key];
@@ -323,13 +342,20 @@ function touchUser(id, name, username, verified) {
   if (u.photo === undefined) u.photo = '';
   if (u.scoreSum === undefined) u.scoreSum = 0;
   if (u.scoreCount === undefined) u.scoreCount = 0;
-  if (name) u.name = cleanName(name);
+  if (!u.pubId) u.pubId = newPubId();
+  if (u.displayName === undefined) u.displayName = '';
+  if (u.tgPhoto === undefined) u.tgPhoto = '';
+  if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
+  if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) u.tgPhoto = String(tgPhoto).slice(0, 300);
+  /* display name chosen by the student wins; heartbeat never overwrites it */
+  if (u.displayName) u.name = u.displayName;
+  else if (name) u.name = cleanName(name);
   if (username) u.username = String(username).slice(0,64);
   if (verified) u.verified = true;
   u.lastSeen = now; u.banned = !!runtime.bans[key];
   return u;
 }
-function onlineCount() { const t=Date.now()-90000; return Object.values(runtime.users).filter(u=>u.lastSeen>t).length; }
+function onlineCount() { const t=Date.now()-75000; return Object.values(runtime.users).filter(u=>u.lastSeen>t).length; }
 const avgScoreOf = (u) => (u && u.scoreCount > 0) ? Math.round((u.scoreSum / u.scoreCount) * 10) / 10 : 0;
 function sanitizeMeta(meta) {
   if (!meta || typeof meta !== 'object') return undefined;
@@ -366,12 +392,267 @@ function updateStreak(u) {
 let lessonsCache = null;
 function lessonsData() { if (!lessonsCache) lessonsCache = readJSON(path.join(DATA,'lessons.json')) || {subjects:{}}; return lessonsCache; }
 
+
+/* ---------- model questions by chapter/lesson ----------
+   Classification lives on each question in models.json (chapter,
+   lesson_path, lesson_name; nulls = honestly unclassified).
+   Locked models (missing answer key) are excluded everywhere here. */
+const FIG_PREFIX = { phys: '', math_pure: 'mathpure-', math_applied: 'mathapplied-',
+  bio: 'bio-', geo: 'geo-', stat_lit: 'stat-', hist: 'hist-', chem: 'chem-' };
+function fillModelFigs(m) {
+  const prefix = FIG_PREFIX[m.subject];
+  if (prefix === undefined) return m;
+  const figs = readJSON(path.join(DATA, 'model-figs-' + prefix + m.modelNo + '.json')) || {};
+  const fill = (x) => x.figure && x.figure.startsWith('fig:')
+    ? { ...x, figure: figs[x.figure.slice(4)] || null } : x;
+  return { ...m, questions: m.questions.map(fill), essays: (m.essays || []).map(fill) };
+}
+function modelLessonIndex(subject) {
+  const code = (subject === 'math_pure' || subject === 'math_applied') ? 'math_gen' : subject;
+  const branchPrefix = subject === 'math_pure' ? '1.' : (subject === 'math_applied' ? '2.' : null);
+  const chapters = ((lessonsData().subjects[code] || {}).chapters || [])
+    .map(ch => ({ name: ch.name, count: 0, chapterOnly: 0,
+      lessons: (ch.lessons || [])
+        .filter(l => !branchPrefix || String(l.path).startsWith(branchPrefix))
+        .map(l => ({ path: l.path, name: l.name, count: 0 })) }))
+    .filter(ch => ch.lessons.length);
+  const byPath = {}, byChapter = {};
+  for (const ch of chapters) { byChapter[ch.name] = ch; for (const l of ch.lessons) byPath[l.path] = l; }
+  let unclassified = 0, total = 0;
+  for (const m of models().models) {
+    if (m.subject !== subject || m.locked) continue;
+    for (const qq of m.questions) {
+      total++;
+      if (qq.lessonPath && byPath[qq.lessonPath]) {
+        byPath[qq.lessonPath].count++;
+        if (byChapter[qq.chapter]) byChapter[qq.chapter].count++;
+      } else if (qq.chapter && byChapter[qq.chapter]) {
+        byChapter[qq.chapter].count++; byChapter[qq.chapter].chapterOnly++;
+      } else unclassified++;
+    }
+  }
+  return { subject, total, unclassified,
+    chapters: chapters.filter(ch => ch.count > 0)
+      .map(ch => ({ ...ch, lessons: ch.lessons.filter(l => l.count > 0) })) };
+}
+function modelQuestionsByLesson(subject, { chapter, lessonPath, unclassified, chapterOnly }) {
+  const out = [];
+  for (const m of models().models) {
+    if (m.subject !== subject || m.locked) continue;
+    const filled = fillModelFigs(m);
+    filled.questions.forEach((qq, qi) => {
+      let ok = false;
+      if (unclassified) ok = !qq.lessonPath && !qq.chapter;
+      else if (chapterOnly) ok = !qq.lessonPath && qq.chapter === chapter;
+      else if (lessonPath) ok = qq.lessonPath === lessonPath;
+      else if (chapter) ok = qq.chapter === chapter;
+      if (!ok) return;
+      let passage = null;
+      for (const p of (filled.passages || [])) if (p.before <= qi) passage = p;
+      const inRange = passage && (!passage.range || (qi + 1 >= passage.range[0] && qi + 1 <= passage.range[1]));
+      out.push({ q: qq.q, o: qq.o, c: qq.c, e: qq.e, figure: qq.figure || null,
+        chapter: qq.chapter, lessonName: qq.lessonName, note: qq.note || null,
+        modelTitle: m.title, modelNo: m.modelNo,
+        passage: inRange ? { title: passage.title, text: passage.text } : null });
+    });
+  }
+  return out;
+}
+const clampTimer = (v, max) => { const n = parseInt(v, 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(max, n) : 0; };
+
+
+/* ---------- challenge (1v1 live, NO points/betting/entry fee) ----------
+   Identity: Telegram initData verified server-side when BOT_TOKEN is set;
+   session token issued by /api/session. Public views: name+photo ONLY
+   (pubId is an opaque handle). Username/ID: developer dashboard only. */
+const SESSION_SECRET = process.env.SESSION_SECRET || process.env.BOT_TOKEN ||
+  crypto.randomBytes(32).toString('hex');
+function newPubId() {
+  let id;
+  do { id = 'p' + crypto.randomBytes(9).toString('base64url'); }
+  while (Object.values(runtime.users).some(u => u.pubId === id));
+  return id;
+}
+function ensurePub(u) { if (u && !u.pubId) u.pubId = newPubId(); return u; }
+function publicPhoto(u) {
+  if (!u) return '';
+  if (u.photo) return '/api/avatar/' + ensurePub(u).pubId;
+  return u.tgPhoto || '';
+}
+function issueSession(u) {
+  ensurePub(u);
+  const exp = Date.now() + 7 * 24 * 3600 * 1000;
+  const payload = u.pubId + '.' + exp;
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return payload + '.' + sig;
+}
+function sessionUser(req) {
+  const tok = String(req.headers['x-qbank-session'] || '');
+  const parts = tok.split('.');
+  if (parts.length !== 3) return null;
+  const [pubId, exp, sig] = parts;
+  if (!/^p[\w-]{8,24}$/.test(pubId) || !(+exp > Date.now())) return null;
+  const expect = crypto.createHmac('sha256', SESSION_SECRET)
+    .update(pubId + '.' + exp).digest('base64url');
+  const a = Buffer.from(sig), b = Buffer.from(expect);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return Object.values(runtime.users).find(u => u.pubId === pubId) || null;
+}
+const CH_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newChallengeCode() {
+  let code;
+  do { code = [...crypto.randomBytes(8)].map(b => CH_CODE_ALPHABET[b % CH_CODE_ALPHABET.length]).join(''); }
+  while (runtime.challenges[code]);
+  return code;
+}
+function lessonNameFor(subject, p) {
+  if (!p) return null;
+  for (const ch of ((lessonsData().subjects[subject] || {}).chapters || []))
+    for (const l of (ch.lessons || [])) if (String(l.path) === String(p)) return l.name;
+  return null;
+}
+function challengePlayer(u) {
+  ensurePub(u);
+  return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+    photo: publicPhoto(u), username: u.username || '' };
+}
+function finalizeChallenge(room) {
+  if (!room || room._finalized) return;
+  if (!['finished', 'cancelled', 'expired'].includes(room.status)) return;
+  room._finalized = true;
+  const entry = CH.historyEntry(room);
+  runtime.challengeHistory.push(entry);
+  if (runtime.challengeHistory.length > 3000)
+    runtime.challengeHistory = runtime.challengeHistory.slice(-3000);
+  if (room.status === 'finished') {
+    for (const p of room.players) {
+      const u = runtime.users[p.id]; if (!u) continue;
+      if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
+      const oc = CH.outcomeFor(entry, p.id, p.pubId);
+      if (oc === 'win') u.challengeStats.wins++;
+      else if (oc === 'loss') u.challengeStats.losses++;
+      else if (oc === 'draw') u.challengeStats.draws++;
+    }
+  }
+  if ((room.finishReason === 'declined' || room.finishReason === 'expired') && room.targetPubId) {
+    const target = Object.values(runtime.users).find(u => u.pubId === room.targetPubId);
+    if (target) runtime.challengeCooldowns[room.hostId + '>' + target.id] = Date.now() + 5 * 60 * 1000;
+  }
+  for (const p of room.players)
+    logEvent({ id: p.id, name: p.name, username: p.username || '',
+      action: 'challenge:' + (room.status === 'finished' ? 'finish' : room.finishReason || room.status),
+      meta: { subject: room.settings.subject, detail: room.code } });
+  saveRuntime();
+}
+function tickChallenge(room, now) {
+  if (!room) return room;
+  CH.tick(room, now || Date.now());
+  finalizeChallenge(room);
+  return room;
+}
+function tickAllChallenges(now) {
+  now = now || Date.now();
+  for (const room of Object.values(runtime.challenges)) tickChallenge(room, now);
+  const keys = Object.keys(runtime.challenges);
+  if (keys.length > 1000) {
+    keys.filter(k => ['finished','cancelled','expired'].includes(runtime.challenges[k].status))
+      .sort((a, b) => (runtime.challenges[a].finishedAt || 0) - (runtime.challenges[b].finishedAt || 0))
+      .slice(0, keys.length - 1000).forEach(k => delete runtime.challenges[k]);
+  }
+}
+function challengeRoomView(room, now, viewerId, spectate) {
+  const v = spectate ? CH.spectateView(room, now) : CH.roomView(room, now, viewerId);
+  v.subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
+  v.lessonName = room.lessonName || null;
+  v.inviteLink = 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code;
+  const qs = room.questions || [];
+  const strip = (q) => ({ q: q.q, o: q.o, p: q.p || null });
+  if (room.status === 'playing' && qs[room.qIndex]) {
+    v.question = strip(qs[room.qIndex]);
+    if (v.revealing && v.reveal) v.reveal.explanation = qs[room.qIndex].e || '';
+    if (spectate && !v.revealing) delete v.question; /* current question hidden from spectators */
+  }
+  if (spectate) {
+    const upTo = v.revealedUpTo || 0;
+    v.revealedQuestions = qs.slice(0, upTo).map((q, i) => ({ ...fullQ(q), qIndex: i,
+      choices: room.players.map(p => ({ pubId: p.pubId, choice: p.answers[i] ?? null })) }));
+  }
+  if (room.status === 'finished' && !spectate) {
+    v.reviewQuestions = qs.map(fullQ);
+  }
+  if (room.status === 'finished' && spectate) {
+    v.revealedQuestions = qs.map((q, i) => ({ ...fullQ(q), qIndex: i,
+      choices: room.players.map(p => ({ pubId: p.pubId, choice: p.answers[i] ?? null })) }));
+  }
+  return v;
+}
+function onlinePlayers(meUser, now) {
+  tickAllChallenges(now);
+  const busy = new Set(), waiting = new Set();
+  for (const room of Object.values(runtime.challenges)) {
+    if (room.status === 'playing') room.players.forEach(p => busy.add(p.id));
+    else if (room.status === 'open' || room.status === 'ready')
+      room.players.forEach(p => waiting.add(p.id));
+  }
+  return Object.values(runtime.users)
+    .filter(u => u.lastSeen > now - 75000 && !runtime.bans[u.id] && (!meUser || u.id !== meUser.id))
+    .sort((a, b) => (busy.has(a.id) - busy.has(b.id)) || (b.lastSeen - a.lastSeen))
+    .slice(0, 50)
+    .map(u => ({ pubId: ensurePub(u).pubId, name: u.displayName || u.name || 'طالب',
+      photo: publicPhoto(u),
+      status: busy.has(u.id) ? 'playing' : (waiting.has(u.id) ? 'waiting' : 'online') }));
+}
+function pendingInviteFor(u, now) {
+  if (!u) return null;
+  tickAllChallenges(now);
+  const room = Object.values(runtime.challenges)
+    .filter(r => r.status === 'open' && r.targetPubId === ensurePub(u).pubId)
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  if (!room) return null;
+  const host = room.players[0];
+  return { code: room.code, host: { name: host.name, photo: host.photo },
+    settings: room.settings, subjectName: (SUBJECTS[room.settings.subject] || [''])[0],
+    lessonName: room.lessonName || null,
+    expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)) };
+}
+let lastChannelPostByUser = {};
+async function announceChallenge(room, hostUser) {
+  const channel = process.env.CHALLENGE_CHANNEL_ID;
+  if (!channel || !process.env.BOT_TOKEN) return false; /* disabled until Seif configures it */
+  const now = Date.now();
+  if (lastChannelPostByUser[hostUser.id] && now - lastChannelPostByUser[hostUser.id] < 5 * 60 * 1000)
+    return false;
+  lastChannelPostByUser[hostUser.id] = now;
+  const subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
+  const text = 'تحدي مفتوح في QBank — ' + (hostUser.displayName || hostUser.name || 'طالب') +
+    ' بيتحدى أي حد في ' + subjectName + (room.lessonName ? ' (' + room.lessonName + ')' : '') +
+    ' — ' + room.settings.count + ' أسئلة، ' + room.settings.perQuestionSec +
+    ' ثانية للسؤال. الدعوة سارية 15 دقيقة.';
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: channel, text,
+        reply_markup: { inline_keyboard: [[
+          { text: 'العب التحدي', url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code },
+          { text: 'شاهد', url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=s_' + room.code },
+        ]] } }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const d = await r.json().catch(() => null);
+    if (d && d.ok && d.result) { room.channelMessageId = d.result.message_id; saveRuntime(); return true; }
+  } catch {}
+  return false;
+}
+
 /* ---------- routes ---------- */
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
   const q = url.searchParams;
-  if (url.pathname === '/api/questions' && rateLimited(req, res, 'questions', 120)) return;
+  if (url.pathname === '/api/questions' && rateLimited(req, res, 'questions', 60)) return;
+  if (url.pathname.startsWith('/api/models') && rateLimited(req, res, 'models', 60)) return;
   if (url.pathname === '/api/books' && rateLimited(req, res, 'books', 120)) return;
+  if (url.pathname.startsWith('/api/duel/') && rateLimited(req, res, 'duel-old', 60)) return;
   if ((url.pathname === '/api/activity' || url.pathname === '/api/session') &&
       rateLimited(req, res, 'activity-session', 120)) return;
   if (req.method === 'POST' && url.pathname === '/api/profile' &&
@@ -380,7 +661,10 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return json(res, 200, { ok: true, bankTotal: bankIndex().total || 0,
       books: booksIndex().total || 0, summaries: summariesIndex().total || 0,
-      models: models().models.length, teacher: teacherKind(), version: VERSION });
+      models: models().models.length,
+      modelsLocked: models().models.filter(m => m.locked).length,
+      teacher: teacherKind(), version: VERSION,
+      challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN) });
   }
   if (req.method === 'GET' && url.pathname === '/api/subjects') {
     const idx = bankIndex();
@@ -395,7 +679,7 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/questions') {
     const code = safeCode(q.get('subject'));
     if (!code || !SUBJECTS[code]) return json(res, 400, { error: 'مادة غير معروفة' });
-    const count = clampInt(q.get('count'), 10, 1, 100);
+    const count = clampInt(q.get('count'), 10, 1, 50); /* capped: bulk bank scraping costs more */
     const diff = ['easy', 'med', 'hard'].includes(q.get('difficulty')) ? q.get('difficulty') : null;
     const p = q.get('path') && /^[\w.]{1,16}$/.test(q.get('path')) ? q.get('path') : null;
     const items = pickQuestions(code, { path: p, difficulty: diff, count }).map(fullQ);
@@ -413,23 +697,52 @@ async function api(req, res, url) {
     if (system) pool = pool.filter(b => b.y === system);
     if (needle) pool = pool.filter(b => b._n.includes(needle));
     const total = pool.length, per = 24, pages = Math.max(1, Math.ceil(total / per));
-    const items = pool.slice((page - 1) * per, page * per).map(b => ({
+    const items = pool.slice((page - 1) * per, page * per).map(b => {
+      const sizeMb = Number(b.z) || 0;
+      const large = sizeMb > BOOKS_TELEGRAM_MAX_MB;
+      const telegramOk = sizeMb === 0 || !large;
+      return {
       i: b.i, t: b.t, s: b.s, c: b.c, y: b.y, z: b.z,
-      telegram_url: 'https://t.me/QuestionBank_1bot?start=book_' + b.i,
+      size_mb: sizeMb || null, large, telegram_ok: telegramOk,
+      file_name: /\.pdf$/i.test(b.t || '') ? b.t : (b.t || ('book_' + b.i)) + '.pdf',
+      telegram_url: telegramOk ? 'https://t.me/QuestionBank_1bot?start=book_' + b.i : null,
       /* u is a relative /download/<token> path in the source catalog;
-         absolutise server-side only (source host never shown in the UI) */
+         absolutise server-side only (source host never shown in the UI text) */
       download_url: b.u ? (/^https?:\/\//.test(b.u) ? b.u
-        : 'https://megalibrarybooks.apps.bot-hosting.cloud' + (b.u.startsWith('/') ? b.u : '/' + b.u)) : null }));
+        : 'https://megalibrarybooks.apps.bot-hosting.cloud' + (b.u.startsWith('/') ? b.u : '/' + b.u)) : null };
+    });
     return json(res, 200, { total, page, pages, items, index: idx });
   }
   if (req.method === 'GET' && url.pathname === '/api/models') {
     return json(res, 200, { models: models().models.map(m => ({ id: m.id, title: m.title,
-      subject: m.subject, subjectName: m.subjectName, branch: m.branch, modelNo: m.modelNo, durationMinutes: m.durationMinutes, count: m.questions.length })) });
+      subject: m.subject, subjectName: m.subjectName, branch: m.branch, modelNo: m.modelNo,
+      durationMinutes: m.durationMinutes, count: m.questions.length,
+      essays: (m.essays || []).length, locked: !!m.locked, lockNote: m.lockNote,
+      note: m.note })) });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/models/lessons') {
+    const subject = safeCode(q.get('subject'));
+    if (!subject) return json(res, 400, { error: 'مادة غير معروفة' });
+    return json(res, 200, modelLessonIndex(subject));
+  }
+  if (req.method === 'GET' && url.pathname === '/api/models/by-lesson') {
+    const subject = safeCode(q.get('subject'));
+    if (!subject) return json(res, 400, { error: 'مادة غير معروفة' });
+    const chapter = q.get('chapter') || null;
+    const lessonPath = q.get('path') || null;
+    const unclassified = q.get('unclassified') === '1';
+    const chapterOnly = q.get('chapter_only') === '1';
+    const items = modelQuestionsByLesson(subject, { chapter, lessonPath, unclassified, chapterOnly });
+    return json(res, 200, { subject, count: items.length, questions: items });
   }
   if (req.method === 'GET' && parts[1] === 'models' && parts[2]) {
     const m = models().models.find(x => x.id === decodeURIComponent(parts[2]));
     if (!m) return json(res, 404, { error: 'النموذج غير موجود' });
-    const figPrefix = { phys: '', math_pure: 'mathpure-', math_applied: 'mathapplied-', bio: 'bio-' }[m.subject];
+    if (m.locked) return json(res, 200, { id: m.id, title: m.title, subject: m.subject,
+      modelNo: m.modelNo, locked: true, lockNote: m.lockNote, count: m.questions.length,
+      questions: [], passages: [], essays: [] });
+    const figPrefix = { phys: '', math_pure: 'mathpure-', math_applied: 'mathapplied-',
+      bio: 'bio-', geo: 'geo-', stat_lit: 'stat-', hist: 'hist-', chem: 'chem-' }[m.subject];
     if (figPrefix !== undefined) {
       const figs = readJSON(path.join(DATA, 'model-figs-' + figPrefix + m.modelNo + '.json')) || {};
       const fill = (q) => q.figure && q.figure.startsWith('fig:')
@@ -476,6 +789,8 @@ async function api(req, res, url) {
     if (!questions.length) return json(res, 503, { error: 'لا توجد أسئلة متاحة لهذه المادة بعد' });
     let code; do { code = crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase(); } while (runtime.duels[code]);
     runtime.duels[code] = { code, subject: code2, questions, created: Date.now(),
+      timer: { totalSec: clampTimer(body.totalSec, 10800),
+               perQuestionSec: clampTimer(body.perQuestionSec, 3600) },
       players: [{ name: cleanName(body.name), id: String(body.tg_id || body.anon_id || '').slice(0, 64),
         answers: null, score: null }] };
     logEvent({ id: body.tg_id || body.anon_id, name: body.name, username: body.username,
@@ -526,17 +841,26 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/session') {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const verifiedUser = verifyInitData(body.initData);
+    const freshAuth = verifiedUser && (!verifiedUser.authDate ||
+      Date.now() / 1000 - verifiedUser.authDate < 24 * 3600);
     const id = (verifiedUser && verifiedUser.id) || String(body.tg_id || body.anon_id || '').slice(0,64);
     if (!id) return json(res, 200, { ok:true, online: onlineCount(), verified:false });
     const u = touchUser(id, (verifiedUser&&verifiedUser.name)||body.name,
-      (verifiedUser&&verifiedUser.username)||body.username, !!verifiedUser);
+      (verifiedUser&&verifiedUser.username)||body.username, !!verifiedUser,
+      verifiedUser && verifiedUser.photo);
     if (!body.heartbeat) {
       u.logins = (u.logins||0)+1;
       logEvent({ id, name: u.name, username: u.username, action: 'login' });
     }
     saveRuntime();
+    /* challenge session token: verified Telegram identity; anon only when
+       BOT_TOKEN is unset (dev) — in production open the platform via the bot */
+    const canChallenge = !runtime.bans[id] && (process.env.BOT_TOKEN ? !!freshAuth : true);
     return json(res, 200, { ok:true, banned:!!runtime.bans[id], verified:!!verifiedUser,
-      signatureChecked: !!process.env.BOT_TOKEN, online: onlineCount() });
+      signatureChecked: !!process.env.BOT_TOKEN, online: onlineCount(),
+      session: canChallenge ? issueSession(u) : null,
+      me: { name: u.displayName || u.name, photo: publicPhoto(u) },
+      pendingInvite: canChallenge ? pendingInviteFor(u, Date.now()) : null });
   }
   if (req.method === 'GET' && url.pathname === '/api/online')
     return json(res, 200, { online: onlineCount(), waiting: runtime.queue.filter(x=>x.expires>Date.now()).length });
@@ -556,6 +880,8 @@ async function api(req, res, url) {
       const questions = pickQuestions(code2, { count }).map(fullQ);
       let code; do { code = crypto.randomBytes(4).toString('hex').slice(0,6).toUpperCase(); } while (runtime.duels[code]);
       runtime.duels[code] = { code, subject:code2, questions, created:now, random:true,
+        timer: other.timer || { totalSec: clampTimer(body.totalSec, 10800),
+                                perQuestionSec: clampTimer(body.perQuestionSec, 3600) },
         players:[{name:other.name,id:other.id||'',answers:null,score:null},
                  {name,id:String(body.tg_id||body.anon_id||'').slice(0,64),answers:null,score:null}] };
       saveRuntime();
@@ -567,6 +893,8 @@ async function api(req, res, url) {
     }
     const token = crypto.randomBytes(8).toString('hex');
     runtime.queue.push({ token, name, subject, count, at:now, expires:now+120000,
+      timer: { totalSec: clampTimer(body.totalSec, 10800),
+               perQuestionSec: clampTimer(body.perQuestionSec, 3600) },
       id:String(body.tg_id||body.anon_id||'').slice(0,64), username:String(body.username||'').slice(0,64) });
     saveRuntime();
     return json(res, 200, { matched:false, waiting:true, token, online:onlineCount(),
@@ -588,6 +916,215 @@ async function api(req, res, url) {
     runtime.queue = runtime.queue.filter(x => x.token !== (body && body.token));
     saveRuntime();
     return json(res, 200, { ok:true });
+  }
+
+
+  /* ---------- challenge APIs (session token required) ---------- */
+  if (parts[1] === 'avatar' && parts[2] && req.method === 'GET') {
+    const u = Object.values(runtime.users).find(x => x.pubId === decodeURIComponent(parts[2]));
+    const m = u && String(u.photo || '').match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return json(res, 404, { error: 'لا توجد صورة' });
+    return send(res, 200, Buffer.from(m[2], 'base64'), 'image/' + m[1],
+      { 'Cache-Control': 'public, max-age=86400' });
+  }
+  if (parts[1] === 'challenge') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان تلعب التحدي بهويتك وصورتك' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    meUser.lastSeen = Date.now();
+    const now = Date.now();
+    const rl = (bucket, limit) => rateLimited(req, res, 'ch-' + bucket, limit, meUser.id) ||
+      rateLimited(req, res, 'ch-ip-' + bucket, limit * 4);
+    const myRoom = () => Object.values(runtime.challenges).find(r =>
+      ['open','ready','playing'].includes(r.status) && r.players.some(p => p.id === meUser.id));
+
+    if (req.method === 'GET' && parts[2] === 'online') {
+      if (rl('online', 30)) return;
+      const online = onlinePlayers(meUser, now);
+      return json(res, 200, { online, count: online.length + 1,
+        pendingInvite: pendingInviteFor(meUser, now) });
+    }
+    if (req.method === 'GET' && parts[2] === 'live') {
+      if (rl('live', 30)) return;
+      tickAllChallenges(now);
+      const rooms = Object.values(runtime.challenges);
+      const live = rooms.filter(r => r.status === 'playing' && r.isPublic)
+        .sort((a, b) => b.startedAt - a.startedAt).slice(0, 30)
+        .map(r => challengeRoomView(r, now, meUser.id, true));
+      const open = rooms.filter(r => r.status === 'open' && r.isPublic)
+        .sort((a, b) => b.createdAt - a.createdAt).slice(0, 30)
+        .map(r => challengeRoomView(r, now, meUser.id, false));
+      const online = onlinePlayers(meUser, now);
+      return json(res, 200, { live, open, online, onlineCount: online.length + 1,
+        channelEnabled: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN) });
+    }
+    if (req.method === 'GET' && parts[2] === 'history') {
+      if (rl('history', 20)) return;
+      tickAllChallenges(now);
+      const mine = runtime.challengeHistory
+        .filter(e => e.playerIds.includes(meUser.id))
+        .sort((a, b) => b.at - a.at).slice(0, 30)
+        .map(e => {
+          const opp = e.players.find(p => p.pubId !== ensurePub(meUser).pubId) || null;
+          const meP = e.players.find(p => p.pubId === meUser.pubId) || null;
+          return { code: e.code, at: e.at, status: e.status, finishReason: e.finishReason,
+            settings: e.settings,
+            subjectName: (SUBJECTS[e.settings.subject] || [e.settings.subject])[0],
+            outcome: CH.outcomeFor(e, meUser.id, meUser.pubId),
+            myScore: meP ? meP.score : null,
+            opponent: opp ? { pubId: opp.pubId, name: opp.name, photo: opp.photo, score: opp.score } : null };
+        });
+      return json(res, 200, { history: mine,
+        stats: meUser.challengeStats || { wins: 0, losses: 0, draws: 0 } });
+    }
+    if (req.method === 'POST' && (parts[2] === 'create' || parts[2] === 'rematch')) {
+      if (rl('create', 6)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      tickAllChallenges(now);
+      const existing = myRoom();
+      if (existing) return json(res, 409, { error: 'عندك تحدي مفتوح أو شغال بالفعل',
+        code: existing.code, room: challengeRoomView(existing, now, meUser.id, false) });
+      let settings, targetPubId = null, isPublic = false;
+      if (parts[2] === 'rematch') {
+        const entry = runtime.challengeHistory.find(e => e.code === String(body.code || '').toUpperCase() &&
+          e.playerIds.includes(meUser.id));
+        if (!entry) return json(res, 404, { error: 'المباراة دي مش موجودة في تاريخك' });
+        settings = CH.rematchSettings(entry);
+        const opp = entry.players.find(p => p.pubId !== ensurePub(meUser).pubId);
+        targetPubId = opp ? opp.pubId : null;
+      } else {
+        settings = { subject: body.subject, path: body.path || null,
+          count: +body.count, perQuestionSec: +body.perQuestionSec };
+        targetPubId = body.targetPubId ? String(body.targetPubId).slice(0, 32) : null;
+        isPublic = !!body.isPublic && !targetPubId;
+      }
+      if (!SUBJECTS[settings.subject]) return json(res, 400, { error: 'مادة غير معروفة' });
+      let targetUser = null;
+      if (targetPubId) {
+        targetUser = Object.values(runtime.users).find(u => u.pubId === targetPubId);
+        if (!targetUser || targetUser.id === meUser.id)
+          return json(res, 400, { error: 'الطالب ده مش متاح للتحدي' });
+        const cd = runtime.challengeCooldowns[meUser.id + '>' + targetUser.id] || 0;
+        if (cd > now) return json(res, 429, { error: 'الطالب رفض أو انتهت دعوتك قبل كده — استنى شوية قبل ما تبعتله تاني' });
+      }
+      const created = CH.createRoom({ code: newChallengeCode(), host: challengePlayer(meUser),
+        settings, targetPubId, isPublic, now });
+      if (!created.ok) return json(res, 400, { error: created.message });
+      const room = created.room;
+      room.lessonName = lessonNameFor(settings.subject, settings.path);
+      runtime.challenges[room.code] = room;
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'challenge:create', meta: { subject: settings.subject, detail: room.code } });
+      let announced = false;
+      if (isPublic && body.announce !== false) announced = await announceChallenge(room, meUser);
+      return json(res, 200, { code: room.code, announced,
+        inviteLink: 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code,
+        room: challengeRoomView(room, now, meUser.id, false) });
+    }
+    /* room-scoped */
+    const code = String(parts[2] || '').toUpperCase();
+    const room = runtime.challenges[code];
+    if (!room) return json(res, 404, { error: 'الغرفة غير موجودة أو انتهت' });
+    tickChallenge(room, now);
+    const isPlayer = room.players.some(p => p.id === meUser.id);
+    const isTarget = room.targetPubId && room.targetPubId === ensurePub(meUser).pubId;
+    const action = parts[3] || '';
+    if (req.method === 'GET' && !action) {
+      if (rl('room', 60)) return;
+      if (room.targetPubId && !isPlayer && !isTarget)
+        return json(res, 403, { error: 'التحدي ده موجه لطالب تاني' });
+      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+    }
+    if (req.method === 'GET' && action === 'state') {
+      if (rl('state', 120)) return;
+      if (!isPlayer) return json(res, 403, { error: 'أنت مش في الغرفة دي' });
+      const p = room.players.find(x => x.id === meUser.id); if (p) p.lastSeenAt = now;
+      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+    }
+    if (req.method === 'GET' && action === 'spectate') {
+      if (rl('spectate', 60)) return;
+      if (room.targetPubId && !isPlayer && !isTarget)
+        return json(res, 403, { error: 'المباراة دي خاصة' });
+      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, true) });
+    }
+    if (req.method === 'POST' && action === 'join') {
+      if (rl('join', 10)) return;
+      const otherRoom = myRoom();
+      if (otherRoom && otherRoom.code !== room.code)
+        return json(res, 409, { error: 'عندك تحدي مفتوح أو شغال بالفعل', code: otherRoom.code });
+      const r = CH.joinRoom(room, challengePlayer(meUser), now);
+      tickChallenge(room, now);
+      if (!r.ok) return json(res, r.code === 'expired' ? 410 : 409, { error: r.message,
+        room: challengeRoomView(room, now, meUser.id, false) });
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'challenge:accept', meta: { subject: room.settings.subject, detail: room.code } });
+      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+    }
+    if (req.method === 'POST' && action === 'decline') {
+      if (rl('decline', 10)) return;
+      if (!isTarget) return json(res, 403, { error: 'الدعوة دي مش موجهة ليك' });
+      const r = CH.declineRoom(room, meUser.id, now);
+      finalizeChallenge(room); saveRuntime();
+      if (!r.ok) return json(res, 409, { error: r.message });
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && action === 'settings') {
+      if (rl('settings', 20)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const settings = { subject: body.subject, path: body.path || null,
+        count: +body.count, perQuestionSec: +body.perQuestionSec };
+      if (!SUBJECTS[settings.subject]) return json(res, 400, { error: 'مادة غير معروفة' });
+      const r = CH.editSettings(room, meUser.id, settings, now);
+      if (!r.ok) return json(res, 409, { error: r.message });
+      room.lessonName = lessonNameFor(settings.subject, settings.path);
+      saveRuntime();
+      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+    }
+    if (req.method === 'POST' && action === 'ready') {
+      if (rl('ready', 20)) return;
+      const body = await readBody(req);
+      const r = CH.setReady(room, meUser.id, !body || body.ready !== false, now);
+      if (!r.ok) return json(res, 409, { error: r.message });
+      if (r.bothReady) {
+        const questions = pickQuestions(room.settings.subject,
+          { path: room.settings.path, count: room.settings.count }).map(fullQ)
+          .filter(q => Array.isArray(q.o) && q.o.length >= 2 && Number.isInteger(q.c));
+        if (questions.length < room.settings.count) {
+          room.players.forEach(p => { p.ready = false; });
+          return json(res, 503, { error: 'الأسئلة المتاحة في المادة/الدرس ده أقل من العدد المختار — قلّل العدد أو غيّر الدرس' });
+        }
+        room.questions = questions;
+        const started = CH.startRoom(room, questions.map(q => q.c), now);
+        if (!started.ok) return json(res, 409, { error: started.message });
+        logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+          action: 'challenge:start', meta: { subject: room.settings.subject, detail: room.code } });
+      }
+      saveRuntime();
+      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+    }
+    if (req.method === 'POST' && action === 'answer') {
+      if (rl('answer', 60)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const r = CH.answer(room, meUser.id, +body.qIndex, +body.choice, now);
+      tickChallenge(room, now); saveRuntime();
+      if (!r.ok && !['already-answered','too-late','revealing','stale-question'].includes(r.code))
+        return json(res, 409, { error: r.message, room: challengeRoomView(room, now, meUser.id, false) });
+      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+    }
+    if (req.method === 'POST' && action === 'cancel') {
+      if (rl('cancel', 10)) return;
+      const wasStatus = room.status;
+      const r = CH.cancelRoom(room, meUser.id, now);
+      tickChallenge(room, now); finalizeChallenge(room); saveRuntime();
+      if (!r.ok) return json(res, 409, { error: r.message });
+      if (wasStatus !== 'playing')
+        logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+          action: 'challenge:cancel', meta: { subject: room.settings.subject, detail: room.code } });
+      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+    }
+    return json(res, 404, { error: 'غير موجود' });
   }
 
   /* pomodoro points / shop / top / group */
@@ -659,13 +1196,29 @@ async function api(req, res, url) {
 
   /* profile */
   if (req.method === 'GET' && url.pathname === '/api/profile') {
+    /* public profile by opaque pubId: name+photo+bio+badges+stats ONLY.
+       Own profile needs the session token. Username/ID never leave here. */
+    const pub = String(q.get('pub') || '');
+    if (pub) {
+      const u = Object.values(runtime.users).find(x => x.pubId === pub);
+      if (!u) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
+      return json(res, 200, { name: u.displayName || u.name, bio: u.bio || '',
+        branch: u.branch || '', track: u.track || '', photo: publicPhoto(u),
+        title: u.activeTitle || '', online: u.lastSeen > Date.now() - 75000,
+        challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
+    }
+    const meUser = sessionUser(req);
     const id = String(q.get('id') || '').slice(0, 64);
-    const u = id && runtime.users[id];
-    if (!u) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
-    return json(res, 200, { name: u.name, username: u.username || '', bio: u.bio || '',
+    if (!meUser || (id && meUser.id !== id))
+      return json(res, 403, { error: 'الملف الشخصي خاص بصاحبه' });
+    const u = meUser;
+    return json(res, 200, { name: u.displayName || u.name, bio: u.bio || '',
       branch: u.branch || '', track: u.track || '',
-      photo: (u.photo && u.photo.length <= 170000) ? u.photo : '',
-      points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, avgScore: avgScoreOf(u) });
+      photo: (u.photo && u.photo.length <= 170000) ? u.photo : (u.tgPhoto || ''),
+      hasUploadedPhoto: !!u.photo,
+      points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
+      avgScore: avgScoreOf(u), streak: u.streak || 0, title: u.activeTitle || '',
+      challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
   }
   if (req.method === 'POST' && url.pathname === '/api/profile') {
     const body = await readBody(req, 262144);
@@ -692,22 +1245,28 @@ async function api(req, res, url) {
       }
     }
     const u = touchUser(id, (verifiedUser && verifiedUser.name) || body.name,
-      (verifiedUser && verifiedUser.username) || body.username, !!verifiedUser);
+      (verifiedUser && verifiedUser.username) || body.username, !!verifiedUser,
+      verifiedUser && verifiedUser.photo);
+    if (body.name !== undefined && String(body.name).trim()) {
+      u.displayName = cleanName(body.name); u.name = u.displayName;
+    }
     if (body.bio !== undefined) u.bio = String(body.bio || '').slice(0, 160);
     if (body.branch !== undefined) u.branch = String(body.branch || '');
     if (body.track !== undefined) u.track = String(body.track || '').slice(0, 40);
     if (body.photo !== undefined) u.photo = String(body.photo || '');
     saveRuntime();
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
-    return json(res, 200, { ok: true, profile: { name: u.name, username: u.username || '',
-      bio: u.bio || '', branch: u.branch || '', track: u.track || '', photo: u.photo || '',
-      points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, avgScore: avgScoreOf(u) } });
+    return json(res, 200, { ok: true, profile: { name: u.displayName || u.name,
+      bio: u.bio || '', branch: u.branch || '', track: u.track || '',
+      photo: u.photo || u.tgPhoto || '', hasUploadedPhoto: !!u.photo,
+      points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, avgScore: avgScoreOf(u),
+      challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } } });
   }
 
   /* leaderboard (public: no ids/usernames) */
   if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
     const top = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
-      .map(u => ({ name: u.name, photo: (u.photo && u.photo.length <= 170000) ? u.photo : '',
+      .map(u => ({ name: u.displayName || u.name, photo: publicPhoto(u),
         points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, title: u.activeTitle || '' }))
       .sort((a, b) => b.points - a.points).slice(0, 20);
     return json(res, 200, { top });
@@ -723,9 +1282,11 @@ async function api(req, res, url) {
     const hasScore = body.score !== null && body.score !== undefined && Number.isFinite(+body.score);
     const rawAction = String(body.action || '').slice(0, 60);
     const action = /^[a-z]+(:[\w.-]+)?$/.test(rawAction) ? rawAction : 'other';
-    if (_u && /^(quiz|model|duel):/.test(action)) { _u.exams = (_u.exams || 0) + 1;
-      if (hasScore) _u.points = (_u.points || 0) + (+body.score) * 10; }
-    if (_u && hasScore && /^(quiz|model|duel)(:|$)/.test(action)) {
+    /* challenge/duel results are server-graded: client score never adds points.
+       (quiz/model client scores remain until full server grading — documented) */
+    if (_u && /^(quiz|model):/.test(action)) { _u.exams = (_u.exams || 0) + 1;
+      if (hasScore) _u.points = (_u.points || 0) + Math.max(0, Math.min(100, +body.score)) * 10; }
+    if (_u && hasScore && /^(quiz|model)(:|$)/.test(action)) {
       _u.scoreSum = (_u.scoreSum || 0) + (+body.score);
       _u.scoreCount = (_u.scoreCount || 0) + 1;
     }
@@ -790,7 +1351,8 @@ async function api(req, res, url) {
         streak:u.streak||0, verified:!!u.verified, banned:!!runtime.bans[u.id],
         bio:u.bio||'', branch:u.branch||'', track:u.track||'',
         photo:(u.photo && u.photo.length <= 170000) ? u.photo : '',
-        avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - 90000 }))
+        avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - 75000,
+        challengeStats:u.challengeStats||{wins:0,losses:0,draws:0} }))
         .sort((x,y)=>y.lastSeen-x.lastSeen);
       if (search) users = users.filter(u => (u.name+' '+u.username+' '+u.id).toLowerCase().includes(search));
       const isQuiz = (ev) => /^quiz(:|$)/.test(String(ev.action || ''));
@@ -804,6 +1366,9 @@ async function api(req, res, url) {
         quizzesTotal: runtime.activity.filter(isQuiz).length,
         duelRoomsActive: duelList.filter(d => now - d.created < 2 * 3600 * 1000 &&
           !(d.players.length >= 2 && d.players.every(pl => Array.isArray(pl.answers)))).length,
+        challengeLive: Object.values(runtime.challenges).filter(r => r.status === 'playing').length,
+        challengeOpen: Object.values(runtime.challenges).filter(r => r.status === 'open' || r.status === 'ready').length,
+        challengeToday: runtime.challengeHistory.filter(e => e.at >= dayStart).length,
         pomoGroups: Object.keys(runtime.pomoGroups).length };
       /* charts (Cairo = UTC+2, same convention as cairoDay/cairoHour) */
       const cairoDayOf = (ts) => new Date(ts + 2 * 3600 * 1000).toISOString().slice(0, 10);
@@ -839,6 +1404,17 @@ async function api(req, res, url) {
         pomoGroups: Object.values(runtime.pomoGroups).sort((x, y) => y.created - x.created)
           .slice(0, 100).map(g => ({ code: g.code, owner: g.owner,
             participants: g.participants || [], created: g.created })),
+        challenges: Object.values(runtime.challenges)
+          .sort((x, y) => y.createdAt - x.createdAt).slice(0, 100)
+          .map(r => { tickChallenge(r, now); return { code: r.code, status: r.status,
+            finishReason: r.finishReason, subject: r.settings.subject,
+            subjectName: (SUBJECTS[r.settings.subject] || [r.settings.subject])[0],
+            lessonName: r.lessonName || null, count: r.settings.count,
+            perQuestionSec: r.settings.perQuestionSec, isPublic: r.isPublic,
+            createdAt: r.createdAt,
+            players: r.players.map(pl => ({ name: pl.name, username: pl.username || '',
+              id: pl.id, score: pl.score })) }; }),
+        challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN),
         note: 'مجموعات تيليجرام الخارجية مش ظاهرة للمنصة؛ اللي ظاهر هنا غرف التحدي وقائمة الانتظار وجلسات بومودورو داخل المنصة بس.' };
       return json(res, 200, { users, totalUsers: stats.totalUsers, todayUsers: stats.todayUsers,
         online: stats.online, waiting: stats.waiting,
@@ -856,6 +1432,19 @@ async function api(req, res, url) {
       logEvent({ id: '', name: 'admin', action: 'admin:delete-user',
         meta: { detail: id + (gone ? ' ' + gone.name : '') } });
       return json(res, 200, { ok:true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/challenge-cancel') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const room = runtime.challenges[String(body.code || '').toUpperCase()];
+      if (!room) return json(res, 404, { error: 'الغرفة غير موجودة' });
+      if (['open','ready','playing'].includes(room.status)) {
+        room.status = 'cancelled';
+        room.finishReason = 'cancelled'; room.finishedAt = Date.now();
+        finalizeChallenge(room); saveRuntime();
+      }
+      logEvent({ id: '', name: 'admin', action: 'admin:challenge-cancel',
+        meta: { detail: room.code } });
+      return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/ban') {
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });

@@ -1,0 +1,321 @@
+'use strict';
+/* QBank challenge — pure room state machine prototype (no I/O, no deps).
+   NO points/entry-fee/betting anywhere in the challenge, per Seif 2026-12-13.
+   Platform points (leaderboard/profile/pomodoro) live outside this module
+   and are untouched by it.
+   All functions take an explicit `now` (ms) so the server clock is the
+   single authority and tests are deterministic. Rooms are plain objects
+   shaped exactly like the proposed runtime.challenges[code] records,
+   minus the questions themselves (server keeps fullQ list server-side;
+   this module only needs correctIndex per question to grade). */
+
+const INVITE_TTL_MS = 15 * 60 * 1000;      // invite/open room lifetime
+const REVEAL_MS = 2500;                    // correct-answer reveal between questions
+const FORFEIT_ABSENT_MS = 60 * 1000;       // disconnect during play => forfeit
+const COUNTS = [5, 10, 15, 20];
+const PER_QUESTION_SEC = [10, 15, 20, 30, 45, 60];
+
+const err = (code, message) => ({ ok: false, code, message });
+const ok = (extra) => Object.assign({ ok: true }, extra || {});
+
+function validSettings(s) {
+  s = s || {};
+  if (!COUNTS.includes(s.count)) return err('bad-count', 'عدد الأسئلة لازم يكون 5 أو 10 أو 15 أو 20');
+  if (!PER_QUESTION_SEC.includes(s.perQuestionSec)) return err('bad-time', 'وقت السؤال غير صالح');
+  if (!/^[a-z0-9_]{1,40}$/.test(String(s.subject || ''))) return err('bad-subject', 'مادة غير معروفة');
+  if (s.path != null && !/^[\w.]{1,16}$/.test(String(s.path))) return err('bad-path', 'درس غير صالح');
+  return ok({ settings: { subject: s.subject, path: s.path || null,
+    count: s.count, perQuestionSec: s.perQuestionSec } });
+}
+
+/* player: { id (tg id, server-only), pubId (opaque public handle),
+             name, photo (url or ''), username (server-only) } */
+function mkPlayer(p) {
+  return { id: String(p.id), pubId: String(p.pubId), name: String(p.name || 'طالب').slice(0, 60),
+    photo: String(p.photo || ''), username: String(p.username || ''),
+    ready: false, answers: [], score: 0, answerMs: 0, lastSeenAt: 0, leftAt: null };
+}
+
+/* opts: { code, host, settings, targetPubId|null, isPublic, now }
+   targetPubId set  => direct challenge to one online player (private).
+   isPublic         => listed in «تحديات مفتوحة» + eligible for channel post. */
+function createRoom(opts) {
+  const v = validSettings(opts.settings);
+  if (!v.ok) return v;
+  const now = opts.now;
+  const room = {
+    code: opts.code, status: 'open', // open -> ready -> playing -> finished | cancelled | expired | declined
+    settings: v.settings,
+    hostId: String(opts.host.id),
+    targetPubId: opts.targetPubId || null,
+    isPublic: !!opts.isPublic && !opts.targetPubId,
+    players: [mkPlayer(opts.host)],
+    createdAt: now, expiresAt: now + INVITE_TTL_MS,
+    startedAt: null, finishedAt: null, finishReason: null, // completed|forfeit|cancelled|expired|declined
+    qIndex: 0, questionStartedAt: null, revealUntil: null,
+    channelMessageId: null,
+  };
+  room.players[0].lastSeenAt = now;
+  return ok({ room });
+}
+
+const isPlayer = (room, id) => room.players.some(p => p.id === String(id));
+const playerOf = (room, id) => room.players.find(p => p.id === String(id)) || null;
+
+function joinRoom(room, guest, now) {
+  if (room.status !== 'open') return err('not-open', 'الغرفة مش متاحة للانضمام');
+  if (now > room.expiresAt) { expireRoom(room, now); return err('expired', 'انتهت صلاحية الدعوة (15 دقيقة)'); }
+  if (isPlayer(room, guest.id)) return ok({ room, already: true }); // rejoin own room
+  if (room.targetPubId && room.targetPubId !== String(guest.pubId))
+    return err('targeted', 'التحدي ده موجه لطالب تاني');
+  if (room.players.length >= 2) return err('full', 'الغرفة مكتملة');
+  const p = mkPlayer(guest); p.lastSeenAt = now;
+  room.players.push(p);
+  room.status = 'ready';
+  return ok({ room });
+}
+
+function declineRoom(room, byId, now) {
+  if (room.status !== 'open') return err('not-open', 'التحدي مش مفتوح');
+  if (!room.targetPubId) return err('not-targeted', 'مفيش دعوة موجهة تترفض');
+  if (isPlayer(room, byId)) return err('host', 'صاحب التحدي يلغي مش يرفض');
+  room.status = 'cancelled'; room.finishReason = 'declined'; room.finishedAt = now;
+  return ok({ room });
+}
+
+/* Host may edit subject/lesson/count/per-question time while open or ready
+   (before start). Editing in ready resets both ready flags. Questions are
+   (re)picked by the server at start, so no stale question set. */
+function editSettings(room, byId, settings, now) {
+  if (!['open', 'ready'].includes(room.status)) return err('locked', 'مينفعش تعدل بعد ما التحدي بدأ');
+  if (room.hostId !== String(byId)) return err('not-host', 'صاحب الغرفة بس اللي يعدل');
+  const v = validSettings(settings);
+  if (!v.ok) return v;
+  room.settings = v.settings;
+  room.players.forEach(p => { p.ready = false; });
+  return ok({ room });
+}
+
+function setReady(room, byId, ready, now) {
+  if (room.status !== 'ready') return err('not-ready-state', 'الغرفة مش في مرحلة الاستعداد');
+  const p = playerOf(room, byId);
+  if (!p) return err('not-player', 'أنت مش في الغرفة دي');
+  p.ready = !!ready; p.lastSeenAt = now;
+  return ok({ room, bothReady: room.players.length === 2 && room.players.every(x => x.ready) });
+}
+
+/* Server calls this when bothReady (or host presses ابدأ after guest ready).
+   correctIndexes: number[] length === settings.count, kept server-side. */
+function startRoom(room, correctIndexes, now) {
+  if (room.status !== 'ready' || room.players.length !== 2)
+    return err('not-ready-state', 'لازم الطرفين يكونوا موجودين');
+  if (!Array.isArray(correctIndexes) || correctIndexes.length !== room.settings.count)
+    return err('bad-questions', 'عدد الأسئلة مش مطابق للإعدادات');
+  room.status = 'playing';
+  room.startedAt = now;
+  room.qIndex = 0;
+  room.questionStartedAt = now;
+  room.revealUntil = null;
+  room._correct = correctIndexes.slice(); // server-only, stripped by every view
+  room.players.forEach(p => { p.answers = new Array(room.settings.count).fill(undefined);
+    p.score = 0; p.answerMs = 0; p.lastSeenAt = now; });
+  return ok({ room });
+}
+
+const questionDeadline = (room) =>
+  room.questionStartedAt + room.settings.perQuestionSec * 1000;
+
+/* Record one answer. First answer per question wins; late answers rejected
+   (the tick() timeout path records null instead). */
+function answer(room, byId, qIndex, choice, now) {
+  if (room.status !== 'playing') return err('not-playing', 'التحدي مش شغال');
+  const p = playerOf(room, byId);
+  if (!p) return err('not-player', 'أنت مش في الغرفة دي');
+  p.lastSeenAt = now;
+  if (room.revealUntil && now < room.revealUntil) return err('revealing', 'استنى السؤال اللي جاي');
+  if (qIndex !== room.qIndex) return err('stale-question', 'السؤال ده خلص');
+  if (p.answers[qIndex] !== undefined) return err('already-answered', 'جاوبت خلاص');
+  if (now > questionDeadline(room)) return err('too-late', 'الوقت خلص');
+  if (!Number.isInteger(choice) || choice < 0 || choice > 3) return err('bad-choice', 'اختيار غير صالح');
+  p.answers[qIndex] = choice;
+  p.answerMs += now - room.questionStartedAt;
+  if (choice === room._correct[qIndex]) p.score++;
+  maybeReveal(room, now);
+  return ok({ room });
+}
+
+function maybeReveal(room, now) {
+  if (room.status !== 'playing' || room.revealUntil) return;
+  if (room.players.every(p => p.answers[room.qIndex] !== undefined))
+    room.revealUntil = now + REVEAL_MS;
+}
+
+/* Server tick (called on every state poll / answer / list request — no
+   background timer needed): timeouts, reveal advance, expiry, forfeit. */
+function tick(room, now) {
+  if (room.status === 'open' && now > room.expiresAt) return expireRoom(room, now);
+  if (room.status === 'ready' && now > room.expiresAt + INVITE_TTL_MS) {
+    // both present but never started: give a second 15 min, then cancel
+    room.status = 'cancelled'; room.finishReason = 'expired'; room.finishedAt = now;
+    return ok({ room, changed: true });
+  }
+  if (room.status !== 'playing') return ok({ room, changed: false });
+
+  // forfeit: a player silent >60s while the opponent is present
+  const [a, b] = room.players;
+  const absent = (p) => now - p.lastSeenAt > FORFEIT_ABSENT_MS;
+  if (absent(a) !== absent(b)) {
+    finish(room, now, 'forfeit');
+    return ok({ room, changed: true });
+  }
+  if (room.revealUntil) {
+    if (now < room.revealUntil) return ok({ room, changed: false });
+    room.revealUntil = null;
+    room.qIndex++;
+    if (room.qIndex >= room.settings.count) { finish(room, now, 'completed'); }
+    else room.questionStartedAt = now;
+    return ok({ room, changed: true });
+  }
+  if (now > questionDeadline(room)) {
+    for (const p of room.players)
+      if (p.answers[room.qIndex] === undefined) {
+        p.answers[room.qIndex] = null; // timed out
+        p.answerMs += room.settings.perQuestionSec * 1000;
+      }
+    room.revealUntil = now + REVEAL_MS;
+    return ok({ room, changed: true });
+  }
+  return ok({ room, changed: false });
+}
+
+function expireRoom(room, now) {
+  if (room.status === 'open') {
+    room.status = 'expired'; room.finishReason = 'expired'; room.finishedAt = now;
+  }
+  return ok({ room, changed: true });
+}
+
+/* Cancel: host anytime before start; either player leaving `ready` sends
+   the room back to open (guest slot freed) if the invite is still valid,
+   otherwise cancels. Leaving during play = forfeit (handled by tick via
+   lastSeenAt, or immediately here). */
+function cancelRoom(room, byId, now) {
+  if (['finished', 'cancelled', 'expired'].includes(room.status))
+    return err('done', 'التحدي خلص خلاص');
+  if (room.status === 'playing') {
+    const p = playerOf(room, byId);
+    if (!p) return err('not-player', 'أنت مش في الغرفة دي');
+    p.lastSeenAt = 0; // opponent wins by forfeit on next tick; if both gone, tick keeps it playing until max duration sweep
+    const other = room.players.find(x => x.id !== String(byId));
+    if (other && now - other.lastSeenAt <= FORFEIT_ABSENT_MS) finish(room, now, 'forfeit');
+    return ok({ room });
+  }
+  if (room.hostId === String(byId)) {
+    room.status = 'cancelled'; room.finishReason = 'cancelled'; room.finishedAt = now;
+    return ok({ room });
+  }
+  const p = playerOf(room, byId);
+  if (!p) return err('not-player', 'أنت مش في الغرفة دي');
+  room.players = room.players.filter(x => x.id !== String(byId));
+  room.players.forEach(x => { x.ready = false; });
+  if (now > room.expiresAt) { room.status = 'expired'; room.finishReason = 'expired'; room.finishedAt = now; }
+  else room.status = 'open';
+  return ok({ room });
+}
+
+function finish(room, now, reason) {
+  room.status = 'finished'; room.finishReason = reason; room.finishedAt = now;
+  room.revealUntil = null;
+  return room;
+}
+
+/* Winner: higher score; tie broken by lower total answer time; else draw.
+   Forfeit: the present player wins regardless of score. */
+function result(room) {
+  if (room.status !== 'finished' || room.players.length !== 2) return null;
+  const [a, b] = room.players;
+  let winner = null;
+  if (room.finishReason === 'forfeit') {
+    winner = (a.lastSeenAt > b.lastSeenAt ? a : b).pubId;
+  } else if (a.score !== b.score) winner = (a.score > b.score ? a : b).pubId;
+  else if (a.answerMs !== b.answerMs) winner = (a.answerMs < b.answerMs ? a : b).pubId;
+  return { winnerPubId: winner, draw: !winner,
+    scores: room.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo,
+      score: p.score, answerMs: p.answerMs })) };
+}
+
+/* ---------- public views: name + photo ONLY. Never id/username. ---------- */
+function roomView(room, now, viewerId) {
+  const mine = viewerId ? playerOf(room, viewerId) : null;
+  const view = {
+    code: room.code, status: room.status, isPublic: room.isPublic,
+    targeted: !!room.targetPubId,
+    settings: Object.assign({}, room.settings),
+    players: room.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo,
+      ready: !!p.ready, score: room.status === 'playing' || room.status === 'finished' ? p.score : null,
+      isHost: p.id === room.hostId, isMe: !!mine && p.id === mine.id,
+      answeredCurrent: room.status === 'playing' ? p.answers[room.qIndex] !== undefined : false })),
+    createdAt: room.createdAt, expiresAt: room.expiresAt,
+    expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)),
+    qIndex: room.status === 'playing' ? room.qIndex : null,
+    questionDeadline: room.status === 'playing' && !room.revealUntil ? questionDeadline(room) : null,
+    revealing: !!(room.status === 'playing' && room.revealUntil && now < room.revealUntil),
+    serverNow: now,
+  };
+  // correct answer + choices revealed only during reveal window / after finish
+  if (view.revealing || room.status === 'finished') {
+    const qi = room.status === 'finished' ? null : room.qIndex;
+    if (qi !== null) {
+      view.reveal = { qIndex: qi, correctIndex: room._correct[qi],
+        choices: room.players.map(p => ({ pubId: p.pubId, choice: p.answers[qi] })) };
+    }
+  }
+  if (room.status === 'finished') {
+    view.result = result(room);
+    view.finishReason = room.finishReason;
+    view.answers = room.players.map(p => ({ pubId: p.pubId, answers: p.answers.slice() }));
+    view.correctIndexes = room._correct ? room._correct.slice() : [];
+  }
+  return view;
+}
+
+/* Spectator view: live scoreboard + progress. The CURRENT question text is
+   deliberately withheld (server sends only the previous, already-revealed
+   question) so a spectator cannot relay answers to a player. */
+function spectateView(room, now) {
+  const v = roomView(room, now, null);
+  v.spectating = true;
+  v.revealedUpTo = room.status === 'finished' ? room.settings.count
+    : (v.revealing ? room.qIndex + 1 : room.qIndex);
+  return v;
+}
+
+/* History summary persisted per finished/cancelled/expired room.
+   playerIds kept server-side for per-user history queries; the API strips
+   them and serves the opponent's name/photo + outcome only. */
+function historyEntry(room) {
+  const r = result(room);
+  return {
+    code: room.code, at: room.finishedAt || room.createdAt,
+    status: room.status, finishReason: room.finishReason,
+    settings: Object.assign({}, room.settings),
+    playerIds: room.players.map(p => p.id),
+    players: room.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo, score: p.score })),
+    winnerPubId: r ? r.winnerPubId : null,
+  };
+}
+
+function outcomeFor(entry, myId, myPubId) {
+  if (entry.status === 'cancelled') return entry.finishReason === 'declined' ? 'declined' : 'cancelled';
+  if (entry.status === 'expired') return 'expired';
+  if (!entry.winnerPubId) return 'draw';
+  return entry.winnerPubId === myPubId ? 'win' : 'loss';
+}
+
+/* Rematch = brand-new room, same settings, targeted at the opponent. */
+function rematchSettings(entry) { return Object.assign({}, entry.settings); }
+
+module.exports = { INVITE_TTL_MS, REVEAL_MS, FORFEIT_ABSENT_MS, COUNTS, PER_QUESTION_SEC,
+  validSettings, createRoom, joinRoom, declineRoom, editSettings, setReady,
+  startRoom, answer, tick, cancelRoom, result, roomView, spectateView,
+  historyEntry, outcomeFor, rematchSettings, questionDeadline };
