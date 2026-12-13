@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213j-notifications-maintenance';
+const VERSION = 'qbank-altare-20261213k-section-locks';
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -249,7 +249,8 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 } } };
+  notifications: [], broadcasts: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+    sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
   broadcasts: Array.isArray(r.broadcasts) ? r.broadcasts : [],
@@ -259,6 +260,16 @@ if (!runtime.settings.maintenance || typeof runtime.settings.maintenance !== 'ob
   runtime.settings.maintenance = { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 };
 runtime.settings.maintenance.enabled = !!runtime.settings.maintenance.enabled;
 runtime.settings.maintenance.message = String(runtime.settings.maintenance.message || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500);
+/* section locks: models / past-year exams / lamm start LOCKED for students
+   (Seif 2026-12-13); only the developer panel can open them. A missing
+   setting means locked; an explicit stored false means Seif unlocked it. */
+if (!runtime.settings.sections || typeof runtime.settings.sections !== 'object') runtime.settings.sections = {};
+for (const key of ['models', 'past', 'lamm']) {
+  const cur = runtime.settings.sections[key];
+  runtime.settings.sections[key] = (cur && typeof cur === 'object')
+    ? { locked: cur.locked !== false, updatedAt: cur.updatedAt || 0 }
+    : { locked: true, updatedAt: 0 };
+}
 let saveTimer = null;
 function saveRuntime() {
   clearTimeout(saveTimer);
@@ -583,6 +594,39 @@ const maintenanceState = () => ({
   message: String((runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.message) || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500),
   updatedAt: (runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.updatedAt) || 0,
 });
+const SECTION_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم' };
+const sectionLocksState = () => Object.fromEntries(['models', 'past', 'lamm'].map(k => [k, {
+  locked: !runtime.settings.sections[k] || runtime.settings.sections[k].locked !== false,
+  updatedAt: (runtime.settings.sections[k] && runtime.settings.sections[k].updatedAt) || 0 }]));
+const sectionLocked = (k) => sectionLocksState()[k].locked;
+/* developer preview: a correct ADMIN_PIN (and owner id when configured)
+   in headers bypasses section locks; wrong PINs count toward the same
+   lockout as the admin panel so this cannot be used to brute-force. */
+function isAdminRequest(req) {
+  if (!process.env.ADMIN_PIN) return false;
+  const pin = String(req.headers['x-admin-pin'] || '');
+  if (!pin) return false;
+  const ip = clientIp(req);
+  const failRec = adminFails.get(ip);
+  if (failRec && failRec.lockUntil > Date.now()) return false;
+  const a = Buffer.from(pin), b = Buffer.from(process.env.ADMIN_PIN);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    const now = Date.now();
+    let rec = adminFails.get(ip);
+    if (!rec || now - rec.windowStart > 10 * 60 * 1000) rec = { fails: 0, windowStart: now, lockUntil: 0 };
+    rec.fails++;
+    if (rec.fails >= 5) rec.lockUntil = now + 10 * 60 * 1000;
+    adminFails.set(ip, rec);
+    return false;
+  }
+  if (process.env.ADMIN_TELEGRAM_ID) {
+    const claimed = String(req.headers['x-admin-tg'] || '');
+    const vUser = verifyInitData(String(req.headers['x-admin-init'] || ''));
+    const who = process.env.BOT_TOKEN ? (vUser && vUser.id) : ((vUser && vUser.id) || claimed);
+    if (who !== String(process.env.ADMIN_TELEGRAM_ID)) return false;
+  }
+  return true;
+}
 const displayNameOf = (u) => (u && (u.displayName || u.name)) || 'طالب';
 function notificationView(n) {
   return { id: n.id, type: n.type, title: n.title, body: n.body || '', at: n.at,
@@ -967,6 +1011,12 @@ async function api(req, res, url) {
       !url.pathname.startsWith('/api/admin/') && !url.pathname.startsWith('/api/avatar/') &&
       !url.pathname.startsWith('/api/cover/') && !url.pathname.startsWith('/api/notifications'))
     return json(res, 503, { error: maint.message, maintenance: true, message: maint.message });
+  /* section locks: no student data at all from locked sections (403),
+     developer preview with PIN headers passes through */
+  const lockedSection = url.pathname.startsWith('/api/models') ? 'models'
+    : url.pathname.startsWith('/api/past-exams') ? 'past' : null;
+  if (lockedSection && sectionLocked(lockedSection) && !isAdminRequest(req))
+    return json(res, 403, { error: 'القسم ده مقفول حالياً', sectionLocked: true, section: lockedSection });
   if (url.pathname === '/api/questions' && rateLimited(req, res, 'questions', 60)) return;
   if (url.pathname.startsWith('/api/models') && rateLimited(req, res, 'models', 60)) return;
   if (url.pathname.startsWith('/api/past-exams') && rateLimited(req, res, 'past-exams', 60)) return;
@@ -987,7 +1037,7 @@ async function api(req, res, url) {
       modelsLocked: models().models.filter(m => m.locked).length,
       pastExams: pastExams().exams.length, version: VERSION,
       challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN),
-      maintenance: maintenanceState(),
+      maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
       botNotify: !!process.env.BOT_TOKEN });
   }
   if (req.method === 'GET' && url.pathname === '/api/maintenance') {
@@ -1785,7 +1835,8 @@ async function api(req, res, url) {
       photo: (u.photo && u.photo.length <= 170000) ? u.photo : (u.tgPhoto || ''),
       hasUploadedPhoto: !!u.photo,
       cover: (u.cover && u.cover.length <= 260000) ? u.cover : '',
-      hasCover: !!u.cover, lamm: u.lammPlan || null,
+      hasCover: !!u.cover,
+      lamm: (sectionLocked('lamm') && !isAdminRequest(req)) ? null : (u.lammPlan || null),
       points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
       avgScore: avgScoreOf(u), streak: u.streak || 0, title: u.activeTitle || '',
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
@@ -1815,6 +1866,8 @@ async function api(req, res, url) {
       if (img.length > maxChars || decoded > maxBytes)
         return json(res, 400, { error: label + ' كبيرة جداً — جرّب صورة أصغر' });
     }
+    if (body.lamm !== undefined && sectionLocked('lamm') && !isAdminRequest(req))
+      return json(res, 403, { error: 'القسم ده مقفول حالياً', sectionLocked: true, section: 'lamm' });
     if (body.lamm !== undefined && body.lamm !== null) {
       if (typeof body.lamm !== 'object' || Array.isArray(body.lamm) ||
           JSON.stringify(body.lamm).length > 60000)
@@ -2024,7 +2077,7 @@ async function api(req, res, url) {
         online: stats.online, waiting: stats.waiting,
         signatureChecked: !!process.env.BOT_TOKEN, allowlist: !!process.env.ADMIN_TELEGRAM_ID,
         recent: runtime.activity.slice(-200).reverse(), bans: Object.keys(runtime.bans),
-        maintenance: maintenanceState(), botNotify: !!process.env.BOT_TOKEN,
+        maintenance: maintenanceState(), sectionLocks: sectionLocksState(), botNotify: !!process.env.BOT_TOKEN,
         broadcasts: runtime.broadcasts.slice(-30).reverse(),
         duels: Object.keys(runtime.duels).length, stats, charts, groups });
     }
@@ -2037,6 +2090,26 @@ async function api(req, res, url) {
       logEvent({ id: '', name: 'admin', action: body.enabled ? 'admin:maintenance-on' : 'admin:maintenance-off',
         meta: { detail: runtime.settings.maintenance.message.slice(0, 120) } });
       return json(res, 200, { ok: true, maintenance: maintenanceState() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/section-locks') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const section = String(body.section || '');
+      if (!SECTION_NAMES[section]) return json(res, 400, { error: 'قسم غير معروف' });
+      const locked = !!body.locked;
+      runtime.settings.sections[section] = { locked, updatedAt: Date.now() };
+      saveRuntime();
+      logEvent({ id: '', name: 'admin', action: locked ? 'admin:section-lock' : 'admin:section-unlock',
+        meta: { detail: section } });
+      let broadcast = null;
+      if (body.broadcast) {
+        broadcast = await broadcastToAll({ type: locked ? 'section_locked' : 'section_unlocked',
+          title: locked ? '🔒 قسم ' + SECTION_NAMES[section] + ' اتقفل مؤقتاً'
+                        : '🔓 قسم ' + SECTION_NAMES[section] + ' اتفتح',
+          body: locked ? 'القسم ده مقفول حالياً من الإدارة — هنعلن أول ما يرجع.'
+                       : 'القسم بقى متاح دلوقتي في QBank — ادخل جرّبه.',
+          bot: body.bot !== false, link: { view: section }, buttonText: 'افتح QBank' });
+      }
+      return json(res, 200, { ok: true, sectionLocks: sectionLocksState(), broadcast });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/broadcast') {
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });

@@ -39,8 +39,13 @@ fetch('/logo.b64.txt').then(r => r.ok ? r.text() : '').then(t => {
   }
 }).catch(() => {});
 
+let adminPinSession = ''; /* set only after developer PIN verified in panel */
+const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم' };
 async function api(path, opts) {
   opts = opts || {};
+  if (adminPinSession && /^\/api\/(models|past-exams|profile)/.test(path))
+    opts.headers = Object.assign({ 'x-admin-pin': adminPinSession, 'x-admin-tg': me.id || '',
+      'x-admin-init': (tg && tg.initData) || '' }, opts.headers || {});
   const tok = store.get('sessionToken', '');
   if (tok) opts.headers = Object.assign({ 'x-qbank-session': tok }, opts.headers || {});
   const r = await fetch(path, opts);
@@ -129,6 +134,22 @@ const GROUPS = [
 ];
 const SECTIONS = GROUPS.flatMap(g => g[1]);
 let current = 'home';
+function viewSectionLocked(section) {
+  main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
+    '<div class="panel center" style="padding:38px 20px">' +
+    '<div style="font-size:54px;line-height:1">🔒</div>' +
+    '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
+    '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
+    ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
+    '<button class="btn gold pill" data-go="home">رجوع للرئيسية</button></div></div>';
+}
+async function sectionIsLocked(section) {
+  if (adminPinSession) return false;
+  try { const h = await api('/api/health');
+    healthCache = h;
+    return !h.sectionLocks || !h.sectionLocks[section] || h.sectionLocks[section].locked !== false;
+  } catch { return true; }
+}
 function go(view, arg) {
   current = view;
   if (view === 'teacher' || view === 'support') view = 'home'; /* removed sections */
@@ -136,7 +157,14 @@ function go(view, arg) {
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
-  Promise.resolve(fn(arg)).catch(e => { main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="home">رجوع للرئيسية</button>'; });
+  const run = async () => {
+    if (SECTION_LOCK_NAMES[view] && await sectionIsLocked(view)) return viewSectionLocked(view);
+    return fn(arg);
+  };
+  Promise.resolve(run()).catch(e => {
+    if (e && e.data && e.data.sectionLocked) return viewSectionLocked(e.data.section || view);
+    main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="home">رجوع للرئيسية</button>';
+  });
 }
 document.querySelectorAll('#bottomNav button').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
@@ -169,9 +197,10 @@ async function viewHome() {
   const days = examDaysLeft();
   const badge = (kind, h) => {
     if (kind === 'bank') return h ? fmt(h.bankTotal) : '٢٠٥٬٥١٦';
-    if (kind === 'models') return h ? fmt(h.models) : '١٠';
-    if (kind === 'past') return h && h.pastExams ? fmt(h.pastExams) : 'قريباً';
-    if (kind === 'lamm') { const lp = store.get('lammState', null);
+    if (kind === 'models') return h && h.sectionLocks && h.sectionLocks.models.locked ? '🔒 مقفول' : h ? fmt(h.models) : '١٠';
+    if (kind === 'past') return h && h.sectionLocks && h.sectionLocks.past.locked ? '🔒 مقفول' : h && h.pastExams ? fmt(h.pastExams) : 'قريباً';
+    if (kind === 'lamm') { if (h && h.sectionLocks && h.sectionLocks.lamm.locked) return '🔒 مقفول';
+      const lp = store.get('lammState', null);
       const plan = lp && lp.plans && lp.active ? lp.plans[lp.active] : null;
       if (plan && plan.lessons && plan.lessons.length)
         return fmt(Math.round(plan.lessons.filter(l => l.status === 'done').length / plan.lessons.length * 100)) + '٪';
@@ -1852,6 +1881,7 @@ function viewAdmin3() {
   async function load(silent) {
     try {
       data = await api('/api/admin/overview?q=', { headers: headers() });
+      adminPinSession = pin;
       $('#aErr').innerHTML = '';
       draw();
     } catch (e) {
@@ -1958,6 +1988,17 @@ function viewAdmin3() {
       esc(maintDraft ? maintDraft.message : ((d.maintenance && d.maintenance.message) || '')) + '</textarea>' +
       '<button class="btn small" id="aMaintSave" style="margin-top:10px">حفظ وضع الصيانة</button>' +
       '<p class="muted" style="margin-top:8px">انت تقدر تدخل لوحة المطور عادي بـ 3 دوسات على اللوجو والـ PIN حتى والصيانة شغالة.</p></div>' +
+      '<div><h4 class="admin-sub">قفل الأقسام 🔒</h4>' +
+      '<p class="muted">الأقسام المقفولة الطالب يشوف شاشة «القسم ده مقفول حالياً» وبياناتها مش بتطلع من السيرفر أصلاً. انت تقدر تعاينها من هنا بعد إدخال الـ PIN.</p>' +
+      [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم']].map(([k, label]) => {
+        const locked = !d.sectionLocks || !d.sectionLocks[k] || d.sectionLocks[k].locked !== false;
+        return '<div class="switch-row"><span>' + (locked ? '🔒 ' : '🔓 ') + label + ' — ' +
+          (locked ? 'مقفول على الطلاب' : 'مفتوح للطلاب') + '</span>' +
+          '<input type="checkbox" data-section-lock="' + k + '"' + (locked ? ' checked' : '') + '></div>' +
+          '<button class="btn ghost small" data-section-preview="' + k + '" style="margin:2px 0 10px">معاينة القسم</button>';
+      }).join('') +
+      '<div class="switch-row"><span>ابعت إشعار للطلاب عند القفل/الفتح</span>' +
+      '<input type="checkbox" id="aSectionBroadcast"></div></div>' +
       '<div><h4 class="admin-sub">بث إشعار لكل الطلاب</h4>' +
       '<label class="f">العنوان</label><input class="in" id="aBcTitle" maxlength="160" value="' + esc(bcTitle) + '" placeholder="مثال: مراجعة ليلة الامتحان نزلت">' +
       '<label class="f">نص الإشعار</label><textarea class="in" id="aBcBody" rows="3" maxlength="700" placeholder="اكتب اللي عايز توصله للطلاب…">' + esc(bcBody) + '</textarea>' +
@@ -2145,6 +2186,22 @@ function viewAdmin3() {
       '</p></div>';
   }
   function wire() {
+    main.querySelectorAll('[data-section-lock]').forEach(el => el.onchange = async () => {
+      const section = el.dataset.sectionLock, locked = el.checked;
+      const bc = $('#aSectionBroadcast');
+      if (!confirm((locked ? 'تقفل قسم ' : 'تفتح قسم ') + SECTION_LOCK_NAMES[section] +
+          (locked ? ' على كل الطلاب؟' : ' لكل الطلاب؟'))) { el.checked = !locked; return; }
+      el.disabled = true;
+      try {
+        const d = await post('/api/admin/section-locks',
+          { section, locked, broadcast: !!(bc && bc.checked), bot: true }, headers());
+        healthCache = null;
+        adminNotice = (locked ? '🔒 اتقفل قسم ' : '🔓 اتفتح قسم ') + SECTION_LOCK_NAMES[section] +
+          (d.broadcast ? ' والإشعار وصل لـ ' + fmt(d.broadcast.recipients) + ' طالب.' : '.');
+        await load(false);
+      } catch (e) { el.disabled = false; el.checked = !locked; $('#aErr').innerHTML = errBox(e); }
+    });
+    main.querySelectorAll('[data-section-preview]').forEach(b => b.onclick = () => go(b.dataset.sectionPreview));
     const maintOn = $('#aMaintOn'), maintMsg = $('#aMaintMsg');
     const syncMaintDraft = () => { maintDraft = { enabled: !!(maintOn && maintOn.checked),
       message: maintMsg ? maintMsg.value : '' }; };
