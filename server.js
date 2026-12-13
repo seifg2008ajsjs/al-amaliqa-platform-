@@ -8,8 +8,13 @@
    Env: PORT, ADMIN_PIN, ADMIN_TELEGRAM_ID (optional owner
         allowlist), BOT_TOKEN (optional: verifies Telegram initData +
         sends challenge-invite DMs; absent => in-platform banner only).
+        CHALLENGE_CHANNEL_ID / CHALLENGE_CHANNEL_LINK optional overrides
+        for the challenge channel (default @Vs_Ta1 / https://t.me/Vs_Ta1;
+        developer-panel setting wins over env). Bot must be a channel
+        admin for posts. NO betting/entry-fee points anywhere.
    No secrets in code. Missing data => zeros/empty, never crash. */
 const http = require('http');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -18,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213l-cleanq-profiles-chat';
+const VERSION = 'qbank-altare-20261213p-final-pdf-bank-merge';
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -67,7 +72,7 @@ function readGzB64(file) {
 const safeCode = (s) => /^[a-z0-9_]{1,40}$/.test(String(s || '')) ? String(s) : null;
 
 /* cached indexes (retry while missing, so late-arriving data is picked up) */
-const cache = { bankIndex: null, booksIndex: null, books: null, models: null, summariesIndex: null,
+const cache = { bankIndex: null, booksIndex: null, books: null, booksById: null, models: null, summariesIndex: null,
   pastExams: null, pastExamsStamp: '', quranReciters: null, quranRecitersAt: 0 };
 function bankIndex() {
   if (!cache.bankIndex) cache.bankIndex = readJSON(path.join(DATA, 'bank-index.json'));
@@ -98,16 +103,37 @@ function pickQuestions(code, { path: p, difficulty, count }) {
   if (difficulty) pool = pool.filter(q => q.d === difficulty);
   pool = pool.slice();
   for (let i = pool.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  return pool.slice(0, count);
+  return pool.slice(0, count).map(q => (q.fig && q._s !== code) ? { ...q, _s: code } : q);
 }
-const fullQ = (q) => ({ p: q.p, d: q.d, t: q.t || 'mcq', q: q.q, o: q.o, c: q.c, e: q.e || '' });
+/* bank question figures: separate per-subject shards data/bank-figs/<code>.json.gz.b64
+   mapping fig id -> WebP data URI; bank questions carry only the id (q.fig).
+   Loaded lazily, LRU max 2 subjects, attached as q.figure in responses. */
+const figShards = new Map();
+function bankFigs(code) {
+  if (!code || !SUBJECTS[code]) return {};
+  if (figShards.has(code)) { const v = figShards.get(code); figShards.delete(code); figShards.set(code, v); return v; }
+  let val = {};
+  for (let part = 1; part <= 12; part++) {
+    const obj = readGzB64(path.join(DATA, 'bank-figs', code + '-' + part + '.json.gz.b64'));
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) break;
+    val = { ...val, ...obj };
+  }
+  figShards.set(code, val);
+  while (figShards.size > 2) figShards.delete(figShards.keys().next().value);
+  return val;
+}
+const figOf = (q) => (q && q.fig) ? (bankFigs(q._s)[q.fig] || null) : null;
+const fullQ = (q) => { const f = figOf(q);
+  return { p: q.p, d: q.d, t: q.t || 'mcq', q: q.q, o: q.o, c: q.c, e: q.e || '',
+    ...(f ? { figure: f } : {}) }; };
 
 /* books catalog: decoded once, lazily */
 function booksCatalog() {
   if (!cache.books) {
     const arr = readGzB64(path.join(DATA, 'books.json.gz.b64'));
     cache.books = Array.isArray(arr) ? arr : [];
-    for (const b of cache.books) b._n = normAr(b.t || '');
+    cache.booksById = new Map();
+    for (const b of cache.books) { b._n = normAr(b.t || ''); cache.booksById.set(String(b.i), b); }
   }
   return cache.books;
 }
@@ -116,6 +142,273 @@ function normAr(s) {
     .replace(/[\u064B-\u0652\u0670\u0640]/g, '')           // tashkeel + tatweel
     .replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
     .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/\s+/g, ' ').trim();
+}
+
+/* ---------- book download proxy ----------
+   Direct upstream links fail inside the Telegram webview / external
+   browsers (dead host pages, HTML landing pages, wrong filenames), so
+   downloads stream through here: GET|HEAD /api/books/:id/download
+   - SSRF guard: the client only ever supplies a catalog id. The upstream
+     URL is built server-side from that catalog entry alone (relative
+     /download/<token> on the catalog host, or an absolute https URL on
+     that same host). No user-supplied URL is ever fetched. Redirects
+     (max 5) must stay https (or the operator-configured origin), carry
+     no credentials, and never point at loopback/private/link-local
+     hosts. BOOKS_UPSTREAM_ORIGIN is an operator-only override (host
+     migration / local mock in tests); it is never client-controlled.
+   - Streaming only: chunks are forwarded as they arrive (backpressure
+     honoured), never buffered whole, so 900MB+ books are fine.
+   - Upstream realities (verified 2026-12-13): HEAD => 405, Range is
+     ignored (200 + full Content-Length, no Accept-Ranges), some entries
+     404. So HEAD is answered from a GET's headers (body cancelled),
+     and single-range resume is implemented by slicing the upstream
+     stream server-side (skipping bytes) when upstream returns 200;
+     if upstream ever honours Range (206) it is passed through as-is.
+     Note slicing still costs a full upstream fetch per resume.
+   - Timeout to first byte + idle timeout mid-stream, one retry before
+     any byte reaches the client (network error / 5xx / HTML-or-JSON
+     landing page instead of a file). No retry once streaming started.
+   - Rate limited in api() (30/min/IP) plus a per-IP/global concurrency
+     cap below, so the proxy cannot be used as a free bandwidth hose. */
+const BOOKS_UPSTREAM_ORIGIN = String(process.env.BOOKS_UPSTREAM_ORIGIN ||
+  'https://megalibrarybooks.apps.bot-hosting.cloud').replace(/\/+$/, '');
+const BOOKS_UPSTREAM_HOSTS = new Set(['megalibrarybooks.apps.bot-hosting.cloud']);
+try { BOOKS_UPSTREAM_HOSTS.add(new URL(BOOKS_UPSTREAM_ORIGIN).hostname); } catch {}
+const BOOK_DL_HEADER_TIMEOUT_MS = Math.min(120000,
+  Math.max(1000, Number(process.env.BOOKS_DOWNLOAD_TIMEOUT_MS) || 20000));
+const BOOK_DL_IDLE_TIMEOUT_MS = 60000;
+const BOOK_DL_MAX_PER_IP = 3, BOOK_DL_MAX_GLOBAL = 40;
+const bookDlActiveByIp = new Map();
+let bookDlActiveGlobal = 0;
+const BOOK_EXT_TYPES = { '.pdf': 'application/pdf', '.epub': 'application/epub+zip',
+  '.zip': 'application/zip', '.rar': 'application/vnd.rar', '.txt': 'text/plain; charset=utf-8',
+  '.doc': 'application/msword', '.xls': 'application/vnd.ms-excel',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+function bookFileName(b) {
+  const title = String((b && b.t) || '').trim();
+  const m = title.match(/\.(pdf|epub|zip|rar|txt|docx?|xlsx?|pptx?)$/i);
+  const ext = m ? '.' + m[1].toLowerCase() : '.pdf';
+  let base = (m ? title.slice(0, -m[0].length) : title)
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 120).trim();
+  if (!base) base = 'book_' + String((b && b.i) || 'file');
+  return base + ext;
+}
+function bookUpstreamUrl(b) {
+  const u = String((b && b.u) || '');
+  if (/^\/download\/[A-Za-z0-9._~-]+$/.test(u)) return BOOKS_UPSTREAM_ORIGIN + u;
+  try {
+    const parsed = new URL(u);
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password &&
+        BOOKS_UPSTREAM_HOSTS.has(parsed.hostname) &&
+        /^\/download\/[A-Za-z0-9._~-]+$/.test(parsed.pathname)) return parsed.href;
+  } catch {}
+  return null;
+}
+function isPrivateHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return true;
+  const kind = net.isIP(host);
+  if (kind === 4) {
+    const [a, b] = host.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (kind === 6)
+    return host === '::1' || host === '::' || host.startsWith('fe8') || host.startsWith('fe9') ||
+      host.startsWith('fea') || host.startsWith('feb') || host.startsWith('fc') || host.startsWith('fd');
+  return false;
+}
+function bookRedirectAllowed(next, initialOrigin) {
+  try {
+    const u = new URL(next);
+    if (u.username || u.password) return false;
+    /* same origin as the catalog/operator origin is always fine
+       (covers the local-mock http origin in tests) */
+    if (u.origin === initialOrigin) return true;
+    if (isPrivateHost(u.hostname)) return false;
+    return u.protocol === 'https:' && (!u.port || u.port === '443');
+  } catch { return false; }
+}
+async function fetchBookUpstream(startUrl, { range, ifRange, signal }) {
+  let current = startUrl;
+  const initialOrigin = new URL(startUrl).origin;
+  for (let hop = 0; hop <= 5; hop++) {
+    const headers = { Accept: 'application/pdf,application/octet-stream,*/*;q=0.8',
+      'User-Agent': 'QBank/1.0 (book download proxy)' };
+    if (range) headers.Range = range;
+    if (ifRange) headers['If-Range'] = ifRange;
+    const upstream = await fetch(current, { method: 'GET', headers, signal, redirect: 'manual' });
+    if (![301, 302, 303, 307, 308].includes(upstream.status)) return upstream;
+    const location = upstream.headers.get('location');
+    try { await upstream.body?.cancel(); } catch {}
+    if (!location || hop === 5) throw new Error('upstream redirect loop');
+    const next = new URL(location, current).href;
+    if (!bookRedirectAllowed(next, initialOrigin)) throw new Error('upstream redirect blocked');
+    current = next;
+  }
+  throw new Error('upstream redirect loop');
+}
+/* single range only; multi-range / malformed => null (serve full 200) */
+function parseBookRange(header, total) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m || (m[1] === '' && m[2] === '') || !Number.isFinite(total) || total <= 0) return null;
+  let start, end;
+  if (m[1] === '') { const n = Number(m[2]); if (!n) return null; start = Math.max(0, total - n); end = total - 1; }
+  else { start = Number(m[1]); end = m[2] === '' ? total - 1 : Math.min(Number(m[2]), total - 1); }
+  if (start >= total) return 'unsatisfiable';
+  if (end < start) return null;
+  return { start, end };
+}
+async function downloadBook(req, res, id) {
+  if (!/^\d{1,12}$/.test(String(id || ''))) return json(res, 404, { error: 'الكتاب غير موجود' });
+  booksCatalog();
+  const book = cache.booksById && cache.booksById.get(String(id));
+  if (!book) return json(res, 404, { error: 'الكتاب غير موجود' });
+  const upstreamUrl = bookUpstreamUrl(book);
+  if (!upstreamUrl)
+    return json(res, 502, { error: 'رابط الكتاب ده مش صالح في الكتالوج', code: 'bad_catalog_url', fallback: true });
+  const ip = clientIp(req);
+  if (bookDlActiveGlobal >= BOOK_DL_MAX_GLOBAL || (bookDlActiveByIp.get(ip) || 0) >= BOOK_DL_MAX_PER_IP)
+    return json(res, 429, { error: 'فيه تحميلات شغالة كتير دلوقتي، استنى لما يخلص تحميل وحاول تاني', code: 'too_many_downloads' });
+  bookDlActiveGlobal++; bookDlActiveByIp.set(ip, (bookDlActiveByIp.get(ip) || 0) + 1);
+  let released = false;
+  const release = () => { if (released) return; released = true; bookDlActiveGlobal--;
+    const n = (bookDlActiveByIp.get(ip) || 1) - 1;
+    if (n > 0) bookDlActiveByIp.set(ip, n); else bookDlActiveByIp.delete(ip); };
+  const fileName = bookFileName(book);
+  const ext = fileName.slice(fileName.lastIndexOf('.')).toLowerCase();
+  const rangeHeader = req.headers.range || null;
+  let clientGone = false;
+  try {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const controller = new AbortController();
+      const headerTimer = setTimeout(() => controller.abort(new Error('upstream timeout')),
+        BOOK_DL_HEADER_TIMEOUT_MS);
+      const onClose = () => { clientGone = true; try { controller.abort(new Error('client gone')); } catch {} };
+      res.once('close', onClose);
+      let upstream;
+      try {
+        upstream = await fetchBookUpstream(upstreamUrl,
+          { range: rangeHeader, ifRange: req.headers['if-range'] || null, signal: controller.signal });
+      } catch (err) {
+        clearTimeout(headerTimer); res.removeListener('close', onClose);
+        if (clientGone || res.destroyed) return;
+        if (attempt === 1) { await new Promise(r => setTimeout(r, 400)); continue; }
+        return json(res, 502, { error: 'مصدر التحميل مش بيرد دلوقتي، حاول تاني أو استخدم الرابط المباشر البديل',
+          code: 'upstream_unreachable', fallback: true });
+      }
+      clearTimeout(headerTimer);
+      const status = upstream.status;
+      const upstreamType = String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const badContent = status === 200 && (upstreamType === 'text/html' || upstreamType === 'application/json');
+      if (status >= 500 || status === 429 || badContent) {
+        try { await upstream.body?.cancel(); } catch {}
+        res.removeListener('close', onClose);
+        if (attempt === 1 && !clientGone) { await new Promise(r => setTimeout(r, 400)); continue; }
+        return json(res, 502, { error: badContent
+            ? 'مصدر التحميل رجّع صفحة بدل ملف الكتاب، حاول تاني أو استخدم الرابط المباشر البديل'
+            : 'مصدر التحميل فيه مشكلة دلوقتي، حاول تاني أو استخدم الرابط المباشر البديل',
+          code: badContent ? 'upstream_bad_content' : 'upstream_error', upstreamStatus: status, fallback: true });
+      }
+      if (status === 416) {
+        try { await upstream.body?.cancel(); } catch {}
+        res.removeListener('close', onClose);
+        const cr = upstream.headers.get('content-range');
+        return send(res, 416, JSON.stringify({ error: 'نطاق التحميل غير صالح' }),
+          'application/json; charset=utf-8', cr ? { 'Content-Range': cr } : {});
+      }
+      if (status !== 200 && status !== 206) {
+        try { await upstream.body?.cancel(); } catch {}
+        res.removeListener('close', onClose);
+        return json(res, 502, { error: status === 404 || status === 410
+            ? 'الملف مش موجود على مصدر التحميل دلوقتي، جرّب الرابط المباشر البديل أو كتاب تاني'
+            : 'مصدر التحميل رفض الطلب، حاول تاني أو استخدم الرابط المباشر البديل',
+          code: 'upstream_not_found', upstreamStatus: status, fallback: true });
+      }
+      /* total size: Content-Range wins on 206, else Content-Length */
+      let total = Number(upstream.headers.get('content-length')) || null;
+      const crMatch = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(upstream.headers.get('content-range') || '');
+      if (status === 206 && crMatch && crMatch[3] !== '*') total = Number(crMatch[3]);
+      let slice = null, outStatus = status, outLength = total;
+      if (rangeHeader && status === 200 && total) {
+        const parsed = parseBookRange(rangeHeader, total);
+        if (parsed === 'unsatisfiable') {
+          try { await upstream.body?.cancel(); } catch {}
+          res.removeListener('close', onClose);
+          return send(res, 416, JSON.stringify({ error: 'نطاق التحميل غير صالح' }),
+            'application/json; charset=utf-8', { 'Content-Range': 'bytes */' + total });
+        }
+        if (parsed) { slice = parsed; outStatus = 206; outLength = parsed.end - parsed.start + 1; }
+      }
+      if (status === 206 && crMatch) outLength = Number(crMatch[2]) - Number(crMatch[1]) + 1;
+      const contentType = (upstreamType && upstreamType !== 'application/octet-stream' &&
+          /^[\w.+-]+\/[\w.+-]+$/.test(upstreamType)) ? upstreamType
+        : (BOOK_EXT_TYPES[ext] || 'application/octet-stream');
+      const asciiName = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '');
+      const outHeaders = { 'Content-Type': contentType, 'Accept-Ranges': 'bytes',
+        'Content-Disposition': 'attachment; filename="' + asciiName +
+          '"; filename*=UTF-8\'\'' + encodeURIComponent(fileName),
+        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+      if (outLength) outHeaders['Content-Length'] = String(outLength);
+      if (outStatus === 206 && slice) outHeaders['Content-Range'] = 'bytes ' + slice.start + '-' + slice.end + '/' + total;
+      else if (outStatus === 206 && upstream.headers.get('content-range'))
+        outHeaders['Content-Range'] = upstream.headers.get('content-range');
+      for (const h of ['etag', 'last-modified']) {
+        const v = upstream.headers.get(h);
+        if (v) outHeaders[h === 'etag' ? 'ETag' : 'Last-Modified'] = v;
+      }
+      if (req.method === 'HEAD' || !upstream.body) {
+        try { await upstream.body?.cancel(); } catch {}
+        res.removeListener('close', onClose);
+        res.writeHead(outStatus, outHeaders);
+        return res.end();
+      }
+      res.writeHead(outStatus, outHeaders);
+      /* stream with optional server-side slicing; idle timeout + client
+         disconnect both abort the upstream fetch, nothing is buffered */
+      const reader = upstream.body.getReader();
+      let skip = slice ? slice.start : 0;
+      let remaining = slice ? (slice.end - slice.start + 1) : Infinity;
+      let idleTimer = null;
+      const armIdle = () => { clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => { try { controller.abort(new Error('upstream idle')); } catch {}
+          try { reader.cancel(); } catch {} }, BOOK_DL_IDLE_TIMEOUT_MS); };
+      try {
+        armIdle();
+        for (;;) {
+          if (clientGone || res.destroyed || remaining <= 0) break;
+          const { done, value } = await reader.read();
+          if (done) break;
+          armIdle();
+          let chunk = Buffer.from(value);
+          if (skip > 0) { if (chunk.length <= skip) { skip -= chunk.length; continue; }
+            chunk = chunk.subarray(skip); skip = 0; }
+          if (chunk.length > remaining) chunk = chunk.subarray(0, remaining);
+          remaining -= chunk.length;
+          if (!res.write(chunk)) await new Promise(r => {
+            const doneWait = () => { res.removeListener('drain', doneWait);
+              res.removeListener('close', doneWait); r(); };
+            res.once('drain', doneWait); res.once('close', doneWait); });
+        }
+        if (remaining > 0 && remaining !== Infinity && !clientGone && !res.destroyed)
+          res.destroy(); /* short upstream body: fail loudly, no corrupt "complete" file */
+        else if (!res.destroyed) res.end();
+      } catch {
+        /* headers already sent: destroy so the client sees an incomplete
+           download (Content-Length mismatch) instead of a truncated file */
+        try { res.destroy(); } catch {}
+      } finally {
+        clearTimeout(idleTimer);
+        res.removeListener('close', onClose);
+        try { await reader.cancel(); } catch {}
+      }
+      return;
+    }
+  } finally { release(); }
 }
 
 /* ---------- models: tolerant normalisation ----------
@@ -272,6 +565,19 @@ for (const key of ['models', 'past', 'lamm']) {
     ? { locked: cur.locked !== false, updatedAt: cur.updatedAt || 0 }
     : { locked: true, updatedAt: 0 };
 }
+/* challenge channel (developer-panel configurable, persisted here;
+   env CHALLENGE_CHANNEL_ID is the fallback, then the @Vs_Ta1 default) */
+if (!runtime.settings.challengeChannel || typeof runtime.settings.challengeChannel !== 'object')
+  runtime.settings.challengeChannel = {};
+{
+  const cc = runtime.settings.challengeChannel;
+  cc.id = String(cc.id || '').slice(0, 64);
+  cc.inviteLink = String(cc.inviteLink || '').slice(0, 200);
+  cc.enabled = cc.enabled !== false;
+  cc.lastHonorsDay = String(cc.lastHonorsDay || '').slice(0, 10);
+  cc.lastHonorsAt = +cc.lastHonorsAt || 0;
+  cc.updatedAt = +cc.updatedAt || 0;
+}
 let saveTimer = null;
 function saveRuntime() {
   clearTimeout(saveTimer);
@@ -282,7 +588,8 @@ function saveRuntime() {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp' };
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp',
+  '.woff2': 'font/woff2' };
 function send(res, status, body, type, extraHeaders) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
   res.writeHead(status, Object.assign({
@@ -294,7 +601,7 @@ function send(res, status, body, type, extraHeaders) {
     'Cache-Control': 'no-store',
     'X-Permitted-Cross-Domain-Policies': 'none',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-DNS-Prefetch-Control': 'off',
@@ -356,7 +663,8 @@ function duelView(d) {
       answered: Array.isArray(p.answers),
       photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '',
       score: finished ? p.score : null })),
-    questions: d.questions.map(q => finished ? fullQ(q) : { p: q.p, d: q.d, q: q.q, o: q.o }) };
+    questions: d.questions.map(q => { if (finished) return fullQ(q);
+      const f = figOf(q); return { p: q.p, d: q.d, q: q.q, o: q.o, ...(f ? { figure: f } : {}) }; }) };
   if (finished) view.answers = d.players.map(p => ({ name: (p.id && runtime.users[p.id] &&
     (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
     answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '' }));
@@ -803,6 +1111,8 @@ function finalizeChallenge(room) {
       }
     }
   } catch {}
+  if (room.status === 'finished' && room.players.length === 2)
+    postChallengeResult(room).catch(() => {}); /* channel result post, deduped inside */
   for (const p of room.players)
     logEvent({ id: p.id, name: p.name, username: p.username || '',
       action: 'challenge:' + (room.status === 'finished' ? 'finish' : room.finishReason || room.status),
@@ -854,7 +1164,8 @@ function challengeRoomView(room, now, viewerId, spectate) {
   v.lessonName = room.lessonName || null;
   v.inviteLink = 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code;
   const qs = room.questions || [];
-  const strip = (q) => ({ q: q.q, o: q.o, p: q.p || null });
+  const strip = (q) => { const f = figOf(q);
+    return { q: q.q, o: q.o, p: q.p || null, ...(f ? { figure: f } : {}) }; };
   if (room.status === 'playing' && qs[room.qIndex]) {
     v.question = strip(qs[room.qIndex]);
     if (v.revealing && v.reveal) v.reveal.explanation = qs[room.qIndex].e || '';
@@ -1057,34 +1368,231 @@ async function notifyChallengeInvite(room, hostUser, targetUser) {
   if (notify.sent) { room.botNotifiedAt = Date.now(); saveRuntime(); }
   return notify;
 }
+/* ---------- challenge channel + daily honors ----------
+   Channel posts are name-only (never username/Telegram ID), carry NO
+   betting/entry-fee/points text, and are an honest no-op (logged) when
+   the channel is disabled or BOT_TOKEN is missing. The bot
+   (@QuestionBank_1bot) must be an admin of the channel to post.
+   Config precedence: developer-panel setting (persisted in
+   runtime.settings.challengeChannel) > env CHALLENGE_CHANNEL_ID /
+   CHALLENGE_CHANNEL_LINK > default @Vs_Ta1 / https://t.me/Vs_Ta1. */
+const DEFAULT_CHALLENGE_CHANNEL_ID = '@Vs_Ta1';
+const DEFAULT_CHALLENGE_CHANNEL_LINK = 'https://t.me/Vs_Ta1';
+function validChannelId(raw) {
+  const t = String(raw || '').trim();
+  if (!t) return '';
+  const link = t.match(/^(?:https?:\/\/)?t\.me\/([A-Za-z]\w{4,31})\/?$/);
+  if (link) return '@' + link[1];
+  if (/^@[A-Za-z]\w{4,31}$/.test(t)) return t;
+  if (/^[A-Za-z]\w{4,31}$/.test(t)) return '@' + t;
+  if (/^-\d{5,20}$/.test(t)) return t; /* numeric channel id, e.g. -1001234567890 */
+  return null;
+}
+function validChannelLink(raw) {
+  let t = String(raw || '').trim();
+  if (!t) return '';
+  if (/^t\.me\//.test(t)) t = 'https://' + t;
+  if (/^https:\/\/t\.me\/(\+[A-Za-z0-9_-]{5,}|[A-Za-z]\w{4,31})(\/\d+)?$/.test(t)) return t;
+  return null;
+}
+function challengeChannelConfig() {
+  const stored = (runtime.settings && runtime.settings.challengeChannel) || {};
+  const storedId = validChannelId(stored.id) || '';
+  const envId = validChannelId(process.env.CHALLENGE_CHANNEL_ID) || '';
+  const storedLink = validChannelLink(stored.inviteLink) || '';
+  const envLink = validChannelLink(process.env.CHALLENGE_CHANNEL_LINK) || '';
+  const id = storedId || envId || DEFAULT_CHALLENGE_CHANNEL_ID;
+  const inviteLink = storedLink || envLink || DEFAULT_CHALLENGE_CHANNEL_LINK;
+  const enabled = stored.enabled !== false;
+  return { id, inviteLink, enabled,
+    idSource: storedId ? 'admin' : envId ? 'env' : 'default',
+    linkSource: storedLink ? 'admin' : envLink ? 'env' : 'default',
+    botToken: !!process.env.BOT_TOKEN,
+    postingReady: !!(enabled && id && process.env.BOT_TOKEN),
+    lastHonorsDay: stored.lastHonorsDay || '', lastHonorsAt: stored.lastHonorsAt || 0,
+    updatedAt: stored.updatedAt || 0 };
+}
+const challengeChannelPublic = () => {
+  const c = challengeChannelConfig();
+  return { enabled: c.enabled, inviteLink: c.enabled ? c.inviteLink : '',
+    postingReady: c.postingReady };
+};
+async function sendChannelMessage(text, buttons) {
+  const cfg = challengeChannelConfig();
+  if (!cfg.enabled) { console.log('[qbank] channel post skipped: channel disabled in developer panel'); return { sent: false, reason: 'channel-disabled' }; }
+  if (!process.env.BOT_TOKEN) { console.log('[qbank] channel post skipped: BOT_TOKEN missing (channel ' + cfg.id + ')'); return { sent: false, reason: 'no-bot-token' }; }
+  const chatId = /^-\d+$/.test(cfg.id) ? Number(cfg.id) : cfg.id;
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text: String(text || '').slice(0, 3500),
+        reply_markup: buttons && buttons.length ? { inline_keyboard: [buttons] } : undefined }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const d = await r.json().catch(() => null);
+    if (d && d.ok) return { sent: true, messageId: d.result && d.result.message_id };
+    console.log('[qbank] channel post refused by Telegram for ' + cfg.id + ': ' +
+      String((d && d.description) || ('HTTP ' + r.status)).slice(0, 200) +
+      ' (is @QuestionBank_1bot an admin of the channel?)');
+    return { sent: false, reason: 'telegram-refused' };
+  } catch (e) {
+    console.log('[qbank] channel post failed for ' + cfg.id + ': ' + String(e && e.message || e).slice(0, 200));
+    return { sent: false, reason: 'telegram-unreachable' };
+  }
+}
+const spectateButton = (room) => [{ text: 'خش اتفرج',
+  url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=s_' + room.code }];
+const challengeSubjectLine = (room) => {
+  const subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
+  return subjectName + (room.lessonName ? ' — ' + room.lessonName : '');
+};
 let lastChannelPostByUser = {};
 async function announceChallenge(room, hostUser) {
-  const channel = process.env.CHALLENGE_CHANNEL_ID;
-  if (!channel || !process.env.BOT_TOKEN) return false; /* disabled until Seif configures it */
+  /* open (public) challenge announcement, rate-limited per host */
   const now = Date.now();
   if (lastChannelPostByUser[hostUser.id] && now - lastChannelPostByUser[hostUser.id] < 5 * 60 * 1000)
     return false;
   lastChannelPostByUser[hostUser.id] = now;
-  const subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
-  const text = 'تحدي مفتوح في QBank — ' + (hostUser.displayName || hostUser.name || 'طالب') +
-    ' بيتحدى أي حد في ' + subjectName + (room.lessonName ? ' (' + room.lessonName + ')' : '') +
-    ' — ' + room.settings.count + ' أسئلة، ' + room.settings.perQuestionSec +
-    ' ثانية للسؤال. الدعوة سارية 15 دقيقة.';
-  try {
-    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: channel, text,
-        reply_markup: { inline_keyboard: [[
-          { text: 'العب التحدي', url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code },
-          { text: 'شاهد', url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=s_' + room.code },
-        ]] } }),
-      signal: AbortSignal.timeout(10000),
-    });
-    const d = await r.json().catch(() => null);
-    if (d && d.ok && d.result) { room.channelMessageId = d.result.message_id; saveRuntime(); return true; }
-  } catch {}
+  const text = '⚔️ تحدي مفتوح في QBank!\n\n' +
+    (hostUser.displayName || hostUser.name || 'طالب') + ' بيتحدى أي حد\n' +
+    '📚 الاختبار: ' + challengeSubjectLine(room) + '\n' +
+    '❓ عدد الأسئلة: ' + room.settings.count + '\n\n' +
+    '👀 ادخل العب أو اتفرج على المباراة!';
+  const r = await sendChannelMessage(text, [
+    { text: 'العب التحدي', url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code },
+    { text: 'خش اتفرج', url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=s_' + room.code },
+  ]);
+  if (r.sent) { room.channelMessageId = r.messageId; saveRuntime(); return true; }
   return false;
 }
+async function postLiveChallenge(room) {
+  /* both players in and the match just started: names only, no IDs */
+  if (!room || room.players.length !== 2 || room.channelLivePostedAt) return { sent: false, reason: 'already-posted' };
+  const [a, b] = room.players;
+  const text = '⚔️ تحدي جديد!\n\n' +
+    a.name + ' ⚔️ ' + b.name + '\n' +
+    '📚 الاختبار: ' + challengeSubjectLine(room) + '\n' +
+    '❓ عدد الأسئلة: ' + room.settings.count + '\n\n' +
+    '👀 ادخل اتفرج على المباراة!';
+  const r = await sendChannelMessage(text, spectateButton(room));
+  if (r.sent) { room.channelLivePostedAt = Date.now(); room.channelLiveMessageId = r.messageId; saveRuntime(); }
+  return r;
+}
+async function postChallengeResult(room) {
+  if (!room || room.players.length !== 2 || room.channelResultPostedAt) return { sent: false, reason: 'already-posted' };
+  const res = CH.result(room);
+  const [a, b] = room.players;
+  const winner = res && res.winnerPubId
+    ? room.players.find(p => p.pubId === res.winnerPubId) : null;
+  const text = '🏁 خلص التحدي!\n\n' +
+    (winner ? '🏆 الفائز: ' + winner.name + '\n' : '🤝 النتيجة: تعادل\n') +
+    a.name + ' ' + a.score + ' — ' + b.score + ' ' + b.name + '\n' +
+    '📚 الاختبار: ' + challengeSubjectLine(room) + '\n' +
+    '❓ عدد الأسئلة: ' + room.settings.count + '\n\n' +
+    '👏 عاش يا أبطال!';
+  const r = await sendChannelMessage(text, spectateButton(room));
+  if (r.sent) { room.channelResultPostedAt = Date.now(); room.channelResultMessageId = r.messageId; saveRuntime(); }
+  return r;
+}
+/* Daily honors from today's finished challenges (Cairo day, UTC+2
+   convention used across the platform). بطل التحديات = most wins today;
+   نجم الأبطال = best win rate (min 2 matches when available), then best
+   average score; a different student than the champion when possible. */
+const cairoDayOfTs = (ts) => new Date(ts + 2 * 3600 * 1000).toISOString().slice(0, 10);
+function honorsToday(mePubId) {
+  const day = cairoDay();
+  const dayStart = Date.parse(day + 'T00:00:00Z') - 2 * 3600 * 1000;
+  const byPub = new Map();
+  let matches = 0;
+  for (const e of runtime.challengeHistory) {
+    if (e.status !== 'finished' || !e.at || e.at < dayStart || e.at >= dayStart + 86400000) continue;
+    if (!Array.isArray(e.players) || e.players.length !== 2) continue;
+    matches++;
+    for (const p of e.players) {
+      const key = p.pubId || ('name:' + p.name);
+      let rec = byPub.get(key);
+      if (!rec) { rec = { pubId: p.pubId || null, name: p.name || 'طالب', photo: p.photo || '',
+        wins: 0, losses: 0, draws: 0, matches: 0, score: 0 }; byPub.set(key, rec); }
+      rec.matches++; rec.score += +p.score || 0;
+      if (!e.winnerPubId) rec.draws++;
+      else if (e.winnerPubId === p.pubId) rec.wins++;
+      else rec.losses++;
+    }
+  }
+  const view = (rec) => {
+    if (!rec) return null;
+    const cur = rec.pubId ? Object.values(runtime.users).find(u => u.pubId === rec.pubId) : null;
+    return { pubId: rec.pubId,
+      name: cur ? displayNameOf(cur) : rec.name,
+      photo: cur ? publicPhoto(cur) : rec.photo,
+      wins: rec.wins, losses: rec.losses, draws: rec.draws, matches: rec.matches,
+      /* score = today's correct answers in finished challenges.
+         points = that count x10, the platform's score->points conversion
+         (quiz activity awards score*10); challenges store no separate
+         points balance, so the certificate's «نقطة من التحديات النهارده»
+         is derived from today's real correct answers, never invented. */
+      score: rec.score, correct: rec.score, points: rec.score * 10,
+      winRate: rec.matches ? Math.round(rec.wins / rec.matches * 100) : 0,
+      avgScore: rec.matches ? Math.round(rec.score / rec.matches * 10) / 10 : 0 };
+  };
+  const all = [...byPub.values()];
+  const championRec = all.slice().sort((x, y) => y.wins - x.wins ||
+    (y.wins / y.matches) - (x.wins / x.matches) || y.score - x.score || y.matches - x.matches)[0] || null;
+  let starPool = all.filter(r => r.matches >= 2);
+  if (!starPool.length) starPool = all;
+  const starOthers = starPool.filter(r => r !== championRec);
+  if (starOthers.length) starPool = starOthers;
+  const starRec = starPool.slice().sort((x, y) =>
+    (y.wins / y.matches) - (x.wins / x.matches) ||
+    (y.score / y.matches) - (x.score / x.matches) || y.wins - x.wins)[0] || null;
+  const meRec = mePubId ? byPub.get(mePubId) : null;
+  return { day, matches, champion: view(championRec), star: view(starRec),
+    me: mePubId ? { isChampion: !!(championRec && championRec.pubId === mePubId),
+      isStar: !!(starRec && starRec.pubId === mePubId), today: view(meRec) } : null };
+}
+function honorsText(h) {
+  const c = h.champion, st = h.star;
+  return '🌟 تكريم اليوم 🌟\n\n' +
+    '🏆 بطل التحديات: ' + c.name + '\n' +
+    'كسب ' + c.wins + ' مباراة النهارده من ' + c.matches +
+    ' — مجموع إجاباته الصحيحة ' + c.score + '!\n\n' +
+    '🎓 نجم الأبطال: ' + st.name + '\n' +
+    'نسبة فوزه ' + st.winRate + '٪ في ' + st.matches + ' مباراة' +
+    ' — مجموع إجاباته الصحيحة ' + st.score + ' النهارده!\n\n' +
+    '👏 عاش يا أبطال!';
+}
+async function postDailyHonors(force) {
+  const h = honorsToday(null);
+  if (!h.champion)
+    return { sent: false, reason: 'no-matches-today', honors: h };
+  const stored = runtime.settings.challengeChannel;
+  if (!force && stored.lastHonorsDay === h.day)
+    return { sent: false, reason: 'already-posted-today', honors: h };
+  const r = await sendChannelMessage(honorsText(h),
+    [{ text: '⚔️ افتح التحديات', url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=challenges' }]);
+  if (r.sent) {
+    stored.lastHonorsDay = h.day; stored.lastHonorsAt = Date.now(); saveRuntime();
+    logEvent({ id: '', name: 'admin', action: 'admin:honors-post',
+      meta: { detail: h.day + ' ' + h.champion.name } });
+  }
+  return { sent: r.sent, reason: r.reason || null, messageId: r.messageId || null, honors: h };
+}
+/* auto honors once daily at 23:55 Cairo when the channel is configured;
+   the developer-panel button covers a missed window (server restart) */
+function maybeAutoHonors() {
+  try {
+    const cairo = new Date(Date.now() + 2 * 3600 * 1000);
+    if (cairo.getUTCHours() !== 23 || cairo.getUTCMinutes() < 55) return;
+    if (!challengeChannelConfig().enabled) return;
+    if (runtime.settings.challengeChannel.lastHonorsDay === cairoDay()) return;
+    postDailyHonors(false).then(r => {
+      if (!r.sent) console.log('[qbank] daily honors not posted: ' + r.reason);
+    }).catch(() => {});
+  } catch {}
+}
+const honorsTimer = setInterval(maybeAutoHonors, 60 * 1000);
+if (honorsTimer.unref) honorsTimer.unref();
+setTimeout(maybeAutoHonors, 5000).unref?.();
 
 /* ---------- routes ---------- */
 async function api(req, res, url) {
@@ -1109,6 +1617,8 @@ async function api(req, res, url) {
   if (url.pathname.startsWith('/api/quran/') && url.pathname !== '/api/quran/audio' &&
       rateLimited(req, res, 'quran', 60)) return;
   if (url.pathname === '/api/books' && rateLimited(req, res, 'books', 120)) return;
+  if (/^\/api\/books\/[^/]+\/download$/.test(url.pathname) &&
+      rateLimited(req, res, 'books-download', 30)) return;
   if (url.pathname.startsWith('/api/duel/') && rateLimited(req, res, 'duel-old', 60)) return;
   if ((url.pathname === '/api/activity' || url.pathname === '/api/session') &&
       rateLimited(req, res, 'activity-session', 120)) return;
@@ -1121,7 +1631,8 @@ async function api(req, res, url) {
       models: models().models.length,
       modelsLocked: models().models.filter(m => m.locked).length,
       pastExams: pastExams().exams.length, version: VERSION,
-      challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN),
+      challengeChannel: challengeChannelConfig().postingReady,
+      challengeChannelLink: challengeChannelPublic().inviteLink,
       maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
       botNotify: !!process.env.BOT_TOKEN });
   }
@@ -1166,7 +1677,8 @@ async function api(req, res, url) {
       return {
       i: b.i, t: b.t, s: b.s, c: b.c, y: b.y, z: b.z,
       size_mb: sizeMb || null, large, telegram_ok: telegramOk,
-      file_name: /\.pdf$/i.test(b.t || '') ? b.t : (b.t || ('book_' + b.i)) + '.pdf',
+      file_name: bookFileName(b),
+      proxy_url: '/api/books/' + encodeURIComponent(String(b.i)) + '/download',
       telegram_url: telegramOk ? 'https://t.me/QuestionBank_1bot?start=book_' + b.i : null,
       /* u is a relative /download/<token> path in the source catalog;
          absolutise server-side only (source host never shown in the UI text) */
@@ -1175,6 +1687,9 @@ async function api(req, res, url) {
     });
     return json(res, 200, { total, page, pages, items, index: idx });
   }
+  if ((req.method === 'GET' || req.method === 'HEAD') && parts[1] === 'books' &&
+      parts[2] && parts[3] === 'download' && !parts[4])
+    return downloadBook(req, res, decodeURIComponent(parts[2]));
   if (req.method === 'GET' && url.pathname === '/api/models') {
     return json(res, 200, { models: models().models.map(m => ({ id: m.id, title: m.title,
       subject: m.subject, subjectName: m.subjectName, branch: m.branch, modelNo: m.modelNo,
@@ -1784,7 +2299,8 @@ async function api(req, res, url) {
         .map(r => challengeRoomView(r, now, meUser.id, false));
       const online = onlinePlayers(meUser, now);
       return json(res, 200, { live, open, online, onlineCount: online.length + 1,
-        channelEnabled: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN) });
+        channelEnabled: challengeChannelConfig().postingReady,
+        channelLink: challengeChannelPublic().inviteLink });
     }
     if (req.method === 'GET' && parts[2] === 'history') {
       if (rl('history', 20)) return;
@@ -1882,7 +2398,11 @@ async function api(req, res, url) {
     }
     if (req.method === 'GET' && action === 'spectate') {
       if (rl('spectate', 60)) return;
-      if (room.targetPubId && !isPlayer && !isTarget)
+      /* targeted rooms stay private until they start; once playing/finished
+         the s_ spectate link (channel button) works for any student —
+         current question stays hidden from spectators either way */
+      if (room.targetPubId && !isPlayer && !isTarget &&
+          !['playing', 'finished'].includes(room.status))
         return json(res, 403, { error: 'المباراة دي خاصة' });
       return json(res, 200, { room: challengeRoomView(room, now, meUser.id, true) });
     }
@@ -1962,6 +2482,7 @@ async function api(req, res, url) {
         room.questions = questions;
         const started = CH.startRoom(room, questions.map(q => q.c), now);
         if (!started.ok) return json(res, 409, { error: started.message });
+        postLiveChallenge(room).catch(() => {}); /* channel: ⚔️ تحدي جديد + spectate button */
         logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
           action: 'challenge:start', meta: { subject: room.settings.subject, detail: room.code } });
       }
@@ -2152,6 +2673,16 @@ async function api(req, res, url) {
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } } });
   }
 
+  /* daily honors (public name+photo; me flags when session present) */
+  if (req.method === 'GET' && url.pathname === '/api/honors/today') {
+    if (rateLimited(req, res, 'honors', 60)) return;
+    const meH = sessionUser(req);
+    const h = honorsToday(meH ? ensurePub(meH).pubId : null);
+    return json(res, 200, { day: h.day, matches: h.matches,
+      champion: h.champion, star: h.star, me: h.me,
+      channel: challengeChannelPublic() });
+  }
+
   /* leaderboard (public: no ids/usernames) */
   if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
     const meLb = sessionUser(req);
@@ -2326,13 +2857,16 @@ async function api(req, res, url) {
             .sort((x, y) => (y.finishedAt || y.createdAt || 0) - (x.finishedAt || x.createdAt || 0))
             .slice(0, 300);
         })(),
-        challengeChannel: !!(process.env.CHALLENGE_CHANNEL_ID && process.env.BOT_TOKEN),
+        challengeChannel: challengeChannelConfig(),
         note: 'مجموعات تيليجرام الخارجية مش ظاهرة للمنصة؛ اللي ظاهر هنا غرف التحدي وقائمة الانتظار وجلسات بومودورو داخل المنصة بس.' };
       return json(res, 200, { users, totalUsers: stats.totalUsers, todayUsers: stats.todayUsers,
         online: stats.online, waiting: stats.waiting,
         signatureChecked: !!process.env.BOT_TOKEN, allowlist: !!process.env.ADMIN_TELEGRAM_ID,
         recent: runtime.activity.slice(-200).reverse(), bans: Object.keys(runtime.bans),
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(), botNotify: !!process.env.BOT_TOKEN,
+        challengeChannel: challengeChannelConfig(),
+        honors: (() => { const h = honorsToday(null);
+          return { day: h.day, matches: h.matches, champion: h.champion, star: h.star }; })(),
         chatReports: runtime.chatReports.slice(-100).reverse().map(r => {
           const rep2 = userByPub(r.reporterPub), repd = userByPub(r.reportedPub);
           const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
@@ -2441,6 +2975,62 @@ async function api(req, res, url) {
         meta: { detail: r.id } });
       return json(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && url.pathname === '/api/admin/challenge-channel') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const id = validChannelId(body.id);
+      if (id === null) return json(res, 400, { error: 'معرف القناة غير صالح — اكتبه @اسم_القناة أو الرقم اللي بيبدأ بـ -100' });
+      const link = validChannelLink(body.inviteLink);
+      if (link === null) return json(res, 400, { error: 'رابط الدعوة غير صالح — لازم يكون https://t.me/...' });
+      runtime.settings.challengeChannel = Object.assign({},
+        runtime.settings.challengeChannel,
+        { id, inviteLink: link, enabled: body.enabled !== false, updatedAt: Date.now() });
+      saveRuntime();
+      logEvent({ id: '', name: 'admin', action: 'admin:challenge-channel',
+        meta: { detail: (id || '(default/env)') + ' ' + (link || '') } });
+      return json(res, 200, { ok: true, challengeChannel: challengeChannelConfig() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/honors-post') {
+      const r = await postDailyHonors(true);
+      const reasons = { 'no-matches-today': 'مفيش مباريات تحديات خلصت النهارده لسه — مفيش تكريم يتنشر',
+        'no-bot-token': 'BOT_TOKEN مش متعين على السيرفر — المنشور مش هيتبعت',
+        'channel-disabled': 'قناة التحديات مقفولة من لوحة المطور',
+        'telegram-refused': 'تيليجرام رفض النشر — اتأكد إن @QuestionBank_1bot أدمن في القناة',
+        'telegram-unreachable': 'تعذر الوصول لتيليجرام دلوقتي' };
+      return json(res, 200, { ok: r.sent, sent: r.sent, reason: r.reason,
+        message: r.sent ? 'اتنشر تكريم اليوم في القناة 🌟' : (reasons[r.reason] || 'متعذر النشر دلوقتي'),
+        honors: { day: r.honors.day, matches: r.honors.matches,
+          champion: r.honors.champion, star: r.honors.star },
+        challengeChannel: challengeChannelConfig() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/certificate') {
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const u = runtime.users[String(body.id || '').slice(0, 64)];
+      if (!u) return json(res, 404, { error: 'الطالب ده مش موجود' });
+      const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
+      const title = String(body.title || 'بطل التحديات').replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .replace(/\s+/g, ' ').trim().slice(0, 60) || 'بطل التحديات';
+      const statsText = String(body.statsText || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .replace(/\s+/g, ' ').trim().slice(0, 160) ||
+        ('فاز في ' + (cs.wins || 0) + ' مباراة تحديات في منصة QBank');
+      logEvent({ id: '', name: 'admin', action: 'admin:certificate',
+        meta: { detail: displayNameOf(u) + ' — ' + title } });
+      const cleanField = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .replace(/\s+/g, ' ').trim().slice(0, max);
+      /* honors variants carry this student's real today numbers (same
+         source as /api/honors/today): champion -> points, star -> correct */
+      const hon = honorsToday(ensurePub(u).pubId);
+      const today = (hon.me && hon.me.today) || null;
+      const variant = title === 'بطل التحديات' ? 'champion'
+        : title === 'نجم الأبطال' ? 'star' : '';
+      return json(res, 200, { ok: true, certificate: {
+        name: displayNameOf(u), title, variant, statsText,
+        points: today ? today.points : 0,
+        correct: today ? today.correct : 0,
+        subject: cleanField(body.subject, 60) || 'تحديات QBank المباشرة',
+        lesson: cleanField(body.lesson, 80),
+        scoreText: cleanField(body.scoreText, 180),
+        date: hon.day } });
+    }
     if (req.method === 'POST' && url.pathname === '/api/admin/ban') {
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const tgId = String(body.tg_id || '').slice(0, 64);
@@ -2483,7 +3073,8 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, gz, type, { 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding',
           'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=86400, immutable' });
       }
-      send(res, 200, buf, type, ext === '.html' ? { 'Cache-Control': 'no-cache' } : {});
+      send(res, 200, buf, type, ext === '.html' ? { 'Cache-Control': 'no-cache' }
+        : ext === '.woff2' ? { 'Cache-Control': 'public, max-age=2592000, immutable' } : {});
     });
   } catch { try { json(res, 500, { error: 'خطأ في الخادم' }); } catch {} }
 });

@@ -136,6 +136,70 @@ const GROUPS = [
 ];
 const SECTIONS = GROUPS.flatMap(g => g[1]);
 let current = 'home';
+/* ---------- active-test navigation guard ----------
+   While a quiz/exam/model/past-exam/لمّ المتراكم/challenge session is
+   running, any navigation attempt (bottom tab, back/home, header,
+   notifications, public profile, invite accept) asks first instead of
+   silently dropping the session. «ارجع أكمل» touches nothing: timers
+   and answers keep running exactly as they were. «إلغاء الاختبار
+   والخروج» cancels the session cleanly (challenge = leave/forfeit via
+   the existing cancel endpoint), then navigates. The session is
+   cleared on finish/review, so there is no prompt there, and none
+   when no session is running. The go() wrap lives at the end of the
+   file, outside every other go() wrapper, so nothing (not even the
+   exam-session invalidation) runs before the student decides. */
+let activeTest = null; /* { kind: 'exam'|'challenge', cancel } */
+let examGuard = null; /* { el, token, onLeave } */
+function setActiveTest(kind, cancel) {
+  const token = { kind, cancel };
+  activeTest = token;
+  return token;
+}
+function clearActiveTest(token) {
+  if (token && activeTest !== token) return;
+  activeTest = null;
+  if (examGuard && (!token || examGuard.token === token)) closeExamGuard();
+}
+function closeExamGuard() {
+  if (!examGuard) return;
+  examGuard.el.remove();
+  examGuard = null;
+}
+function showExamGuard(onLeave) {
+  if (!activeTest) { onLeave(); return; }
+  if (examGuard) { examGuard.token = activeTest; examGuard.onLeave = onLeave; return; }
+  const el = document.createElement('div');
+  el.className = 'exam-guard-overlay';
+  el.setAttribute('role', 'alertdialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'انت في اختبار دلوقتي');
+  el.innerHTML = '<div class="exam-guard-sheet">' +
+    '<h3 class="exam-guard-title">انت في اختبار دلوقتي</h3>' +
+    '<p class="muted exam-guard-sub">' + (activeTest.kind === 'challenge'
+      ? 'لو خرجت دلوقتي هتتحسب سايب المباراة والطرف التاني هيكسب. كمّل، انت قدها!'
+      : 'لو خرجت دلوقتي الاختبار هيتلغي وإجاباتك مش هتتحسب. كمّل، انت قدها!') + '</p>' +
+    '<button type="button" class="btn exam-guard-stay">ارجع أكمل</button>' +
+    '<button type="button" class="btn ghost exam-guard-leave">إلغاء الاختبار والخروج</button></div>';
+  document.body.appendChild(el);
+  examGuard = { el, token: activeTest, onLeave };
+  el.querySelector('.exam-guard-stay').onclick = () => closeExamGuard();
+  el.addEventListener('click', e => { if (e.target === el) closeExamGuard(); });
+  el.querySelector('.exam-guard-leave').onclick = async (e) => {
+    const g = examGuard; if (!g) return;
+    e.target.disabled = true;
+    const token = g.token, proceed = g.onLeave;
+    closeExamGuard();
+    if (activeTest === token) {
+      activeTest = null;
+      try { await token.cancel(); } catch {}
+    }
+    proceed();
+  };
+  try { el.querySelector('.exam-guard-stay').focus({ preventScroll: true }); } catch {}
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && examGuard) closeExamGuard();
+});
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
@@ -305,6 +369,8 @@ function quizDisplay(q) {
   return q;
 }
 
+document.addEventListener('click', (e) => { const im = e.target.closest && e.target.closest('img.qfig');
+  if (im) im.classList.toggle('zoom'); }); /* tap figure to enlarge (quiz/review/challenge) */
 function reviewCard(q, mine, opts) {
   if (opts && opts.roundNumbers) q = quizDisplay(q);
   opts = opts || {};
@@ -346,6 +412,11 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
   const answers = new Array(questions.length).fill(null);
   const expired = new Array(questions.length).fill(false);
   const session = (window._examSession = (window._examSession || 0) + 1);
+  const guardToken = setActiveTest('exam', () => {
+    finished = true;
+    clearInterval(timerId); clearInterval(qTimerId);
+    window._examSession = (window._examSession || 0) + 1;
+  });
   let i = 0, left = totalSec ? totalSec : (minutes ? minutes * 60 : null), timerId = null;
   let qLeft = null, qTimerId = null, finished = false;
   const fmtClock = (sec) => String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
@@ -425,7 +496,6 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       optBtns.forEach(x => x.classList.toggle('sel', x === b));
       if (answeredEl) answeredEl.textContent = 'تمت إجابة ' + answers.filter(a => a !== null).length;
     }));
-    const qf = $('#qFig'); if (qf) qf.onclick = () => qf.classList.toggle('zoom');
     const prev = $('#prevQ'), next = $('#nextQ');
     if (prev) prev.onclick = () => { i--; draw(); };
     if (next) next.onclick = () => { i++; draw(); };
@@ -443,6 +513,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
   }
   function finish() {
     if (finished) return; finished = true;
+    clearActiveTest(guardToken);
     clearInterval(timerId); clearInterval(qTimerId);
     const score = questions.reduce((s, q, qi) => s + (answers[qi] === q.c ? 1 : 0), 0);
     if (onFinish) onFinish(score, answers);
@@ -464,7 +535,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
 function saveMistakes(subjectName, questions, answers) {
   const list = store.get('mistakes', []);
   questions.forEach((q, qi) => { if (answers[qi] !== q.c)
-    list.unshift({ subject: subjectName, q: q.q, o: q.o, c: q.c, e: q.e || '', mine: answers[qi], at: Date.now() }); });
+    list.unshift({ subject: subjectName, q: q.q, o: q.o, c: q.c, e: q.e || '', figure: q.figure || null, mine: answers[qi], at: Date.now() }); });
   store.set('mistakes', list.slice(0, 500));
 }
 function bumpStats(score, total) {
@@ -477,7 +548,7 @@ function bumpStats(score, total) {
 async function viewQuiz() {
   loading('بنجهّز المواد…');
   const data = await getSubjects();
-  const subs = Object.values(data.subjects);
+  const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس، والتصحيح هيكون بعد ما تخلّص خالص.') +
     '<div class="panel">' +
     '<label class="f">المجموعة</label><div class="chips" id="grpChips">' +
@@ -607,6 +678,12 @@ function duelPlay(code, duel) {
   const timer = duel.timer || { totalSec: 0, perQuestionSec: 0 };
   const session = (window._examSession = (window._examSession || 0) + 1);
   let i = 0, left = timer.totalSec || null, qLeft = null, timerId = null, qTimerId = null, sent = false;
+  let cancelled = false;
+  const guardToken = setActiveTest('challenge', () => {
+    cancelled = true; sent = true;
+    clearInterval(timerId); clearInterval(qTimerId);
+    window._examSession = (window._examSession || 0) + 1;
+  });
   const fmtClock = (sec) => String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   async function send() {
     if (sent) return; sent = true;
@@ -614,9 +691,11 @@ function duelPlay(code, duel) {
     window._duelExpired = expired.slice();
     try {
       const d = await post('/api/duel/' + code + '/answer', { name: me.name, answers });
+      if (cancelled) return;
+      clearActiveTest(guardToken);
       logActivity('duel:' + code, null);
       if (d.duel.status === 'finished') duelResult(d.duel); else duelRoom(code, d.duel, false);
-    } catch (e) { sent = false; const el = $('#duelErr'); if (el) el.innerHTML = errBox(e); }
+    } catch (e) { if (cancelled) return; sent = false; const el = $('#duelErr'); if (el) el.innerHTML = errBox(e); }
   }
   function armQuestionTimer() {
     clearInterval(qTimerId); qTimerId = null; qLeft = null;
@@ -674,6 +753,7 @@ function duelPlay(code, duel) {
 }
 function duelResult(d) {
   stopDuelPoll();
+  clearActiveTest();
   const allAnswers = d.answers || [];
   const mineEntry = allAnswers.find(a => a.name === me.name) || allAnswers[0] || { answers: [] };
   const opp = allAnswers.find(a => a !== mineEntry) || null;
@@ -774,8 +854,11 @@ async function viewBooks() {
         (d.items.length ? d.items.map(b => '<div class="panel book"><b>' + esc(b.t) + '</b>' +
           '<div class="meta">' + [b.s, b.c, b.y, b.z].filter(Boolean).map(esc).join(' • ') + '</div>' +
           '<div class="acts">' +
-          (b.download_url ? '<a class="dl" href="' + esc(b.download_url) + '" target="_blank" rel="noopener">تحميل</a>' : '') +
-          '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">على تليجرام</a></div></div>').join('')
+          (b.download_url ? '<a class="dl" href="' + esc(b.proxy_url || b.download_url) + '" download="' + esc(b.file_name || '') +
+            '" data-proxy-url="' + esc(b.proxy_url || '') + '" data-dl-url="' + esc(b.download_url) +
+            '" data-dl-name="' + esc(b.file_name || '') + '" data-dl-size="' + esc(b.size_mb || '') + '">تحميل</a>' : '') +
+          '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">على تليجرام</a></div>' +
+          '<div class="dl-status" hidden></div></div>').join('')
           : '<div class="panel center"><p class="muted">لا توجد نتائج مطابقة، جرّب كلمة تانية.</p></div>') +
         '<div class="pager"><button id="bPrev" ' + (d.page <= 1 ? 'disabled' : '') + '>السابق</button>' +
         '<span class="muted">' + d.page + ' / ' + d.pages + '</span>' +
@@ -1189,7 +1272,7 @@ function wireLessonPicker(box) {
 async function viewQuiz2() {
   loading('بنجهّز المواد…');
   const data = await getSubjects();
-  const subs = Object.values(data.subjects);
+  const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="panel"><label class="f">المجموعة</label><div class="chips" id="grpChips">' +
     data.groups.map((g, gi) => '<button class="chip' + (gi === 0 ? ' on' : '') + '" data-grp="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>' +
@@ -1639,24 +1722,123 @@ logActivity = function (action, score, meta) {
 };
 /* book download / telegram clicks (delegated; anchors are re-rendered per search) */
 document.addEventListener('click', e => {
-  const a = e.target.closest && e.target.closest('.book .acts a.dl, .book .acts a.tg');
+  const a = e.target.closest && e.target.closest('.book .acts a.dl, .book .acts a.tg, .book a.dl-alt');
   if (!a) return;
   /* log the book id only — never the download URL / source host */
   const card = a.closest('.book');
   const bookId = (card && card.dataset.bookId) || '';
   logActivity(a.classList.contains('tg') ? 'book:telegram' : 'book:download', null,
     { detail: bookId });
-  if (a.classList.contains('dl') && a.dataset.dlUrl) {
-    try {
-      if (tg && typeof tg.downloadFile === 'function' &&
-          (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
-        e.preventDefault();
-        tg.downloadFile({ url: new URL(a.dataset.dlUrl, window.location.href).href,
-          file_name: a.dataset.dlName || 'book.pdf' }, () => {});
-      }
-    } catch { /* fall back to the normal anchor */ }
+  if (a.classList.contains('dl') && (a.dataset.proxyUrl || a.dataset.dlUrl)) {
+    e.preventDefault();
+    startBookDownload(a);
   }
 });
+
+/* Book download through the server proxy (/api/books/:id/download):
+   direct upstream links fail in the Telegram webview / external
+   browsers, so the proxy streams the file with the Arabic filename.
+   - Telegram: native tg.downloadFile on the proxy URL (Telegram shows
+     its own progress; no in-memory copy, any size).
+   - Browser, <=200MB: fetch stream with in-card progress + cancel,
+     then save the blob. Bigger than that a blob would eat phone RAM,
+     so the browser's own download manager takes the proxy URL instead
+     (it can also resume: the proxy honours Range).
+   - Any failure: clear Arabic error in the card + «رابط مباشر بديل»
+     button to the original upstream link. */
+function startBookDownload(a) {
+  const card = a.closest('.book');
+  let status = card && card.querySelector('.dl-status');
+  if (card && !status) {
+    status = document.createElement('div'); status.className = 'dl-status'; card.appendChild(status);
+  }
+  const proxyUrl = a.dataset.proxyUrl || a.getAttribute('href') || '';
+  const directUrl = a.dataset.dlUrl || '';
+  const fileName = a.dataset.dlName || 'book.pdf';
+  const sizeMb = Number(a.dataset.dlSize) || 0;
+  const fallbackHtml = directUrl
+    ? '<a class="dl-alt" href="' + esc(directUrl) + '" target="_blank" rel="noopener">رابط مباشر بديل</a>' : '';
+  const show = (html) => { if (status) { status.hidden = false; status.innerHTML = html; } };
+  const showError = (msg) => show('<div class="dl-msg dl-err">' + esc(msg) + '</div>' + fallbackHtml);
+  if (a.dataset.busy) return;
+  a.dataset.busy = '1'; a.classList.add('busy'); a.setAttribute('aria-disabled', 'true');
+  const done = () => { delete a.dataset.busy; a.classList.remove('busy'); a.removeAttribute('aria-disabled'); };
+  show('<div class="dl-msg">بنجهّز التحميل…</div>');
+  /* Telegram native download (progress is Telegram's own UI) */
+  try {
+    if (tg && typeof tg.downloadFile === 'function' &&
+        (!tg.isVersionAtLeast || tg.isVersionAtLeast('8.0'))) {
+      show('<div class="dl-msg">بدأ التحميل عن طريق تليجرام، تابع التقدم فوق…</div>');
+      tg.downloadFile({ url: new URL(proxyUrl, window.location.href).href, file_name: fileName },
+        (ok) => { done();
+          if (ok === false) showError('التحميل عن طريق تليجرام ما كملش، حاول تاني أو استخدم الرابط البديل.');
+          else show('<div class="dl-msg dl-ok">خلص التحميل، هتلاقيه في تنزيلات تليجرام.</div>' + fallbackHtml); });
+      return;
+    }
+  } catch { done(); showError('التحميل عن طريق تليجرام ما اشتغلش، جرّب الرابط المباشر البديل.'); return; }
+  /* very large book: browser download manager (resume-capable, no RAM blob) */
+  if (sizeMb > 200) {
+    show('<div class="dl-msg">الكتاب كبير (' + esc(formatSizeAr(sizeMb)) +
+      '), فالتحميل هيبدأ من المتصفح نفسه عشان الصفحة ما تعلّقش. تابع التقدم في تنزيلات المتصفح، ولو وقف كمّل من هناك.</div>' + fallbackHtml);
+    const tmp = document.createElement('a');
+    tmp.href = proxyUrl; tmp.download = fileName; document.body.appendChild(tmp); tmp.click(); tmp.remove();
+    setTimeout(done, 2000);
+    return;
+  }
+  /* streamed fetch with progress + cancel */
+  const controller = ('AbortController' in window) ? new AbortController() : null;
+  const headers = {};
+  const tok = store.get('sessionToken', '');
+  if (tok) headers['x-qbank-session'] = tok;
+  (async () => {
+    try {
+      const r = await fetch(proxyUrl, { headers, signal: controller && controller.signal });
+      const type = String(r.headers.get('content-type') || '');
+      if (!r.ok || /application\/json|text\/html/.test(type)) {
+        let msg = 'التحميل فشل، حاول تاني أو استخدم الرابط المباشر البديل.';
+        try { const d = await r.json(); if (d && d.error) msg = d.error; } catch {}
+        throw new Error(msg);
+      }
+      const total = Number(r.headers.get('content-length')) || Math.round(sizeMb * 1048576) || 0;
+      const chunks = []; let received = 0, lastPaint = 0;
+      const paint = () => {
+        const pct = total ? Math.min(100, Math.round(received / total * 100)) : 0;
+        show('<div class="dl-bar"><i style="width:' + pct + '%"></i></div>' +
+          '<div class="dl-msg">بيتحمّل… ' + (total ? fmt(pct) + '٪ (' +
+            esc(formatSizeAr(received / 1048576)) + ' من ' + esc(formatSizeAr(total / 1048576)) + ')'
+            : esc(formatSizeAr(received / 1048576))) +
+          (controller ? ' <button type="button" class="dl-cancel">إلغاء</button>' : '') + '</div>');
+        const cancel = status && status.querySelector('.dl-cancel');
+        if (cancel) cancel.onclick = () => controller.abort();
+      };
+      paint();
+      if (r.body && r.body.getReader) {
+        const reader = r.body.getReader();
+        for (;;) {
+          const part = await reader.read();
+          if (part.done) break;
+          chunks.push(part.value); received += part.value.length;
+          const now = Date.now();
+          if (now - lastPaint > 150) { lastPaint = now; paint(); }
+        }
+      } else {
+        const buf = await r.arrayBuffer(); chunks.push(buf); received = buf.byteLength;
+      }
+      if (total && received < total) throw new Error('التحميل وقف قبل ما يكمل، حاول تاني أو استخدم الرابط المباشر البديل.');
+      const blobUrl = URL.createObjectURL(new Blob(chunks,
+        { type: type || 'application/octet-stream' }));
+      const tmp = document.createElement('a');
+      tmp.href = blobUrl; tmp.download = fileName;
+      document.body.appendChild(tmp); tmp.click(); tmp.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      show('<div class="dl-msg dl-ok">خلص التحميل، هتلاقيه في التنزيلات.</div>' + fallbackHtml);
+    } catch (err) {
+      if (err && err.name === 'AbortError')
+        show('<div class="dl-msg">اتلغى التحميل.</div>' + fallbackHtml);
+      else showError((err && err.message) || 'التحميل فشل، حاول تاني أو استخدم الرابط المباشر البديل.');
+    } finally { done(); }
+  })();
+}
 
 /* ---- home hero: profile photo + display name next to the greeting ---- */
 function injectHeroAvatar() {
@@ -1833,6 +2015,7 @@ async function viewLeaderboard2() {
     return;
   }
   main.innerHTML = head('لوحة الشرف', 'ترتيب الطلاب بالنقاط على المنصة.') + ownPanel +
+    '<div id="honorsSlot"></div>' +
     (top.length
       ? '<div class="panel lb-list">' + top.map((u, i) =>
           '<div class="lb-row' + (i < 3 ? ' lb-top lb-' + (i + 1) : '') + '">' +
@@ -1847,6 +2030,7 @@ async function viewLeaderboard2() {
           '</div>').join('') + '</div>'
       : '<div class="panel center"><p class="muted">لوحة الشرف لسه فاضية — محدش جمع نقاط على السيرفر بعد. كن أول اسم يظهر هنا.</p></div>') +
     '<button class="btn" data-go="quiz">زوّد نقاطك باختبار جديد</button></div>';
+  loadHonorsPanel();
 }
 VIEWS.leaderboard = viewLeaderboard2;
 
@@ -2028,6 +2212,7 @@ function viewAdmin3() {
         : '') +
       '</div>' +
 
+      adminChannelHTML(d) +
       '<div class="panel"><h3 class="admin-h">بلاغات الرسائل (' +
       fmt((d.chatReports || []).filter(r => r.status === 'open').length) + ' مفتوح)</h3>' +
       ((d.chatReports && d.chatReports.length) ? d.chatReports.slice(0, 30).map(r =>
@@ -2151,6 +2336,9 @@ function viewAdmin3() {
         '<span class="feed-time">' + fmtDate(ev.at) + '</span></div>').join('') + '</div>'
         : '<p class="muted">مفيش نشاط حديث ظاهر له في القائمة الحالية.</p>') +
       '<div class="row" style="margin-top:14px">' +
+      '<select class="in" id="aCertTitle" style="width:auto;margin:0">' +
+      ['بطل التحديات','نجم الأبطال','المركز الأول','طالب متفوق'].map(t => '<option value="' + t + '">' + t + '</option>').join('') +
+      '</select><button class="btn cyan small" id="aDetailCert" style="margin:0">شهادة تكريم 🏅</button>' +
       '<button class="btn ghost small" id="aDetailBan" style="margin:0">' + (u.banned ? 'فك الحظر' : 'حظر الطالب') + '</button>' +
       '<button class="btn ghost small" id="aDetailDel" style="margin:0">حذف السجل</button>' +
       '<button class="btn cyan small" id="aDetailClose" style="margin:0">إغلاق التفاصيل</button></div></div>';
@@ -2174,7 +2362,8 @@ function viewAdmin3() {
       '<div class="kv"><span>مباشر الآن</span><b>' + fmt(chLive) + '</b></div>' +
       '<div class="kv"><span>مفتوحة / استعداد</span><b>' + fmt(chOpen) + '</b></div>' +
       '<div class="kv"><span>خلصت / اتلغت / انتهت</span><b>' + fmt(chDone) + '</b></div>' +
-      '<div class="kv"><span>إعلانات القناة</span><b>' + (groups.challengeChannel ? 'مفعّلة' : 'مقفولة (CHALLENGE_CHANNEL_ID مش متعين)') + '</b></div>' +
+      '<div class="kv"><span>قناة التحديات</span><b>' + esc((groups.challengeChannel && groups.challengeChannel.id) || '@Vs_Ta1') +
+      ' — ' + ((groups.challengeChannel && groups.challengeChannel.postingReady) ? 'النشر جاهز' : 'النشر مش جاهز (BOT_TOKEN / أدمن القناة)') + '</b></div>' +
       '<div class="chips" style="margin:10px 0">' +
       [['all','كل التحديات'],['live','مباشر'],['waiting','منتظر'],['done','خلصت']].map(f =>
         '<button class="chip' + (chFilter === f[0] ? ' on' : '') + '" data-chfilter="' + f[0] + '">' + f[1] + '</button>').join('') +
@@ -2281,6 +2470,41 @@ function viewAdmin3() {
         await load(false);
       } catch (e) { cSend.disabled = false; cSend.textContent = 'أعلن عن المحتوى الجديد'; $('#aErr').innerHTML = errBox(e); }
     };
+    const chSave = $('#aChSave');
+    if (chSave) chSave.onclick = async () => {
+      chSave.disabled = true;
+      try {
+        const d2 = await post('/api/admin/challenge-channel',
+          { id: $('#aChId').value.trim(), inviteLink: $('#aChLink').value.trim(),
+            enabled: !!($('#aChEnabled') && $('#aChEnabled').checked) }, headers());
+        healthCache = null;
+        adminNotice = 'اتحفظت إعدادات قناة التحديات: ' + d2.challengeChannel.id +
+          (d2.challengeChannel.postingReady ? ' — النشر جاهز (البوت لازم يكون أدمن في القناة).'
+            : ' — النشر لسه مش جاهز: ' + (!d2.challengeChannel.botToken
+              ? 'BOT_TOKEN مش متعين على السيرفر.' : 'القناة مقفولة من اللوحة.'));
+        await load(false);
+      } catch (e) { chSave.disabled = false; $('#aErr').innerHTML = errBox(e); }
+    };
+    const chHonors = $('#aChHonorsPost');
+    if (chHonors) chHonors.onclick = async () => {
+      if (!confirm('تنشر «تكريم اليوم» في قناة التحديات دلوقتي؟')) return;
+      chHonors.disabled = true;
+      try {
+        const d2 = await post('/api/admin/honors-post', {}, headers());
+        adminNotice = d2.message;
+        await load(false);
+      } catch (e) { chHonors.disabled = false; $('#aErr').innerHTML = errBox(e); }
+    };
+    const certDetail = $('#aDetailCert');
+    if (certDetail) certDetail.onclick = async () => {
+      certDetail.disabled = true;
+      try {
+        const d2 = await post('/api/admin/certificate',
+          { id: selectedId, title: ($('#aCertTitle') || {}).value || 'بطل التحديات' }, headers());
+        await showCertificateModal(d2.certificate);
+      } catch (e) { $('#aErr').innerHTML = errBox(e); }
+      certDetail.disabled = false;
+    };
     main.querySelectorAll('[data-report-resolve]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { await post('/api/admin/chat-report-resolve', { id: b.dataset.reportResolve }, headers()); await load(false); }
@@ -2293,7 +2517,7 @@ function viewAdmin3() {
       if (autoTimer) { stopAuto(); draw(); return; }
       autoTimer = setInterval(() => {
         if (current !== 'admin' || !$('#aBody')) return stopAuto();
-        if (document.activeElement && ['aSearch3','aMaintMsg','aBcTitle','aBcBody','aContentTitle','aContentBody'].includes(document.activeElement.id)) return;
+        if (document.activeElement && ['aSearch3','aMaintMsg','aBcTitle','aBcBody','aContentTitle','aContentBody','aChId','aChLink'].includes(document.activeElement.id)) return;
         load(true);
       }, 15000);
       draw();
@@ -2609,17 +2833,18 @@ async function viewBooks2() {
     const size = formatSizeAr(b.size_mb ?? b.z);
     const meta = [b.s, b.c, b.y, size].filter(Boolean).map(esc).join(' • ');
     const dl = b.download_url
-      ? '<a class="dl" href="' + esc(b.download_url) + '" target="_blank" rel="noopener"' +
-        ' data-dl-url="' + esc(b.download_url) + '" data-dl-name="' + esc(b.file_name || '') + '">' +
+      ? '<a class="dl" href="' + esc(b.proxy_url || b.download_url) + '" download="' + esc(b.file_name || '') + '"' +
+        ' data-proxy-url="' + esc(b.proxy_url || '') + '" data-dl-url="' + esc(b.download_url) + '"' +
+        ' data-dl-name="' + esc(b.file_name || '') + '" data-dl-size="' + esc(b.size_mb || '') + '">' +
         (b.large ? 'تحميل الكتاب كامل' + (size ? ' (' + esc(size) + ')' : '') : 'تحميل') + '</a>' : '';
     const tgBtn = (b.telegram_ok && b.telegram_url)
       ? '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">على تليجرام</a>' : '';
     const note = b.large
-      ? '<div class="book-note">كتاب كبير (' + esc(size) + ') — تليجرام مش بيبعت ملفات بالحجم ده عن طريق البوت، فالتحميل المباشر هو الطريق الأسرع. يفضّل واي فاي.</div>' : '';
+      ? '<div class="book-note">كتاب كبير (' + esc(size) + ') — تليجرام مش بيبعت ملفات بالحجم ده عن طريق البوت، فالتحميل من المنصة هو الطريق الأسرع. يفضّل واي فاي.</div>' : '';
     const badge = b.large ? ' <span class="badge-large">كبير</span>' : '';
     return '<div class="panel book" data-book-id="' + esc(b.i) + '"><b>' + esc(b.t) + badge + '</b>' +
       '<div class="meta">' + meta + '</div>' + note +
-      '<div class="acts">' + dl + tgBtn + '</div></div>';
+      '<div class="acts">' + dl + tgBtn + '</div><div class="dl-status" hidden></div></div>';
   }
   async function search() {
     const box = $('#bookResults'); if (!box) return;
@@ -2663,10 +2888,11 @@ VIEWS.books = viewBooks2;
    Online players, VS room, synchronous server-timed play, live matches,
    spectate (current question hidden), history/rematch, premium profile.
    Public identity: name + photo only. Invite links: bot link only. */
-let chPoll = null, chTimer = null, chSeq = 0;
+let chPoll = null, chTimer = null, chTimerRaf = null, chSeq = 0;
 function stopChallengePoll() {
   if (chPoll) { clearInterval(chPoll); chPoll = null; }
   if (chTimer) { clearInterval(chTimer); chTimer = null; }
+  if (chTimerRaf) { cancelAnimationFrame(chTimerRaf); chTimerRaf = null; }
   stopDuelPoll();
 }
 async function ensureChallengeSession() {
@@ -2779,6 +3005,8 @@ async function chCreateOrRematch(path, body, acceptLabel) {
 async function viewChallenge(arg) {
   stopChallengePoll();
   const seq = ++chSeq;
+  if (arg && /^(challenges|duel|live)$/i.test(String(arg)))
+    return viewChallengeTab('live');
   if (arg && /^[cs]_/i.test(String(arg))) {
     const kind = String(arg)[0].toLowerCase();
     const code = String(arg).slice(2).toUpperCase();
@@ -2885,8 +3113,8 @@ async function chCreateForm(target) {
       '<button type="button" class="chip" data-kind="link">دعوة برابط لصاحبي</button>' +
       '<button type="button" class="chip on" data-kind="open">تحدي مفتوح للكل 🌍</button></div>' +
       (channelEnabled
-        ? '<label class="ch-check"><input type="checkbox" id="chAnnounce" checked> انشر التحدي المفتوح في قناة المنصة</label>'
-        : '<p class="muted" style="margin-top:8px">إعلانات القناة لسه مش مفعّلة من الإدارة.</p>')) +
+        ? '<label class="ch-check"><input type="checkbox" id="chAnnounce" checked> انشر التحدي المفتوح في قناة التحديات</label>'
+        : '<p class="muted" style="margin-top:8px">نشر القناة لسه مش جاهز (لازم البوت يكون أدمن في قناة التحديات وBOT_TOKEN متعين) — التحدي هيظهر جوه المنصة عادي.</p>')) +
     '<div id="chErr"></div><button class="btn" id="chCreate">إنشاء غرفة التحدي</button></div></div>';
   if (!target) wireChTabs();
   const read = wireChSettingsForm(form.data, {});
@@ -2934,12 +3162,15 @@ async function chRoom(code, initialRoom) {
   const seq = ++chSeq;
   let room = initialRoom || null;
   let editing = false;
+  let guardToken = null;
+  const clearGuard = () => { if (guardToken) clearActiveTest(guardToken); guardToken = null; };
   const draw = async () => {
     if (!room) room = (await api('/api/challenge/' + code)).room;
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
-    if (room.status === 'playing') return chPlay(code);
-    if (room.status === 'finished') return chResult(code, room);
+    if (room.status === 'playing') { clearGuard(); return chPlay(code); }
+    if (room.status === 'finished') { clearGuard(); return chResult(code, room); }
     if (['cancelled', 'expired'].includes(room.status)) {
+      clearGuard();
       stopChallengePoll();
       main.innerHTML = head('غرفة التحدي') + '<div class="panel center"><p class="muted">' +
         (room.status === 'expired' ? 'انتهت صلاحية الدعوة (15 دقيقة). اطلب تحدي جديد.'
@@ -2952,6 +3183,10 @@ async function chRoom(code, initialRoom) {
     const meP = room.players.find(p => p.isMe);
     if (room.players.length >= 2) window.__chNotifyMsg = '';
     const isHost = meP && meP.isHost;
+    if (!guardToken) guardToken = setActiveTest('challenge', async () => {
+      stopChallengePoll(); ++chSeq;
+      try { await post('/api/challenge/' + code + '/cancel', {}); } catch {}
+    });
     const invite = room.inviteLink;
     const share = 'https://t.me/share/url?url=' + encodeURIComponent(invite) +
       '&text=' + encodeURIComponent('تعالى اتحداني في QBank — ' + chSettingsSummary(room));
@@ -2989,6 +3224,7 @@ async function chRoom(code, initialRoom) {
       catch (e) { $('#chErr').innerHTML = errBox(e); readyBtn.disabled = false; }
     };
     $('#chCancel').onclick = async () => {
+      clearGuard();
       try { await post('/api/challenge/' + code + '/cancel', {}); } catch {}
       viewChallengeTab('online');
     };
@@ -3016,6 +3252,7 @@ async function chRoom(code, initialRoom) {
     }, 500);
   };
   try { await draw(); } catch (e) {
+    clearGuard();
     main.innerHTML = head('غرفة التحدي') + errBox(e) +
       '<button class="btn" id="chBack">رجوع للتحديات</button></div>';
     $('#chBack').onclick = () => viewChallengeTab('online');
@@ -3039,10 +3276,15 @@ async function chPlay(code) {
   stopChallengePoll();
   const seq = ++chSeq;
   let room = null, selected = null, lastKey = '', offset = 0;
+  let lastTimerText = '';
+  const guardToken = setActiveTest('challenge', async () => {
+    stopChallengePoll(); ++chSeq;
+    try { await post('/api/challenge/' + code + '/cancel', {}); } catch {}
+  });
   const draw = () => {
     if (!room || seq !== chSeq || current !== 'duel') return;
-    if (room.status === 'finished') return chResult(code, room);
-    if (room.status !== 'playing') return chRoom(code, room);
+    if (room.status === 'finished') { clearActiveTest(guardToken); return chResult(code, room); }
+    if (room.status !== 'playing') { clearActiveTest(guardToken); return chRoom(code, room); }
     const meP = room.players.find(p => p.isMe) || room.players[0];
     const opp = room.players.find(p => !p.isMe) || room.players[1];
     const key = [room.qIndex, room.revealing, meP.answeredCurrent, opp && opp.answeredCurrent,
@@ -3054,6 +3296,9 @@ async function chPlay(code) {
     const reveal = room.reveal;
     const myChoice = reveal ? (reveal.choices.find(c => c.pubId === meP.pubId) || {}).choice : selected;
     const oppChoice = reveal && opp ? (reveal.choices.find(c => c.pubId === opp.pubId) || {}).choice : null;
+    const timerLeft = room.questionDeadline
+      ? Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000)) : null;
+    lastTimerText = room.revealing ? 'reveal' : timerLeft === null ? '' : String(timerLeft);
     main.innerHTML = head('تحدي مباشر — ' + esc(room.subjectName || ''),
       'سؤال ' + fmt(room.qIndex + 1) + ' من ' + fmt(room.settings.count)) +
       '<div class="panel ch-score">' +
@@ -3063,9 +3308,14 @@ async function chPlay(code) {
         pubWrap(opp && opp.pubId, '<b>' + esc(opp ? opp.name : '') + '</b> ' +
           avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm')) + '</span></div>' +
       '<div class="panel"><div class="qhead"><span>السؤال ' + fmt(room.qIndex + 1) + '</span>' +
-      '<span class="timer" id="chQTimer"></span>' +
+      '<span class="timer ch-timer" id="chQTimer">' +
+      (room.revealing ? '<span id="chQTimerLabel">كشف الإجابة</span>'
+        : '<span id="chQTimerLabel">باقي</span> <b class="ch-timer-num" id="chQTimerNum">' +
+          (timerLeft === null ? '--' : String(timerLeft).padStart(2, '0')) +
+          '</b> <span id="chQTimerUnit">ثانية</span>') + '</span>' +
       '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
       '<div class="qtext">' + esc(q.q) + '</div>' +
+      (q.figure ? '<img class="qfig" id="chQFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
       (q.o || []).map((o, oi) => {
         let cls = 'opt', tag = '';
         if (reveal) {
@@ -3101,6 +3351,7 @@ async function chPlay(code) {
     });
     $('#chForfeit').onclick = async () => {
       if (!confirm('تنسحب؟ الطرف التاني هيكسب المباراة.')) return;
+      clearActiveTest(guardToken);
       try { room = (await post('/api/challenge/' + code + '/cancel', {})).room; } catch {}
       if (room) chResult(code, room); else viewChallengeTab('history');
     };
@@ -3117,17 +3368,27 @@ async function chPlay(code) {
     if (current !== 'duel' || seq !== chSeq) return stopChallengePoll();
     poll();
   }, 1200);
-  chTimer = setInterval(() => {
-    const el = $('#chQTimer'); if (!el || !room) return;
-    if (room.revealing) { el.textContent = 'كشف الإجابة'; return; }
-    if (room.questionDeadline) {
+  /* Stable countdown: rAF-aligned, writes only the fixed-width number
+     node and only when the second actually changes. The question DOM
+     is never re-rendered by the timer, and the pill has a fixed
+     min-width with tabular digits, so nothing jitters or reflows. */
+  const paintTimer = () => {
+    if (seq !== chSeq || current !== 'duel') return;
+    const num = $('#chQTimerNum');
+    if (room && num && !room.revealing && room.questionDeadline) {
       const left = Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000));
-      el.textContent = 'باقي ' + fmt(left) + ' ثانية';
+      if (String(left) !== lastTimerText) {
+        lastTimerText = String(left);
+        num.textContent = String(left).padStart(2, '0');
+      }
     }
-  }, 250);
+    chTimerRaf = requestAnimationFrame(paintTimer);
+  };
+  chTimerRaf = requestAnimationFrame(paintTimer);
 }
 function chResult(code, room) {
   stopChallengePoll();
+  clearActiveTest();
   const meP = room.players.find(p => p.isMe) || room.players[0];
   const opp = room.players.find(p => !p.isMe) || room.players[1];
   const result = room.result || {};
@@ -3184,7 +3445,7 @@ async function chLive() {
         fmt(Math.ceil(room.expiresInSec / 60)) + ' دقيقة</p></div>';
     };
     main.innerHTML = head('مباريات مباشرة', 'شاهد المباريات الشغالة، أو ادخل تحدي مفتوح، أو اتحدى طالب متصل.') +
-      chTabs('live') +
+      chTabs('live') + channelJoinHTML(d.channelLink) +
       '<h3 class="chapter-head">مباشر الآن (' + fmt(d.live.length) + ')</h3>' +
       (d.live.length ? d.live.map(liveCard).join('')
         : '<div class="panel center"><p class="muted">مفيش مباريات عامة شغالة دلوقتي.</p></div>') +
@@ -3876,7 +4137,7 @@ async function viewLamm() {
   return lammWizard(data, st, null);
 }
 function lammWizard(data, st, existing) {
-  const subs = Object.values(data.subjects).filter(s => (s.chapters || []).length);
+  const subs = Object.values(data.subjects).filter(s => s.count > 0 && (s.chapters || []).length);
   let group = existing ? (data.subjects[existing.subject] || {}).group || data.groups[0] : data.groups[0];
   let code = existing ? existing.subject :
     (subs.find(s => s.group === group) || subs[0]).code;
@@ -4457,6 +4718,12 @@ async function viewProfile4() {
     '<div class="statcell"><b>' + fmt(store.get('mistakes', []).length) + '</b><span>أخطاء للمراجعة</span></div>' +
     '<div class="statcell"><b>' + (lammPct === null ? '—' : fmt(lammPct) + '٪') + '</b><span>لمّ المتراكم' +
     (lammPlan ? ' (' + esc(lammPlan.subjectName) + ')' : '') + '</span></div></div>' +
+    '<div class="panel cert-panel"><h3 class="admin-h">🌟 شهادة التكريم وقناة التحديات</h3>' +
+    '<p class="muted">لو كسبت لقب «بطل التحديات» أو «نجم الأبطال» النهارده، شهادتك هتطلع باللقب وإحصائياتك. ' +
+    'وتقدر تنزّلها صورة أو تشاركها. وقناة التحديات بينزل عليها كل تحدي مباشر وتكريم اليوم.</p>' +
+    '<div class="row"><button class="btn cyan small" id="pCert" type="button">اعمل شهادتي 🏅</button>' +
+    '<button class="btn ghost small" id="pJoinChannel" type="button">انضم لقناة التحديات ⚔️</button></div>' +
+    '<div id="pCertMsg" style="margin-top:8px"></div></div>' +
     '<div class="panel"><label class="f">اسم العرض (اللي بيظهر في المنصة)</label>' +
     '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
     '<p class="muted" style="margin-top:6px">تقدر تغيّره لأي اسم يعجبك — مش مربوط باسم تيليجرام، ' +
@@ -4486,9 +4753,19 @@ async function viewProfile4() {
     '</button></div>' +
     '</div></div>';
   const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
+  const certBtn = $('#pCert');
+  if (certBtn) certBtn.onclick = async () => {
+    certBtn.disabled = true;
+    try { await makeMyCertificate(); }
+    catch (e) { const el = $('#pCertMsg'); if (el) el.innerHTML = errBox(e); }
+    certBtn.disabled = false;
+  };
+  const joinBtn = $('#pJoinChannel');
+  if (joinBtn) joinBtn.onclick = () => openChannelLink();
   const drawAvatar = () => { const slot = $('#pAvatarSlot');
     if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
   $('#pName').addEventListener('input', () => {
+
     const h = $('#pHeadName');
     if (h) h.textContent = $('#pName').value.trim() || prof.name;
   });
@@ -5242,3 +5519,446 @@ async function chatThread(peerPub, seq) {
   }, 4000);
 }
 VIEWS.chat = viewChat;
+
+/* ================= active-test guard: outermost navigation wrap =================
+   Wraps the final go() (after the maintenance/chat/exam-session
+   wrappers) so a navigation attempt during a running session prompts
+   before anything changes. Confirming cancels the session first,
+   then runs the original navigation; staying leaves the session and
+   its timers completely untouched. */
+(function () {
+  const goBeforeGuard = go;
+  go = function (view, arg) {
+    if (activeTest) { showExamGuard(() => goBeforeGuard(view, arg)); return; }
+    return goBeforeGuard(view, arg);
+  };
+  window.go = go;
+  /* Accepting a challenge invite mid-test is a navigation attempt too:
+     prompt before joining anything. Declining stays allowed. */
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#inviteAccept');
+    if (!b || !activeTest || b.dataset.guardOk) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showExamGuard(() => { b.dataset.guardOk = '1'; b.click(); });
+  }, true);
+})();
+
+
+/* ================= v20261213n: challenge channel + honors + certificate =================
+   Channel: default https://t.me/Vs_Ta1 (@Vs_Ta1), developer-panel/env
+   override server-side. NO betting/entry-fee points. Certificate is
+   drawn client-side on canvas (approved honors design) with Cairo/
+   Amiri (Google Fonts) so Arabic shaping/RTL is the browser's own. */
+const DEFAULT_CHANNEL_LINK = 'https://t.me/Vs_Ta1';
+function openChannelLink(link) {
+  const url = link || store.get('challengeChannelLink', '') || DEFAULT_CHANNEL_LINK;
+  try { if (tg && tg.openTelegramLink) return tg.openTelegramLink(url); } catch {}
+  window.open(url, '_blank', 'noopener');
+}
+function channelJoinHTML(link) {
+  if (!link) return '';
+  return '<div class="panel channel-join"><span>⚔️ <b>قناة التحديات</b><br>' +
+    '<span class="muted">كل تحدي مباشر بينزل عليها، وتقدر تتفرج على المباريات وتشوف تكريم اليوم.</span></span>' +
+    '<button class="btn cyan small" type="button" data-join-channel="' + esc(link) + '">انضم للقناة</button></div>';
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-join-channel]');
+  if (b) openChannelLink(b.dataset.joinChannel);
+});
+
+/* dismissible join prompt, remembered per link */
+(function channelBanner() {
+  let tries = 0;
+  const attempt = async () => {
+    if (document.getElementById('channelBanner')) return;
+    let link = '';
+    try {
+      const h = await api('/api/health');
+      link = h.challengeChannelLink || '';
+      if (link) store.set('challengeChannelLink', link);
+    } catch {}
+    if (!link) return;
+    if (store.get('channelBannerDismissed', '') === link) return;
+    if (activeTest && ++tries < 24) return setTimeout(attempt, 5000);
+    if (activeTest) return;
+    const banner = document.createElement('div');
+    banner.id = 'channelBanner';
+    banner.className = 'invite-banner channel-banner';
+    banner.innerHTML = '<span>⚔️ <b>قناة التحديات</b> — تابع المباريات المباشرة وتكريم اليوم أول بأول</span>' +
+      '<button class="btn small" id="channelJoinBtn">انضم</button>' +
+      '<button class="btn ghost small" id="channelDismissBtn" aria-label="إخفاء">✕</button>';
+    document.body.appendChild(banner);
+    banner.querySelector('#channelJoinBtn').onclick = () => {
+      store.set('channelBannerDismissed', link);
+      banner.remove();
+      openChannelLink(link);
+    };
+    banner.querySelector('#channelDismissBtn').onclick = () => {
+      store.set('channelBannerDismissed', link);
+      banner.remove();
+    };
+  };
+  setTimeout(attempt, 1500);
+})();
+
+/* ---- daily honors panel (leaderboard / لوحة الشرف) ---- */
+async function loadHonorsPanel() {
+  const slot = document.getElementById('honorsSlot');
+  if (!slot) return;
+  let d;
+  try { d = await api('/api/honors/today'); } catch { return; }
+  if (!document.getElementById('honorsSlot')) return;
+  const card = (label, iconTxt, p, stats) => p
+    ? '<div class="honor-card"><span class="honor-ic">' + iconTxt + '</span>' +
+      avatarHTML(p.photo, p.name, 'avatar-md') +
+      '<span class="player-info"><b>' + esc(label) + ': ' + esc(p.name) + '</b>' +
+      '<span class="muted">' + esc(stats) + '</span></span></div>'
+    : '';
+  const mine = d.me && (d.me.isChampion || d.me.isStar);
+  slot.innerHTML = '<div class="panel honors-panel"><h3 class="admin-h">🌟 تكريم اليوم</h3>' +
+    (d.champion
+      ? card('بطل التحديات', '🏆', d.champion,
+          'كسب ' + fmt(d.champion.wins) + ' مباراة النهارده من ' + fmt(d.champion.matches) +
+          ' — ' + fmt(d.champion.points) + ' نقطة') +
+        card('نجم الأبطال', '🎓', d.star,
+          'نسبة فوزه ' + fmt(d.star.winRate) + '٪ في ' + fmt(d.star.matches) +
+          ' مباراة — ' + fmt(d.star.score) + ' إجابة صحيحة')
+      : '<p class="muted">لسه مفيش مباريات تحديات خلصت النهارده — العب تحدي وكن أول بطل في تكريم اليوم.</p>') +
+    '<div class="row" style="margin-top:10px">' +
+    (mine ? '<button class="btn cyan small" id="honorsCert" type="button">شهادتي 🏅</button>' : '') +
+    '<button class="btn ghost small" data-go="duel" type="button">افتح التحديات ⚔️</button></div>' +
+    channelJoinHTML(d.channel && d.channel.inviteLink) + '</div>';
+  const cb = document.getElementById('honorsCert');
+  if (cb) cb.onclick = async () => { cb.disabled = true;
+    try { await makeMyCertificate(d); } catch (e) { alert(e.message); } cb.disabled = false; };
+}
+
+/* ---- certificate (canvas over the gold/navy template) ---- */
+const CERT_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو',
+  'أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function certDateText(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return String(iso || '');
+  return (+m[3]) + ' ' + CERT_MONTHS[(+m[2]) - 1] + ' ' + m[1];
+}
+/* Strip pictographs/emoji + control chars so canvas text never renders
+   tofu boxes (name/title may carry emoji from Telegram profiles). */
+function certCleanText(v, max) {
+  return String(v || '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}]/gu, '')
+    .replace(/\s+/g, ' ').trim().slice(0, max || 120);
+}
+async function renderCertificate(cert) {
+  /* Approved honors design (certificate-honors.jpg, 1600x1131), drawn
+     fully on canvas: navy + strong cyan glow top-left / gold glow
+     bottom-right, double gold frame + corner dots, QBank header,
+     «شهادة تكريم اليوم» in Amiri, wide gold title pill, decorated
+     student name, grant line, cyan achievement line, gold cheer line,
+     date on a line bottom-left, سيف signature bottom-right.
+     Variants: champion «بطل التحديات» shows points earned today;
+     star «نجم الأبطال» shows today's correct-answers count instead.
+     Ornaments are drawn paths (no emoji/tofu glyphs); every text is
+     fit/wrapped inside the frame. */
+  cert = cert || {};
+  try {
+    /* pass Arabic sample text: without it fonts.load only fetches the
+       latin subset and canvas Arabic falls back to Cairo (Amiri is not
+       used anywhere in the DOM, so nothing else triggers its subset) */
+    await Promise.all([
+      document.fonts.load('800 64px Cairo', 'بطل التحديات'),
+      document.fonts.load('600 38px Cairo', 'تُمنح هذه الشهادة'),
+      document.fonts.load('700 92px Amiri', 'شهادة تكريم اليوم'),
+      document.fonts.load('700 74px Amiri', 'أحمد محمد علي سيف'),
+    ]);
+  } catch {}
+  const W = 1600, H = 1131;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const AR = '"Cairo","IBM Plex Sans Arabic",sans-serif';
+  const AM = '"Amiri","Cairo",serif';
+  const GOLD = '#f0b23e', GOLD_L = '#f7cf7d', CYAN = '#2dd4ee',
+    CREAM = '#f7e7bd', INK = '#f2f5ff';
+  const title = certCleanText(cert.title || cert.rank || 'المركز الأول', 60) || 'المركز الأول';
+  const variant = cert.variant === 'champion' || cert.variant === 'star'
+    ? cert.variant
+    : title === 'بطل التحديات' ? 'champion'
+    : title === 'نجم الأبطال' ? 'star' : '';
+  const num = (v) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  const correct = num(cert.correct !== undefined ? cert.correct
+    : cert.correctAnswers !== undefined ? cert.correctAnswers : cert.score);
+  const points = num(cert.points !== undefined ? cert.points : correct * 10);
+  /* navy background + strong cyan/gold glows, clipped inside the frame */
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0a1734'); bg.addColorStop(0.55, '#071026');
+  bg.addColorStop(1, '#0a1430');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const rr = (x, y, w, h, r) => { ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
+  ctx.save(); rr(36, 36, W - 72, H - 72, 26); ctx.clip();
+  const glow = (x, y, r, stops) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    for (const [at, color] of stops) g.addColorStop(at, color);
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  glow(228, 192, 565, [[0, 'rgba(45,212,238,.72)'], [0.35, 'rgba(23,150,190,.50)'],
+    [0.7, 'rgba(14,90,140,.20)'], [1, 'rgba(0,0,0,0)']]);
+  glow(1435, 985, 520, [[0, 'rgba(240,178,62,.82)'], [0.35, 'rgba(205,140,35,.50)'],
+    [0.7, 'rgba(150,100,25,.20)'], [1, 'rgba(0,0,0,0)']]);
+  ctx.restore();
+  /* double gold frame + corner dots */
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
+  rr(36, 36, W - 72, H - 72, 26); ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(240,178,62,.75)';
+  rr(52, 52, W - 104, H - 104, 19); ctx.stroke();
+  for (const [cx, cy] of [[92, 92], [W - 92, 92], [92, H - 92], [W - 92, H - 92]]) {
+    ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = GOLD; ctx.fill();
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.direction = 'rtl';
+  const fit = (text, weight, family, startPx, maxW) => {
+    let px = startPx;
+    while (px > 18) {
+      ctx.font = weight + ' ' + px + 'px ' + family;
+      if (ctx.measureText(text).width <= maxW) break;
+      px -= 3;
+    }
+    return px;
+  };
+  const wrapFit = (text, weight, family, startPx, maxW, maxLines) => {
+    let px = startPx, lines = [text];
+    while (px > 18) {
+      ctx.font = weight + ' ' + px + 'px ' + family;
+      lines = []; let line = '';
+      for (const word of String(text).split(/\s+/)) {
+        const trial = line ? line + ' ' + word : word;
+        if (ctx.measureText(trial).width > maxW && line) { lines.push(line); line = word; }
+        else line = trial;
+      }
+      if (line) lines.push(line);
+      if (lines.length <= maxLines) break;
+      px -= 3;
+    }
+    return lines.slice(0, maxLines);
+  };
+  /* header */
+  ctx.direction = 'ltr';
+  ctx.font = '800 64px ' + AR; ctx.fillStyle = CYAN;
+  ctx.fillText('QBank', W / 2, 122);
+  ctx.direction = 'rtl';
+  ctx.font = '600 34px ' + AR; ctx.fillStyle = '#35c4e8';
+  ctx.fillText('تالتة ثانوي 2027 - عام وأزهر', W / 2, 184);
+  const heading = certCleanText(cert.heading, 60) ||
+    (variant ? 'شهادة تكريم اليوم' : 'شهادة تقدير وتفوق');
+  fit(heading, '700', AM, 92, W * 0.72);
+  ctx.fillStyle = '#f5b93f';
+  ctx.fillText(heading, W / 2, 272);
+  /* divider with center dot */
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(W * 0.315, 328); ctx.lineTo(W * 0.685, 328); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, 328, 8, 0, Math.PI * 2);
+  ctx.fillStyle = GOLD; ctx.fill();
+  /* wide gold title pill (approved design: fixed wide ribbon) */
+  fit(title, '800', AR, 42, W * 0.50);
+  const pillW = Math.min(W * 0.62,
+    Math.max(510, ctx.measureText(title).width + 130));
+  const pillG = ctx.createLinearGradient(W / 2 - pillW / 2, 0, W / 2 + pillW / 2, 0);
+  pillG.addColorStop(0, '#e8a51f'); pillG.addColorStop(0.5, '#f7c65c');
+  pillG.addColorStop(1, '#e8a51f');
+  ctx.fillStyle = pillG;
+  rr(W / 2 - pillW / 2, 352, pillW, 66, 33); ctx.fill();
+  fit(title, '800', AR, 42, pillW - 80);
+  ctx.fillStyle = '#2a1e04';
+  ctx.fillText(title, W / 2, 389);
+  /* decorated student name (Amiri, cream) */
+  const name = certCleanText(cert.name || 'طالب', 60) || 'طالب';
+  fit(name, '700', AM, 74, W * 0.62);
+  const nameW = ctx.measureText(name).width;
+  ctx.fillStyle = CREAM;
+  ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  ctx.fillText(name, W / 2, 532);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  const ornament = (cx, cy) => {
+    ctx.strokeStyle = GOLD_L; ctx.lineWidth = 2.5;
+    for (const rot of [0, Math.PI / 4]) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+      ctx.strokeRect(-19, -19, 38, 38); ctx.restore();
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.strokeStyle = GOLD_L; ctx.stroke();
+  };
+  ornament(Math.max(120, W / 2 - nameW / 2 - 74), 532);
+  ornament(Math.min(W - 120, W / 2 + nameW / 2 + 74), 532);
+  /* grant / achievement / cheer lines */
+  let grantLine, highlightLine, cheerLine;
+  if (variant === 'champion') {
+    grantLine = 'تُمنح هذه الشهادة بكل فخر واعتزاز لبطل تحديات اليوم';
+    highlightLine = 'كسب ' + points + ' نقطة من التحديات النهارده';
+    cheerLine = 'عاش يا بطل، كمل كده';
+  } else if (variant === 'star') {
+    grantLine = 'تُمنح هذه الشهادة بكل فخر واعتزاز لنجم أبطال اليوم';
+    highlightLine = 'جاوب ' + correct + ' إجابة صحيحة في تحديات النهارده';
+    cheerLine = 'عاش يا بطل، كمل كده';
+  } else {
+    grantLine = certCleanText(cert.grantText, 140) ||
+      'تُمنح هذه الشهادة بكل فخر واعتزاز لتفوق الطالب في:';
+    const subject = certCleanText(cert.subject, 60);
+    const lesson = certCleanText(cert.lesson, 80);
+    highlightLine = certCleanText(cert.highlightText, 160) || (subject
+      ? (subject.includes('تحديات') ? subject : 'المادة: ' + subject) +
+        (lesson ? ' - الدرس: ' + lesson : '')
+      : 'تحديات QBank المباشرة');
+    cheerLine = certCleanText(cert.cheerText || cert.scoreText || cert.statsText, 180);
+  }
+  fit(grantLine, '600', AR, 38, W * 0.86);
+  ctx.fillStyle = INK;
+  ctx.fillText(grantLine, W / 2, 648);
+  fit(highlightLine, '800', AR, 44, W * 0.86);
+  ctx.fillStyle = '#7dd7f5';
+  ctx.fillText(highlightLine, W / 2, 724);
+  if (cheerLine) {
+    const lines = wrapFit(cheerLine, variant ? '700' : '800', AR,
+      variant ? 38 : 40, W * 0.84, 2);
+    ctx.fillStyle = GOLD;
+    lines.forEach((line, i) =>
+      ctx.fillText(line, W / 2, lines.length > 1 ? 782 + i * 52 : 794));
+  }
+  /* date bottom-left on its line */
+  const dateText = 'التاريخ: ' + certCleanText(certDateText(cert.date), 40);
+  fit(dateText, '600', AR, 34, 340);
+  ctx.fillStyle = INK;
+  ctx.fillText(dateText, 292, 966);
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(122, 1002); ctx.lineTo(462, 1002); ctx.stroke();
+  /* سيف signature bottom-right */
+  ctx.font = '700 64px ' + AM; ctx.fillStyle = GOLD_L;
+  ctx.fillText('سيف', 1312, 950);
+  ctx.beginPath(); ctx.moveTo(1122, 1002); ctx.lineTo(1502, 1002); ctx.stroke();
+  ctx.font = '600 30px ' + AR; ctx.fillStyle = CREAM;
+  ctx.fillText('إدارة المنصة', 1312, 1042);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(b => b ? resolve(b) : reject(new Error('تعذر إنشاء صورة الشهادة')), 'image/jpeg', 0.92));
+}
+async function showCertificateModal(cert) {
+  const blob = await renderCertificate(cert);
+  const url = URL.createObjectURL(blob);
+  const old = document.getElementById('certOverlay');
+  if (old) old.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'certOverlay';
+  overlay.className = 'cert-overlay';
+  overlay.innerHTML = '<div class="cert-sheet">' +
+    '<h3 class="admin-h">🏅 شهادة التكريم</h3>' +
+    '<img class="cert-img" alt="شهادة تكريم ' + esc(cert.name || '') + '" src="' + url + '">' +
+    '<div class="row" style="margin-top:12px">' +
+    '<button class="btn cyan small" id="certDownload" type="button">تنزيل الصورة ⬇️</button>' +
+    '<button class="btn small" id="certShare" type="button">مشاركة 📤</button>' +
+    '<button class="btn ghost small" id="certClose" type="button">إغلاق</button></div>' +
+    '<p class="muted" id="certMsg" style="margin-top:8px"></p></div>';
+  document.body.appendChild(overlay);
+  const close = () => { overlay.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  overlay.querySelector('#certClose').onclick = close;
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = url; a.download = 'qbank-certificate.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  overlay.querySelector('#certDownload').onclick = download;
+  overlay.querySelector('#certShare').onclick = async () => {
+    const msg = overlay.querySelector('#certMsg');
+    const file = new File([blob], 'qbank-certificate.jpg', { type: 'image/jpeg' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file],
+          title: 'شهادة تكريم QBank',
+          text: '🏅 ' + (cert.title || 'شهادة تكريم') + ' — ' + (cert.name || '') + ' في منصة QBank' });
+        return;
+      }
+      throw new Error('no-file-share');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      /* Telegram share links cannot attach an image: download it, then
+         open the share sheet with the text so the student sends the
+         downloaded picture from their gallery. */
+      download();
+      if (msg) msg.textContent = 'نزّلنا صورة الشهادة على جهازك — ابعتها من معرضك، وهنفتحلك مشاركة تيليجرام بالنص.';
+      const shareUrl = 'https://t.me/share/url?url=' +
+        encodeURIComponent(store.get('challengeChannelLink', '') || DEFAULT_CHANNEL_LINK) +
+        '&text=' + encodeURIComponent('🏅 ' + (cert.title || 'شهادة تكريم') + ' — ' +
+          (cert.name || '') + ' في منصة QBank ⚔️');
+      try { if (tg && tg.openTelegramLink) tg.openTelegramLink(shareUrl);
+        else window.open(shareUrl, '_blank', 'noopener'); } catch {}
+    }
+  };
+  return blob;
+}
+async function makeMyCertificate(honors) {
+  let d = honors;
+  if (!d) { try { d = await api('/api/honors/today'); } catch {} }
+  const name = (profileCache && profileCache.name) || me.name || 'طالب';
+  let cert = { name, title: 'طالب متفوق في QBank', subject: 'تحديات QBank المباشرة',
+    statsText: 'من أبطال منصة العمالقة التعليمية — تالتة ثانوي 2027، عام وأزهر',
+    date: (d && d.day) || new Date().toISOString().slice(0, 10) };
+  /* honors variants use the real /api/honors/today numbers: champion
+     shows points (today's correct x10, server-computed), star shows
+     today's correct-answers count */
+  if (d && d.me && d.me.isChampion && d.champion)
+    cert = { name: d.champion.name, title: 'بطل التحديات', variant: 'champion',
+      points: d.champion.points, correct: d.champion.correct, date: d.day };
+  else if (d && d.me && d.me.isStar && d.star)
+    cert = { name: d.star.name, title: 'نجم الأبطال', variant: 'star',
+      correct: d.star.correct, points: d.star.points, date: d.day };
+  else if (d && d.me && d.me.today)
+    cert.statsText = 'لعب ' + d.me.today.matches + ' مباراة تحديات النهارده وكسب ' +
+      d.me.today.wins + ' — مجموع إجاباته الصحيحة ' + d.me.today.score;
+  return showCertificateModal(cert);
+}
+
+/* ---- developer panel: challenge channel config + honors ---- */
+function adminChannelHTML(d) {
+  const c = d.challengeChannel || {};
+  const h = d.honors || {};
+  const src = (v) => v === 'admin' ? 'من اللوحة' : v === 'env' ? 'من إعدادات الخادم (env)' : 'الافتراضي';
+  return '<div class="panel"><h3 class="admin-h">⚔️ قناة التحديات وتكريم اليوم</h3>' +
+    '<p class="muted">الخطوات: اعمل قناة تيليجرام، ضيف <b dir="ltr">@QuestionBank_1bot</b> أدمن فيها ' +
+    '(صلاحية نشر الرسائل)، وبعدين الصق معرف القناة ورابط الدعوة هنا. الافتراضي الحالي ' +
+    '<b dir="ltr">@Vs_Ta1</b> — <span dir="ltr">https://t.me/Vs_Ta1</span>. ' +
+    'كل تحدي مباشر بيتنشر عليها بزر «خش اتفرج»، والنتيجة بعد ما يخلص، و«تكريم اليوم» بيتنشر تلقائياً ' +
+    'الساعة 11:55 بالليل بتوقيت القاهرة. من غير رسوم دخول ولا مراهنة على نقط.</p>' +
+    '<div class="kv"><span>القناة الحالية</span><b dir="ltr">' + esc(c.id || '@Vs_Ta1') + '</b></div>' +
+    '<div class="kv"><span>مصدر المعرف / الرابط</span><b>' + src(c.idSource) + ' / ' + src(c.linkSource) + '</b></div>' +
+    '<div class="kv"><span>النشر على القناة</span><b>' + (c.postingReady
+      ? 'جاهز — اتأكد بس إن البوت أدمن في القناة'
+      : !c.botToken ? 'مش جاهز: BOT_TOKEN مش متعين على السيرفر'
+      : !c.enabled ? 'مقفول من اللوحة' : 'مش جاهز') + '</b></div>' +
+    '<div class="kv"><span>آخر تكريم يوم اتنشر</span><b>' +
+    esc(c.lastHonorsDay || 'لسه مفيش') + '</b></div>' +
+    '<div class="kv"><span>تكريم النهارده</span><b>' + (h.champion
+      ? '🏆 ' + esc(h.champion.name) + ' (' + fmt(h.champion.wins) + ' فوز) • 🎓 ' +
+        esc(h.star ? h.star.name : '—') + ' (' + fmt(h.star ? h.star.winRate : 0) + '٪)'
+      : 'لسه مفيش مباريات خلصت النهارده') + '</b></div>' +
+    '<label class="f">معرف القناة (@اسم_القناة أو -100…)</label>' +
+    '<input class="in" id="aChId" dir="ltr" maxlength="64" value="' + esc(c.id || '') +
+    '" placeholder="@Vs_Ta1">' +
+    '<label class="f">رابط دعوة القناة للطلاب</label>' +
+    '<input class="in" id="aChLink" dir="ltr" maxlength="200" value="' + esc(c.inviteLink || '') +
+    '" placeholder="https://t.me/Vs_Ta1">' +
+    '<div class="switch-row"><span>تفعيل قناة التحديات (نشر + دعوة الانضمام جوه المنصة)</span>' +
+    '<input type="checkbox" id="aChEnabled"' + (c.enabled !== false ? ' checked' : '') + '></div>' +
+    '<p class="muted" style="margin-top:6px">سيب الحقول فاضية واحفظ عشان ترجع للافتراضي أو قيمة الخادم (env).</p>' +
+    '<div class="row" style="margin-top:10px">' +
+    '<button class="btn cyan small" id="aChSave" type="button">حفظ إعدادات القناة</button>' +
+    '<button class="btn small" id="aChHonorsPost" type="button">انشر تكريم اليوم دلوقتي 🌟</button>' +
+    '</div></div>';
+}
