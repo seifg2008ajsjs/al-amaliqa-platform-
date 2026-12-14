@@ -442,8 +442,103 @@ function quizDisplay(q) {
   return q;
 }
 
-document.addEventListener('click', (e) => { const im = e.target.closest && e.target.closest('img.qfig');
-  if (im) im.classList.toggle('zoom'); }); /* tap figure to enlarge (quiz/review/challenge) */
+/* Image zoom viewer: tap any question/diagram image -> fullscreen,
+   pinch to zoom, drag to pan, double-tap toggles zoom, buttons + close.
+   Sits BELOW the protection/exam shields (z 9999/10000) so anti-cheat
+   still hides it on focus loss / PrintScreen during a custom exam. */
+function openImageZoom(src, alt) {
+  document.querySelectorAll('.img-zoom').forEach(el => el.remove());
+  const el = document.createElement('div');
+  el.className = 'img-zoom';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'تكبير الصورة');
+  el.innerHTML = '<div class="img-zoom-bar"><span>قرّب بإصبعين أو دوس مرتين</span>' +
+    '<button type="button" data-z="out" aria-label="تصغير">−</button>' +
+    '<button type="button" data-z="reset" aria-label="الحجم الأصلي">⟲</button>' +
+    '<button type="button" data-z="in" aria-label="تكبير">+</button>' +
+    '<button type="button" data-z="close" aria-label="إغلاق">✕ إغلاق</button></div>' +
+    '<div class="img-zoom-stage"><img draggable="false" alt=""></div>';
+  const stage = el.querySelector('.img-zoom-stage');
+  const img = el.querySelector('img');
+  img.src = src; img.alt = alt || 'صورة مكبرة';
+  document.body.appendChild(el);
+  let scale = 1, tx = 0, ty = 0;
+  const clamp = () => {
+    scale = Math.min(6, Math.max(1, scale));
+    const mx = Math.max(0, (img.clientWidth * scale - stage.clientWidth) / 2);
+    const my = Math.max(0, (img.clientHeight * scale - stage.clientHeight) / 2);
+    tx = Math.min(mx, Math.max(-mx, tx));
+    ty = Math.min(my, Math.max(-my, ty));
+    if (scale === 1) { tx = 0; ty = 0; }
+  };
+  const apply = () => { clamp();
+    img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')'; };
+  const zoomAt = (next, cx, cy) => {
+    const r = stage.getBoundingClientRect();
+    const px = (cx == null ? r.left + r.width / 2 : cx) - r.left - r.width / 2;
+    const py = (cy == null ? r.top + r.height / 2 : cy) - r.top - r.height / 2;
+    const ns = Math.min(6, Math.max(1, next));
+    tx = px - (px - tx) * (ns / scale);
+    ty = py - (py - ty) * (ns / scale);
+    scale = ns; apply();
+  };
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  el.querySelectorAll('[data-z]').forEach(b => b.onclick = () => {
+    if (b.dataset.z === 'close') close();
+    else if (b.dataset.z === 'in') zoomAt(scale * 1.4);
+    else if (b.dataset.z === 'out') zoomAt(scale / 1.4);
+    else { scale = 1; tx = 0; ty = 0; apply(); }
+  });
+  const pointers = new Map();
+  let pinchDist = 0, pinchScale = 1, lastTap = 0, moved = 0, lastX = 0, lastY = 0;
+  stage.addEventListener('pointerdown', (e) => {
+    try { stage.setPointerCapture(e.pointerId); } catch {}
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = 0; lastX = e.clientX; lastY = e.clientY;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y); pinchScale = scale;
+    }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchDist > 0) zoomAt(pinchScale * d / pinchDist, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      moved = 99;
+    } else if (pointers.size === 1) {
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (scale > 1) { tx += dx; ty += dy; apply(); }
+      lastX = e.clientX; lastY = e.clientY;
+    }
+  });
+  const endPointer = (e) => {
+    const wasSingle = pointers.size === 1 && pointers.has(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchDist = 0;
+    if (wasSingle && moved < 12) {
+      const now = Date.now();
+      if (now - lastTap < 350) { lastTap = 0; zoomAt(scale > 1.05 ? 1 : 2.5, e.clientX, e.clientY); }
+      else lastTap = now;
+    }
+  };
+  stage.addEventListener('pointerup', endPointer);
+  stage.addEventListener('pointercancel', endPointer);
+  stage.addEventListener('wheel', (e) => { e.preventDefault();
+    zoomAt(scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); }, { passive: false });
+  stage.addEventListener('dblclick', (e) => e.preventDefault());
+  img.onload = apply; apply();
+}
+document.addEventListener('click', (e) => {
+  const im = e.target.closest && e.target.closest(
+    'img.qfig, img.ce-qimage, .viewer .stage img, .adhkar-stage img, img.cert-img');
+  if (im && im.src) { e.preventDefault(); openImageZoom(im.currentSrc || im.src, im.alt); }
+});
 function reviewCard(q, mine, opts) {
   if (opts && opts.roundNumbers) q = quizDisplay(q);
   opts = opts || {};
@@ -6124,7 +6219,7 @@ function openCropEditor(source, kind) {
     let drag = null;
     stage.addEventListener('pointerdown', (e) => {
       drag = { px: e.clientX, py: e.clientY, x, y };
-      try { stage.setPointerCapture(e.pointerId); } catch {}
+      try { try { stage.setPointerCapture(e.pointerId); } catch {} } catch {}
       e.preventDefault();
     });
     stage.addEventListener('pointermove', (e) => {
