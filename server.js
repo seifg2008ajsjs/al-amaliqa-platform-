@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214ag-img-zoom';
+const VERSION = 'qbank-altare-20261214ai-online-list';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -545,7 +545,7 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], appLoginCodes: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], appLoginCodes: {}, appLoginGuard: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
@@ -556,6 +556,7 @@ try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime 
   postReports: Array.isArray(r.postReports) ? r.postReports : [],
   pointTransactions: Array.isArray(r.pointTransactions) ? r.pointTransactions : [],
   appLoginCodes: (r.appLoginCodes && typeof r.appLoginCodes === 'object' && !Array.isArray(r.appLoginCodes)) ? r.appLoginCodes : {},
+  appLoginGuard: (r.appLoginGuard && typeof r.appLoginGuard === 'object' && !Array.isArray(r.appLoginGuard)) ? r.appLoginGuard : {},
   customExams: (r.customExams && typeof r.customExams === 'object' && !Array.isArray(r.customExams)) ? r.customExams : { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} },
   settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
 if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
@@ -1129,7 +1130,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
     firstSeen:now, lastSeen:now, logins:0, exams:0, points:0, pomoPoints:0, studyMinutes:0, cycles:0,
     streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
     bio:'', branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
-    displayName:'', tgName:'', friendCode:'', friends:[], following:[], missionClaims:{}, pomoDays:{}, notifyBot:true, acceptMessages:false, blockedPubs:[], sectionGrants:{}, onboardingSeenVersion:0, onboardingSeenAt:0,
+    displayName:'', tgName:'', friendCode:'', friends:[], following:[], missionClaims:{}, pomoDays:{}, notifyBot:true, acceptMessages:false, showOnline:false, blockedPubs:[], sectionGrants:{}, onboardingSeenVersion:0, onboardingSeenAt:0,
     verified:!!verified, banned:false };
   if (u.bio === undefined) u.bio = '';
   if (u.branch === undefined) u.branch = '';
@@ -1145,6 +1146,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
   ensureFriendFields(u);
   if (u.notifyBot === undefined) u.notifyBot = true;
   if (u.acceptMessages === undefined) u.acceptMessages = false; /* opt-in chat: OFF by default */
+  if (u.showOnline === undefined) u.showOnline = false; /* opt-in online visibility: OFF by default */
   if (!Array.isArray(u.blockedPubs)) u.blockedPubs = [];
   if (!u.sectionGrants || typeof u.sectionGrants !== 'object' || Array.isArray(u.sectionGrants)) u.sectionGrants = {};
   { const seen = parseInt(u.onboardingSeenVersion, 10);
@@ -1314,14 +1316,41 @@ function issueSession(u) {
 function sessionUser(req) {
   const tok = String(req.headers['x-qbank-session'] || '');
   const parts = tok.split('.');
-  if (parts.length !== 3) return null;
-  const [pubId, exp, sig] = parts;
+  if (parts.length !== 3 && parts.length !== 4) return null;
+  const [pubId, exp] = parts;
+  const sig = parts[parts.length - 1];
   if (!/^p[\w-]{8,24}$/.test(pubId) || !(+exp > Date.now())) return null;
+  const payload = parts.slice(0, -1).join('.');
   const expect = crypto.createHmac('sha256', SESSION_SECRET)
-    .update(pubId + '.' + exp).digest('base64url');
+    .update(payload).digest('base64url');
   const a = Buffer.from(sig), b = Buffer.from(expect);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  return Object.values(runtime.users).find(u => u.pubId === pubId) || null;
+  const u = Object.values(runtime.users).find(x => x.pubId === pubId) || null;
+  if (!u) return null;
+  if (parts.length === 4) {
+    /* app-login session: bound to the device that verified the code and
+       revocable via u.appSessionEpoch (logout bumps it). A stolen token
+       alone, without the device id header, is useless. */
+    const [epoch, devHash] = String(parts[2]).split('~');
+    if ((parseInt(epoch, 10) || 0) !== (parseInt(u.appSessionEpoch, 10) || 0)) return null;
+    const dev = String(req.headers['x-qbank-device'] || '');
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(dev)) return null;
+    const want = crypto.createHmac('sha256', SESSION_SECRET)
+      .update('app-device:' + dev).digest('base64url').slice(0, 22);
+    const da = Buffer.from(devHash || ''), db = Buffer.from(want);
+    if (da.length !== db.length || !crypto.timingSafeEqual(da, db)) return null;
+  }
+  return u;
+}
+function issueAppSession(u, deviceId) {
+  ensurePub(u);
+  const exp = Date.now() + 7 * 24 * 3600 * 1000;
+  const devHash = crypto.createHmac('sha256', SESSION_SECRET)
+    .update('app-device:' + deviceId).digest('base64url').slice(0, 22);
+  const payload = u.pubId + '.' + exp + '.' +
+    (parseInt(u.appSessionEpoch, 10) || 0) + '~' + devHash;
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return payload + '.' + sig;
 }
 
 /* ---------- PWA app login (outside Telegram, code sent by the bot) ----------
@@ -1344,6 +1373,25 @@ function pruneAppLoginCodes() {
   for (const [k, v] of Object.entries(runtime.appLoginCodes || {}))
     if (!v || +v.expiresAt <= now) delete runtime.appLoginCodes[k];
 }
+/* Per-account brute-force guard, persisted across restarts/deploys:
+   max 3 codes issued per hour, 10 failed verifies => 30-minute lock.
+   (Per-IP rate limits and the 60s resend cooldown apply on top.) */
+function appLoginGuardFor(userId) {
+  if (!runtime.appLoginGuard || typeof runtime.appLoginGuard !== 'object')
+    runtime.appLoginGuard = {};
+  const now = Date.now();
+  let g = runtime.appLoginGuard[userId];
+  if (!g || typeof g !== 'object') g = runtime.appLoginGuard[userId] = {};
+  g.requests = (Array.isArray(g.requests) ? g.requests : [])
+    .filter(t => now - (+t || 0) < 3600000);
+  if (+g.lockedUntil && +g.lockedUntil <= now) { g.lockedUntil = 0; g.fails = 0; }
+  g.fails = Math.max(0, parseInt(g.fails, 10) || 0);
+  return g;
+}
+const appLoginLocked = (userId) => {
+  const g = runtime.appLoginGuard && runtime.appLoginGuard[userId];
+  return !!(g && +g.lockedUntil > Date.now());
+};
 const CH_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function newChallengeCode() {
   let code;
@@ -1724,7 +1772,7 @@ function onlinePlayers(meUser, now) {
       room.players.forEach(p => waiting.add(p.id));
   }
   return Object.values(runtime.users)
-    .filter(u => u.lastSeen > now - 75000 && !runtime.bans[u.id] && (!meUser || u.id !== meUser.id))
+    .filter(u => u.showOnline === true && u.lastSeen > now - 75000 && !runtime.bans[u.id] && (!meUser || u.id !== meUser.id))
     .sort((a, b) => (busy.has(a.id) - busy.has(b.id)) || (b.lastSeen - a.lastSeen))
     .slice(0, 50)
     .map(u => ({ pubId: ensurePub(u).pubId, name: u.displayName || u.name || 'طالب',
@@ -2015,7 +2063,7 @@ function publicProfileView(u, meUser, now) {
   return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
     photo: publicPhoto(u), cover: publicCover(u),
     bio: u.bio || '', branch: u.branch || '', track: u.track || '',
-    title: u.activeTitle || '', online: u.lastSeen > (now || Date.now()) - 75000,
+    title: u.activeTitle || '', online: (isMe || u.showOnline === true) && u.lastSeen > (now || Date.now()) - 75000,
     acceptMessages: u.acceptMessages === true,
     isMe, isFriend: !isMe && areFriends(meUser, u),
     blockedByMe: !!(meUser && !isMe &&
@@ -3740,57 +3788,87 @@ async function api(req, res, url) {
 
 
 
-  /* PWA login outside Telegram: code delivered by the bot to the student */
+  /* PWA login outside Telegram: code delivered by the bot to the student.
+     Anti-enumeration: request ALWAYS answers the same generic 200 (even
+     when the account does not exist, is banned, never started the bot, or
+     Telegram refuses delivery) with a minimum response time, so neither
+     the body nor timing reveals whether the account exists. */
   if (req.method === 'POST' && url.pathname === '/api/app-login/request') {
     if (rateLimited(req, res, 'app-login-request', 5)) return;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-    if (!process.env.BOT_TOKEN)
-      return json(res, 503, { error: 'تسجيل الدخول بالكود محتاج ربط البوت على السيرفر الأول' });
+    const t0 = Date.now();
+    const generic = { ok: true, message: 'لو الحساب موجود وبدأت البوت قبل كده، هيوصلك كود دخول في تيليجرام خلال ثواني — افتح البوت وخد الكود' };
+    const done = async () => {
+      const wait = 800 - (Date.now() - t0);
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      return json(res, 200, generic);
+    };
+    if (!process.env.BOT_TOKEN) return done();
     const u = appLoginUser(body.identifier);
-    const generic = { ok: true, message: 'لو الحساب موجود وبدأت البوت قبل كده، هيوصلك كود دخول في تيليجرام خلال ثواني' };
-    if (!u || runtime.bans[u.id] || !/^\d+$/.test(String(u.id))) return json(res, 200, generic);
+    if (!u || runtime.bans[u.id] || !/^\d+$/.test(String(u.id))) return done();
+    if (rateLimited(req, res, 'app-login-request-acct', 5, 'acct:' + u.id)) return;
     pruneAppLoginCodes();
+    const guard = appLoginGuardFor(u.id);
     const prev = runtime.appLoginCodes[u.id];
-    if (prev && Date.now() - (+prev.sentAt || 0) < 60000) return json(res, 200, generic);
+    if (appLoginLocked(u.id)) return done();
+    if (prev && Date.now() - (+prev.sentAt || 0) < 60000) return done();
+    if (guard.requests.length >= 3) return done(); /* max 3 codes/hour/account */
     const code = String(crypto.randomInt(100000, 1000000));
     runtime.appLoginCodes[u.id] = { hash: appCodeHash(u.id, code),
       expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0, sentAt: Date.now() };
+    guard.requests.push(Date.now());
     flushRuntime();
     const sent = await telegramCall('sendMessage', { chat_id: Number(u.id),
-      text: '🔐 كود دخولك لتطبيق QBank هو: ' + code + '\nالكود صالح 10 دقايق ومرة واحدة بس. لو ما طلبتش الدخول، تجاهل الرسالة دي.',
+      text: '🔐 كود دخولك لتطبيق QBank هو: ' + code + '\nالكود صالح 10 دقايق ومرة واحدة بس. لو ما طلبتش الدخول، تجاهل الرسالة دي وما تبعتهاش لحد.',
       protect_content: true });
-    if (!sent.ok) { delete runtime.appLoginCodes[u.id]; flushRuntime();
-      return json(res, 502, { error: 'ما قدرناش نبعت الكود — افتح البوت وابعت /start الأول وبعدين حاول تاني' }); }
-    return json(res, 200, generic);
+    if (!sent.ok) { delete runtime.appLoginCodes[u.id]; flushRuntime(); }
+    return done();
   }
   if (req.method === 'POST' && url.pathname === '/api/app-login/verify') {
     if (rateLimited(req, res, 'app-login-verify', 10)) return;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const u = appLoginUser(body.identifier);
     const code = String(body.code || '').replace(/\D/g, '').slice(0, 6);
+    const deviceId = String(body.deviceId || '');
     pruneAppLoginCodes();
     const rec = u && runtime.appLoginCodes[u.id];
-    if (!u || !rec || code.length !== 6)
-      return json(res, 401, { error: 'الكود غلط أو انتهى — اطلب كود جديد من البوت' });
-    if (runtime.bans[u.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    const fail = () => json(res, 401, { error: 'الكود غلط أو انتهى — اطلب كود جديد من البوت' });
+    /* one generic failure for: unknown account, no/expired code, banned,
+       locked account, malformed code/device — nothing to enumerate */
+    if (!u || !rec || code.length !== 6 || runtime.bans[u.id] ||
+        appLoginLocked(u.id) || !/^[A-Za-z0-9_-]{16,64}$/.test(deviceId)) return fail();
+    if (rateLimited(req, res, 'app-login-verify-acct', 10, 'acct:' + u.id)) return;
     rec.attempts = (+rec.attempts || 0) + 1;
     const a = Buffer.from(appCodeHash(u.id, code)), b = Buffer.from(String(rec.hash || ''));
     const match = a.length === b.length && crypto.timingSafeEqual(a, b);
     if (!match) {
-      if (rec.attempts >= 5) delete runtime.appLoginCodes[u.id];
+      const guard = appLoginGuardFor(u.id);
+      guard.fails += 1;
+      if (guard.fails >= 10) { guard.lockedUntil = Date.now() + 30 * 60 * 1000; guard.fails = 0; }
+      if (rec.attempts >= 5) delete runtime.appLoginCodes[u.id]; /* 5 guesses per code */
       flushRuntime();
-      return json(res, 401, { error: 'الكود غلط أو انتهى — اطلب كود جديد من البوت' });
+      return fail();
     }
-    delete runtime.appLoginCodes[u.id];
+    delete runtime.appLoginCodes[u.id]; /* one-time: burned on success */
+    const guard = appLoginGuardFor(u.id);
+    guard.fails = 0; guard.lockedUntil = 0;
     u.verified = true; u.lastSeen = Date.now(); u.logins = (u.logins || 0) + 1;
     logEvent({ id: u.id, name: u.name, username: u.username, action: 'login:app' });
     flushRuntime();
-    return json(res, 200, { ok: true, session: issueSession(u),
+    return json(res, 200, { ok: true, session: issueAppSession(u, deviceId),
       me: { id: u.id, name: u.displayName || u.name, username: u.username || '',
         photo: publicPhoto(u), friendCode: ensureFriendFields(u).friendCode,
         friendLink: friendLinkOf(u) },
       sectionAccess: sectionAccessForUser(u, req), maintenance: maintenanceState(),
       onboarding: onboardingView(u) });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/app-login/logout') {
+    const meUser = sessionUser(req);
+    if (meUser) {
+      meUser.appSessionEpoch = (parseInt(meUser.appSessionEpoch, 10) || 0) + 1;
+      flushRuntime();
+    }
+    return json(res, 200, { ok: true });
   }
   /* session / presence */
   if (req.method === 'POST' && url.pathname === '/api/session') {
@@ -4252,8 +4330,11 @@ async function api(req, res, url) {
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       if (body.acceptMessages !== undefined)
         meUser.acceptMessages = body.acceptMessages === true;
+      if (body.showOnline !== undefined)
+        meUser.showOnline = body.showOnline === true;
       saveRuntime();
-      return json(res, 200, { ok: true, acceptMessages: meUser.acceptMessages === true });
+      return json(res, 200, { ok: true, acceptMessages: meUser.acceptMessages === true,
+        showOnline: meUser.showOnline === true });
     }
     if (req.method === 'GET' && !parts[2]) {
       if (rlC('list', 30)) return;
@@ -4448,7 +4529,7 @@ async function api(req, res, url) {
         .filter(r => r.status === 'open' && r.isPublic && !r.targetPubId)
         .sort((a,b)=>b.createdAt-a.createdAt).slice(0,30)
         .map(r => challengeRoomView(r, now, meUser.id, false));
-      return json(res, 200, { online, open, count: online.length + 1,
+      return json(res, 200, { online, open, count: online.length + (meUser.showOnline === true ? 1 : 0), myShowOnline: meUser.showOnline === true,
         pendingInvite: pendingInviteFor(meUser, now) });
     }
     if (req.method === 'GET' && parts[2] === 'live') {
@@ -4462,7 +4543,7 @@ async function api(req, res, url) {
         .sort((a, b) => b.createdAt - a.createdAt).slice(0, 30)
         .map(r => challengeRoomView(r, now, meUser.id, false));
       const online = onlinePlayers(meUser, now);
-      return json(res, 200, { live, open, online, onlineCount: online.length + 1,
+      return json(res, 200, { live, open, online, onlineCount: online.length + (meUser.showOnline === true ? 1 : 0), myShowOnline: meUser.showOnline === true,
         channelEnabled: challengeChannelConfig().postingReady,
         channelLink: challengeChannelPublic().inviteLink });
     }
@@ -4794,6 +4875,7 @@ async function api(req, res, url) {
       hasCover: !!u.cover,
       lamm: canAccessSection(req, 'lamm', u) ? (u.lammPlan || null) : null,
       acceptMessages: ensureChatFields(u).acceptMessages === true,
+      showOnline: u.showOnline === true,
       points: (u.points || 0) + (u.pomoPoints || 0),
       level: levelOf((u.points || 0) + (u.pomoPoints || 0)),
       exams: u.exams || 0, avgScore: avgScoreOf(u), streak: u.streak || 0,
@@ -4869,6 +4951,7 @@ async function api(req, res, url) {
     if (body.lamm !== undefined) u.lammPlan = body.lamm;
     if (body.acceptMessages !== undefined)
       ensureChatFields(u).acceptMessages = body.acceptMessages === true;
+    if (body.showOnline !== undefined) u.showOnline = body.showOnline === true;
     const persisted = flushRuntime(); /* photo/cover must survive an immediate reload/restart */
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
     return json(res, 200, { ok: true, persisted, profile: { name: u.displayName || u.name,
@@ -4876,6 +4959,7 @@ async function api(req, res, url) {
       friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       bio: u.bio || '', branch: u.branch || '', track: u.track || '',
       acceptMessages: ensureChatFields(u).acceptMessages === true,
+      showOnline: u.showOnline === true,
       photo: publicPhoto(u), tgPhoto: u.tgPhoto || '', hasUploadedPhoto: !!u.photo,
       cover: publicCover(u), hasCover: !!u.cover,
       points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, avgScore: avgScoreOf(u),

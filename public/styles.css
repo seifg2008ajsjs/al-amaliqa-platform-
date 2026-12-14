@@ -1042,3 +1042,22 @@ body.ce-exam-active img.ce-qimage,body.ce-exam-active .img-zoom img{pointer-even
 .img-zoom-stage{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
 .img-zoom-stage:active{cursor:grabbing}
 .img-zoom-stage img{max-width:100%;max-height:100%;object-fit:contain;background:#fff;border-radius:8px;transform-origin:center;will-change:transform;-webkit-user-drag:none;user-select:none}
+
+/* first screen outside Telegram: bot-code login */
+body.app-login-gate #bottomNav{display:none!important}
+.app-login-screen{max-width:460px;margin:0 auto;padding:26px 18px 40px;display:flex;flex-direction:column;align-items:stretch;text-align:center}
+.app-login-logo{width:104px;height:104px;margin:6px auto 14px;border-radius:26px;overflow:hidden}
+.app-login-logo img{width:100%;height:100%;object-fit:cover;display:block}
+.app-login-title{font-size:28px;margin:0 0 8px}
+.app-login-sub{color:var(--dim);margin:0 0 18px;line-height:1.8}
+.app-login-steps{list-style:none;margin:0 0 20px;padding:0;display:flex;flex-direction:column;gap:10px;text-align:right}
+.app-login-steps li{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-weight:700;line-height:1.7}
+.app-login-steps b{flex:0 0 34px;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--gold,#f5c15c);color:#1a1405;font-size:17px}
+.app-login-label{text-align:right;font-weight:800;margin:10px 2px 6px}
+.app-login-input{max-width:none!important;text-align:center!important;font-size:19px!important;padding:15px 14px!important}
+.app-login-code{letter-spacing:8px;font-weight:900}
+.app-login-btn{width:100%;margin-top:12px;padding:15px;font-size:18px;font-weight:900}
+.app-login-msg{min-height:26px;margin:12px 0 0;font-weight:700;line-height:1.8}
+.app-login-note{line-height:1.9;margin:14px 0}
+.app-login-screen #pwaInstallBtn{align-self:center;margin-top:6px}
+body.app-login-gate #channelBanner,body.app-login-gate .invite-banner{display:none!important}

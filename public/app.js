@@ -33,6 +33,17 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 const isStandaloneApp = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 const inTelegram = () => !!(tg && tg.initData);
+/* stable per-device id: app-login sessions are bound to it server-side */
+const deviceId = (() => { let d = store.get('deviceId', '');
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(d)) {
+    d = (window.crypto && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '')
+      : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    store.set('deviceId', d); }
+  return d; })();
+/* Outside Telegram the bot-code login is the FIRST screen (Seif
+   2026-12-14: «اول ما يفتح ف وشه لازم عشان ميتوهش»). Telegram entry
+   and an already logged-in app account skip it. */
+const needsAppLogin = () => !inTelegram() && !me.appLogin;
 const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
 /* light/dark like Muse QBank (default dark, saved choice) */
 (function theme() {
@@ -50,6 +61,7 @@ fetch('/logo.b64.txt').then(r => r.ok ? r.text() : '').then(t => {
     window.__logoURI = t;
     $('#logoSlot').innerHTML = '<img class="logo" alt="QBank" src="' + esc(t) + '">';
     const hl = $('#heroLogo'); if (hl) hl.innerHTML = '<img alt="QBank" src="' + esc(t) + '">';
+    const al = $('#appLoginLogo'); if (al) al.innerHTML = '<img alt="QBank" src="' + esc(t) + '">';
   }
 }).catch(() => {});
 
@@ -62,6 +74,7 @@ async function api(path, opts) {
       'x-admin-init': (tg && tg.initData) || '' }, opts.headers || {});
   const tok = store.get('sessionToken', '');
   if (tok) opts.headers = Object.assign({ 'x-qbank-session': tok }, opts.headers || {});
+  opts.headers = Object.assign({ 'x-qbank-device': deviceId }, opts.headers || {});
   const r = await fetch(path, opts);
   let data = null; try { data = await r.json(); } catch {}
   if (!r.ok) throw Object.assign(new Error((data && data.error) || 'حصلت مشكلة، حاول تاني'), { status: r.status, data });
@@ -257,6 +270,15 @@ async function sectionIsLocked(section) {
   } catch { return true; }
 }
 function go(view, arg) {
+  if (needsAppLogin() && view !== 'admin') {
+    if (view !== 'home') window.__pendingGo = [view, arg];
+    current = 'applogin';
+    document.querySelectorAll('#bottomNav button').forEach(b => b.classList.remove('on'));
+    window.scrollTo(0, 0);
+    viewAppLogin();
+    return;
+  }
+  document.body.classList.remove('app-login-gate');
   current = view;
   if (view === 'teacher' || view === 'support' || view === 'ai') view = 'home'; /* removed sections */
   const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
@@ -295,6 +317,33 @@ const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' 
 function examDaysLeft() {
   const target = new Date('2027-06-26T09:00:00+03:00').getTime();
   return Math.max(0, Math.ceil((target - Date.now()) / 86400000));
+}
+async function loadHomeOnline() {
+  const body = $('#homeOnlineBody'); if (!body) return;
+  const draw = async () => {
+    if (!store.get('sessionToken', '') && window.__sessionTick) { try { await window.__sessionTick(false); } catch {} }
+    if (!store.get('sessionToken', '')) {
+      body.innerHTML = '<p class="muted">افتح المنصة من البوت أو سجّل دخولك عشان تشوف الطلاب المتصلين وتتحداهم.</p>';
+      return;
+    }
+    const d = await api('/api/challenge/online');
+    if (current !== 'home' || !$('#homeOnlineBody')) return;
+    const head = '<div class="kv"><span>متصلون الآن (الظاهرين)</span><b>' + fmt(d.count) + ' طالب</b></div>' +
+      '<div class="row"><button class="btn ghost small" id="homeOnlineRefresh">↻ تحديث</button>' +
+      '<button class="btn cyan small" data-go="duel">كل التحديات</button></div>' +
+      (d.myShowOnline ? '' : '<p class="muted">انت مش ظاهر في القائمة. فعّل «الظهور في قائمة المتصلين» من ملفك لو عايز الطلاب يشوفوك ويتحدوك. اللي بيظهر الاسم والصورة بس.</p>');
+    body.innerHTML = head + ((d.online || []).length
+      ? d.online.slice(0, 10).map(p => chPlayerRow(p,
+          '<button class="btn small ch-challenge-btn" data-home-challenge="' + esc(p.pubId) +
+          '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
+      : '<p class="muted">مفيش طلاب ظاهرين متصلين دلوقتي.</p>');
+    const r = $('#homeOnlineRefresh'); if (r) r.onclick = () => { r.disabled = true; draw().catch(() => { r.disabled = false; }); };
+    body.querySelectorAll('[data-home-challenge]').forEach(b => b.onclick = () => {
+      window.__pendingChallengeTarget = { pubId: b.dataset.homeChallenge, name: b.dataset.name };
+      go('duel');
+    });
+  };
+  try { await draw(); } catch { body.innerHTML = '<p class="muted">تعذّر تحميل المتصلين دلوقتي.</p>'; }
 }
 async function viewHome() {
   const st = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
@@ -357,6 +406,8 @@ async function viewHome() {
       '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
       '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
     '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
+    '<section class="group" id="homeOnline"><h3 class="group-title"><span class="group-bar"></span>⚔️ طلاب متصلين دلوقتي</h3>' +
+    '<div class="panel" id="homeOnlineBody"><p class="muted">بنحمّل المتصلين…</p></div></section>' +
     GROUPS.map(g =>
       '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
       '<div class="grid">' + g[1].map(t =>
@@ -366,6 +417,7 @@ async function viewHome() {
       '</div></section>').join('');
   updatePointsPill();
   wirePwaCard();
+  loadHomeOnline();
   const tickerX = $('#examTickerX');
   if (tickerX) tickerX.onclick = () => {
     const now = new Date();
@@ -1411,15 +1463,7 @@ function pwaCardHTML() {
         ? 'دوس الزرار وهيفتح المنصة في كروم برّه تيليجرام، وبعدين دوس «تثبيت التطبيق» هناك.'
         : 'دوس الزرار للتثبيت، ولو المتصفح ما عرضش التثبيت هنوريك الخطوات.') + '</p>';
   }
-  if (!inTelegram() && !loggedIn) {
-    html += '<div class="pwa-login"><b>🔐 دخول بحسابك من البوت</b>' +
-      '<p class="muted">اكتب يوزر تيليجرام بتاعك، وهنبعتلك كود دخول في البوت. لازم تكون بدأت البوت قبل كده ودخلت المنصة منه مرة.</p>' +
-      '<input id="pwaIdentifier" class="pwa-input" dir="ltr" autocomplete="username" placeholder="@username" aria-label="يوزر تيليجرام">' +
-      '<button type="button" class="btn cyan small" id="pwaRequestBtn">ابعتلي الكود في البوت</button>' +
-      '<input id="pwaCode" class="pwa-input" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="الكود 6 أرقام" aria-label="كود الدخول">' +
-      '<button type="button" class="btn gold small" id="pwaVerifyBtn">دخول</button>' +
-      '<p class="muted" id="pwaLoginMsg" role="status"></p></div>';
-  } else if (loggedIn) {
+  if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
   }
@@ -1471,6 +1515,40 @@ function showInstallSteps() {
   };
   try { el.querySelector('#pwaInstallCloseBtn').focus({ preventScroll: true }); } catch {}
 }
+/* ---- first screen outside Telegram: bot-code login, fullscreen ---- */
+function viewAppLogin() {
+  document.body.classList.add('app-login-gate');
+  const savedId = store.get('appLoginIdentifier', '');
+  main.innerHTML =
+    '<section class="app-login-screen" aria-label="تسجيل الدخول">' +
+      '<div class="app-login-logo" id="appLoginLogo">' +
+        (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') +
+      '</div>' +
+      '<h2 class="app-login-title">أهلاً بيك في QBank 👋</h2>' +
+      '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
+      '<ol class="app-login-steps">' +
+        '<li><b>١</b><span>اكتب يوزر تيليجرام بتاعك</span></li>' +
+        '<li><b>٢</b><span>دوس «ابعتلي الكود» وهيوصلك كود في البوت</span></li>' +
+        '<li><b>٣</b><span>اكتب الكود اللي وصلك ودوس «دخول»</span></li>' +
+      '</ol>' +
+      '<label class="app-login-label" for="pwaIdentifier">يوزر تيليجرام</label>' +
+      '<input id="pwaIdentifier" class="pwa-input app-login-input" dir="ltr" autocomplete="username" ' +
+        'autocapitalize="none" spellcheck="false" placeholder="@username" value="' + esc(savedId) + '">' +
+      '<button type="button" class="btn cyan app-login-btn" id="pwaRequestBtn">ابعتلي الكود في البوت 📩</button>' +
+      '<label class="app-login-label" for="pwaCode">الكود اللي وصلك في البوت</label>' +
+      '<input id="pwaCode" class="pwa-input app-login-input app-login-code" dir="ltr" inputmode="numeric" ' +
+        'autocomplete="one-time-code" maxlength="6" placeholder="------" aria-label="كود الدخول 6 أرقام">' +
+      '<button type="button" class="btn gold app-login-btn" id="pwaVerifyBtn">دخول ✅</button>' +
+      '<p class="app-login-msg" id="pwaLoginMsg" role="status"></p>' +
+      '<p class="muted app-login-note">لازم تكون بدأت البوت قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
+        'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
+      (isStandaloneApp() ? '' :
+        '<button type="button" class="btn ghost small" id="pwaInstallBtn">📱 تثبيت التطبيق على موبايلي</button>') +
+    '</section>';
+  wirePwaCard();
+  const idEl = $('#pwaIdentifier');
+  if (idEl && !savedId) { try { idEl.focus({ preventScroll: true }); } catch {} }
+}
 function wirePwaCard() {
   const installBtn = $('#pwaInstallBtn');
   if (installBtn) installBtn.onclick = async () => {
@@ -1493,7 +1571,9 @@ function wirePwaCard() {
     showInstallSteps();
   };
   const logoutBtn = $('#pwaLogoutBtn');
-  if (logoutBtn) logoutBtn.onclick = () => {
+  if (logoutBtn) logoutBtn.onclick = async () => {
+    logoutBtn.disabled = true;
+    try { await post('/api/app-login/logout', {}); } catch {}
     store.set('appLogin', null); store.set('sessionToken', '');
     location.reload();
   };
@@ -1503,24 +1583,31 @@ function wirePwaCard() {
   if (requestBtn) requestBtn.onclick = async () => {
     if (!identifier()) { if (msg) msg.textContent = 'اكتب يوزر تيليجرام الأول'; return; }
     requestBtn.disabled = true;
+    store.set('appLoginIdentifier', identifier());
     try { const d = await post('/api/app-login/request', { identifier: identifier() });
       if (msg) msg.textContent = d.message || 'شوف البوت في تيليجرام، الكود هيوصلك هناك';
       const codeEl = $('#pwaCode'); if (codeEl) codeEl.focus();
     } catch (e) { if (msg) msg.textContent = e.message; }
     requestBtn.disabled = false;
   };
+  const idInput = $('#pwaIdentifier'), codeInput = $('#pwaCode');
+  if (idInput && requestBtn) idInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); requestBtn.click(); } });
   const verifyBtn = $('#pwaVerifyBtn');
+  if (codeInput && verifyBtn) codeInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); verifyBtn.click(); } });
   if (verifyBtn) verifyBtn.onclick = async () => {
     const code = ($('#pwaCode') && $('#pwaCode').value || '').trim();
     if (!identifier() || !code) { if (msg) msg.textContent = 'اكتب اليوزر والكود اللي وصلك في البوت'; return; }
     verifyBtn.disabled = true;
-    try { const d = await post('/api/app-login/verify', { identifier: identifier(), code });
+    try { const d = await post('/api/app-login/verify', { identifier: identifier(), code, deviceId });
       if (d.session) store.set('sessionToken', d.session);
       store.set('appLogin', { id: d.me.id, name: d.me.name, username: d.me.username, photo: d.me.photo || '' });
       me = { id: String(d.me.id), username: d.me.username || '', photo: d.me.photo || '', name: d.me.name, appLogin: true };
       store.set('name', d.me.name);
       if (window.__sessionTick) window.__sessionTick(true);
-      viewHome();
+      const pending = window.__pendingGo; window.__pendingGo = null;
+      if (pending) go(pending[0], pending[1]); else go('home');
     } catch (e) { if (msg) msg.textContent = e.message; verifyBtn.disabled = false; }
   };
 }
@@ -3551,6 +3638,10 @@ async function viewChallengeTab(tab) {
   if (tab === 'create') return chCreateForm(null);
   if (tab === 'history') return chHistory();
   if (tab === 'live') return chLive();
+  if (window.__pendingChallengeTarget) {
+    const target = window.__pendingChallengeTarget; window.__pendingChallengeTarget = null;
+    return chCreateForm(target);
+  }
   return chOnline();
 }
 async function chOnline() {
@@ -3568,13 +3659,17 @@ async function chOnline() {
              : '<button class="btn small ch-challenge-btn" data-joinopen="'+esc(room.code)+'">ادخل التحدي</button>') +
         '<p class="muted">' + chSettingsSummary(room) + ' • ينتهي خلال ' + fmt(Math.ceil(room.expiresInSec/60)) + ' دقيقة</p></div>'; }).join('')
         : '<div class="panel center"><p class="muted">مفيش تحديات مفتوحة دلوقتي — اعمل واحد من «تحدي جديد» وهيظهر هنا لكل المتصلين.</p></div>') +
-      '<div class="panel"><div class="kv"><span>متصلون الآن</span><b>' + fmt(d.count) + ' طالب</b></div>' +
+      '<div class="panel"><div class="kv"><span>متصلون الآن (الظاهرين)</span><b>' + fmt(d.count) + ' طالب</b></div>' +
+      '<div class="row"><button class="btn ghost small" id="chOnlineRefresh">↻ تحديث القائمة</button></div>' +
+      (d.myShowOnline ? '' : '<p class="muted">انت مش ظاهر في القائمة — فعّل «الظهور في قائمة المتصلين» من ملفك لو عايز الطلاب يتحدوك. الاسم والصورة بس اللي بيظهروا، والرسائل مقفولة إلا لو فعّلتها بنفسك.</p>') +
       (d.online.length ? d.online.map(p => chPlayerRow(p,
         '<button class="btn small ch-challenge-btn" data-challenge="' + esc(p.pubId) +
         '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
         : '<p class="muted">مفيش طلاب تانيين متصلين دلوقتي. اعمل تحدي مفتوح أو ابعت رابط دعوة لصاحبك من «تحدي جديد».</p>') +
       '</div></div>';
     wireChTabs();
+    const chRef = $('#chOnlineRefresh');
+    if (chRef) chRef.onclick = () => { chRef.disabled = true; draw().catch(() => { chRef.disabled = false; }); };
     main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
       chCreateForm({ pubId: b.dataset.challenge, name: b.dataset.name }));
     main.querySelectorAll('[data-joinopen]').forEach(b => b.onclick = async () => {
@@ -5876,6 +5971,9 @@ async function viewProfile4() {
     '<span class="muted">لو مقفولة، أصدقائك بس يقدروا يبعتولك. لو مفعّلة، أي طالب يقدر يبعتلك رسالة جوه المنصة. ' +
     'اليوزرنيم والـ ID مش بيظهروا لحد في الحالتين.</span></span>' +
     '<input type="checkbox" id="pAcceptMsg"' + (prof.acceptMessages ? ' checked' : '') + '></div>' +
+    '<div class="switch-row" style="margin-top:14px"><span><b>الظهور في قائمة المتصلين</b><br>' +
+    '<span class="muted">مقفولة افتراضياً. لو فعّلتها، اسمك وصورتك بس هيظهروا للطلاب المتصلين عشان يتحدوك. اليوزرنيم والـ ID مش بيظهروا أبداً.</span></span>' +
+    '<input type="checkbox" id="pShowOnline"' + (prof.showOnline ? ' checked' : '') + '></div>' +
     '<div id="pMsg" style="margin-top:10px"></div>' +
     '<button class="btn" id="pSave">حفظ الملف</button>' +
     '<p class="muted" style="margin-top:10px">اللي بيظهر للطلاب في التحديات ولوحة الشرف: اسمك وصورتك بس. ' +
@@ -5978,6 +6076,16 @@ async function viewProfile4() {
         : 'استقبال الرسائل اتقفل — أصدقائك بس يقدروا يبعتولك.') + '</div>');
     } catch (e) { acceptMsgEl.checked = !acceptMsgEl.checked; msg(errBox(e)); }
   };
+  const showOnlineEl = $('#pShowOnline');
+  if (showOnlineEl) showOnlineEl.onchange = async () => {
+    try {
+      const d = await post('/api/chat/prefs', { showOnline: showOnlineEl.checked });
+      prof.showOnline = d.showOnline;
+      msg('<div class="okbox">' + (d.showOnline
+        ? 'بقيت ظاهر في قائمة المتصلين — الاسم والصورة بس.'
+        : 'اتقفل ظهورك في قائمة المتصلين.') + '</div>');
+    } catch (e) { showOnlineEl.checked = !showOnlineEl.checked; msg(errBox(e)); }
+  };
   const rmCover = $('#pCoverRemove');
   if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = '';
     coverChanged = false; coverClear = true; setProfileImgBackup('cover', ''); drawCover();
@@ -5991,6 +6099,7 @@ async function viewProfile4() {
       photo: photoChanged ? uploadedPhoto : undefined, photoClear,
       cover: coverChanged ? uploadedCover : undefined, coverClear,
       acceptMessages: !!($('#pAcceptMsg') && $('#pAcceptMsg').checked),
+      showOnline: !!($('#pShowOnline') && $('#pShowOnline').checked),
       initData: (tg && tg.initData) || '' };
     profileCache = { name: name || prof.name, bio: payload.bio, branch: payload.branch,
       track: payload.track, photo: uploadedPhoto || photo, cover: uploadedCover || cover,
