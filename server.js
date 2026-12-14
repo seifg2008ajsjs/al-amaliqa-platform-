@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214ai-online-list';
+const VERSION = 'qbank-altare-20261214aj-apk-download';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -5975,6 +5975,13 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'غير مسموح' });
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/') rel = '/index.html';
+    if (rel === '/download/QBank.apk') {
+      try {
+        const buf = Buffer.from(fs.readFileSync(path.join(PUBLIC, 'QBank.apk.b64.txt'), 'utf8').trim(), 'base64');
+        if (req.method === 'HEAD') return send(res, 200, '', 'application/vnd.android.package-archive', { 'Content-Disposition': 'attachment; filename="QBank.apk"', 'Content-Length': buf.length });
+        return send(res, 200, buf, 'application/vnd.android.package-archive', { 'Content-Disposition': 'attachment; filename="QBank.apk"', 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400' });
+      } catch { return json(res, 404, { error: 'غير موجود' }); }
+    }
     /* PWA icons ship as base64 text (text-only deploy) and are served as PNG */
     const iconMatch = rel.match(/^\/icons\/(icon-192|icon-512|maskable-512|apple-touch-icon)\.png$/);
     if (iconMatch) {

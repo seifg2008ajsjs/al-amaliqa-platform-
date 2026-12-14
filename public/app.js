@@ -1459,6 +1459,8 @@ function pwaCardHTML() {
     html += '<p class="muted">ثبّت المنصة كتطبيق برّه تيليجرام بنفس الشكل والحساب والبيانات.</p>' +
       '<button type="button" class="btn gold small" id="pwaInstallBtn">' +
         (inTelegram() ? 'افتح في كروم وثبّت التطبيق' : 'تثبيت التطبيق') + '</button>' +
+      '<a class="btn cyan small" href="/download/QBank.apk" download="QBank.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>' +
+      '<p class="muted pwa-hint">نزّل الملف وثبّته على موبايلك، وبعدين ادخل بكود من البوت بنفس حسابك.</p>' +
       '<p class="muted pwa-hint" id="pwaInstallHint">' + (inTelegram()
         ? 'دوس الزرار وهيفتح المنصة في كروم برّه تيليجرام، وبعدين دوس «تثبيت التطبيق» هناك.'
         : 'دوس الزرار للتثبيت، ولو المتصفح ما عرضش التثبيت هنوريك الخطوات.') + '</p>';
@@ -1543,6 +1545,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
+        '<a class="btn cyan app-login-btn" href="/download/QBank.apk" download="QBank.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>' +
         '<button type="button" class="btn ghost small" id="pwaInstallBtn">📱 تثبيت التطبيق على موبايلي</button>') +
     '</section>';
   wirePwaCard();
@@ -1550,6 +1553,10 @@ function viewAppLogin() {
   if (idEl && !savedId) { try { idEl.focus({ preventScroll: true }); } catch {} }
 }
 function wirePwaCard() {
+  const apkBtn = $('#apkDownloadBtn');
+  if (apkBtn) apkBtn.onclick = (e) => {
+    if (inTelegram() && tg && tg.openLink) { e.preventDefault(); try { tg.openLink(location.origin + '/download/QBank.apk', { try_instant_view: false }); } catch {} }
+  };
   const installBtn = $('#pwaInstallBtn');
   if (installBtn) installBtn.onclick = async () => {
     if (inTelegram()) {
