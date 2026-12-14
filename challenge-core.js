@@ -63,9 +63,19 @@ const isPlayer = (room, id) => room.players.some(p => p.id === String(id));
 const playerOf = (room, id) => room.players.find(p => p.id === String(id)) || null;
 
 function joinRoom(room, guest, now) {
+  /* Idempotent rejoin FIRST: the host tapping «العب التحدي» on their own
+     channel post, a guest re-opening the link after joining (status is
+     already 'ready'), or a double-tap/retry must land back in the room —
+     checking status first made all of those fail «الغرفة مش متاحة». */
+  if (isPlayer(room, guest.id) &&
+      ['open', 'ready', 'playing'].includes(room.status)) {
+    const p = playerOf(room, guest.id); if (p) p.lastSeenAt = now;
+    return ok({ room, already: true });
+  }
+  if (room.status === 'ready' || room.status === 'playing')
+    return err('full', 'التحدي اكتمل وبدأ خلاص — تقدر تتفرج عليه');
   if (room.status !== 'open') return err('not-open', 'الغرفة مش متاحة للانضمام');
   if (now > room.expiresAt) { expireRoom(room, now); return err('expired', 'انتهت صلاحية الدعوة (15 دقيقة)'); }
-  if (isPlayer(room, guest.id)) return ok({ room, already: true }); // rejoin own room
   if (room.targetPubId && room.targetPubId !== String(guest.pubId))
     return err('targeted', 'التحدي ده موجه لطالب تاني');
   if (room.players.length >= 2) return err('full', 'الغرفة مكتملة');

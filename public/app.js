@@ -3476,7 +3476,10 @@ function chConflictBanner(message, acceptLabel, retry) {
     };
   });
 }
+const chJoinInFlight = {};
 async function chJoin(code) {
+  if (chJoinInFlight[code]) return chJoinInFlight[code];
+  const run = (async () => {
   try { return await post('/api/challenge/' + code + '/join', {}); }
   catch (e) {
     if (e.status === 409 && e.data && e.data.canForce)
@@ -3484,6 +3487,9 @@ async function chJoin(code) {
         () => post('/api/challenge/' + code + '/join', { forceCancelExisting: true }));
     throw e;
   }
+  })();
+  chJoinInFlight[code] = run;
+  try { return await run; } finally { delete chJoinInFlight[code]; }
 }
 async function chCreateOrRematch(path, body, acceptLabel) {
   try { return await post(path, body); }
@@ -3512,7 +3518,9 @@ async function viewChallenge(arg) {
     } catch (e) {
       if (seq !== chSeq) return;
       main.innerHTML = head('تحدي 1 ضد 1') + errBox(e) +
+        '<button class="btn gold" id="chSpectateBtn">👀 خش اتفرج على المباراة</button>' +
         '<button class="btn" id="chBack">روح للتحديات</button></div>';
+      $('#chSpectateBtn').onclick = () => chSpectate(code);
       $('#chBack').onclick = () => viewChallengeTab('online');
       return;
     }
