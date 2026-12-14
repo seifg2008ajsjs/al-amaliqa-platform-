@@ -1391,7 +1391,8 @@ window.go = go;
   logActivity('open', null);
   /* defer until the whole script (incl. challenge views) has loaded */
   setTimeout(() => {
-    if (param === 'chat') go('chat');
+    if (param === 'certificates') go('certificates');
+    else if (param === 'chat') go('chat');
     else if (/^ce_[A-Za-z0-9_-]{3,64}$/.test(param)) go('customexams', param.slice(3));
     else if (/^f_[A-Za-z0-9]{8}$/i.test(param)) go('friends', param.slice(2).toUpperCase());
     else if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
@@ -7055,6 +7056,7 @@ async function loadHonorsPanel() {
       : '<p class="muted">لسه مفيش مباريات تحديات خلصت النهارده — العب تحدي وكن أول بطل في تكريم اليوم.</p>') +
     '<div class="row" style="margin-top:10px">' +
     (mine ? '<button class="btn cyan small" id="honorsCert" type="button">شهادتي 🏅</button>' : '') +
+    '<button class="btn cyan small" data-go="certificates" type="button">شهاداتي 🏅</button>' +
     '<button class="btn ghost small" data-go="duel" type="button">افتح التحديات ⚔️</button></div>' +
     channelJoinHTML(d.channel && d.channel.inviteLink) + '</div>';
   const cb = document.getElementById('honorsCert');
@@ -7189,8 +7191,13 @@ async function renderCertificate(cert) {
   const heading = certCleanText(cert.heading, 60) ||
     (variant ? 'شهادة تكريم اليوم' : 'شهادة تقدير وتفوق');
   fit(heading, '700', AM, 92, W * 0.72);
-  ctx.fillStyle = '#f5b93f';
+  const headG = ctx.createLinearGradient(W * 0.25, 0, W * 0.75, 0);
+  headG.addColorStop(0, '#e8a51f'); headG.addColorStop(0.5, '#ffe9a8');
+  headG.addColorStop(1, '#e8a51f');
+  ctx.fillStyle = headG;
+  ctx.shadowColor = 'rgba(240,178,62,.45)'; ctx.shadowBlur = 18;
   ctx.fillText(heading, W / 2, 272);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
   /* divider with center dot */
   ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(W * 0.315, 328); ctx.lineTo(W * 0.685, 328); ctx.stroke();
@@ -7261,6 +7268,61 @@ async function renderCertificate(cert) {
     lines.forEach((line, i) =>
       ctx.fillText(line, W / 2, lines.length > 1 ? 782 + i * 52 : 794));
   }
+  /* premium coordinated ornaments: gold laurel branches flanking the
+     name, sparkle stars in the glows, and a QBank wax-seal medallion
+     bottom-centre — same navy/gold/cyan identity throughout */
+  const laurel = (cx, cy, dir) => {
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(dir, 1);
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 118, Math.PI * 0.62, Math.PI * 1.38); ctx.stroke();
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI * (0.66 + i * 0.115);
+      const x = Math.cos(a) * 118, y = Math.sin(a) * 118;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2.6);
+      const lg = ctx.createLinearGradient(0, 0, 0, -34);
+      lg.addColorStop(0, '#c98a1d'); lg.addColorStop(1, GOLD_L);
+      ctx.fillStyle = lg;
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(13, -16, 0, -38);
+      ctx.quadraticCurveTo(-13, -16, 0, 0); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  };
+  laurel(196, 560, 1); laurel(W - 196, 560, -1);
+  const sparkle = (x, y, r, color) => {
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.quadraticCurveTo(r * 0.16, -r * 0.16, r, 0);
+    ctx.quadraticCurveTo(r * 0.16, r * 0.16, 0, r);
+    ctx.quadraticCurveTo(-r * 0.16, r * 0.16, -r, 0);
+    ctx.quadraticCurveTo(-r * 0.16, -r * 0.16, 0, -r);
+    ctx.fill(); ctx.restore();
+  };
+  sparkle(330, 150, 17, 'rgba(125,215,245,.9)');
+  sparkle(1275, 205, 13, 'rgba(247,207,125,.95)');
+  sparkle(1180, 880, 15, 'rgba(247,207,125,.8)');
+  sparkle(420, 905, 11, 'rgba(125,215,245,.75)');
+  sparkle(800, 128, 10, 'rgba(255,233,168,.9)');
+  /* seal medallion */
+  ctx.save(); ctx.translate(W / 2, 968);
+  const sealG = ctx.createRadialGradient(-16, -18, 8, 0, 0, 62);
+  sealG.addColorStop(0, '#ffe9a8'); sealG.addColorStop(0.55, '#f0b23e');
+  sealG.addColorStop(1, '#b97c14');
+  ctx.fillStyle = sealG;
+  ctx.beginPath(); ctx.arc(0, 0, 58, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(122,82,10,.85)'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0, 0, 47, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([4, 5]);
+  ctx.beginPath(); ctx.arc(0, 0, 53, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#2a1e04'; ctx.direction = 'ltr';
+  ctx.font = '800 27px ' + AR;
+  ctx.fillText('QBank', 0, -8);
+  ctx.direction = 'rtl';
+  ctx.font = '700 21px ' + AR;
+  ctx.fillText('تكريم', 0, 24);
+  ctx.restore();
   /* date bottom-left on its line */
   const dateText = 'التاريخ: ' + certCleanText(certDateText(cert.date), 40);
   fit(dateText, '600', AR, 34, 340);
@@ -7277,7 +7339,7 @@ async function renderCertificate(cert) {
   return new Promise((resolve, reject) =>
     canvas.toBlob(b => b ? resolve(b) : reject(new Error('تعذر إنشاء صورة الشهادة')), 'image/jpeg', 0.92));
 }
-async function showCertificateModal(cert) {
+async function showCertificateModal(cert, opts) {
   const blob = await renderCertificate(cert);
   const url = URL.createObjectURL(blob);
   const old = document.getElementById('certOverlay');
@@ -7303,6 +7365,11 @@ async function showCertificateModal(cert) {
     document.body.appendChild(a); a.click(); a.remove();
   };
   overlay.querySelector('#certDownload').onclick = download;
+  if (opts && opts.autoDownload) {
+    download();
+    const m = overlay.querySelector('#certMsg');
+    if (m) m.textContent = 'نزّلنا شهادتك على جهازك تلقائياً 🏅 تقدر تنزلها تاني أو تشاركها من هنا.';
+  }
   overlay.querySelector('#certShare').onclick = async () => {
     const msg = overlay.querySelector('#certMsg');
     const file = new File([blob], 'qbank-certificate.jpg', { type: 'image/jpeg' });
@@ -9659,4 +9726,62 @@ function adminChannelHTML(d) {
     if (el) wireAdmin(el);
   });
   observer.observe(main, { childList: true, subtree: true });
+})();
+
+
+/* ---- my automatic certificates: list + auto-download once ---- */
+async function viewCertificates() {
+  main.innerHTML = head('شهاداتي 🏅', 'شهادات التكريم اللي كسبتها — بتنزل تلقائياً أول ما توصلك، وتقدر تنزلها تاني أي وقت') +
+    '<div class="panel" id="certList"><p class="muted">بنجهز شهاداتك…</p></div></div>';
+  let d;
+  try { d = await api('/api/certificates/mine'); }
+  catch (e) {
+    const el = document.getElementById('certList');
+    if (el) el.innerHTML = errBox(e);
+    return;
+  }
+  const el = document.getElementById('certList');
+  if (!el) return;
+  const list = d.certificates || [];
+  if (!list.length) {
+    el.innerHTML = '<p class="muted">لسه مفيش شهادات — الشهادات بتوصلك تلقائياً لو كنت من أوائل اليوم (الساعة 12 بالليل)، أو من أوائل امتحان بعد ما يقفل، أو كسبت تحدي. عاش يا بطل 💪</p>';
+    return;
+  }
+  el.innerHTML = list.map((c, i) =>
+    '<div class="row" style="justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)">' +
+    '<span><b>🏅 ' + esc(c.title) + '</b>' +
+    (c.subject ? '<br><span class="muted">' + esc(c.subject) + '</span>' : '') +
+    '<br><span class="muted">' + esc(certDateText(c.date)) + '</span></span>' +
+    '<button class="btn cyan small" type="button" data-cert="' + i + '">تنزيل ⬇️</button></div>'
+  ).join('');
+  el.querySelectorAll('[data-cert]').forEach(b => b.onclick = async () => {
+    const c = list[+b.dataset.cert];
+    b.disabled = true;
+    try {
+      await showCertificateModal(c, { autoDownload: true });
+      post('/api/certificates/' + c.id + '/downloaded', {}).catch(() => {});
+    } catch (e) { alert(e.message); }
+    b.disabled = false;
+  });
+}
+VIEWS.certificates = viewCertificates;
+/* A freshly issued certificate downloads itself the first time the
+   student opens the platform (not mid-quiz/exam), exactly once. */
+(function autoDownloadCertificate() {
+  let tries = 0;
+  const attempt = async () => {
+    if (document.getElementById('certOverlay')) return;
+    if (activeTest && ++tries < 60) return setTimeout(attempt, 10000);
+    if (activeTest) return;
+    let d;
+    try { d = await api('/api/certificates/mine'); } catch { return; }
+    const pending = (d.certificates || []).filter(c => !c.downloadedAt);
+    if (!pending.length) return;
+    const c = pending[pending.length - 1];
+    try {
+      await showCertificateModal(c, { autoDownload: true });
+      await post('/api/certificates/' + c.id + '/downloaded', {});
+    } catch {}
+  };
+  setTimeout(attempt, 3500);
 })();

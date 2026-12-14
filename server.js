@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214au-app-login-persist';
+const VERSION = 'qbank-altare-20261214av-auto-certificates';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -545,7 +545,7 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], appLoginCodes: {}, appLoginGuard: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
@@ -555,6 +555,7 @@ try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime 
   posts: Array.isArray(r.posts) ? r.posts : [],
   postReports: Array.isArray(r.postReports) ? r.postReports : [],
   pointTransactions: Array.isArray(r.pointTransactions) ? r.pointTransactions : [],
+  certificates: Array.isArray(r.certificates) ? r.certificates : [],
   appLoginCodes: (r.appLoginCodes && typeof r.appLoginCodes === 'object' && !Array.isArray(r.appLoginCodes)) ? r.appLoginCodes : {},
   appLoginGuard: (r.appLoginGuard && typeof r.appLoginGuard === 'object' && !Array.isArray(r.appLoginGuard)) ? r.appLoginGuard : {},
   customExams: (r.customExams && typeof r.customExams === 'object' && !Array.isArray(r.customExams)) ? r.customExams : { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} },
@@ -1743,8 +1744,26 @@ function finalizeChallenge(room) {
       }
     }
   } catch {}
-  if (room.status === 'finished' && room.players.length === 2)
+  if (room.status === 'finished' && room.players.length === 2) {
     postChallengeResult(room).catch(() => {}); /* channel result post, deduped inside */
+    try {
+      const res = CH.result(room);
+      const winner = res && res.winnerPubId
+        ? room.players.find(pl => pl.pubId === res.winnerPubId) : null;
+      const wu = winner && runtime.users[winner.id];
+      if (winner && wu) {
+        const opp = room.players.find(x => x.id !== winner.id);
+        issueCertificate(wu, { title: 'بطل التحدي 🏆',
+          heading: 'شهادة تقدير وتفوق',
+          grantText: 'تُمنح هذه الشهادة بكل فخر واعتزاز للفائز في تحدي QBank المباشر',
+          subject: (SUBJECTS[room.settings.subject] || [room.settings.subject])[0],
+          correct: winner.score, points: (winner.score || 0) * 10,
+          scoreText: 'النتيجة: ' + winner.score + ' مقابل ' + (opp ? opp.score : 0) +
+            (opp ? ' ضد ' + opp.name : '') },
+          'challenge:' + room.code + ':winner');
+      }
+    } catch {}
+  }
   for (const p of room.players)
     logEvent({ id: p.id, name: p.name, username: p.username || '',
       action: 'challenge:' + (room.status === 'finished' ? 'finish' : room.finishReason || room.status),
@@ -2336,8 +2355,7 @@ async function postChallengeResult(room) {
    نجم الأبطال = best win rate (min 2 matches when available), then best
    average score; a different student than the champion when possible. */
 const cairoDayOfTs = (ts) => new Date(ts + 2 * 3600 * 1000).toISOString().slice(0, 10);
-function honorsToday(mePubId) {
-  const day = cairoDay();
+function honorsForDay(day, mePubId) {
   const dayStart = Date.parse(day + 'T00:00:00Z') - 2 * 3600 * 1000;
   const byPub = new Map();
   let matches = 0;
@@ -2387,8 +2405,159 @@ function honorsToday(mePubId) {
     me: mePubId ? { isChampion: !!(championRec && championRec.pubId === mePubId),
       isStar: !!(starRec && starRec.pubId === mePubId), today: view(meRec) } : null };
 }
+
+function honorsToday(mePubId) { return honorsForDay(cairoDay(), mePubId); }
+/* ---------- automatic honours certificates ----------
+   Issued by the server (never by hand) to: daily top students at
+   00:00 Cairo for the day that just ended (challenge champion + star
+   + top-3 most correct answers), top-3 of a custom exam the moment
+   it closes, and the winner of every finished challenge. Each issue
+   creates the in-platform notification AND a bot push with a deep
+   link; opening the platform auto-downloads the certificate image
+   once (client), and «شهاداتي» keeps every certificate re-downloadable.
+   Dedupe is by reasonKey+user, persisted in runtime.certificates, so
+   restarts/redeploys never re-send. */
+function certificatesState() {
+  if (!Array.isArray(runtime.certificates)) runtime.certificates = [];
+  return runtime.certificates;
+}
+function issueCertificate(user, cert, reasonKey) {
+  if (!user || !user.id || runtime.bans[user.id]) return null;
+  const list = certificatesState();
+  const old = list.find(c => c.userId === user.id && c.reasonKey === reasonKey);
+  if (old) return old;
+  const rec = { id: 'cert' + Date.now().toString(36) + crypto.randomBytes(5).toString('base64url'),
+    userId: user.id, reasonKey,
+    name: displayNameOf(user),
+    title: String(cert.title || 'طالب متفوق').slice(0, 60),
+    variant: cert.variant || '',
+    heading: String(cert.heading || '').slice(0, 60),
+    grantText: String(cert.grantText || '').slice(0, 140),
+    highlightText: String(cert.highlightText || '').slice(0, 160),
+    subject: String(cert.subject || '').slice(0, 80),
+    lesson: String(cert.lesson || '').slice(0, 80),
+    statsText: String(cert.statsText || '').slice(0, 180),
+    scoreText: String(cert.scoreText || '').slice(0, 180),
+    points: Math.max(0, Math.round(+cert.points || 0)),
+    correct: Math.max(0, Math.round(+cert.correct || 0)),
+    date: cert.date || cairoDay(), createdAt: Date.now(), downloadedAt: 0 };
+  list.push(rec);
+  if (list.length > 5000) runtime.certificates = list.slice(-5000);
+  saveRuntime();
+  notifyUserLater(user, { type: 'certificate',
+    title: '🏅 شهادة تكريم ليك يا بطل!',
+    body: rec.title + (rec.subject ? ' — ' + rec.subject : '') +
+      '. افتح المنصة وشهادتك هتنزل على جهازك تلقائياً.',
+    link: { view: 'certificates' }, dedupeKey: 'cert:' + reasonKey,
+    botText: '🏅 مبروك يا بطل! كسبت شهادة تكريم في QBank: ' + rec.title +
+      (rec.subject ? ' — ' + rec.subject : '') +
+      '. دوس الزرار وشهادتك هتنزل على جهازك تلقائياً.',
+    buttonText: 'نزّل شهادتي 🏅', startapp: 'certificates' });
+  logEvent({ id: user.id, name: rec.name, action: 'certificate:auto',
+    meta: { detail: reasonKey + ' ' + rec.title } });
+  return rec;
+}
+function correctOnDay(u, day) {
+  let d = 0;
+  const cd = (u.correctDays && typeof u.correctDays === 'object') ? u.correctDays : {};
+  d += +cd[day] || 0;
+  for (const e of runtime.challengeHistory) {
+    if (e.status !== 'finished' || !e.at || !Array.isArray(e.players)) continue;
+    if (cairoDayOfTs(e.at) !== day) continue;
+    const pl = e.players.find(x => x.pubId && x.pubId === u.pubId);
+    if (pl) d += +pl.score || 0;
+  }
+  const attempts = (runtime.customExams && runtime.customExams.attempts) || [];
+  for (const at of attempts) {
+    if (at.userId !== u.id || !at.submittedAt || at.developerPreview) continue;
+    if (cairoDayOfTs(at.submittedAt) !== day) continue;
+    const ce = ((runtime.customExams.exams || []).concat(runtime.customExams.trash || []))
+      .find(e => e.id === at.examId);
+    if (ce && CE.resultsHidden(ce, Date.now())) continue;
+    d += +at.correctCount || 0;
+  }
+  return d;
+}
+const RANK_TITLES = ['المركز الأول 🥇', 'المركز الثاني 🥈', 'المركز الثالث 🥉'];
+function issueDailyCertificates(day) {
+  const issued = [];
+  const done = new Set();
+  const h = honorsForDay(day, null);
+  const byPub = (pubId) => pubId
+    ? Object.values(runtime.users).find(u => u.pubId === pubId) : null;
+  const champ = byPub(h.champion && h.champion.pubId);
+  if (champ) {
+    const r = issueCertificate(champ, { title: 'بطل التحديات', variant: 'champion',
+      subject: 'تحديات QBank المباشرة', points: h.champion.points,
+      correct: h.champion.correct, date: day,
+      statsText: 'كسب ' + h.champion.wins + ' مباراة من ' + h.champion.matches + ' في اليوم ده' },
+      'daily:' + day + ':champion');
+    if (r) { issued.push(r); done.add(champ.id); }
+  }
+  const star = byPub(h.star && h.star.pubId);
+  if (star && !done.has(star.id)) {
+    const r = issueCertificate(star, { title: 'نجم الأبطال', variant: 'star',
+      subject: 'تحديات QBank المباشرة', points: h.star.points,
+      correct: h.star.correct, date: day,
+      statsText: 'نسبة فوزه ' + h.star.winRate + '٪ في ' + h.star.matches + ' مباراة' },
+      'daily:' + day + ':star');
+    if (r) { issued.push(r); done.add(star.id); }
+  }
+  const top = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
+    .map(u => ({ u, correct: correctOnDay(u, day) }))
+    .filter(x => x.correct > 0)
+    .sort((a, b) => b.correct - a.correct ||
+      ((b.u.points || 0) - (a.u.points || 0))).slice(0, 3);
+  top.forEach((x, i) => {
+    if (done.has(x.u.id)) return;
+    const r = issueCertificate(x.u, { title: RANK_TITLES[i],
+      heading: 'شهادة تكريم اليوم',
+      grantText: 'تُمنح هذه الشهادة بكل فخر واعتزاز لواحد من أوائل اليوم في QBank',
+      highlightText: 'جاوب ' + x.correct + ' إجابة صحيحة في اليوم ده',
+      subject: 'أوائل اليوم — أكتر إجابات صحيحة', correct: x.correct,
+      points: x.correct * 10, date: day,
+      statsText: 'عاش يا بطل، كمل كده' },
+      'daily:' + day + ':correct' + (i + 1));
+    if (r) { issued.push(r); done.add(x.u.id); }
+  });
+  return issued;
+}
+function issueExamCertificates(exam) {
+  const st = customExamsState();
+  const best = new Map();
+  for (const a of st.attempts) {
+    if (a.examId !== exam.id || !a.submittedAt || a.developerPreview) continue;
+    const cur = best.get(a.userId);
+    if (!cur || a.pct > cur.pct || (a.pct === cur.pct && a.timeSec < cur.timeSec))
+      best.set(a.userId, a);
+  }
+  const top = [...best.values()]
+    .sort((x, y) => (y.pct - x.pct) || (x.timeSec - y.timeSec) ||
+      (x.submittedAt - y.submittedAt)).slice(0, 3);
+  const issued = [];
+  top.forEach((a, i) => {
+    const u = runtime.users[a.userId]; if (!u) return;
+    const mins = Math.max(1, Math.round((a.timeSec || 0) / 60));
+    const r = issueCertificate(u, { title: RANK_TITLES[i],
+      heading: 'شهادة تقدير وتفوق',
+      grantText: 'تُمنح هذه الشهادة بكل فخر واعتزاز لتفوق الطالب في:',
+      subject: exam.title, correct: a.correctCount,
+      points: (a.correctCount || 0) * 10,
+      date: cairoDayOfTs(CE.windowEnd(exam) || Date.now()),
+      scoreText: 'الدرجة: ' + a.score + ' من ' + a.maxScore +
+        ' (' + Math.round(a.pct || 0) + '٪) — خلص في ' + mins + ' دقيقة' },
+      'exam:' + exam.id + ':rank' + (i + 1));
+    if (r) issued.push(r);
+  });
+  return issued;
+}
 function honorsText(h) {
   const c = h.champion, st = h.star;
+  const topCorrect = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
+    .map(u => ({ name: displayNameOf(u), correct: correctOnDay(u, h.day) }))
+    .filter(x => x.correct > 0)
+    .sort((a, b) => b.correct - a.correct).slice(0, 3);
+  const medals = ['🥇', '🥈', '🥉'];
   return '🌟 تكريم اليوم 🌟\n\n' +
     '🏆 بطل التحديات: ' + c.name + '\n' +
     'كسب ' + c.wins + ' مباراة النهارده من ' + c.matches +
@@ -2396,10 +2565,15 @@ function honorsText(h) {
     '🎓 نجم الأبطال: ' + st.name + '\n' +
     'نسبة فوزه ' + st.winRate + '٪ في ' + st.matches + ' مباراة' +
     ' — مجموع إجاباته الصحيحة ' + st.score + ' النهارده!\n\n' +
-    '👏 عاش يا أبطال!';
+    (topCorrect.length
+      ? '\n\n📚 أوائل اليوم — أكتر إجابات صحيحة:\n' +
+        topCorrect.map((x, i) => medals[i] + ' ' + x.name + ' — ' + x.correct + ' إجابة صحيحة').join('\n')
+      : '') +
+    '\n\n🏅 شهادات التكريم اتبعتت للأوائل على البوت والمنصة وهتنزل على أجهزتهم تلقائياً.' +
+    '\n👏 عاش يا أبطال!';
 }
-async function postDailyHonors(force) {
-  const h = honorsToday(null);
+async function postDailyHonors(force, day) {
+  const h = day ? honorsForDay(day, null) : honorsToday(null);
   if (!h.champion)
     return { sent: false, reason: 'no-matches-today', honors: h };
   const stored = runtime.settings.challengeChannel;
@@ -2414,16 +2588,31 @@ async function postDailyHonors(force) {
   }
   return { sent: r.sent, reason: r.reason || null, messageId: r.messageId || null, honors: h };
 }
-/* auto honors once daily at 23:55 Cairo when the channel is configured;
-   the developer-panel button covers a missed window (server restart) */
+/* At 00:00 Cairo (start of the new day): issue yesterday's daily
+   certificates to the top students + post yesterday's honors to the
+   channel. Catch-up window 18h so a restart/deploy around midnight
+   still sends them once; marks persist so it never repeats. */
 function maybeAutoHonors() {
   try {
-    const cairo = new Date(Date.now() + 2 * 3600 * 1000);
-    if (cairo.getUTCHours() !== 23 || cairo.getUTCMinutes() < 55) return;
+    const now = Date.now();
+    const yesterday = cairoDayOfTs(now - 86400000);
+    const stored = runtime.settings.challengeChannel || {};
+    const midnight = Date.parse(cairoDay() + 'T00:00:00Z') - 2 * 3600 * 1000;
+    if (now - midnight > 18 * 3600 * 1000) return; /* too late, skip stale day */
+    if (stored.lastDailyCertDay !== yesterday) {
+      stored.lastDailyCertDay = yesterday;
+      runtime.settings.challengeChannel = stored;
+      saveRuntime();
+      const issued = issueDailyCertificates(yesterday);
+      if (issued.length)
+        console.log('[qbank] daily certificates issued for ' + yesterday + ': ' + issued.length);
+    }
     if (!challengeChannelConfig().enabled) return;
-    if (runtime.settings.challengeChannel.lastHonorsDay === cairoDay()) return;
-    postDailyHonors(false).then(r => {
-      if (!r.sent) console.log('[qbank] daily honors not posted: ' + r.reason);
+    if (stored.lastHonorsDay === yesterday) return;
+    postDailyHonors(false, yesterday).then(r => {
+      if (!r.sent && r.reason !== 'no-matches-today')
+        console.log('[qbank] daily honors not posted: ' + r.reason);
+      else if (!r.sent) { stored.lastHonorsDay = yesterday; saveRuntime(); }
     }).catch(() => {});
   } catch {}
 }
@@ -2792,6 +2981,17 @@ async function customExamsTick() {
       }
     }
     for (const exam of st.exams) {
+      /* exam just closed: top-3 certificates go out automatically once.
+         Exams that closed long before this feature only get marked. */
+      if (exam.status !== 'draft' && !exam.certificatesIssuedAt &&
+          CE.phaseOf(exam, now) === 'finished') {
+        exam.certificatesIssuedAt = now; saveRuntime();
+        if (now - (CE.windowEnd(exam) || now) < 24 * 3600 * 1000) {
+          const issued = issueExamCertificates(exam);
+          if (issued.length)
+            console.log('[qbank] exam certificates issued ' + exam.id + ': ' + issued.length);
+        }
+      }
       if (exam.status === 'draft' || exam.status === 'closed') continue;
       exam.notifyMarks = exam.notifyMarks || {};
       const key = String(exam.startsAt || exam.publishedAt || 0);
@@ -5112,6 +5312,30 @@ async function api(req, res, url) {
     return json(res, 200, { day: h.day, matches: h.matches,
       champion: h.champion, star: h.star, me: h.me,
       channel: challengeChannelPublic() });
+  }
+
+  /* my automatic certificates (session only; own records only) */
+  if (req.method === 'GET' && url.pathname === '/api/certificates/mine') {
+    const meC = sessionUser(req);
+    if (!meC) return json(res, 401, { error: 'سجل دخولك الأول' });
+    const mine = certificatesState().filter(c => c.userId === meC.id)
+      .slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 50)
+      .map(c => ({ id: c.id, name: c.name, title: c.title, variant: c.variant,
+        heading: c.heading, grantText: c.grantText, highlightText: c.highlightText,
+        subject: c.subject, lesson: c.lesson, statsText: c.statsText,
+        scoreText: c.scoreText, points: c.points, correct: c.correct,
+        date: c.date, createdAt: c.createdAt, downloadedAt: c.downloadedAt || 0 }));
+    return json(res, 200, { ok: true, certificates: mine,
+      pending: mine.filter(c => !c.downloadedAt).length });
+  }
+  if (req.method === 'POST' && /^\/api\/certificates\/[A-Za-z0-9_-]{4,64}\/downloaded$/.test(url.pathname)) {
+    const meC = sessionUser(req);
+    if (!meC) return json(res, 401, { error: 'سجل دخولك الأول' });
+    const id = url.pathname.split('/')[3];
+    const rec = certificatesState().find(c => c.id === id && c.userId === meC.id);
+    if (!rec) return json(res, 404, { error: 'الشهادة دي مش موجودة' });
+    if (!rec.downloadedAt) { rec.downloadedAt = Date.now(); saveRuntime(); }
+    return json(res, 200, { ok: true });
   }
 
   /* leaderboard (public: no ids/usernames) */
