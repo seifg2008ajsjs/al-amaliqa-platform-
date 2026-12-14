@@ -1028,10 +1028,6 @@ body.ce-exam-active img.ce-qimage,body.ce-exam-active .img-zoom img{pointer-even
 .pwa-login{margin-top:14px;border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .pwa-input{width:100%;max-width:340px;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface2,var(--surface));color:var(--text);font-size:16px;text-align:left}
 .pwa-input:focus{outline:2px solid var(--accent2,#2dd4ee);outline-offset:1px}
-.pwa-install-sheet{text-align:right}
-.pwa-install-sheet .exam-guard-title{text-align:center}
-.pwa-install-steps{margin:10px 0 14px;padding-inline-start:22px;line-height:2;font-size:15px}
-.pwa-install-sheet .btn{display:block;width:100%;margin-top:8px}
 
 
 /* image zoom viewer (below protection shields z9999/10000) */
@@ -1059,5 +1055,4 @@ body.app-login-gate #bottomNav{display:none!important}
 .app-login-btn{width:100%;margin-top:12px;padding:15px;font-size:18px;font-weight:900}
 .app-login-msg{min-height:26px;margin:12px 0 0;font-weight:700;line-height:1.8}
 .app-login-note{line-height:1.9;margin:14px 0}
-.app-login-screen #pwaInstallBtn{align-self:center;margin-top:6px}
 body.app-login-gate #channelBanner,body.app-login-gate .invite-banner{display:none!important}

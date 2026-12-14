@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214al-home-clean';
+const VERSION = 'qbank-altare-20261214an-app-notifications';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -3520,7 +3520,7 @@ async function api(req, res, url) {
       challengeChannelLink: challengeChannelPublic().inviteLink,
       maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
       sectionAccess: sectionAccessForUser(sessionUser(req), req),
-      botNotify: !!process.env.BOT_TOKEN, pwa: true, appLogin: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION,
+      botNotify: !!process.env.BOT_TOKEN, pwa: false, appLogin: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION,
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText() });

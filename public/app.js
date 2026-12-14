@@ -22,14 +22,15 @@ if (!me.id) { const savedLogin = store.get('appLogin', null);
   if (savedLogin && savedLogin.id) me = { id: String(savedLogin.id), username: savedLogin.username || '',
     photo: savedLogin.photo || '', name: savedLogin.name || 'طالب', appLogin: true }; }
 if (!me.name) me.name = 'طالب';
-/* ---- PWA: installable outside Telegram; SW caches shell only, never /api ---- */
-let deferredInstallPrompt = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e;
-  const b = document.getElementById('pwaInstallBtn'); if (b) b.hidden = false; });
-window.addEventListener('appinstalled', () => { deferredInstallPrompt = null;
-  const c = document.getElementById('pwaCard'); if (c) c.remove(); });
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+/* APK file only: remove any old PWA service worker/cache from earlier versions. */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister()))).catch(() => {});
+    if (window.caches) caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('qbank-shell-')).map((k) => caches.delete(k))))
+      .catch(() => {});
+  });
 }
 const isStandaloneApp = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 const inTelegram = () => !!(tg && tg.initData);
@@ -1428,7 +1429,7 @@ window.go = go;
 })();
 
 
-/* ---- PWA install + bot-code login card (home) ---- */
+/* ---- APK download + bot-code login card (home) ---- */
 function pwaCardHTML() {
   const standalone = isStandaloneApp();
   const loggedIn = !!me.appLogin;
@@ -1436,68 +1437,14 @@ function pwaCardHTML() {
     return '<section class="panel pwa-card"><b>✅ إنت داخل تطبيق QBank بحسابك</b>' +
       '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
-  let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>';
-  if (!standalone) {
-    html += '<p class="muted">ثبّت المنصة كتطبيق برّه تيليجرام بنفس الشكل والحساب والبيانات.</p>' +
-      '<button type="button" class="btn gold small" id="pwaInstallBtn">' +
-        (inTelegram() ? 'افتح في كروم وثبّت التطبيق' : 'تثبيت التطبيق') + '</button>' +
-      '<a class="btn cyan small" href="/download/QBank.apk" download="QBank.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>' +
-      '<p class="muted pwa-hint">نزّل الملف وثبّته على موبايلك، وبعدين ادخل بكود من البوت بنفس حسابك.</p>' +
-      '<p class="muted pwa-hint" id="pwaInstallHint">' + (inTelegram()
-        ? 'دوس الزرار وهيفتح المنصة في كروم برّه تيليجرام، وبعدين دوس «تثبيت التطبيق» هناك.'
-        : 'دوس الزرار للتثبيت، ولو المتصفح ما عرضش التثبيت هنوريك الخطوات.') + '</p>';
-  }
+  let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>' +
+    '<p class="muted">نزّل ملف التطبيق وثبّته على موبايلك، وبعدين ادخل بكود من البوت بنفس حسابك.</p>' +
+    '<a class="btn cyan small" href="/download/QBank.apk" download="QBank.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
   }
   return html + '</section>';
-}
-function showInstallSteps() {
-  const old = document.getElementById('pwaInstallOverlay'); if (old) old.remove();
-  const ua = navigator.userAgent || '';
-  const ios = /iphone|ipad|ipod/i.test(ua);
-  const steps = inTelegram()
-    ? '<li>دوس «افتح في كروم» تحت، أو انسخ الرابط والصقه في كروم.</li>' +
-      '<li>في كروم دوس «تثبيت التطبيق» في المنصة.</li>' +
-      '<li>لو ما ظهرش، دوس قائمة كروم <b>⋮</b> واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li>'
-    : ios
-      ? '<li>دوس زرار المشاركة في سفاري.</li><li>اختار «إضافة إلى الشاشة الرئيسية».</li><li>دوس «إضافة» وهيظهر تطبيق QBank على موبايلك.</li>'
-      : '<li>دوس قائمة المتصفح <b>⋮</b> فوق.</li>' +
-        '<li>اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li>' +
-        '<li>أكّد التثبيت وهيظهر تطبيق QBank على موبايلك.</li>';
-  const el = document.createElement('div');
-  el.id = 'pwaInstallOverlay'; el.className = 'exam-guard-overlay';
-  el.innerHTML = '<div class="exam-guard-sheet pwa-install-sheet" role="dialog" aria-modal="true" aria-label="تثبيت تطبيق QBank">' +
-    '<h3 class="exam-guard-title">📱 تثبيت تطبيق QBank</h3>' +
-    '<ol class="pwa-install-steps">' + steps + '</ol>' +
-    (inTelegram() ? '<button type="button" class="btn gold" id="pwaOpenChromeBtn">افتح في كروم</button>' : '') +
-    '<button type="button" class="btn cyan" id="pwaCopyLinkBtn">انسخ رابط المنصة</button>' +
-    '<p class="muted" id="pwaInstallMsg" role="status"></p>' +
-    '<button type="button" class="btn ghost" id="pwaInstallCloseBtn">تمام، فهمت</button></div>';
-  document.body.appendChild(el);
-  const close = () => el.remove();
-  el.querySelector('#pwaInstallCloseBtn').onclick = close;
-  el.addEventListener('click', (e) => { if (e.target === el) close(); });
-  const openBtn = el.querySelector('#pwaOpenChromeBtn');
-  if (openBtn) openBtn.onclick = () => {
-    const url = location.origin + '/';
-    try { if (tg && tg.openLink) { tg.openLink(url, { try_instant_view: false }); return; } } catch {}
-    window.open(url, '_blank');
-  };
-  el.querySelector('#pwaCopyLinkBtn').onclick = async () => {
-    const url = location.origin + '/';
-    const msg = el.querySelector('#pwaInstallMsg');
-    try { await navigator.clipboard.writeText(url); msg.textContent = '✅ اتنسخ الرابط، الصقه في كروم'; }
-    catch {
-      const ta = document.createElement('textarea'); ta.value = url;
-      ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta);
-      ta.select(); try { document.execCommand('copy'); msg.textContent = '✅ اتنسخ الرابط، الصقه في كروم'; }
-      catch { msg.textContent = url; }
-      ta.remove();
-    }
-  };
-  try { el.querySelector('#pwaInstallCloseBtn').focus({ preventScroll: true }); } catch {}
 }
 /* ---- first screen outside Telegram: bot-code login, fullscreen ---- */
 function viewAppLogin() {
@@ -1527,8 +1474,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="/download/QBank.apk" download="QBank.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>' +
-        '<button type="button" class="btn ghost small" id="pwaInstallBtn">📱 تثبيت التطبيق على موبايلي</button>') +
+        '<a class="btn cyan app-login-btn" href="/download/QBank.apk" download="QBank.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -1538,26 +1484,6 @@ function wirePwaCard() {
   const apkBtn = $('#apkDownloadBtn');
   if (apkBtn) apkBtn.onclick = (e) => {
     if (inTelegram() && tg && tg.openLink) { e.preventDefault(); try { tg.openLink(location.origin + '/download/QBank.apk', { try_instant_view: false }); } catch {} }
-  };
-  const installBtn = $('#pwaInstallBtn');
-  if (installBtn) installBtn.onclick = async () => {
-    if (inTelegram()) {
-      showInstallSteps();
-      try { if (tg && tg.openLink) tg.openLink(location.origin + '/', { try_instant_view: false }); } catch {}
-      return;
-    }
-    if (deferredInstallPrompt) {
-      const promptEvent = deferredInstallPrompt; deferredInstallPrompt = null;
-      try {
-        promptEvent.prompt();
-        const choice = await promptEvent.userChoice;
-        if (choice && choice.outcome === 'accepted') {
-          installBtn.textContent = '✅ بيتم التثبيت…'; installBtn.disabled = true; return;
-        }
-      } catch {}
-      showInstallSteps(); return;
-    }
-    showInstallSteps();
   };
   const logoutBtn = $('#pwaLogoutBtn');
   if (logoutBtn) logoutBtn.onclick = async () => {
@@ -6441,7 +6367,8 @@ async function viewNotifications() {
       '<div class="panel"><div class="switch-row"><span>إشعارات البوت على تيليجرام' +
       (data.botNotify ? ' — توصلك حتى والمنصة مقفولة' : ' — مش مفعّلة من الإدارة دلوقتي، الإشعارات جوه المنصة بس') +
       '</span><input type="checkbox" id="notifBotPref"' + (data.notifyBot ? ' checked' : '') + '></div>' +
-      '<div class="row" style="margin-top:10px"><button class="btn ghost small" id="notifReadAll" style="margin:0">علّم الكل كمقروء</button>' +
+      '<div class="row" style="margin-top:10px"><button class="btn cyan small" id="notifEnable" style="margin:0">🔔 فعّل إشعارات الجهاز</button>' +
+      '<button class="btn ghost small" id="notifReadAll" style="margin:0">علّم الكل كمقروء</button>' +
       '<button class="btn ghost small" id="notifRefresh" style="margin:0">تحديث</button></div>' +
       '<div id="notifErr"></div></div>' +
       (data.notifications.length ? data.notifications.map(n =>
@@ -6460,6 +6387,15 @@ async function viewNotifications() {
         const d = await post('/api/notifications/prefs', { notifyBot: pref.checked });
         data.notifyBot = d.notifyBot;
       } catch (e) { pref.checked = !pref.checked; $('#notifErr').innerHTML = errBox(e); }
+    };
+    const enableBtn = $('#notifEnable');
+    if (enableBtn) enableBtn.onclick = async () => {
+      try {
+        if (window.QBankAndroid && QBankAndroid.requestNotifications) QBankAndroid.requestNotifications();
+        else if ('Notification' in window) await Notification.requestPermission();
+        enableBtn.textContent = ('Notification' in window && Notification.permission === 'granted') ? '✅ إشعارات الجهاز مفعّلة' : '🔔 فعّل إشعارات الجهاز';
+        showDeviceNotification('QBank', 'الإشعارات شغالة يا بطل 💪');
+      } catch {}
     };
     const readAll = $('#notifReadAll');
     if (readAll) readAll.onclick = async () => {
@@ -6495,6 +6431,40 @@ async function viewNotifications() {
   draw();
 }
 VIEWS.notifications = viewNotifications;
+/* Device notifications: poll in-platform notifications and surface new
+   ones via Android bridge (APK) or Notification API (browser). Exam
+   reminders (1h/10m/start) are created server-side and arrive here;
+   bot push remains the closed-app channel. */
+function showDeviceNotification(title, body) {
+  try {
+    if (window.QBankAndroid && QBankAndroid.notify) { QBankAndroid.notify(String(title||'QBank'), String(body||'')); return true; }
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const n = new Notification(String(title||'QBank'), { body: String(body||''), tag: 'qbank' });
+      n.onclick = () => { window.focus(); go('notifications'); n.close(); };
+      return true;
+    }
+  } catch {}
+  return false;
+}
+(function pollDeviceNotifications() {
+  let seen = null;
+  try { seen = new Set(JSON.parse(localStorage.getItem('qbankNotifSeen') || 'null') || []); } catch { seen = new Set(); }
+  let first = !localStorage.getItem('qbankNotifSeen');
+  async function tick() {
+    try {
+      if (!store.get('sessionToken','')) return;
+      const d = await api('/api/notifications?limit=10');
+      updateNotifBadge(d.unread);
+      const fresh = (d.notifications||[]).filter(n => !n.read && !seen.has(n.id));
+      (d.notifications||[]).forEach(n => seen.add(n.id));
+      try { localStorage.setItem('qbankNotifSeen', JSON.stringify([...seen].slice(-200))); } catch {}
+      if (!first) fresh.slice(0,3).forEach(n => showDeviceNotification(n.title, n.body));
+      first = false;
+    } catch {}
+  }
+  setTimeout(tick, 8000);
+  setInterval(tick, 45000);
+})();
 (function initNotifications() {
   const btn = document.getElementById('notifBtn');
   if (btn) btn.addEventListener('click', () => go('notifications'));
