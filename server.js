@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214r-bot-panel-no-ai';
+const VERSION = 'qbank-altare-20261214s-chat-hotfix';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
@@ -3113,8 +3113,6 @@ async function api(req, res, url) {
       const announcements = runtime.notifications
         .filter(n => n.userId === meUser.id && announcementTypes(n))
         .sort((a, b) => b.at - a.at);
-      const aiHistory = aiHistoryOf(meUser);
-      const aiLast = aiHistory.length ? aiHistory[aiHistory.length - 1] : null;
       return json(res, 200, { conversations, friends, suggested,
         announcements: { latest: announcements[0] ? notificationView(announcements[0]) : null,
           unread: announcements.filter(n => !n.readAt).length,
