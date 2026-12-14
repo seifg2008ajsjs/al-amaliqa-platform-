@@ -43,7 +43,7 @@ let adminPinSession = ''; /* set only after developer PIN verified in panel */
 const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
 async function api(path, opts) {
   opts = opts || {};
-  if (adminPinSession && /^\/api\/(models|past-exams|profile|quran-mem|religion|admin\/quran-religion)/.test(path))
+  if (adminPinSession && /^\/api\/(models|past-exams|profile|quran-mem|religion|custom-exams|admin\/quran-religion)/.test(path))
     opts.headers = Object.assign({ 'x-admin-pin': adminPinSession, 'x-admin-tg': me.id || '',
       'x-admin-init': (tg && tg.initData) || '' }, opts.headers || {});
   const tok = store.get('sessionToken', '');
@@ -8627,10 +8627,12 @@ function adminChannelHTML(d) {
     (e.reentryAllowed != null ? '<span>🚪 إعادة دخول ' + fmt(e.reentryAllowed) + ' مرة</span>' : '') + '</div>' +
     '<p class="muted">🗓️ ' + esc(fmtDateTime(e.startsAt)) + ' بتوقيت القاهرة</p>' +
     '<p class="ce-count" data-ce-count="' + esc(e.id) + '">' + esc(countdownText(e, e.serverNow)) + '</p>' +
+    (e.developerPreview && e.phase === 'upcoming' ? '<p class="muted">👁️ معاينة المطور متاحة ليك قبل المعاد (مش هتتحسب)</p>' : '') +
     (e.myAttempts ? '<p class="muted">محاولاتك: ' + fmt(e.myAttempts) + '/' + fmt(e.attemptsAllowed) +
       (e.myBestPct != null ? ' — أحسن نتيجة ' + fmt(e.myBestPct) + '٪' : '') + '</p>' : '') +
     '<button class="btn ' + (e.phase === 'live' ? 'gold' : 'cyan') + '" data-ce-open="' + esc(e.id) + '">' +
-    (e.activeAttemptId ? 'كمّل الامتحان' : e.phase === 'live' ? 'ادخل الامتحان' :
+    (e.activeAttemptId ? 'كمّل الامتحان' : e.developerPreview && e.phase === 'upcoming' ? '👁️ معاينة المطور' :
+      e.phase === 'live' ? 'ادخل الامتحان' :
       e.phase === 'upcoming' ? 'شوف التفاصيل' : 'شوف النتيجة والترتيب') + '</button></div>';
 
   async function viewCustomExams(arg) {
@@ -8710,14 +8712,18 @@ function adminChannelHTML(d) {
         : e.answerTiming === 'after-close'
           ? 'النتيجة تظهر بعد التسليم، والمراجعة بالإجابات بعد قفل الامتحان.'
           : 'النتيجة تظهر بعد التسليم من غير مراجعة إجابات.') + '</p>' +
-      (e.phase === 'live'
+      (e.developerPreview
+        ? '<p class="muted">👁️ وضع معاينة المطور: تقدر تجرب الامتحان قبل المعاد، والمحاولة دي مش هتتحسب في الترتيب ولا هتاكل محاولتك.</p>' +
+          '<button class="btn gold" id="ceStart">' +
+          (e.activeAttemptId ? 'كمّل معاينة المطور' : '👁️ جرّب الامتحان دلوقتي (معاينة المطور)') + '</button>'
+        : e.phase === 'live'
         ? '<button class="btn gold" id="ceStart">' +
           (e.activeAttemptId ? 'كمّل محاولتك' : 'ابدأ الامتحان') + '</button>'
         : e.phase === 'upcoming'
           ? '<p class="muted">استنى المعاد، وهنبعتلك تنبيه قبلها بساعة وعند البداية.</p>'
           : '') +
       '<div id="ceMsg"></div></div>' +
-      (last ? '<div class="panel center"><h3 class="admin-h">نتيجتك</h3>' +
+      (last ?  '<div class="panel center"><h3 class="admin-h">' + (last.developerPreview ? 'نتيجة معاينة المطور (مش محسوبة)' : 'نتيجتك') + '</h3>' +
         '<h2 class="title">' + fmt(last.score) + '/' + fmt(last.maxScore) + ' — ' + fmt(last.pct) + '٪</h2>' +
         '<button class="btn cyan" id="ceReview">شوف مراجعتي</button></div>' : '') +
       leaderboardHTML(d.leaderboard) + '</div>';
@@ -8845,6 +8851,7 @@ function adminChannelHTML(d) {
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
         '<h2 class="title" style="margin:0">📝 ' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
+        (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
         ' — جاوبت ' + fmt(answered) + ' <span id="ceSaved"></span></p>' +
         '<div class="goalbar"><i style="width:' + Math.round(answered / questions.length * 100) + '%"></i></div>' +
@@ -8908,7 +8915,9 @@ function adminChannelHTML(d) {
   function showCustomResult(exam, attempt, leaderboard) {
     const review = attempt.review || null;
     main.innerHTML = '<button class="back" data-go="customexams">→ امتحاناتي الخاصة</button>' +
-      '<div class="view"><div class="panel center"><h2 class="title">نتيجتك في ' + esc(exam.title) + '</h2>' +
+      '<div class="view"><div class="panel center"><h2 class="title">' +
+      (attempt.developerPreview ? 'نتيجة معاينة المطور في ' : 'نتيجتك في ') + esc(exam.title) + '</h2>' +
+      (attempt.developerPreview ? '<p class="muted">👁️ دي معاينة مطور ومش محسوبة في الترتيب</p>' : '') +
       '<h2 class="title" style="font-size:40px">' + fmt(attempt.score) + '/' + fmt(attempt.maxScore) +
       ' — ' + fmt(attempt.pct) + '٪</h2>' +
       '<p class="muted">صح ' + fmt(attempt.correctCount) + ' من ' + fmt(attempt.mcqCount) +

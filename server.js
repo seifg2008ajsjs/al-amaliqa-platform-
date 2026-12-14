@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214aa-exam-anticheat';
+const VERSION = 'qbank-altare-20261214ab-dev-exam-preview';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -2498,10 +2498,19 @@ function examMatchesUser(exam, u) {
   if (!branch) return true; /* unknown branch: show, student chose no track yet */
   return (exam.track === 'amma' && branch === 'عام') || (exam.track === 'azhar' && branch === 'أزهر');
 }
-function examPublicView(exam, u, now) {
+/* Developer-only preview: owner PIN (isAdminRequest, with owner-id check
+   when configured) or a delegated admin holding the exams permission.
+   Students never pass this, so a scheduled exam stays locked for them. */
+function canDeveloperPreviewExam(req) {
+  const actor = panelActor(req);
+  return !!actor && panelCan(actor, 'exams');
+}
+function examPublicView(exam, u, now, developerPreview) {
   const st = customExamsState();
   const mine = u ? st.attempts.filter(a => a.examId === exam.id && a.userId === u.id) : [];
-  const active = mine.find(a => !a.submittedAt && a.deadlineAt > now);
+  const real = mine.filter(a => !a.developerPreview);
+  const active = (developerPreview ? mine.filter(a => a.developerPreview) : real)
+    .find(a => !a.submittedAt && a.deadlineAt > now);
   return {
     id: exam.id, title: exam.title, subject: exam.subject, track: exam.track,
     trackLabel: trackLabel(exam.track), description: exam.description,
@@ -2511,9 +2520,10 @@ function examPublicView(exam, u, now) {
     mcqCount: exam.questions.filter(q => q.type === 'mcq').length,
     essayCount: exam.questions.filter(q => q.type === 'essay').length,
     answerTiming: exam.answerTiming,
-    myAttempts: mine.filter(a => a.submittedAt).length,
-    myBestPct: mine.filter(a => a.submittedAt).reduce((m, a) => Math.max(m, a.pct || 0), null),
+    myAttempts: real.filter(a => a.submittedAt).length,
+    myBestPct: real.filter(a => a.submittedAt).reduce((m, a) => Math.max(m, a.pct || 0), null),
     activeAttemptId: active ? active.id : null,
+    developerPreview: !!developerPreview,
     serverNow: now,
   };
 }
@@ -2530,11 +2540,12 @@ function finalizeAttempt(exam, attempt, now, auto) {
   return attempt;
 }
 function attemptView(exam, attempt, now) {
-  const visible = CE.answersVisible(exam, attempt, now);
+  const visible = attempt.developerPreview && attempt.submittedAt ? true : CE.answersVisible(exam, attempt, now);
   const base = { id: attempt.id, examId: exam.id, startedAt: attempt.startedAt,
     deadlineAt: attempt.deadlineAt, submittedAt: attempt.submittedAt || 0,
     autoSubmitted: !!attempt.autoSubmitted, serverNow: now,
     answers: attempt.answers || {}, resumeCount: attempt.resumeCount || 0,
+    developerPreview: !!attempt.developerPreview,
     reentriesLeft: exam.reentryAllowed == null ? null : Math.max(0, exam.reentryAllowed - (attempt.resumeCount || 0)) };
   if (attempt.submittedAt) {
     base.score = attempt.score; base.maxScore = attempt.maxScore;
@@ -2549,7 +2560,7 @@ function examLeaderboard(exam) {
   const st = customExamsState();
   const best = new Map();
   for (const a of st.attempts) {
-    if (a.examId !== exam.id || !a.submittedAt) continue;
+    if (a.examId !== exam.id || !a.submittedAt || a.developerPreview) continue;
     const cur = best.get(a.userId);
     if (!cur || a.pct > cur.pct || (a.pct === cur.pct && a.timeSec < cur.timeSec)) best.set(a.userId, a);
   }
@@ -2671,8 +2682,8 @@ async function customExamsApi(req, res, url) {
     if (!panelCan(actor, 'exams'))
       return json(res, 403, { error: 'مفيش صلاحية امتحاناتي الخاصة لحسابك' }), true;
     const adminExamView = (e) => ({ ...e, phase: CE.phaseOf(e, now),
-      attempts: st.attempts.filter(a => a.examId === e.id && a.submittedAt).length,
-      activeAttempts: st.attempts.filter(a => a.examId === e.id && !a.submittedAt).length });
+      attempts: st.attempts.filter(a => a.examId === e.id && a.submittedAt && !a.developerPreview).length,
+      activeAttempts: st.attempts.filter(a => a.examId === e.id && !a.submittedAt && !a.developerPreview).length });
     if (req.method === 'GET' && pathName === '/api/admin/custom-exams') {
       return json(res, 200, { exams: st.exams.map(adminExamView),
         trash: st.trash.map(adminExamView), botConnected: !!process.env.BOT_TOKEN,
@@ -2681,7 +2692,7 @@ async function customExamsApi(req, res, url) {
     if (req.method === 'GET' && pathName === '/api/admin/custom-exams/export.json') {
       const exam = st.exams.find(e => e.id === url.searchParams.get('examId'));
       if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
-      const attempts = st.attempts.filter(a => a.examId === exam.id).map(a => {
+      const attempts = st.attempts.filter(a => a.examId === exam.id && !a.developerPreview).map(a => {
         const u = runtime.users[a.userId];
         return { ...a, studentName: u ? displayNameOf(u) : '', username: u ? (u.username || '') : '',
           review: a.submittedAt ? CE.gradeAttempt(exam, a, a.answers || {}).review : undefined };
@@ -2696,7 +2707,7 @@ async function customExamsApi(req, res, url) {
       const rows = [['exam', 'student', 'username', 'userId', 'attempt', 'startedAt', 'submittedAt',
         'score', 'maxScore', 'pct', 'correct', 'mcq', 'timeSec', 'essayAnswers']];
       const byUser = {};
-      for (const a of st.attempts.filter(x => x.examId === exam.id && x.submittedAt)
+      for (const a of st.attempts.filter(x => x.examId === exam.id && x.submittedAt && !x.developerPreview)
           .sort((x, y) => x.startedAt - y.startedAt)) {
         byUser[a.userId] = (byUser[a.userId] || 0) + 1;
         const u = runtime.users[a.userId];
@@ -2715,7 +2726,7 @@ async function customExamsApi(req, res, url) {
       const exam = st.exams.find(e => e.id === url.searchParams.get('examId')) ||
         st.trash.find(e => e.id === url.searchParams.get('examId'));
       if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
-      const attempts = st.attempts.filter(a => a.examId === exam.id)
+      const attempts = st.attempts.filter(a => a.examId === exam.id && !a.developerPreview)
         .sort((a, b) => b.startedAt - a.startedAt).slice(0, 500).map(a => {
           const u = runtime.users[a.userId];
           return { id: a.id, userId: a.userId, name: u ? displayNameOf(u) : 'طالب',
@@ -2864,9 +2875,10 @@ async function customExamsApi(req, res, url) {
   }
 
   /* ---- student ---- */
+  const developerPreview = canDeveloperPreviewExam(req);
   if (req.method === 'GET' && pathName === '/api/custom-exams') {
     const list = st.exams.filter(e => e.status !== 'draft' && examMatchesUser(e, meUser))
-      .map(e => examPublicView(e, meUser, now))
+      .map(e => examPublicView(e, meUser, now, developerPreview))
       .sort((a, b) => {
         const order = { live: 0, upcoming: 1, finished: 2 };
         return (order[a.phase] - order[b.phase]) ||
@@ -2877,56 +2889,65 @@ async function customExamsApi(req, res, url) {
   }
   const detailMatch = pathName.match(/^\/api\/custom-exams\/([A-Za-z0-9_-]{3,64})$/);
   if (req.method === 'GET' && detailMatch) {
-    const exam = st.exams.find(e => e.id === detailMatch[1] && e.status !== 'draft');
-    if (!exam || !examMatchesUser(exam, meUser))
+    const exam = st.exams.find(e => e.id === detailMatch[1] &&
+      (e.status !== 'draft' || developerPreview));
+    if (!exam || (!developerPreview && !examMatchesUser(exam, meUser)))
       return json(res, 404, { error: 'الامتحان مش موجود' }), true;
-    const mine = meUser ? st.attempts.filter(a => a.examId === exam.id && a.userId === meUser.id)
+    const mine = meUser ? st.attempts.filter(a => a.examId === exam.id && a.userId === meUser.id &&
+      (developerPreview || !a.developerPreview))
       .sort((a, b) => b.startedAt - a.startedAt) : [];
     for (const a of mine)
       if (!a.submittedAt && a.deadlineAt <= now) finalizeAttempt(exam, a, a.deadlineAt, true);
-    return json(res, 200, { exam: examPublicView(exam, meUser, now),
+    return json(res, 200, { exam: examPublicView(exam, meUser, now, developerPreview),
       leaderboard: examLeaderboard(exam),
       myAttempts: mine.map(a => attemptView(exam, a, now)) }), true;
   }
   const startMatch = pathName.match(/^\/api\/custom-exams\/([A-Za-z0-9_-]{3,64})\/start$/);
   if (req.method === 'POST' && startMatch) {
     const u = needUser(); if (!u) return true;
-    const exam = st.exams.find(e => e.id === startMatch[1] && e.status !== 'draft');
-    if (!exam || !examMatchesUser(exam, u))
+    const exam = st.exams.find(e => e.id === startMatch[1] &&
+      (e.status !== 'draft' || developerPreview));
+    if (!exam || (!developerPreview && !examMatchesUser(exam, u)))
       return json(res, 404, { error: 'الامتحان مش موجود' }), true;
     const phase = CE.phaseOf(exam, now);
-    if (phase === 'upcoming')
+    if (phase === 'upcoming' && !developerPreview)
       return json(res, 403, { error: 'الامتحان لسه ما بدأش', startsAt: exam.startsAt, serverNow: now }), true;
-    if (phase !== 'live')
+    if (phase !== 'live' && !developerPreview)
+      return json(res, 403, { error: 'الامتحان ده قفل خلاص' }), true;
+    if (phase === 'finished' && developerPreview && exam.status !== 'draft')
       return json(res, 403, { error: 'الامتحان ده قفل خلاص' }), true;
     if (!exam.questions.length)
       return json(res, 400, { error: 'الامتحان لسه من غير أسئلة' }), true;
-    const mine = st.attempts.filter(a => a.examId === exam.id && a.userId === u.id);
+    const mine = st.attempts.filter(a => a.examId === exam.id && a.userId === u.id &&
+      !!a.developerPreview === developerPreview);
     for (const a of mine)
       if (!a.submittedAt && a.deadlineAt <= now) finalizeAttempt(exam, a, a.deadlineAt, true);
     const active = mine.find(a => !a.submittedAt && a.deadlineAt > now);
     if (active) {
-      if (exam.reentryAllowed != null && (active.resumeCount || 0) >= exam.reentryAllowed)
+      if (!developerPreview && exam.reentryAllowed != null && (active.resumeCount || 0) >= exam.reentryAllowed)
         return json(res, 403, { error: 'خلصت فرصة إعادة الدخول الوحيدة للامتحان ده، وإجاباتك المحفوظة هتتسلم تلقائياً عند انتهاء الوقت' }), true;
       active.resumeCount = (active.resumeCount || 0) + 1;
       active.updatedAt = now;
       saveRuntime();
-      return json(res, 200, { exam: examPublicView(exam, u, now),
+      return json(res, 200, { exam: examPublicView(exam, u, now, developerPreview),
         attempt: attemptView(exam, active, now),
         questions: CE.studentQuestions(exam, active), resumed: true }), true;
     }
-    if (mine.filter(a => a.submittedAt).length >= exam.attemptsAllowed)
+    if (!developerPreview && mine.filter(a => a.submittedAt).length >= exam.attemptsAllowed)
       return json(res, 403, { error: 'خلصت محاولاتك في الامتحان ده (' + exam.attemptsAllowed + ')' }), true;
     const id = 'cea-' + Date.now().toString(36) + crypto.randomBytes(6).toString('base64url');
     const order = CE.attemptOrder(exam, id);
     const windowEnd = CE.windowEnd(exam);
-    const deadlineAt = Math.min(now + exam.durationMinutes * 60000,
-      windowEnd && windowEnd > now ? windowEnd : Infinity);
+    const deadlineAt = developerPreview
+      ? now + exam.durationMinutes * 60000
+      : Math.min(now + exam.durationMinutes * 60000,
+        windowEnd && windowEnd > now ? windowEnd : Infinity);
     const attempt = { id, examId: exam.id, userId: u.id, startedAt: now,
-      deadlineAt, submittedAt: 0, answers: {}, resumeCount: 0, ...order };
+      deadlineAt, submittedAt: 0, answers: {}, resumeCount: 0,
+      developerPreview, ...order };
     st.attempts.push(attempt);
     saveRuntime();
-    return json(res, 200, { exam: examPublicView(exam, u, now),
+    return json(res, 200, { exam: examPublicView(exam, u, now, developerPreview),
       attempt: attemptView(exam, attempt, now),
       questions: CE.studentQuestions(exam, attempt), resumed: false }), true;
   }
@@ -2943,7 +2964,7 @@ async function customExamsApi(req, res, url) {
     if (attemptMatch[2] === 'review') {
       if (!attempt.submittedAt)
         return json(res, 403, { error: 'لسه ما سلمتش الامتحان' }), true;
-      return json(res, 200, { exam: examPublicView(exam, u, now),
+      return json(res, 200, { exam: examPublicView(exam, u, now, developerPreview),
         attempt: attemptView(exam, attempt, now),
         leaderboard: examLeaderboard(exam) }), true;
     }
@@ -4789,7 +4810,7 @@ async function api(req, res, url) {
       }
       const attempts = (runtime.customExams && runtime.customExams.attempts) || [];
       for (const at of attempts) {
-        if (at.userId !== u.id || !at.submittedAt) continue;
+        if (at.userId !== u.id || !at.submittedAt || at.developerPreview) continue;
         const day = cairoDayOfTs(at.submittedAt);
         const correct = +at.correctCount || 0;
         if (day === today) d += correct;
