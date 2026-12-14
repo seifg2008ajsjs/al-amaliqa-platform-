@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214ap-books-download';
+const VERSION = 'qbank-altare-20261214aq-hide-results';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -2649,9 +2649,12 @@ function examPublicView(exam, u, now, developerPreview) {
     questionCount: exam.questions.length,
     mcqCount: exam.questions.filter(q => q.type === 'mcq').length,
     essayCount: exam.questions.filter(q => q.type === 'essay').length,
-    answerTiming: exam.answerTiming,
+    answerTiming: (!developerPreview && CE.resultsHidden(exam, now)) ? 'after-close' : exam.answerTiming,
+    resultsHidden: !developerPreview && CE.resultsHidden(exam, now),
+    resultsAt: CE.windowEnd(exam),
     myAttempts: real.filter(a => a.submittedAt).length,
-    myBestPct: real.filter(a => a.submittedAt).reduce((m, a) => Math.max(m, a.pct || 0), null),
+    myBestPct: (!developerPreview && CE.resultsHidden(exam, now)) ? null
+      : real.filter(a => a.submittedAt).reduce((m, a) => Math.max(m, a.pct || 0), null),
     activeAttemptId: active ? active.id : null,
     developerPreview: !!developerPreview,
     serverNow: now,
@@ -2678,15 +2681,23 @@ function attemptView(exam, attempt, now) {
     developerPreview: !!attempt.developerPreview,
     reentriesLeft: exam.reentryAllowed == null ? null : Math.max(0, exam.reentryAllowed - (attempt.resumeCount || 0)) };
   if (attempt.submittedAt) {
-    base.score = attempt.score; base.maxScore = attempt.maxScore;
-    base.correctCount = attempt.correctCount; base.mcqCount = attempt.mcqCount;
-    base.pct = attempt.pct; base.timeSec = attempt.timeSec;
+    const hidden = !attempt.developerPreview && CE.resultsHidden(exam, now);
+    base.resultsHidden = hidden;
+    base.resultsAt = CE.windowEnd(exam);
     base.answersVisible = visible;
-    if (visible) base.review = CE.gradeAttempt(exam, attempt, attempt.answers || {}).review;
+    if (hidden) {
+      base.answers = {};
+    } else {
+      base.score = attempt.score; base.maxScore = attempt.maxScore;
+      base.correctCount = attempt.correctCount; base.mcqCount = attempt.mcqCount;
+      base.pct = attempt.pct; base.timeSec = attempt.timeSec;
+      if (visible) base.review = CE.gradeAttempt(exam, attempt, attempt.answers || {}).review;
+    }
   }
   return base;
 }
-function examLeaderboard(exam) {
+function examLeaderboard(exam, now, developerPreview) {
+  if (!developerPreview && CE.resultsHidden(exam, now || Date.now())) return [];
   const st = customExamsState();
   const best = new Map();
   for (const a of st.attempts) {
@@ -3054,7 +3065,7 @@ async function customExamsApi(req, res, url) {
     for (const a of mine)
       if (!a.submittedAt && a.deadlineAt <= now) finalizeAttempt(exam, a, a.deadlineAt, true);
     return json(res, 200, { exam: examPublicView(exam, meUser, now, developerPreview),
-      leaderboard: examLeaderboard(exam),
+      leaderboard: examLeaderboard(exam, now, developerPreview),
       myAttempts: mine.map(a => attemptView(exam, a, now)) }), true;
   }
   const startMatch = pathName.match(/^\/api\/custom-exams\/([A-Za-z0-9_-]{3,64})\/start$/);
@@ -3121,11 +3132,11 @@ async function customExamsApi(req, res, url) {
         return json(res, 403, { error: 'لسه ما سلمتش الامتحان' }), true;
       return json(res, 200, { exam: examPublicView(exam, u, now, developerPreview),
         attempt: attemptView(exam, attempt, now),
-        leaderboard: examLeaderboard(exam) }), true;
+        leaderboard: examLeaderboard(exam, now, developerPreview) }), true;
     }
     if (attempt.submittedAt)
       return json(res, 200, { attempt: attemptView(exam, attempt, now),
-        leaderboard: examLeaderboard(exam), alreadySubmitted: true }), true;
+        leaderboard: examLeaderboard(exam, now, developerPreview), alreadySubmitted: true }), true;
     const body = await readBody(req, 512 * 1024);
     if (!body) return json(res, 400, { error: 'الطلب مش سليم' }), true;
     const incoming = body.answers && typeof body.answers === 'object' ? body.answers : {};
@@ -3141,7 +3152,7 @@ async function customExamsApi(req, res, url) {
     if (attemptMatch[2] === 'submit') finalizeAttempt(exam, attempt, now, false);
     saveRuntime();
     return json(res, 200, { attempt: attemptView(exam, attempt, now),
-      leaderboard: attempt.submittedAt ? examLeaderboard(exam) : undefined }), true;
+      leaderboard: attempt.submittedAt ? examLeaderboard(exam, now, developerPreview) : undefined }), true;
   }
   return json(res, 404, { error: 'غير موجود' }), true;
 }
@@ -5101,6 +5112,9 @@ async function api(req, res, url) {
       const attempts = (runtime.customExams && runtime.customExams.attempts) || [];
       for (const at of attempts) {
         if (at.userId !== u.id || !at.submittedAt || at.developerPreview) continue;
+        const ce = ((runtime.customExams.exams || []).concat(runtime.customExams.trash || []))
+          .find(e => e.id === at.examId);
+        if (ce && CE.resultsHidden(ce, Date.now())) continue;
         const day = cairoDayOfTs(at.submittedAt);
         const correct = +at.correctCount || 0;
         if (day === today) d += correct;

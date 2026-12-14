@@ -9041,7 +9041,10 @@ function adminChannelHTML(d) {
     if (arg) viewCustomExamDetail(arg);
   }
 
-  const leaderboardHTML = (rows) => rows && rows.length
+  const leaderboardHTML = (rows, hidden) => hidden
+    ? '<div class="panel"><h3 class="admin-h">🏆 ترتيب الامتحان</h3>' +
+      '<p class="muted">الترتيب والأوائل هيظهروا بعد قفل الامتحان.</p></div>'
+    : rows && rows.length
     ? '<div class="panel"><h3 class="admin-h">🏆 ترتيب الامتحان</h3><div class="panel-list">' +
       rows.map(r => '<div class="panel-item ce-rank"><b>' + fmt(r.rank) + '</b>' +
         (r.photo ? '<img class="ce-avatar" src="' + esc(r.photo) + '" alt="">' : '<span class="ce-avatar ce-avatar-fallback">🎓</span>') +
@@ -9076,10 +9079,12 @@ function adminChannelHTML(d) {
       '<p>🗓️ البداية: <b>' + esc(fmtDateTime(e.startsAt)) + '</b> بتوقيت القاهرة</p>' +
       (e.endsAt ? '<p>🏁 القفل: <b>' + esc(fmtDateTime(e.endsAt)) + '</b></p>' : '') +
       '<p class="ce-count">' + esc(countdownText(e, e.serverNow)) + '</p>' +
-      '<p class="muted">' + (e.answerTiming === 'after-submit'
+      '<p class="muted">' + (e.resultsHidden
+        ? 'استنى درجتك والمراجعة والترتيب بعد قفل الامتحان.'
+        : e.answerTiming === 'after-submit'
         ? 'النتيجة والمراجعة بعد ما تسلّم على طول.'
         : e.answerTiming === 'after-close'
-          ? 'النتيجة تظهر بعد التسليم، والمراجعة بالإجابات بعد قفل الامتحان.'
+          ? 'النتيجة والمراجعة بالإجابات بعد قفل الامتحان.'
           : 'النتيجة تظهر بعد التسليم من غير مراجعة إجابات.') + '</p>' +
       (e.developerPreview
         ? '<p class="muted">👁️ وضع معاينة المطور: تقدر تجرب الامتحان قبل المعاد، والمحاولة دي مش هتتحسب في الترتيب ولا هتاكل محاولتك.</p>' +
@@ -9092,10 +9097,14 @@ function adminChannelHTML(d) {
           ? '<p class="muted">استنى المعاد، وهنبعتلك تنبيه قبلها بساعة وعند البداية.</p>'
           : '') +
       '<div id="ceMsg"></div></div>' +
-      (last ?  '<div class="panel center"><h3 class="admin-h">' + (last.developerPreview ? 'نتيجة معاينة المطور (مش محسوبة)' : 'نتيجتك') + '</h3>' +
+      (last ? (last.resultsHidden
+        ? '<div class="panel center"><h3 class="admin-h">✅ اتسلّم الامتحان</h3>' +
+          '<p class="muted">استنى درجتك بعد قفل الامتحان' +
+          (last.resultsAt ? ' (' + esc(fmtDateTime(last.resultsAt)) + ')' : '') + '.</p></div>'
+        : '<div class="panel center"><h3 class="admin-h">' + (last.developerPreview ? 'نتيجة معاينة المطور (مش محسوبة)' : 'نتيجتك') + '</h3>' +
         '<h2 class="title">' + fmt(last.score) + '/' + fmt(last.maxScore) + ' — ' + fmt(last.pct) + '٪</h2>' +
-        '<button class="btn cyan" id="ceReview">شوف مراجعتي</button></div>' : '') +
-      leaderboardHTML(d.leaderboard) + '</div>';
+        '<button class="btn cyan" id="ceReview">شوف مراجعتي</button></div>') : '') +
+      leaderboardHTML(d.leaderboard, e.resultsHidden) + '</div>';
     const start = $('#ceStart');
     if (start) start.onclick = async () => {
       start.disabled = true;
@@ -9288,6 +9297,17 @@ function adminChannelHTML(d) {
   }
 
   function showCustomResult(exam, attempt, leaderboard) {
+    if (attempt.resultsHidden) {
+      main.innerHTML = '<button class="back" data-go="customexams">→ امتحاناتي الخاصة</button>' +
+        '<div class="view"><div class="panel center"><div style="font-size:48px">✅</div>' +
+        '<h2 class="title">اتسلّم الامتحان</h2>' +
+        '<p class="muted">استنى درجتك بعد قفل الامتحان' +
+        (attempt.resultsAt ? ' (' + esc(fmtDateTime(attempt.resultsAt)) + ')' : '') +
+        '. الدرجة والمراجعة والترتيب هيظهروا بعد القفل.</p></div>' +
+        leaderboardHTML([], true) +
+        '<button class="btn gold" data-go="customexams">رجوع للامتحانات</button></div>';
+      return;
+    }
     const review = attempt.review || null;
     main.innerHTML = '<button class="back" data-go="customexams">→ امتحاناتي الخاصة</button>' +
       '<div class="view"><div class="panel center"><h2 class="title">' +

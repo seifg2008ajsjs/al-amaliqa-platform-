@@ -215,8 +215,18 @@ function gradeAttempt(exam, attempt, answers) {
     pct: maxScore ? Math.round(score / maxScore * 1000) / 10 : 0, review };
 }
 
+function resultsHidden(exam, now) {
+  now = now || Date.now();
+  const end = windowEnd(exam);
+  return phaseOf(exam, now) !== 'finished' && !!end && now < end;
+}
 function answersVisible(exam, attempt, now) {
   if (!attempt || !attempt.submittedAt) return false;
+  if (exam.answerTiming === 'never') return false;
+  /* Anti second-account cheating: for a timed exam window, answers,
+     explanations, grades and ranking stay hidden until the window closes,
+     even if the exam was configured as after-submit. */
+  if (resultsHidden(exam, now)) return false;
   if (exam.answerTiming === 'after-submit') return true;
   if (exam.answerTiming === 'after-close') return phaseOf(exam, now) === 'finished';
   return false;
@@ -267,5 +277,5 @@ function csvEscape(v) {
 module.exports = {
   TRACKS, STATUSES, ANSWER_TIMINGS, MAX_QUESTIONS, MAX_IMAGE_BYTES,
   normalizeExam, normalizeQuestion, phaseOf, windowEnd, attemptOrder,
-  studentQuestions, gradeAttempt, answersVisible, parseImport, csvEscape, idOk,
+  studentQuestions, gradeAttempt, answersVisible, resultsHidden, parseImport, csvEscape, idOk,
 };
