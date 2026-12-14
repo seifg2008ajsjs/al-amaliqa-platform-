@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214ae-pwa-install-fix';
+const VERSION = 'qbank-altare-20261214af-challenge-fix';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -1637,14 +1637,17 @@ function finalizeChallenge(room) {
   saveRuntime();
 }
 function tickChallenge(room, now) {
-  if (!room) return room;
-  CH.tick(room, now || Date.now());
+  if (!room) return false;
+  const r = CH.tick(room, now || Date.now());
   finalizeChallenge(room);
-  return room;
+  return !!(r && r.changed);
 }
 function tickAllChallenges(now) {
   now = now || Date.now();
-  for (const room of Object.values(runtime.challenges)) tickChallenge(room, now);
+  let changed = false;
+  for (const room of Object.values(runtime.challenges))
+    if (tickChallenge(room, now)) changed = true;
+  if (changed) saveRuntime();
   const keys = Object.keys(runtime.challenges);
   if (keys.length > 1000) {
     keys.filter(k => ['finished','cancelled','expired'].includes(runtime.challenges[k].status))
@@ -1652,6 +1655,16 @@ function tickAllChallenges(now) {
       .slice(0, keys.length - 1000).forEach(k => delete runtime.challenges[k]);
   }
 }
+/* Deploy/restart mid-match must not freeze or forfeit a challenge:
+   normalize persisted rooms (legacy null answers) and give both
+   players presence + question-time grace. Then a background tick
+   advances timeouts/reveals even if both clients stop polling. */
+for (const room of Object.values(runtime.challenges || {}))
+  CH.normalizeRoom(room, Date.now(), { resume: true });
+const challengeTimer = setInterval(() => {
+  try { tickAllChallenges(Date.now()); } catch {}
+}, 2000);
+if (challengeTimer.unref) challengeTimer.unref();
 /* Stale-room sweep for one user: tick everything first (expired open /
    abandoned ready / both-absent or over-duration playing rooms end), then
    auto-cancel/leave the user's own open/ready rooms so accepting an invite
@@ -1691,14 +1704,14 @@ function challengeRoomView(room, now, viewerId, spectate) {
   if (spectate) {
     const upTo = v.revealedUpTo || 0;
     v.revealedQuestions = qs.slice(0, upTo).map((q, i) => ({ ...fullQ(q), qIndex: i,
-      choices: room.players.map(p => ({ pubId: p.pubId, choice: p.answers[i] ?? null })) }));
+      choices: room.players.map(p => ({ pubId: p.pubId, choice: (typeof p.answers[i] === 'number' && p.answers[i] >= 0 ? p.answers[i] : null) })) }));
   }
   if (room.status === 'finished' && !spectate) {
     v.reviewQuestions = qs.map(fullQ);
   }
   if (room.status === 'finished' && spectate) {
     v.revealedQuestions = qs.map((q, i) => ({ ...fullQ(q), qIndex: i,
-      choices: room.players.map(p => ({ pubId: p.pubId, choice: p.answers[i] ?? null })) }));
+      choices: room.players.map(p => ({ pubId: p.pubId, choice: (typeof p.answers[i] === 'number' && p.answers[i] >= 0 ? p.answers[i] : null) })) }));
   }
   return v;
 }
@@ -4531,10 +4544,16 @@ async function api(req, res, url) {
     const code = String(parts[2] || '').toUpperCase();
     const room = runtime.challenges[code];
     if (!room) return json(res, 404, { error: 'الغرفة غير موجودة أو انتهت' });
-    tickChallenge(room, now);
     const isPlayer = room.players.some(p => p.id === meUser.id);
     const isTarget = room.targetPubId && room.targetPubId === ensurePub(meUser).pubId;
     const action = parts[3] || '';
+    /* a player actively polling/answering IS present: stamp presence
+       before the tick so a reconnect never forfeits them */
+    if (isPlayer && (action === 'state' || action === 'answer')) {
+      const p = room.players.find(x => x.id === meUser.id);
+      if (p) p.lastSeenAt = Date.now();
+    }
+    tickChallenge(room, Date.now());
     if (req.method === 'GET' && !action) {
       if (rl('room', 60)) return;
       if (room.targetPubId && !isPlayer && !isTarget)
@@ -4544,8 +4563,9 @@ async function api(req, res, url) {
     if (req.method === 'GET' && action === 'state') {
       if (rl('state', 120)) return;
       if (!isPlayer) return json(res, 403, { error: 'أنت مش في الغرفة دي' });
-      const p = room.players.find(x => x.id === meUser.id); if (p) p.lastSeenAt = now;
-      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+      const p = room.players.find(x => x.id === meUser.id); if (p) p.lastSeenAt = Date.now();
+      tickChallenge(room, Date.now());
+      return json(res, 200, { room: challengeRoomView(room, Date.now(), meUser.id, false) });
     }
     if (req.method === 'GET' && action === 'spectate') {
       if (rl('spectate', 60)) return;
@@ -4646,11 +4666,18 @@ async function api(req, res, url) {
     if (req.method === 'POST' && action === 'answer') {
       if (rl('answer', 60)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-      const r = CH.answer(room, meUser.id, +body.qIndex, +body.choice, now);
-      tickChallenge(room, now); saveRuntime();
+      const at = Date.now();
+      const p = room.players.find(x => x.id === meUser.id); if (p) p.lastSeenAt = at;
+      tickChallenge(room, at);
+      const r = CH.answer(room, meUser.id, +body.qIndex, +body.choice, Date.now());
+      tickChallenge(room, Date.now()); saveRuntime();
+      const view = challengeRoomView(room, Date.now(), meUser.id, false);
       if (!r.ok && !['already-answered','too-late','revealing','stale-question'].includes(r.code))
-        return json(res, 409, { error: r.message, room: challengeRoomView(room, now, meUser.id, false) });
-      return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
+        return json(res, 409, { ok: false, ack: false, code: r.code, error: r.message, room: view });
+      /* explicit ack: the client only locks the answer when ack=true
+         (or the room already moved on); otherwise it retries/unlocks */
+      return json(res, 200, { ok: r.ok, ack: r.ok || r.code === 'already-answered',
+        code: r.code || null, room: view });
     }
     if (req.method === 'POST' && action === 'cancel') {
       if (rl('cancel', 10)) return;

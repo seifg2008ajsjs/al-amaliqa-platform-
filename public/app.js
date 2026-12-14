@@ -3671,6 +3671,7 @@ async function chPlay(code) {
   stopChallengePoll();
   const seq = ++chSeq;
   let room = null, selected = null, lastKey = '', offset = 0;
+  let sending = false, pollBusy = false, pollFails = 0;
   let lastTimerText = '';
   const guardToken = setActiveTest('challenge', async () => {
     stopChallengePoll(); ++chSeq;
@@ -3686,7 +3687,7 @@ async function chPlay(code) {
       meP.score, opp && opp.score].join('|');
     if (key === lastKey) return;
     lastKey = key;
-    if (!meP.answeredCurrent && !room.revealing) selected = null;
+    if (!meP.answeredCurrent && !room.revealing && !sending) selected = null;
     const q = room.question || { q: '', o: [] };
     const reveal = room.reveal;
     const myChoice = reveal ? (reveal.choices.find(c => c.pubId === meP.pubId) || {}).choice : selected;
@@ -3720,7 +3721,7 @@ async function chPlay(code) {
           if (opp && oi === oppChoice) tag += '<span class="opt-tag opp">إجابة ' + esc(opp.name) + '</span>';
         } else if (oi === selected) cls += ' sel';
         return '<button type="button" class="' + cls + '" data-choice="' + oi + '"' +
-          (reveal || meP.answeredCurrent ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
+          (reveal || meP.answeredCurrent || sending ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
       }).join('') +
       '<p class="muted center" id="chPlayMsg">' +
         (reveal ? (myChoice === reveal.correctIndex ? 'صح ✓' : myChoice === null || myChoice === undefined ? 'انتهى الوقت — بدون إجابة' : 'غلط ✗') +
@@ -3731,18 +3732,48 @@ async function chPlay(code) {
       '<div id="chErr"></div>' +
       '<button class="btn ghost small" id="chForfeit">انسحاب</button></div></div>';
     main.querySelectorAll('[data-choice]').forEach(b => b.onclick = async () => {
-      if (selected !== null) return;
+      if (sending || selected !== null) return;
       selected = +b.dataset.choice;
-      /* instant visual lock, server confirms */
+      sending = true;
+      const qIndex = room.qIndex, choice = selected;
+      /* instant visual lock, but only a server ack keeps it locked */
       main.querySelectorAll('[data-choice]').forEach(x => {
-        x.disabled = true; x.classList.toggle('sel', +x.dataset.choice === selected);
+        x.disabled = true; x.classList.toggle('sel', +x.dataset.choice === choice);
       });
-      const msg = $('#chPlayMsg'); if (msg) msg.textContent = 'اتسجلت إجابتك ✓ — مستنيين الطرف التاني…';
-      try {
-        room = (await post('/api/challenge/' + code + '/answer',
-          { qIndex: room.qIndex, choice: selected })).room;
-        offset = room.serverNow - Date.now(); lastKey = ''; draw();
-      } catch (e) { const el = $('#chErr'); if (el) el.innerHTML = errBox(e); }
+      const msg = $('#chPlayMsg'); if (msg) msg.textContent = 'بنبعت إجابتك…';
+      const acked = (rm) => {
+        if (!rm) return false;
+        if (rm.status !== 'playing' || rm.qIndex !== qIndex || rm.revealing) return true;
+        const me = rm.players.find(p => p.isMe);
+        return !!(me && me.answeredCurrent);
+      };
+      let lastErr = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const d = await post('/api/challenge/' + code + '/answer', { qIndex, choice });
+          room = d.room; offset = room.serverNow - Date.now();
+          if (d.ack || acked(room)) {
+            sending = false; lastKey = ''; draw(); return;
+          }
+          lastErr = new Error('الإجابة لسه ما اتأكدتش من السيرفر');
+        } catch (e) {
+          lastErr = e;
+          if (e && e.data && e.data.room) { room = e.data.room; offset = room.serverNow - Date.now(); }
+          if (acked(room)) { sending = false; lastKey = ''; draw(); return; }
+          /* session may have rotated across a deploy: refresh + retry */
+          if (window.__sessionTick) { try { await window.__sessionTick(true); } catch {} }
+        }
+        if (attempt < 2) await new Promise(r => setTimeout(r, 700 * (attempt + 1)));
+        if (seq !== chSeq || current !== 'duel') { sending = false; return; }
+      }
+      /* never freeze on a failed send: unlock and let them tap again */
+      sending = false; selected = null; lastKey = '';
+      draw();
+      const el = $('#chErr');
+      if (el) el.innerHTML = errBox(new Error(
+        'إجابتك ما وصلتش — دوس عليها تاني بسرعة' +
+        (lastErr && lastErr.message ? ' (' + lastErr.message + ')' : '')));
+      poll();
     });
     $('#chForfeit').onclick = async () => {
       if (!confirm('تنسحب؟ الطرف التاني هيكسب المباراة.')) return;
@@ -3752,11 +3783,22 @@ async function chPlay(code) {
     };
   };
   const poll = async () => {
+    if (pollBusy) return;
+    pollBusy = true;
     try {
       room = (await api('/api/challenge/' + code + '/state')).room;
       offset = room.serverNow - Date.now();
+      pollFails = 0;
       draw();
-    } catch {}
+    } catch (e) {
+      pollFails++;
+      if (e && e.status === 401 && window.__sessionTick) {
+        try { await window.__sessionTick(true); } catch {}
+      }
+      const msg = $('#chPlayMsg');
+      if (msg && pollFails >= 2 && !sending)
+        msg.textContent = 'بنعيد الاتصال بالسيرفر… استنى ثواني';
+    } finally { pollBusy = false; }
   };
   await poll();
   chPoll = setInterval(() => {
@@ -3780,6 +3822,20 @@ async function chPlay(code) {
     chTimerRaf = requestAnimationFrame(paintTimer);
   };
   chTimerRaf = requestAnimationFrame(paintTimer);
+  clearInterval(chTimer);
+  chTimer = setInterval(() => {
+    if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
+    const num = $('#chQTimerNum');
+    if (room && num && !room.revealing && room.questionDeadline) {
+      const left = Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000));
+      if (String(left) !== lastTimerText) {
+        lastTimerText = String(left);
+        num.textContent = String(left).padStart(2, '0');
+      }
+      /* deadline passed but state has not moved: force a resync */
+      if (left <= 0) poll();
+    }
+  }, 500);
 }
 function chResult(code, room) {
   stopChallengePoll();

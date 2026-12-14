@@ -117,7 +117,7 @@ function startRoom(room, correctIndexes, now) {
   room.questionStartedAt = now;
   room.revealUntil = null;
   room._correct = correctIndexes.slice(); // server-only, stripped by every view
-  room.players.forEach(p => { p.answers = new Array(room.settings.count).fill(undefined);
+  room.players.forEach(p => { p.answers = new Array(room.settings.count).fill(null);
     p.score = 0; p.answerMs = 0; p.lastSeenAt = now; });
   return ok({ room });
 }
@@ -125,16 +125,57 @@ function startRoom(room, correctIndexes, now) {
 const questionDeadline = (room) =>
   room.questionStartedAt + room.settings.perQuestionSec * 1000;
 
+/* Answer encoding MUST survive JSON persistence (runtime file / redeploy):
+   null = not answered yet, -1 = timed out, 0..3 = chosen option.
+   The old fill(undefined) became null after a JSON round-trip, so a
+   restarted server treated every unanswered slot as already answered
+   and the match froze (Beba, 2026-12-14). */
+const isAnswered = (v) => typeof v === 'number'; // -1 (timeout) or 0..3
+const choiceOf = (v) => (typeof v === 'number' && v >= 0 ? v : null);
+function normalizeRoom(room, now, opts) {
+  if (!room || !Array.isArray(room.players)) return room;
+  const count = room.settings && room.settings.count || 0;
+  for (const p of room.players) {
+    if (!Array.isArray(p.answers)) p.answers = [];
+    for (let i = 0; i < count; i++)
+      if (p.answers[i] === undefined) p.answers[i] = null;
+    p.answers.length = Math.max(p.answers.length, count);
+  }
+  /* legacy rooms saved before this fix: a null inside a reveal window
+     was a timeout, not an unanswered slot */
+  if (room.status === 'playing' && room.revealUntil)
+    for (const p of room.players)
+      if (p.answers[room.qIndex] === null) p.answers[room.qIndex] = -1;
+  /* resume after a server restart/deploy: both players get presence
+     grace and at least 10s on the current question, so a deploy in
+     the middle of a match never forfeits or freezes it */
+  if (opts && opts.resume && room.status === 'playing' && now) {
+    room.players.forEach(p => { p.lastSeenAt = now; });
+    if (room.revealUntil) {
+      if (room.revealUntil < now + 1000) room.revealUntil = now + REVEAL_MS;
+    } else if (room.questionStartedAt) {
+      const left = questionDeadline(room) - now;
+      if (left < 10000) {
+        const shift = 10000 - left;
+        room.questionStartedAt += shift;
+        if (room.startedAt) room.startedAt += shift;
+      }
+    }
+  }
+  return room;
+}
+
 /* Record one answer. First answer per question wins; late answers rejected
    (the tick() timeout path records null instead). */
 function answer(room, byId, qIndex, choice, now) {
+  normalizeRoom(room, now);
   if (room.status !== 'playing') return err('not-playing', 'التحدي مش شغال');
   const p = playerOf(room, byId);
   if (!p) return err('not-player', 'أنت مش في الغرفة دي');
   p.lastSeenAt = now;
   if (room.revealUntil && now < room.revealUntil) return err('revealing', 'استنى السؤال اللي جاي');
   if (qIndex !== room.qIndex) return err('stale-question', 'السؤال ده خلص');
-  if (p.answers[qIndex] !== undefined) return err('already-answered', 'جاوبت خلاص');
+  if (isAnswered(p.answers[qIndex])) return err('already-answered', 'جاوبت خلاص');
   if (now > questionDeadline(room)) return err('too-late', 'الوقت خلص');
   if (!Number.isInteger(choice) || choice < 0 || choice > 3) return err('bad-choice', 'اختيار غير صالح');
   p.answers[qIndex] = choice;
@@ -146,13 +187,14 @@ function answer(room, byId, qIndex, choice, now) {
 
 function maybeReveal(room, now) {
   if (room.status !== 'playing' || room.revealUntil) return;
-  if (room.players.every(p => p.answers[room.qIndex] !== undefined))
+  if (room.players.every(p => isAnswered(p.answers[room.qIndex])))
     room.revealUntil = now + REVEAL_MS;
 }
 
 /* Server tick (called on every state poll / answer / list request — no
    background timer needed): timeouts, reveal advance, expiry, forfeit. */
 function tick(room, now) {
+  normalizeRoom(room, now);
   if (room.status === 'open' && now > room.expiresAt) return expireRoom(room, now);
   if (room.status === 'ready' && now > room.expiresAt + INVITE_TTL_MS) {
     // both present but never started: give a second 15 min, then cancel
@@ -189,8 +231,8 @@ function tick(room, now) {
   }
   if (now > questionDeadline(room)) {
     for (const p of room.players)
-      if (p.answers[room.qIndex] === undefined) {
-        p.answers[room.qIndex] = null; // timed out
+      if (!isAnswered(p.answers[room.qIndex])) {
+        p.answers[room.qIndex] = -1; // timed out (JSON-safe sentinel)
         p.answerMs += room.settings.perQuestionSec * 1000;
       }
     room.revealUntil = now + REVEAL_MS;
@@ -257,6 +299,7 @@ function result(room) {
 
 /* ---------- public views: name + photo ONLY. Never id/username. ---------- */
 function roomView(room, now, viewerId) {
+  normalizeRoom(room, now);
   const mine = viewerId ? playerOf(room, viewerId) : null;
   const view = {
     code: room.code, status: room.status, isPublic: room.isPublic,
@@ -265,7 +308,7 @@ function roomView(room, now, viewerId) {
     players: room.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo,
       ready: !!p.ready, score: room.status === 'playing' || room.status === 'finished' ? p.score : null,
       isHost: p.id === room.hostId, isMe: !!mine && p.id === mine.id,
-      answeredCurrent: room.status === 'playing' ? p.answers[room.qIndex] !== undefined : false })),
+      answeredCurrent: room.status === 'playing' ? isAnswered(p.answers[room.qIndex]) : false })),
     createdAt: room.createdAt, expiresAt: room.expiresAt,
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)),
     qIndex: room.status === 'playing' ? room.qIndex : null,
@@ -278,13 +321,13 @@ function roomView(room, now, viewerId) {
     const qi = room.status === 'finished' ? null : room.qIndex;
     if (qi !== null) {
       view.reveal = { qIndex: qi, correctIndex: room._correct[qi],
-        choices: room.players.map(p => ({ pubId: p.pubId, choice: p.answers[qi] })) };
+        choices: room.players.map(p => ({ pubId: p.pubId, choice: choiceOf(p.answers[qi]) })) };
     }
   }
   if (room.status === 'finished') {
     view.result = result(room);
     view.finishReason = room.finishReason;
-    view.answers = room.players.map(p => ({ pubId: p.pubId, answers: p.answers.slice() }));
+    view.answers = room.players.map(p => ({ pubId: p.pubId, answers: p.answers.map(choiceOf) }));
     view.correctIndexes = room._correct ? room._correct.slice() : [];
   }
   return view;
@@ -329,4 +372,4 @@ function rematchSettings(entry) { return Object.assign({}, entry.settings); }
 module.exports = { INVITE_TTL_MS, REVEAL_MS, FORFEIT_ABSENT_MS, COUNTS, PER_QUESTION_SEC,
   validSettings, createRoom, joinRoom, declineRoom, editSettings, setReady,
   startRoom, answer, tick, cancelRoom, result, roomView, spectateView,
-  historyEntry, outcomeFor, rematchSettings, questionDeadline };
+  historyEntry, outcomeFor, rematchSettings, questionDeadline, normalizeRoom, isAnswered };
