@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214ar-apk-via-bot';
+const VERSION = 'qbank-altare-20261214as-online-notifications';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -1174,7 +1174,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
     firstSeen:now, lastSeen:now, logins:0, exams:0, points:0, pomoPoints:0, studyMinutes:0, cycles:0,
     streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
     bio:'', branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
-    displayName:'', tgName:'', friendCode:'', friends:[], following:[], missionClaims:{}, pomoDays:{}, notifyBot:true, acceptMessages:false, showOnline:false, blockedPubs:[], sectionGrants:{}, onboardingSeenVersion:0, onboardingSeenAt:0,
+    displayName:'', tgName:'', friendCode:'', friends:[], following:[], missionClaims:{}, pomoDays:{}, notifyBot:true, acceptMessages:false, showOnline:true, blockedPubs:[], sectionGrants:{}, onboardingSeenVersion:0, onboardingSeenAt:0,
     verified:!!verified, banned:false };
   if (u.bio === undefined) u.bio = '';
   if (u.branch === undefined) u.branch = '';
@@ -1190,7 +1190,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
   ensureFriendFields(u);
   if (u.notifyBot === undefined) u.notifyBot = true;
   if (u.acceptMessages === undefined) u.acceptMessages = false; /* opt-in chat: OFF by default */
-  if (u.showOnline === undefined) u.showOnline = false; /* opt-in online visibility: OFF by default */
+  u.showOnline = true; /* everyone visible in online list (owner decision); username/ID never exposed */
   if (!Array.isArray(u.blockedPubs)) u.blockedPubs = [];
   if (!u.sectionGrants || typeof u.sectionGrants !== 'object' || Array.isArray(u.sectionGrants)) u.sectionGrants = {};
   { const seen = parseInt(u.onboardingSeenVersion, 10);
@@ -1595,17 +1595,23 @@ async function sendBotMessage(user, text, buttonText, startapp) {
   if (!/^\d{5,20}$/.test(String(user.id || '')))
     return { channel: 'in-platform', sent: false, reason: 'no-telegram-id' };
   const url = 'https://t.me/QuestionBank_1bot/Quiz' + (startapp ? '?startapp=' + encodeURIComponent(startapp) : '');
-  try {
-    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: user.id, text: String(text || '').slice(0, 3500),
-        reply_markup: { inline_keyboard: [[{ text: buttonText || 'افتح QBank', url }]] } }),
-      signal: AbortSignal.timeout(5000),
-    });
-    const d = await r.json().catch(() => null);
-    if (d && d.ok) return { channel: 'bot', sent: true };
-    return { channel: 'in-platform', sent: false, reason: 'telegram-refused' };
-  } catch { return { channel: 'in-platform', sent: false, reason: 'telegram-unreachable' }; }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendMessage', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: user.id, text: String(text || '').slice(0, 3500),
+          protect_content: true,
+          reply_markup: { inline_keyboard: [[{ text: buttonText || 'افتح QBank', url }]] } }),
+        signal: AbortSignal.timeout(5000),
+      });
+      const d = await r.json().catch(() => null);
+      if (d && d.ok) return { channel: 'bot', sent: true };
+      if (r.status !== 429 && r.status < 500)
+        return { channel: 'in-platform', sent: false, reason: 'telegram-refused' };
+    } catch { /* retry once below */ }
+    if (attempt === 0) await new Promise(r => setTimeout(r, 900));
+  }
+  return { channel: 'in-platform', sent: false, reason: 'telegram-unreachable' };
 }
 /* Create the in-platform notification first (always persisted), then bot-push
    when requested. Returns {notification, notify} — notify is honest. */
@@ -1618,10 +1624,19 @@ async function notifyUser(user, opts) {
   const notify = await sendBotMessage(user, text, opts.buttonText, opts.startapp);
   return { notification: n, notify };
 }
+const lastChatBotPushAt = new Map();
 function notifyUserLater(user, opts) {
-  /* synchronous callers (finalize/tick): in-platform now, bot push async */
+  /* synchronous callers (finalize/tick): in-platform now, bot push async.
+     Chat messages always bot-push (even if recently online), coalesced
+     to one push per recipient per 45s so a fast conversation can't spam. */
   const n = createNotification(user, opts);
-  if (n && (!opts || opts.bot !== false)) {
+  let botOk = !opts || opts.bot !== false;
+  if (botOk && opts && opts.type === 'chat_message' && user) {
+    const last = lastChatBotPushAt.get(user.id) || 0;
+    if (Date.now() - last < 45000) botOk = false;
+    else lastChatBotPushAt.set(user.id, Date.now());
+  }
+  if (n && botOk) {
     const text = opts.botText || ((opts.title || 'إشعار جديد') + (opts.body ? '\n' + opts.body : ''));
     sendBotMessage(user, text, opts.buttonText, opts.startapp).catch(() => {});
   }
@@ -1817,7 +1832,7 @@ function onlinePlayers(meUser, now) {
       room.players.forEach(p => waiting.add(p.id));
   }
   return Object.values(runtime.users)
-    .filter(u => u.showOnline === true && u.lastSeen > now - 75000 && !runtime.bans[u.id] && (!meUser || u.id !== meUser.id))
+    .filter(u => u.lastSeen > now - 75000 && !runtime.bans[u.id] && (!meUser || u.id !== meUser.id))
     .sort((a, b) => (busy.has(a.id) - busy.has(b.id)) || (b.lastSeen - a.lastSeen))
     .slice(0, 50)
     .map(u => ({ pubId: ensurePub(u).pubId, name: u.displayName || u.name || 'طالب',
@@ -2108,7 +2123,7 @@ function publicProfileView(u, meUser, now) {
   return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
     photo: publicPhoto(u), cover: publicCover(u),
     bio: u.bio || '', branch: u.branch || '', track: u.track || '',
-    title: u.activeTitle || '', online: (isMe || u.showOnline === true) && u.lastSeen > (now || Date.now()) - 75000,
+    title: u.activeTitle || '', online: u.lastSeen > (now || Date.now()) - 75000,
     acceptMessages: u.acceptMessages === true,
     isMe, isFriend: !isMe && areFriends(meUser, u),
     blockedByMe: !!(meUser && !isMe &&
@@ -4324,7 +4339,7 @@ async function api(req, res, url) {
       const limit = clampInt(q.get('limit'), 50, 1, 100);
       const list = runtime.notifications.filter(n => n.userId === meUser.id)
         .sort((a, b) => b.at - a.at).slice(0, limit).map(notificationView);
-      return json(res, 200, { notifications: list, unread: unreadNotifications(meUser),
+      return json(res, 200, { notifications: list, unread: unreadNotifications(meUser), chatUnread: chatUnreadFor(meUser),
         notifyBot: meUser.notifyBot !== false, botNotify: !!process.env.BOT_TOKEN,
         maintenance: maintenanceState() });
     }
@@ -4440,10 +4455,10 @@ async function api(req, res, url) {
       if (body.acceptMessages !== undefined)
         meUser.acceptMessages = body.acceptMessages === true;
       if (body.showOnline !== undefined)
-        meUser.showOnline = body.showOnline === true;
+        meUser.showOnline = true;
       saveRuntime();
       return json(res, 200, { ok: true, acceptMessages: meUser.acceptMessages === true,
-        showOnline: meUser.showOnline === true });
+        showOnline: true });
     }
     if (req.method === 'GET' && !parts[2]) {
       if (rlC('list', 30)) return;
@@ -4552,7 +4567,7 @@ async function api(req, res, url) {
         title: displayNameOf(meUser) + ' بعتلك رسالة في QBank',
         body: text.slice(0, 140), actorUser: meUser,
         link: { view: 'chat', pubId: meUser.pubId },
-        bot: peer.lastSeen <= now - 75000,
+        bot: true,
         botText: displayNameOf(meUser) + ' بعتلك رسالة في QBank: ' + text.slice(0, 300),
         buttonText: 'افتح الرسائل', startapp: 'chat' });
       return json(res, 200, { ok: true, message: chatMessageView(msg, meUser),
@@ -4638,7 +4653,7 @@ async function api(req, res, url) {
         .filter(r => r.status === 'open' && r.isPublic && !r.targetPubId)
         .sort((a,b)=>b.createdAt-a.createdAt).slice(0,30)
         .map(r => challengeRoomView(r, now, meUser.id, false));
-      return json(res, 200, { online, open, count: online.length + (meUser.showOnline === true ? 1 : 0), myShowOnline: meUser.showOnline === true,
+      return json(res, 200, { online, open, count: online.length + 1, myShowOnline: true,
         pendingInvite: pendingInviteFor(meUser, now) });
     }
     if (req.method === 'GET' && parts[2] === 'live') {
@@ -4652,7 +4667,7 @@ async function api(req, res, url) {
         .sort((a, b) => b.createdAt - a.createdAt).slice(0, 30)
         .map(r => challengeRoomView(r, now, meUser.id, false));
       const online = onlinePlayers(meUser, now);
-      return json(res, 200, { live, open, online, onlineCount: online.length + (meUser.showOnline === true ? 1 : 0), myShowOnline: meUser.showOnline === true,
+      return json(res, 200, { live, open, online, onlineCount: online.length + 1, myShowOnline: true,
         channelEnabled: challengeChannelConfig().postingReady,
         channelLink: challengeChannelPublic().inviteLink });
     }
@@ -4984,7 +4999,7 @@ async function api(req, res, url) {
       hasCover: !!u.cover,
       lamm: canAccessSection(req, 'lamm', u) ? (u.lammPlan || null) : null,
       acceptMessages: ensureChatFields(u).acceptMessages === true,
-      showOnline: u.showOnline === true,
+      showOnline: true,
       points: (u.points || 0) + (u.pomoPoints || 0),
       level: levelOf((u.points || 0) + (u.pomoPoints || 0)),
       exams: u.exams || 0, avgScore: avgScoreOf(u), streak: u.streak || 0,
@@ -5064,7 +5079,7 @@ async function api(req, res, url) {
     if (body.lamm !== undefined) u.lammPlan = body.lamm;
     if (body.acceptMessages !== undefined)
       ensureChatFields(u).acceptMessages = body.acceptMessages === true;
-    if (body.showOnline !== undefined) u.showOnline = body.showOnline === true;
+    u.showOnline = true;
     const persisted = flushRuntime(); /* photo/cover must survive an immediate reload/restart */
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
     return json(res, 200, { ok: true, persisted, profile: { name: u.displayName || u.name,
@@ -5072,7 +5087,7 @@ async function api(req, res, url) {
       friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       bio: u.bio || '', branch: u.branch || '', track: u.track || '',
       acceptMessages: ensureChatFields(u).acceptMessages === true,
-      showOnline: u.showOnline === true,
+      showOnline: true,
       photo: publicPhoto(u), tgPhoto: u.tgPhoto || '', hasUploadedPhoto: !!u.photo,
       cover: publicCover(u), hasCover: !!u.cover,
       points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, avgScore: avgScoreOf(u),

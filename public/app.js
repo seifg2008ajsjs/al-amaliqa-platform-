@@ -3576,9 +3576,9 @@ async function chOnline() {
              : '<button class="btn small ch-challenge-btn" data-joinopen="'+esc(room.code)+'">ادخل التحدي</button>') +
         '<p class="muted">' + chSettingsSummary(room) + ' • ينتهي خلال ' + fmt(Math.ceil(room.expiresInSec/60)) + ' دقيقة</p></div>'; }).join('')
         : '<div class="panel center"><p class="muted">مفيش تحديات مفتوحة دلوقتي — اعمل واحد من «تحدي جديد» وهيظهر هنا لكل المتصلين.</p></div>') +
-      '<div class="panel"><div class="kv"><span>متصلون الآن (الظاهرين)</span><b>' + fmt(d.count) + ' طالب</b></div>' +
+      '<div class="panel"><div class="kv"><span>متصلون الآن</span><b>' + fmt(d.count) + ' طالب</b></div>' +
       '<div class="row"><button class="btn ghost small" id="chOnlineRefresh">↻ تحديث القائمة</button></div>' +
-      (d.myShowOnline ? '' : '<p class="muted">انت مش ظاهر في القائمة — فعّل «الظهور في قائمة المتصلين» من ملفك لو عايز الطلاب يتحدوك. الاسم والصورة بس اللي بيظهروا، والرسائل مقفولة إلا لو فعّلتها بنفسك.</p>') +
+      '<p class="muted">كل المتصلين ظاهرين هنا بالاسم والصورة بس — اليوزرنيم والـ ID مش بيظهروا لحد، والرسائل مقفولة إلا لو فعّلتها بنفسك.</p>' +
       (d.online.length ? d.online.map(p => chPlayerRow(p,
         '<button class="btn small ch-challenge-btn" data-challenge="' + esc(p.pubId) +
         '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
@@ -5888,9 +5888,6 @@ async function viewProfile4() {
     '<span class="muted">لو مقفولة، أصدقائك بس يقدروا يبعتولك. لو مفعّلة، أي طالب يقدر يبعتلك رسالة جوه المنصة. ' +
     'اليوزرنيم والـ ID مش بيظهروا لحد في الحالتين.</span></span>' +
     '<input type="checkbox" id="pAcceptMsg"' + (prof.acceptMessages ? ' checked' : '') + '></div>' +
-    '<div class="switch-row" style="margin-top:14px"><span><b>الظهور في قائمة المتصلين</b><br>' +
-    '<span class="muted">مقفولة افتراضياً. لو فعّلتها، اسمك وصورتك بس هيظهروا للطلاب المتصلين عشان يتحدوك. اليوزرنيم والـ ID مش بيظهروا أبداً.</span></span>' +
-    '<input type="checkbox" id="pShowOnline"' + (prof.showOnline ? ' checked' : '') + '></div>' +
     '<div id="pMsg" style="margin-top:10px"></div>' +
     '<button class="btn" id="pSave">حفظ الملف</button>' +
     '<p class="muted" style="margin-top:10px">اللي بيظهر للطلاب في التحديات ولوحة الشرف: اسمك وصورتك بس. ' +
@@ -5993,16 +5990,6 @@ async function viewProfile4() {
         : 'استقبال الرسائل اتقفل — أصدقائك بس يقدروا يبعتولك.') + '</div>');
     } catch (e) { acceptMsgEl.checked = !acceptMsgEl.checked; msg(errBox(e)); }
   };
-  const showOnlineEl = $('#pShowOnline');
-  if (showOnlineEl) showOnlineEl.onchange = async () => {
-    try {
-      const d = await post('/api/chat/prefs', { showOnline: showOnlineEl.checked });
-      prof.showOnline = d.showOnline;
-      msg('<div class="okbox">' + (d.showOnline
-        ? 'بقيت ظاهر في قائمة المتصلين — الاسم والصورة بس.'
-        : 'اتقفل ظهورك في قائمة المتصلين.') + '</div>');
-    } catch (e) { showOnlineEl.checked = !showOnlineEl.checked; msg(errBox(e)); }
-  };
   const rmCover = $('#pCoverRemove');
   if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = '';
     coverChanged = false; coverClear = true; setProfileImgBackup('cover', ''); drawCover();
@@ -6016,7 +6003,7 @@ async function viewProfile4() {
       photo: photoChanged ? uploadedPhoto : undefined, photoClear,
       cover: coverChanged ? uploadedCover : undefined, coverClear,
       acceptMessages: !!($('#pAcceptMsg') && $('#pAcceptMsg').checked),
-      showOnline: !!($('#pShowOnline') && $('#pShowOnline').checked),
+      showOnline: true,
       initData: (tg && tg.initData) || '' };
     profileCache = { name: name || prof.name, bio: payload.bio, branch: payload.branch,
       track: payload.track, photo: uploadedPhoto || photo, cover: uploadedCover || cover,
@@ -6435,11 +6422,12 @@ VIEWS.notifications = viewNotifications;
    ones via Android bridge (APK) or Notification API (browser). Exam
    reminders (1h/10m/start) are created server-side and arrive here;
    bot push remains the closed-app channel. */
-function showDeviceNotification(title, body) {
+function showDeviceNotification(title, body, id) {
   try {
     if (window.QBankAndroid && QBankAndroid.notify) { QBankAndroid.notify(String(title||'QBank'), String(body||'')); return true; }
     if ('Notification' in window && Notification.permission === 'granted') {
-      const n = new Notification(String(title||'QBank'), { body: String(body||''), tag: 'qbank' });
+      const n = new Notification(String(title||'QBank'), { body: String(body||''),
+        tag: 'qbank-' + (id || Date.now()), renotify: true, vibrate: [120, 60, 120] });
       n.onclick = () => { window.focus(); go('notifications'); n.close(); };
       return true;
     }
@@ -6455,15 +6443,18 @@ function showDeviceNotification(title, body) {
       if (!store.get('sessionToken','')) return;
       const d = await api('/api/notifications?limit=10');
       updateNotifBadge(d.unread);
+      if (typeof d.chatUnread === 'number') updateChatBadge(d.chatUnread);
       const fresh = (d.notifications||[]).filter(n => !n.read && !seen.has(n.id));
       (d.notifications||[]).forEach(n => seen.add(n.id));
       try { localStorage.setItem('qbankNotifSeen', JSON.stringify([...seen].slice(-200))); } catch {}
-      if (!first) fresh.slice(0,3).forEach(n => showDeviceNotification(n.title, n.body));
+      if (!first) fresh.slice(0,3).forEach(n => showDeviceNotification(n.title, n.body, n.id));
       first = false;
     } catch {}
   }
-  setTimeout(tick, 8000);
-  setInterval(tick, 45000);
+  setTimeout(tick, 2000);
+  setInterval(tick, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  window.addEventListener('focus', tick);
 })();
 (function initNotifications() {
   const btn = document.getElementById('notifBtn');
