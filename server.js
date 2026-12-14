@@ -23,9 +23,10 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214s-chat-hotfix';
+const VERSION = 'qbank-altare-20261214t-quran-mem-religion';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
+const QC = require('./quran-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
@@ -544,7 +545,7 @@ const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
   notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
-    sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 } } } };
+    sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
   broadcasts: Array.isArray(r.broadcasts) ? r.broadcasts : [],
@@ -567,11 +568,12 @@ delete runtime.settings.aiAssistant;
 if (!runtime.settings.sections || typeof runtime.settings.sections !== 'object')
   runtime.settings.sections = {};
 delete runtime.settings.sections.ai;
-for (const key of ['models', 'past', 'lamm']) {
+const SECTION_DEFAULT_LOCKED = { models: true, past: true, lamm: true, quranmem: false, religion: false };
+for (const key of Object.keys(SECTION_DEFAULT_LOCKED)) {
   const cur = runtime.settings.sections[key];
-  runtime.settings.sections[key] = (cur && typeof cur === 'object')
-    ? { locked: cur.locked !== false, updatedAt: cur.updatedAt || 0 }
-    : { locked: true, updatedAt: 0 };
+  runtime.settings.sections[key] = (cur && typeof cur === 'object' && typeof cur.locked === 'boolean')
+    ? { locked: cur.locked, updatedAt: cur.updatedAt || 0 }
+    : { locked: SECTION_DEFAULT_LOCKED[key], updatedAt: 0 };
 }
 /* per-student section grants (developer panel only): stored on the user
    record inside the same runtime state; missing/invalid data migrates to
@@ -580,7 +582,7 @@ for (const u of Object.values(runtime.users || {})) {
   const raw = (u && u.sectionGrants && typeof u.sectionGrants === 'object' && !Array.isArray(u.sectionGrants))
     ? u.sectionGrants : {};
   const clean = {};
-  for (const key of ['models', 'past', 'lamm']) {
+  for (const key of ['models', 'past', 'lamm', 'quranmem', 'religion']) {
     const g = raw[key];
     if (g && typeof g === 'object')
       clean[key] = { grantedAt: +g.grantedAt || 0, updatedAt: +g.updatedAt || 0,
@@ -649,7 +651,8 @@ const PANEL_MAIN_BUTTONS = [
   ['main|chat', 'chat', '💬 المحادثات'], ['main|friends', 'friends', '👥 أصدقائي'],
   ['main|leader', 'leaderboard', '🏆 ترتيب الأوائل'], ['main|mistakes', 'mistakes', '📓 أسئلة غلطت فيها'],
   ['main|profile', 'profile', '📊 ملفك وإحصائياتك'], ['main|calc', 'calc', '🧮 الآلة الحاسبة'],
-  ['main|schedule', 'schedule', '📅 جدول مذاكرة'], ['main|guide', 'guide', '📖 دليل المنصة'],
+  ['main|schedule', 'schedule', '📅 جدول مذاكرة'], ['main|guide', 'guide', '📖 دليل المنصة'], ['main|quranmem', 'quranmem', '🕌 تحفيظ القرآن'],
+  ['main|religion', 'religion', '📿 أسئلة الدين'],
 ];
 function panelDefaults() {
   return {
@@ -1009,8 +1012,8 @@ function send(res, status, body, type, extraHeaders) {
     'Referrer-Policy': 'no-referrer',
     'Cache-Control': 'no-store',
     'X-Permitted-Cross-Domain-Policies': 'none',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
+    'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net https://cdn.islamic.network; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-DNS-Prefetch-Control': 'off',
@@ -1324,9 +1327,11 @@ const maintenanceState = () => ({
   message: String((runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.message) || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500),
   updatedAt: (runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.updatedAt) || 0,
 });
-const SECTION_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم' };
-const sectionLocksState = () => Object.fromEntries(['models', 'past', 'lamm'].map(k => [k, {
-  locked: !runtime.settings.sections[k] || runtime.settings.sections[k].locked !== false,
+const SECTION_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
+const SECTION_KEYS = Object.keys(SECTION_NAMES);
+const sectionLocksState = () => Object.fromEntries(SECTION_KEYS.map(k => [k, {
+  locked: runtime.settings.sections[k] && typeof runtime.settings.sections[k].locked === 'boolean'
+    ? runtime.settings.sections[k].locked : !!SECTION_DEFAULT_LOCKED[k],
   updatedAt: (runtime.settings.sections[k] && runtime.settings.sections[k].updatedAt) || 0 }]));
 const sectionLocked = (k) => sectionLocksState()[k].locked;
 /* developer preview: a correct ADMIN_PIN (and owner id when configured)
@@ -1380,7 +1385,7 @@ function sectionGrantView(u, section, now) {
 function sectionAccessForUser(u, req) {
   const now = Date.now();
   const admin = req ? isAdminRequest(req) : false;
-  return Object.fromEntries(['models', 'past', 'lamm'].map(k => {
+  return Object.fromEntries(SECTION_KEYS.map(k => {
     const locked = sectionLocked(k);
     const grant = sectionGrantView(u, k, now);
     return [k, { locked, granted: !!(grant && grant.active),
@@ -1397,7 +1402,7 @@ function canAccessSection(req, section, userOverride) {
 function sectionGrantsList() {
   const now = Date.now(), out = [];
   for (const u of Object.values(runtime.users)) {
-    for (const section of ['models', 'past', 'lamm']) {
+    for (const section of SECTION_KEYS) {
       const g = sectionGrantView(u, section, now);
       if (g) out.push({ id: u.id, name: u.displayName || u.name || 'طالب',
         username: u.username || '', section, sectionName: SECTION_NAMES[section], ...g });
@@ -2252,6 +2257,485 @@ const honorsTimer = setInterval(maybeAutoHonors, 60 * 1000);
 if (honorsTimer.unref) honorsTimer.unref();
 setTimeout(maybeAutoHonors, 5000).unref?.();
 
+
+/* ---------- Quran memorization + religion questions ----------
+   Text: AlQuran Cloud quran-uthmani edition, fetched per surah and
+   cached in memory (prescribed surahs warmed first). Ayah audio:
+   Islamic Network CDN (ar.alafasy) with existing mp3quran surah audio
+   as the client fallback. No AI, no betting. Username/ID stay
+   developer-only; student state is keyed by the signed session. */
+const quranTextCache = new Map(); /* surah -> {at, ayahs:[{ayah,text}]} */
+let quranBundle = undefined;
+function bundledQuranText() {
+  if (quranBundle !== undefined) return quranBundle;
+  const d = readGzB64(path.join(DATA, 'quran-text.json.gz.b64'));
+  const ok = d && Array.isArray(d.surahs) && d.surahs.length === 114 &&
+    d.surahs.every((texts, i) => Array.isArray(texts) &&
+      texts.length === QC.AYAH_COUNTS[i] && texts.every(t => typeof t === 'string' && t.trim()));
+  quranBundle = ok ? d : null;
+  return quranBundle;
+}
+async function quranSurahText(surah) {
+  const bundle = bundledQuranText();
+  if (bundle) return bundle.surahs[surah - 1].map((text, i) => ({ ayah: i + 1, text }));
+  const hit = quranTextCache.get(surah);
+  if (hit && Date.now() - hit.at < 7 * 86400000) return hit.ayahs;
+  try {
+    const r = await fetch('https://api.alquran.cloud/v1/surah/' + surah + '/quran-uthmani',
+      { signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw new Error('alquran ' + r.status);
+    const d = await r.json();
+    const ayahs = ((d.data && d.data.ayahs) || []).map(a => ({
+      ayah: a.numberInSurah, text: String(a.text || '') }));
+    if (ayahs.length !== QC.AYAH_COUNTS[surah - 1] || ayahs.some(a => !a.text))
+      throw new Error('alquran count mismatch');
+    quranTextCache.set(surah, { at: Date.now(), ayahs });
+    return ayahs;
+  } catch (e) {
+    if (hit) return hit.ayahs; /* stale cache beats an error */
+    throw e;
+  }
+}
+async function quranRangeText(refs) {
+  const bySurah = {};
+  for (const r of refs) (bySurah[r.surah] = bySurah[r.surah] || []).push(r.ayah);
+  const out = [];
+  for (const [surah, list] of Object.entries(bySurah)) {
+    const ayahs = await quranSurahText(+surah);
+    for (const n of list) {
+      const a = ayahs[n - 1];
+      if (!a || a.ayah !== n) throw new Error('ayah missing');
+      out.push({ surah: +surah, ayah: n, text: a.text,
+        audio: QC.ayahAudioUrl(+surah, n) });
+    }
+  }
+  return out.sort((a, b) => QC.globalAyah(a.surah, a.ayah) - QC.globalAyah(b.surah, b.ayah));
+}
+function quranSettings() {
+  if (!runtime.settings.quran || typeof runtime.settings.quran !== 'object')
+    runtime.settings.quran = {};
+  const s = runtime.settings.quran;
+  s.premium = !!s.premium; /* premium-ready flag only; no payment built */
+  return s;
+}
+function religionState() {
+  const p = panelState();
+  if (!p.religion || typeof p.religion !== 'object') p.religion = { questions: [], trash: [] };
+  if (!Array.isArray(p.religion.questions)) p.religion.questions = [];
+  if (!Array.isArray(p.religion.trash)) p.religion.trash = [];
+  return p.religion;
+}
+function ensureQuranUser(u) {
+  if (!u.quranMem || typeof u.quranMem !== 'object' || Array.isArray(u.quranMem))
+    u.quranMem = { plans: [], progress: {}, mistakes: {}, streak: 0, lastDay: '' };
+  const m = u.quranMem;
+  if (!Array.isArray(m.plans)) m.plans = [];
+  if (!m.progress || typeof m.progress !== 'object') m.progress = {};
+  if (!m.mistakes || typeof m.mistakes !== 'object') m.mistakes = {};
+  if (!u.religion || typeof u.religion !== 'object' || Array.isArray(u.religion))
+    u.religion = { mistakes: {}, attempts: 0, correct: 0 };
+  if (!u.religion.mistakes || typeof u.religion.mistakes !== 'object') u.religion.mistakes = {};
+  return m;
+}
+function planRefs(plan) {
+  if (plan.track === 'amma' || plan.track === 'azhar') return QC.trackRefs(QC.TRACKS[plan.track]);
+  return QC.rangeRefs(plan.surah, plan.from, plan.to);
+}
+function planView(u, plan, now) {
+  const m = ensureQuranUser(u);
+  const refs = planRefs(plan);
+  const done = refs.filter(r => { const p = m.progress[QC.refKey(r)];
+    return p && (p.state === 'done' || p.state === 'stabilizing' || p.state === 'stable'); }).length;
+  const startDay = Date.parse(plan.startDate + 'T00:00:00');
+  const dayIndex = Math.max(0, Math.floor((now - startDay) / 86400000));
+  const today = plan.paused ? [] : QC.portionForDay(refs, plan.perDay, dayIndex)
+    .filter(r => { const p = m.progress[QC.refKey(r)];
+      return !p || p.state === 'new' || p.state === 'weak'; });
+  const due = refs.filter(r => { const p = m.progress[QC.refKey(r)];
+    return p && p.reviewAt && p.reviewAt <= now && p.state !== 'stable'; });
+  return { ...plan, total: refs.length, done,
+    pct: refs.length ? Math.round(done / refs.length * 100) : 0,
+    dayIndex, today, dueCount: due.length,
+    finishDate: QC.dayKey(QC.addDays(startDay, plan.days - 1)) };
+}
+function quranDashboard(u) {
+  const now = Date.now(), m = ensureQuranUser(u);
+  const plans = m.plans.map(p => planView(u, p, now));
+  const due = [];
+  for (const [key, p] of Object.entries(m.progress))
+    if (p.reviewAt && p.reviewAt <= now && p.state !== 'stable') {
+      const [surah, ayah] = key.split(':').map(Number);
+      due.push({ surah, ayah, state: p.state, reviewAt: p.reviewAt, stage: p.stage || 0 });
+    }
+  due.sort((a, b) => a.reviewAt - b.reviewAt);
+  const weak = Object.entries(m.mistakes)
+    .map(([key, v]) => { const [surah, ayah] = key.split(':').map(Number);
+      return { surah, ayah, count: v.count || 0, words: v.words || {}, lastAt: v.lastAt || 0 }; })
+    .filter(w => w.count > 0).sort((a, b) => b.count - a.count).slice(0, 30);
+  const nextReview = Object.values(m.progress)
+    .filter(p => p.reviewAt && p.reviewAt > now && p.state !== 'stable')
+    .reduce((min, p) => Math.min(min, p.reviewAt), Infinity);
+  return { plans, due: due.slice(0, 60), weak,
+    streak: m.streak || 0, lastDay: m.lastDay || '',
+    nextReviewAt: Number.isFinite(nextReview) ? nextReview : null,
+    progress: m.progress };
+}
+function touchQuranStreak(u) {
+  const m = ensureQuranUser(u), today = QC.dayKey(Date.now());
+  if (m.lastDay === today) return;
+  m.streak = (m.lastDay === QC.dayKey(Date.now() - 86400000)) ? (m.streak || 0) + 1 : 1;
+  m.lastDay = today;
+}
+const validRef = (r) => r && Number.isInteger(+r.surah) && +r.surah >= 1 && +r.surah <= 114 &&
+  Number.isInteger(+r.ayah) && +r.ayah >= 1 && +r.ayah <= QC.AYAH_COUNTS[+r.surah - 1];
+
+async function quranApi(req, res, url) {
+  const pathName = url.pathname;
+  const isMem = pathName.startsWith('/api/quran-mem/');
+  const isRel = pathName.startsWith('/api/religion/');
+  const isAdminQ = pathName.startsWith('/api/admin/quran-religion');
+  if (!isMem && !isRel && !isAdminQ) return false;
+  const section = isRel ? 'religion' : 'quranmem';
+  if (!isAdminQ && !canAccessSection(req, section))
+    return json(res, 403, { error: 'القسم ده مقفول حالياً', sectionLocked: true, section }), true;
+  const meUser = sessionUser(req);
+  const needUser = () => {
+    if (!meUser || runtime.bans[meUser.id]) {
+      json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان تقدمك يتحفظ على حسابك' });
+      return null;
+    }
+    return meUser;
+  };
+
+  /* ---- memorization ---- */
+  if (req.method === 'GET' && pathName === '/api/quran-mem/state') {
+    const branch = meUser ? (meUser.branch || '') : '';
+    return json(res, 200, { ok: true, premium: quranSettings().premium,
+      branch, suggestedTrack: branch === 'أزهر' ? 'azhar' : 'amma',
+      tracks: Object.values(QC.TRACKS).map(t => ({ ...t, total: QC.trackAyahs(t) })),
+      surahs: QC.SURAH_NAMES.map((name, i) => ({ n: i + 1, name, ayahs: QC.AYAH_COUNTS[i] })),
+      dashboard: meUser ? quranDashboard(meUser) : null,
+      sectionAccess: sectionAccessForUser(meUser, req) }), true;
+  }
+  if (req.method === 'GET' && pathName === '/api/quran-mem/text') {
+    const surah = clampInt(url.searchParams.get('surah'), 0, 0, 114);
+    if (!surah) return json(res, 400, { error: 'رقم السورة مطلوب' }), true;
+    const from = clampInt(url.searchParams.get('from'), 1, 1, QC.AYAH_COUNTS[surah - 1]);
+    const to = clampInt(url.searchParams.get('to'), QC.AYAH_COUNTS[surah - 1], from,
+      Math.min(QC.AYAH_COUNTS[surah - 1], from + 199));
+    try {
+      const ayahs = await quranRangeText(QC.rangeRefs(surah, from, to));
+      return json(res, 200, { ok: true, surah, name: QC.SURAH_NAMES[surah - 1],
+        from, to, ayahs, source: 'AlQuran Cloud — quran-uthmani' }), true;
+    } catch {
+      return json(res, 503, { error: 'تعذر تحميل نص السورة دلوقتي — اتأكد من النت وحاول تاني',
+        offline: true }), true;
+    }
+  }
+  if (req.method === 'POST' && pathName === '/api/quran-mem/plan') {
+    const u = needUser(); if (!u) return true;
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
+    const m = ensureQuranUser(u);
+    if (body.action === 'delete' || body.action === 'pause' || body.action === 'resume') {
+      const plan = m.plans.find(p => p.id === body.id);
+      if (!plan) return json(res, 404, { error: 'الخطة مش موجودة' }), true;
+      if (body.action === 'delete') m.plans = m.plans.filter(p => p.id !== body.id);
+      else plan.paused = body.action === 'pause';
+      saveRuntime();
+      return json(res, 200, { ok: true, dashboard: quranDashboard(u) }), true;
+    }
+    let plan;
+    if (body.id) {
+      plan = m.plans.find(p => p.id === body.id);
+      if (!plan) return json(res, 404, { error: 'الخطة مش موجودة' }), true;
+    } else {
+      if (m.plans.length >= 12) return json(res, 400, { error: 'وصلت لحد الخطط — امسح خطة قديمة الأول' }), true;
+      plan = { id: 'qp' + Date.now().toString(36) + crypto.randomBytes(3).toString('base64url'),
+        createdAt: Date.now(), paused: false };
+      m.plans.push(plan);
+    }
+    const track = ['amma', 'azhar', 'free', 'review'].includes(body.track) ? body.track : 'free';
+    plan.track = track;
+    if (track === 'amma' || track === 'azhar') {
+      plan.title = QC.TRACKS[track].title; plan.surah = 0; plan.from = 0; plan.to = 0;
+    } else {
+      const surah = clampInt(body.surah, 0, 0, 114);
+      if (!surah) return json(res, 400, { error: 'اختار السورة' }), true;
+      plan.surah = surah;
+      plan.from = clampInt(body.from, 1, 1, QC.AYAH_COUNTS[surah - 1]);
+      plan.to = clampInt(body.to, QC.AYAH_COUNTS[surah - 1], plan.from, QC.AYAH_COUNTS[surah - 1]);
+      plan.title = (track === 'review' ? 'مراجعة المحفوظ القديم — ' : 'حفظ حر — ') +
+        'سورة ' + QC.SURAH_NAMES[surah - 1] + ' ' + plan.from + '–' + plan.to;
+    }
+    const total = planRefs(plan).length;
+    const sched = QC.planSchedule(total, { days: body.days, perDay: body.perDay });
+    plan.perDay = sched.perDay; plan.days = sched.days;
+    plan.startDate = /^\d{4}-\d{2}-\d{2}$/.test(body.startDate || '') ? body.startDate : QC.dayKey(Date.now());
+    saveRuntime();
+    createNotification(u, { type: 'quran-plan', title: '🕌 خطة تحفيظ جديدة',
+      body: plan.title + ' — وردك ' + plan.perDay + ' آية في اليوم لمدة ' + plan.days + ' يوم.',
+      link: { view: 'quranmem' }, dedupeKey: 'quran-plan-' + plan.id });
+    return json(res, 200, { ok: true, plan: planView(u, plan, Date.now()),
+      dashboard: quranDashboard(u) }), true;
+  }
+  if (req.method === 'POST' && pathName === '/api/quran-mem/grade') {
+    const body = await readBody(req, 262144); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
+    const refs = (Array.isArray(body.refs) ? body.refs : []).filter(validRef).slice(0, 60)
+      .map(r => ({ surah: +r.surah, ayah: +r.ayah }));
+    if (!refs.length) return json(res, 400, { error: 'مفيش آيات للتسميع' }), true;
+    try {
+      const ayahs = await quranRangeText(refs);
+      const expected = ayahs.map(a => a.text).join(' ');
+      const grade = QC.gradeRecitation(expected, String(body.typed || '').slice(0, 20000));
+      return json(res, 200, { ok: true, grade, ayahs }), true;
+    } catch {
+      return json(res, 503, { error: 'تعذر تحميل النص للتصحيح دلوقتي', offline: true }), true;
+    }
+  }
+  if (req.method === 'POST' && pathName === '/api/quran-mem/complete') {
+    const u = needUser(); if (!u) return true;
+    const body = await readBody(req, 262144); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
+    const refs = (Array.isArray(body.refs) ? body.refs : []).filter(validRef).slice(0, 120)
+      .map(r => ({ surah: +r.surah, ayah: +r.ayah }));
+    if (!refs.length) return json(res, 400, { error: 'مفيش آيات' }), true;
+    const score = Math.min(100, Math.max(0, parseInt(body.score, 10) || 0));
+    const isReview = !!body.review;
+    const m = ensureQuranUser(u), now = Date.now();
+    const weakWords = (Array.isArray(body.weakWords) ? body.weakWords : []).slice(0, 100)
+      .map(w => QC.normalizeAr(w)).filter(Boolean);
+    for (const r of refs) {
+      const key = QC.refKey(r);
+      const p = m.progress[key] || { state: 'new', stage: 0, attempts: 0 };
+      p.attempts = (p.attempts || 0) + 1; p.lastAt = now; p.lastScore = score;
+      if (score >= 90) {
+        if (isReview) {
+          p.stage = Math.min(3, (p.stage || 0) + 1);
+          if (p.stage >= 3) { p.state = 'stable'; p.reviewAt = null; }
+          else { p.state = 'stabilizing'; p.reviewAt = QC.addDays(now, [1, 3, 7][p.stage]); }
+        } else {
+          p.state = 'stabilizing'; p.stage = 0; p.doneAt = now;
+          p.reviewAt = QC.addDays(now, 1);
+        }
+        if (m.mistakes[key] && score >= 95) delete m.mistakes[key];
+      } else {
+        p.state = 'weak'; p.stage = 0; p.reviewAt = now; /* due again today */
+        const mk = m.mistakes[key] || { count: 0, words: {}, lastAt: 0 };
+        mk.count++; mk.lastAt = now;
+        for (const w of weakWords) mk.words[w] = (mk.words[w] || 0) + 1;
+        m.mistakes[key] = mk;
+      }
+      m.progress[key] = p;
+    }
+    if (score >= 90) touchQuranStreak(u);
+    saveRuntime();
+    if (score >= 90) createNotification(u, { type: 'quran-review',
+      title: isReview ? '✅ مراجعة حفظ خلصت' : '✅ ورد الحفظ خلص',
+      body: 'نتيجتك ' + score + '٪ — المراجعة الجاية بعد يوم، وبعدين ٣، وبعدين ٧ أيام.',
+      link: { view: 'quranmem' },
+      dedupeKey: 'quran-done-' + QC.dayKey(now) + '-' + (isReview ? 'review' : 'new') });
+    logEvent({ id: u.id, name: u.name, username: u.username,
+      action: isReview ? 'quran:review' : 'quran:memorize', score,
+      meta: { detail: refs.length + ' ayahs' } });
+    return json(res, 200, { ok: true, passed: score >= 90, dashboard: quranDashboard(u) }), true;
+  }
+  if (req.method === 'GET' && pathName === '/api/quran-mem/training') {
+    const surah = clampInt(url.searchParams.get('surah'), 0, 0, 114);
+    if (!surah) return json(res, 400, { error: 'رقم السورة مطلوب' }), true;
+    const from = clampInt(url.searchParams.get('from'), 1, 1, QC.AYAH_COUNTS[surah - 1]);
+    const to = clampInt(url.searchParams.get('to'), Math.min(QC.AYAH_COUNTS[surah - 1], from + 39),
+      from, Math.min(QC.AYAH_COUNTS[surah - 1], from + 199));
+    const count = clampInt(url.searchParams.get('count'), 9, 3, 30);
+    try {
+      const ayahs = await quranRangeText(QC.rangeRefs(surah, from, to));
+      const questions = QC.trainingQuestions(ayahs, count, Math.random);
+      return json(res, 200, { ok: true, label: 'تدريب حفظ', questions }), true;
+    } catch {
+      return json(res, 503, { error: 'تعذر تحميل النص دلوقتي', offline: true }), true;
+    }
+  }
+
+  /* ---- religion questions ---- */
+  if (req.method === 'GET' && pathName === '/api/religion/meta') {
+    const qs = religionState().questions;
+    const counts = { total: qs.length, bySystem: {}, bySubject: {}, byDifficulty: {} };
+    for (const q of qs) {
+      counts.bySystem[q.system] = (counts.bySystem[q.system] || 0) + 1;
+      counts.bySubject[q.subject] = (counts.bySubject[q.subject] || 0) + 1;
+      counts.byDifficulty[q.difficulty] = (counts.byDifficulty[q.difficulty] || 0) + 1;
+    }
+    const facets = (key) => [...new Set(qs.map(q => q[key]).filter(Boolean))].sort();
+    return json(res, 200, { ok: true, premium: quranSettings().premium, counts,
+      subjects: facets('subject'), units: facets('unit'), lessons: facets('lesson'),
+      branch: meUser ? (meUser.branch || '') : '',
+      mistakes: meUser ? Object.keys(ensureQuranUser(meUser) && meUser.religion.mistakes).length : 0 }), true;
+  }
+  if (req.method === 'POST' && pathName === '/api/religion/quiz') {
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
+    let pool = religionState().questions.slice();
+    if (body.system && body.system !== 'الكل')
+      pool = pool.filter(q => q.system === body.system || q.system === 'الكل');
+    if (body.subject) pool = pool.filter(q => q.subject === body.subject);
+    if (body.unit) pool = pool.filter(q => q.unit === body.unit);
+    if (body.lesson) pool = pool.filter(q => q.lesson === body.lesson);
+    if (+body.surah) pool = pool.filter(q => q.surah === +body.surah);
+    if (body.difficulty) pool = pool.filter(q => q.difficulty === body.difficulty);
+    if (body.mistakesOnly) {
+      const u = needUser(); if (!u) return true;
+      ensureQuranUser(u);
+      pool = pool.filter(q => u.religion.mistakes[q.id]);
+    }
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const count = clampInt(body.count, 10, 1, 50);
+    return json(res, 200, { ok: true, total: pool.length,
+      questions: pool.slice(0, count).map(q => ({ id: q.id, system: q.system,
+        subject: q.subject, unit: q.unit, lesson: q.lesson, surah: q.surah,
+        difficulty: q.difficulty, question: q.question, options: q.options })) }), true;
+  }
+  if (req.method === 'POST' && pathName === '/api/religion/submit') {
+    const body = await readBody(req, 262144); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
+    const answers = (Array.isArray(body.answers) ? body.answers : []).slice(0, 50);
+    const byId = new Map(religionState().questions.map(q => [q.id, q]));
+    const review = []; let correct = 0;
+    for (const a of answers) {
+      const q = byId.get(String(a.id || ''));
+      if (!q) continue;
+      const chosen = parseInt(a.chosen, 10);
+      const ok = chosen === q.correct;
+      if (ok) correct++;
+      review.push({ id: q.id, question: q.question, options: q.options, chosen,
+        correct: q.correct, ok, explanation: q.explanation || '',
+        system: q.system, subject: q.subject, lesson: q.lesson, surah: q.surah });
+    }
+    if (meUser && !runtime.bans[meUser.id]) {
+      ensureQuranUser(meUser);
+      meUser.religion.attempts += review.length;
+      meUser.religion.correct += correct;
+      for (const r of review)
+        if (r.ok) delete meUser.religion.mistakes[r.id];
+        else meUser.religion.mistakes[r.id] = { at: Date.now(),
+          count: ((meUser.religion.mistakes[r.id] || {}).count || 0) + 1 };
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'religion:quiz', score: review.length ? Math.round(correct / review.length * 100) : 0 });
+    }
+    return json(res, 200, { ok: true, correct, total: review.length, review }), true;
+  }
+
+  /* ---- developer: quran + religion ---- */
+  if (isAdminQ) {
+    const actor = panelActor(req);
+    if (!actor) return json(res, 403, { error: 'لازم صلاحية مطور' }), true;
+    const rel = religionState();
+    const counts = () => {
+      const c = { total: rel.questions.length, trash: rel.trash.length, bySystem: {}, bySubject: {} };
+      for (const q of rel.questions) {
+        c.bySystem[q.system] = (c.bySystem[q.system] || 0) + 1;
+        c.bySubject[q.subject] = (c.bySubject[q.subject] || 0) + 1;
+      }
+      return c;
+    };
+    if (req.method === 'GET' && pathName === '/api/admin/quran-religion') {
+      const users = Object.values(runtime.users);
+      const withPlans = users.filter(u => u.quranMem && Array.isArray(u.quranMem.plans) && u.quranMem.plans.length);
+      return json(res, 200, { ok: true, settings: quranSettings(),
+        sectionLocks: sectionLocksState(), counts: counts(),
+        questions: rel.questions.slice(-200).reverse(),
+        trash: rel.trash.slice(-100).reverse(),
+        stats: { studentsWithPlans: withPlans.length,
+          plans: withPlans.reduce((n, u) => n + u.quranMem.plans.length, 0),
+          religionAttempts: users.reduce((n, u) => n + ((u.religion || {}).attempts || 0), 0) } }), true;
+    }
+    if (req.method === 'GET' && pathName === '/api/admin/quran-religion/export.json') {
+      return send(res, 200, JSON.stringify({ exportedAt: new Date().toISOString(),
+        questions: rel.questions }, null, 2), 'application/json; charset=utf-8',
+        { 'Content-Disposition': 'attachment; filename="qbank-religion-questions.json"' }), true;
+    }
+    if (req.method === 'POST' && pathName === '/api/admin/quran-religion') {
+      const body = await readBody(req, 2097152);
+      if (!body) return json(res, 400, { error: 'طلب غير صالح أو كبير زيادة' }), true;
+      const action = String(body.action || '');
+      const canEdit = actor.owner || panelCan(actor, 'add');
+      const canDelete = actor.owner || panelCan(actor, 'del');
+      const done = (extra) => (saveRuntime(), panelAudit(actor, 'quran-religion:' + action,
+        String(body.detail || '').slice(0, 160)),
+        json(res, 200, { ok: true, counts: counts(), ...(extra || {}) }), true);
+      if (action === 'settings') {
+        if (!actor.owner) return json(res, 403, { error: 'الإعدادات دي للمالك بس' }), true;
+        quranSettings().premium = !!body.premium;
+        for (const section of ['quranmem', 'religion'])
+          if (body[section + 'Locked'] !== undefined)
+            runtime.settings.sections = runtime.settings.sections || {};
+            runtime.settings.sections[section] = { locked: !!body[section + 'Locked'], updatedAt: Date.now() };
+        return done({ settings: quranSettings(), sectionLocks: sectionLocksState() });
+      }
+      if (action === 'religion-import-preview' || action === 'religion-import') {
+        if (!canEdit) return json(res, 403, { error: 'معندكش صلاحية إضافة' }), true;
+        const parsed = QC.parseReligionImport(String(body.text || '').slice(0, 1500000));
+        const existing = new Set(rel.questions.map(QC.religionDupKey));
+        const seen = new Set(); const fresh = [], duplicates = [];
+        for (const q of parsed.questions) {
+          const key = QC.religionDupKey(q);
+          if (existing.has(key) || seen.has(key)) duplicates.push(q.question.slice(0, 80));
+          else { seen.add(key); fresh.push(q); }
+        }
+        if (action === 'religion-import-preview')
+          return json(res, 200, { ok: true, preview: true, valid: fresh.length,
+            duplicates: duplicates.length, errors: parsed.errors,
+            sample: fresh.slice(0, 10) }), true;
+        if (!body.confirm)
+          return json(res, 400, { error: 'راجع المعاينة الأول وبعدين أكد النشر' }), true;
+        for (const q of fresh)
+          rel.questions.push({ ...q, id: 'rq' + Date.now().toString(36) +
+            crypto.randomBytes(4).toString('base64url'), addedAt: Date.now(), addedBy: actor.id });
+        return done({ added: fresh.length, duplicates: duplicates.length, errors: parsed.errors });
+      }
+      if (action === 'religion-add' || action === 'religion-edit') {
+        if (!canEdit) return json(res, 403, { error: 'معندكش صلاحية إضافة' }), true;
+        const v = QC.validateReligionQuestion(body.question || {});
+        if (v.error) return json(res, 400, { error: v.error }), true;
+        if (action === 'religion-add') {
+          if (rel.questions.some(q => QC.religionDupKey(q) === QC.religionDupKey(v.question)))
+            return json(res, 409, { error: 'السؤال ده موجود قبل كده' }), true;
+          rel.questions.push({ ...v.question, id: 'rq' + Date.now().toString(36) +
+            crypto.randomBytes(4).toString('base64url'), addedAt: Date.now(), addedBy: actor.id });
+        } else {
+          const idx = rel.questions.findIndex(q => q.id === body.id);
+          if (idx < 0) return json(res, 404, { error: 'السؤال مش موجود' }), true;
+          rel.questions[idx] = { ...rel.questions[idx], ...v.question, updatedAt: Date.now() };
+        }
+        return done({});
+      }
+      if (action === 'religion-delete' || action === 'religion-restore' ||
+          action === 'religion-purge') {
+        if (!canDelete) return json(res, 403, { error: 'معندكش صلاحية حذف' }), true;
+        if (action === 'religion-delete') {
+          const idx = rel.questions.findIndex(q => q.id === body.id);
+          if (idx < 0) return json(res, 404, { error: 'السؤال مش موجود' }), true;
+          const [q] = rel.questions.splice(idx, 1);
+          rel.trash.push({ ...q, deletedAt: Date.now(), deletedBy: actor.id });
+        } else if (action === 'religion-restore') {
+          const idx = rel.trash.findIndex(q => q.id === body.id);
+          if (idx < 0) return json(res, 404, { error: 'مش موجود في السلة' }), true;
+          const [q] = rel.trash.splice(idx, 1);
+          delete q.deletedAt; delete q.deletedBy;
+          rel.questions.push(q);
+        } else {
+          if (!body.confirm) return json(res, 400, { error: 'الحذف النهائي محتاج تأكيد' }), true;
+          rel.trash = rel.trash.filter(q => q.id !== body.id);
+        }
+        return done({});
+      }
+      return json(res, 400, { error: 'إجراء غير معروف' }), true;
+    }
+  }
+  return json(res, 404, { error: 'غير موجود' }), true;
+}
+/* warm prescribed surahs in background (never blocks startup) */
+setTimeout(() => { for (const s of [31, 24, 2]) quranSurahText(s).catch(() => {}); }, 3000).unref?.();
+
+
 /* ---------- routes ---------- */
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
@@ -2276,6 +2760,8 @@ async function api(req, res, url) {
   if (url.pathname === '/api/quran/audio' && rateLimited(req, res, 'quran-audio', 600)) return;
   if (url.pathname.startsWith('/api/quran/') && url.pathname !== '/api/quran/audio' &&
       rateLimited(req, res, 'quran', 60)) return;
+  if (url.pathname.startsWith('/api/quran-mem/') && rateLimited(req, res, 'quran-mem', 180)) return;
+  if (url.pathname.startsWith('/api/religion/') && rateLimited(req, res, 'religion', 120)) return;
   if (url.pathname === '/api/books' && rateLimited(req, res, 'books', 120)) return;
   if (/^\/api\/books\/[^/]+\/download$/.test(url.pathname) &&
       rateLimited(req, res, 'books-download', 30)) return;
@@ -2285,6 +2771,7 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/profile' &&
       rateLimited(req, res, 'profile-save', 20)) return;
 
+  if (await quranApi(req, res, url)) return;
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return json(res, 200, { ok: true, bankTotal: bankTotalEffective(),
       books: booksIndex().total || 0, summaries: summariesIndex().total || 0,
@@ -2295,7 +2782,9 @@ async function api(req, res, url) {
       challengeChannelLink: challengeChannelPublic().inviteLink,
       maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
       sectionAccess: sectionAccessForUser(sessionUser(req), req),
-      botNotify: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION });
+      botNotify: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION,
+      religionQuestions: religionState().questions.length,
+      quranTextBundled: !!bundledQuranText() });
   }
   if (req.method === 'GET' && url.pathname === '/api/section-access') {
     return json(res, 200, { sectionLocks: sectionLocksState(),
@@ -3764,7 +4253,7 @@ async function api(req, res, url) {
         challengeStats:u.challengeStats||{wins:0,losses:0,draws:0},
         displayName:u.displayName||'', tgName:u.tgName||'',
         friendsCount:Array.isArray(u.friends)?u.friends.length:0, package:u.package||null,
-        sectionGrants:Object.fromEntries(['models','past','lamm'].map(k=>[k,sectionGrantView(u,k,now)])) }))
+        sectionGrants:Object.fromEntries(SECTION_KEYS.map(k=>[k,sectionGrantView(u,k,now)])) }))
         .sort((x,y)=>y.lastSeen-x.lastSeen);
       if (search) users = users.filter(u => (u.name+' '+u.username+' '+u.id).toLowerCase().includes(search));
       const isQuiz = (ev) => /^quiz(:|$)/.test(String(ev.action || ''));

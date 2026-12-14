@@ -944,3 +944,25 @@ body[data-qstyle="gradient"] .opt{background:linear-gradient(120deg,
 body[data-qstyle="night"] .opt{background:#070d1a;color:#e8eefc;border-color:#24365e}
 body[data-qstyle="exam"] .opt{border-radius:6px;background:var(--surface);font-weight:700}
 body[data-qstyle="exam"] .qtext{font-size:17px}
+
+/* تحفيظ القرآن + أسئلة الدين */
+.qm-track.on{border-color:var(--gold,#f0b23e);box-shadow:0 0 0 1px var(--gold,#f0b23e) inset}
+.qm-plan .goalbar{margin:10px 0}
+.qm-ayahs{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.qm-ayah{border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px;padding:12px;min-width:0}
+.qm-ayah-no{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;
+  border-radius:50%;border:1px solid var(--gold,#f0b23e);color:var(--gold,#f0b23e);font-weight:700;padding:0 6px}
+.qm-ayah-text{font-family:'Amiri','Traditional Arabic',serif;font-size:clamp(20px,5.4vw,27px);
+  line-height:2.05;margin:8px 0;overflow-wrap:anywhere}
+.qm-hidden{color:var(--dim);letter-spacing:2px}
+.qm-recite{font-size:18px;line-height:1.9}
+.qm-diff .qm-word-ok{color:#3ddc84}
+.qm-diff .qm-word-bad{color:#ff5c73;text-decoration:underline wavy}
+.qm-question{font-size:clamp(17px,4.6vw,21px);line-height:1.9;overflow-wrap:anywhere;margin:12px 0}
+.qm-option{width:100%;text-align:right;align-items:flex-start;gap:10px;min-width:0}
+.qm-option span{overflow-wrap:anywhere;line-height:1.8}
+.qm-option.on{border-color:var(--gold,#f0b23e)}
+.qm-option.qm-correct{border-color:#3ddc84;background:rgba(61,220,132,.12)}
+.qm-option.qm-wrong{border-color:#ff5c73;background:rgba(255,92,115,.12)}
+.qm-ok{color:#3ddc84}.qm-bad{color:#ff5c73}
+@media (max-width:520px){.qm-ayah{padding:10px}.qm-ayah-text{line-height:1.95}}

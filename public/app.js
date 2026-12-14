@@ -40,10 +40,10 @@ fetch('/logo.b64.txt').then(r => r.ok ? r.text() : '').then(t => {
 }).catch(() => {});
 
 let adminPinSession = ''; /* set only after developer PIN verified in panel */
-const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم' };
+const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
 async function api(path, opts) {
   opts = opts || {};
-  if (adminPinSession && /^\/api\/(models|past-exams|profile)/.test(path))
+  if (adminPinSession && /^\/api\/(models|past-exams|profile|quran-mem|religion|admin\/quran-religion)/.test(path))
     opts.headers = Object.assign({ 'x-admin-pin': adminPinSession, 'x-admin-tg': me.id || '',
       'x-admin-init': (tg && tg.initData) || '' }, opts.headers || {});
   const tok = store.get('sessionToken', '');
@@ -129,6 +129,8 @@ const GROUPS = [
     ['calc','calc','الآلة الحاسبة','علمية DEG/RAD مع سجل','#b8c25c',''],
     ['azkar','moon','الأذكار','أذكار الصباح والمساء بالصور مع زوم','#2dd4ee',''],
     ['quran','guide','القرآن الكريم','ابحث عن قارئ وسورة واسمع وانت بتحل','#3ddc84',''],
+    ['quranmem','bookmark','تحفيظ القرآن','المقرر عليك وحفظ حر — ورد يومي وتسميع ومراجعات','#3ddc84','quranmem'],
+    ['religion','scroll','أسئلة الدين','تربية دينية ومواد شرعية بالنظام والمادة والدرس','#f5c15c','religion'],
   ]],
   ['حسابي والمجتمع', [
     ['profile','profile','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
@@ -235,13 +237,14 @@ async function sectionIsLocked(section) {
   if (access && access[section]) return !access[section].accessible;
   try { const h = await api('/api/health');
     healthCache = h;
-    return !h.sectionLocks || !h.sectionLocks[section] || h.sectionLocks[section].locked !== false;
+    if (!h.sectionLocks || !h.sectionLocks[section]) return ['models','past','lamm'].includes(section);
+    return h.sectionLocks[section].locked === true;
   } catch { return true; }
 }
 function go(view, arg) {
   current = view;
   if (view === 'teacher' || view === 'support' || view === 'ai') view = 'home'; /* removed sections */
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat' };
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -297,6 +300,8 @@ async function viewHome() {
         return fmt(Math.round(sum / plan.lessons.length * 100)) + '٪ جاهزية';
       }
       return 'خطة جديدة'; }
+    if (kind === 'quranmem') return h && h.sectionAccess && h.sectionAccess.quranmem && !h.sectionAccess.quranmem.accessible ? '🔒 مقفول' : 'ورد ومراجعة';
+    if (kind === 'religion') return h && h.sectionAccess && h.sectionAccess.religion && !h.sectionAccess.religion.accessible ? '🔒 مقفول' : (h && h.religionQuestions ? fmt(h.religionQuestions) : 'قريباً');
     if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
     if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
     if (kind === 'mistakes') return mistakes ? fmt(mistakes) : '';
@@ -2164,7 +2169,7 @@ function viewAdmin3() {
       (grantDuration === 'custom'
         ? '<label class="f">ينتهي في</label><input class="in" id="aGrantExpiry" type="datetime-local" value="' + esc(grantExpiry) + '">'
         : '') +
-      (target ? [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم']]
+      (target ? [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم'],['quranmem','تحفيظ القرآن'],['religion','أسئلة الدين']]
         .map(([k, label]) => {
           const g = target.sectionGrants && target.sectionGrants[k];
           const active = !!(g && g.active);
@@ -2261,8 +2266,8 @@ function viewAdmin3() {
       '<p class="muted" style="margin-top:8px">انت تقدر تدخل لوحة المطور عادي بـ 3 دوسات على اللوجو والـ PIN حتى والصيانة شغالة.</p></div>' +
       '<div><h4 class="admin-sub">قفل الأقسام 🔒</h4>' +
       '<p class="muted">الأقسام المقفولة الطالب يشوف شاشة «القسم ده مقفول حالياً» وبياناتها مش بتطلع من السيرفر أصلاً. انت تقدر تعاينها من هنا بعد إدخال الـ PIN.</p>' +
-      [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم']].map(([k, label]) => {
-        const locked = !d.sectionLocks || !d.sectionLocks[k] || d.sectionLocks[k].locked !== false;
+      [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم'],['quranmem','تحفيظ القرآن'],['religion','أسئلة الدين']].map(([k, label]) => {
+        const locked = d.sectionLocks && d.sectionLocks[k] ? d.sectionLocks[k].locked === true : ['models','past','lamm'].includes(k);
         return '<div class="switch-row"><span>' + (locked ? '🔒 ' : '🔓 ') + label + ' — ' +
           (locked ? 'مقفول على الطلاب' : 'مفتوح للطلاب') + '</span>' +
           '<input type="checkbox" data-section-lock="' + k + '"' + (locked ? ' checked' : '') + '></div>' +
@@ -7056,7 +7061,8 @@ function adminChannelHTML(d) {
     past: 'main|past', lamm: 'main|lamm', summaries: 'main|summaries',
     books: 'main|books', pomodoro: 'main|pomodoro', chat: 'main|chat',
     friends: 'main|friends', leaderboard: 'main|leader', mistakes: 'main|mistakes',
-    profile: 'main|profile', calc: 'main|calc', schedule: 'main|schedule', guide: 'main|guide' };
+    profile: 'main|profile', calc: 'main|calc', schedule: 'main|schedule', guide: 'main|guide',
+    quranmem: 'main|quranmem', religion: 'main|religion' };
   function apply() {
     if (!cfg || applying) return;
     applying = true;
@@ -7192,6 +7198,7 @@ function adminChannelHTML(d) {
       '<div class="kv"><span>دخولك</span><b>' + esc(d.actor ? d.actor.name : '') +
         (owner(d) ? ' — كل الصلاحيات' : ' — صلاحيات محددة') + '</b></div>' +
       botNote(d) + '<div class="bot-panel-menu" style="margin-top:12px">';
+    if (can(d, 'add') || can(d, 'del') || owner(d)) h += menuBtn('panel-quran-religion', '🕌 تحفيظ القرآن وأسئلة الدين (استيراد / قفل / إحصائيات)', 'success');
     if (can(d, 'add')) h += menuBtn('panel-import', '📥 استيراد أسئلة يدوي (نص / JSON)', 'success');
     if (can(d, 'add')) h += menuBtn('panel-add', '➕ إضافة سؤال يدوي لبنك الأسئلة');
     if (can(d, 'del')) h += menuBtn('panel-delete', '🗑️ حذف سؤال أو مسح قسم كامل والسلة', 'danger');
@@ -7223,6 +7230,10 @@ function adminChannelHTML(d) {
   window.__botPanelHTML = function (d) {
     const p = d.panel || {};
     let h = '';
+    if (can(d, 'add') || can(d, 'del') || owner(d)) {
+      h += '<div class="panel panel-sub" id="panel-quran-religion"><h3 class="admin-h">🕌 تحفيظ القرآن وأسئلة الدين</h3>' +
+        '<div id="bpQrBody"><p class="muted"><span class="spin"></span> بنحمّل…</p></div></div>';
+    }
     if (can(d, 'add')) {
       h += '<div class="panel panel-sub" id="panel-import"><h3 class="admin-h">📥 استيراد أسئلة يدوي</h3>' +
         note('الاستيراد اليدوي هنا بيضيف الأسئلة لبنك المنصة على طول بعد التحقق ومنع المكرر.') +
@@ -7530,6 +7541,162 @@ function adminChannelHTML(d) {
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
     const checked = (id) => { const el = document.getElementById(id); return !!(el && el.checked); };
+    /* ---- quran memorization + religion questions admin ---- */
+    (async () => {
+      const bodyEl = document.getElementById('bpQrBody');
+      if (!bodyEl) return;
+      const qrAct = async (body) => post('/api/admin/quran-religion', body, ctx.headers());
+      let qr = null;
+      const qrMsg = (html) => { const el = document.getElementById('bpQrMsg'); if (el) el.innerHTML = html; };
+      const questionForm = (q) => {
+        q = q || { system: 'عام', subject: '', unit: '', lesson: '', surah: 0,
+          difficulty: 'med', question: '', options: ['', '', '', ''], correct: 0, explanation: '' };
+        return '<div class="row"><div><label class="f">النظام</label><select class="in" id="bpQrSystem">' +
+          ['عام', 'أزهر', 'الكل'].map(x => '<option value="' + x + '"' +
+            (q.system === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
+          '<div><label class="f">المادة</label><input class="in" id="bpQrSubject" value="' + esc(q.subject) + '"></div>' +
+          '<div><label class="f">الوحدة</label><input class="in" id="bpQrUnit" value="' + esc(q.unit) + '"></div></div>' +
+          '<div class="row"><div><label class="f">الدرس</label><input class="in" id="bpQrLesson" value="' + esc(q.lesson) + '"></div>' +
+          '<div><label class="f">رقم السورة (0 = بدون)</label><input class="in" type="number" min="0" max="114" id="bpQrSurah" value="' + (q.surah || 0) + '"></div>' +
+          '<div><label class="f">المستوى</label><select class="in" id="bpQrDiff">' +
+          [['easy', 'سهل'], ['med', 'متوسط'], ['hard', 'صعب']].map(([v, l]) =>
+            '<option value="' + v + '"' + (q.difficulty === v ? ' selected' : '') + '>' + l + '</option>').join('') +
+          '</select></div></div>' +
+          '<label class="f">نص السؤال</label><textarea class="in" id="bpQrQ" rows="3">' + esc(q.question) + '</textarea>' +
+          [1, 2, 3, 4].map(i => '<label class="f">اختيار ' + i + '</label><input class="in" id="bpQrO' + i +
+            '" value="' + esc(q.options[i - 1] || '') + '">').join('') +
+          '<label class="f">رقم الإجابة الصحيحة (1-4) — زي ملفك بالظبط</label>' +
+          '<input class="in" type="number" min="1" max="4" id="bpQrCorrect" value="' + ((q.correct || 0) + 1) + '">' +
+          '<label class="f">الشرح</label><textarea class="in" id="bpQrExpl" rows="2">' + esc(q.explanation || '') + '</textarea>';
+      };
+      const readForm = () => ({ system: val('bpQrSystem'), subject: val('bpQrSubject'),
+        unit: val('bpQrUnit'), lesson: val('bpQrLesson'), surah: parseInt(val('bpQrSurah'), 10) || 0,
+        difficulty: val('bpQrDiff'), question: val('bpQrQ'),
+        options: [1, 2, 3, 4].map(i => val('bpQrO' + i)),
+        correct: parseInt(val('bpQrCorrect'), 10) - 1, explanation: val('bpQrExpl') });
+      async function loadQr() {
+        try {
+          qr = await api('/api/admin/quran-religion', { headers: ctx.headers() });
+          drawQr();
+        } catch (e) { bodyEl.innerHTML = errBox(e); }
+      }
+      function drawQr(editing) {
+        const c = qr.counts, locks = qr.sectionLocks || {};
+        bodyEl.innerHTML =
+          '<div class="kv"><span>أسئلة الدين</span><b>' + fmt(c.total) + ' (السلة ' + fmt(c.trash) + ')</b></div>' +
+          '<div class="kv"><span>عام / أزهر / الكل</span><b>' + fmt(c.bySystem['عام'] || 0) + ' / ' +
+          fmt(c.bySystem['أزهر'] || 0) + ' / ' + fmt(c.bySystem['الكل'] || 0) + '</b></div>' +
+          Object.entries(c.bySubject).map(([k, v]) =>
+            '<div class="kv"><span>' + esc(k) + '</span><b>' + fmt(v) + '</b></div>').join('') +
+          '<div class="kv"><span>طلاب عندهم خطط حفظ / خطط</span><b>' +
+          fmt(qr.stats.studentsWithPlans) + ' / ' + fmt(qr.stats.plans) + '</b></div>' +
+          '<div class="kv"><span>محاولات أسئلة الدين</span><b>' + fmt(qr.stats.religionAttempts) + '</b></div>' +
+          '<div class="switch-row"><span>قفل تحفيظ القرآن على الطلاب</span>' +
+          '<input type="checkbox" id="bpQrMemLock"' + (locks.quranmem && locks.quranmem.locked ? ' checked' : '') + '></div>' +
+          '<div class="switch-row"><span>قفل أسئلة الدين على الطلاب</span>' +
+          '<input type="checkbox" id="bpQrRelLock"' + (locks.religion && locks.religion.locked ? ' checked' : '') + '></div>' +
+          '<div class="switch-row"><span>القسم مميز (جاهز للاشتراكات — من غير دفع دلوقتي)</span>' +
+          '<input type="checkbox" id="bpQrPremium"' + (qr.settings.premium ? ' checked' : '') + '></div>' +
+          '<button class="btn cyan small" id="bpQrSettings" type="button">حفظ القفل والمميز</button>' +
+          '<h4 class="admin-sub" style="margin-top:16px">📥 استيراد أسئلة دين من ملف</h4>' +
+          '<p class="muted">الصق JSON أو سطر لكل سؤال: النظام | المادة | الوحدة | الدرس | السورة | الصعوبة | السؤال | اختيار1 | اختيار2 | اختيار3 | اختيار4 | رقم الصح (1-4) | الشرح. ' +
+          'المعاينة الأول، ومفيش نشر من غير تأكيدك، والإجابات بتفضل زي الملف بالظبط.</p>' +
+          '<textarea class="in" id="bpQrImport" rows="6" placeholder="عام | تربية دينية | وحدة | درس | لقمان | سهل | نص السؤال | أ | ب | ج | د | 1 | الشرح"></textarea>' +
+          '<div class="row"><button class="btn cyan small" id="bpQrPreview" type="button">معاينة الاستيراد</button>' +
+          '<button class="btn gold small" id="bpQrImportBtn" type="button">تأكيد ونشر</button>' +
+          '<button class="btn ghost small" id="bpQrExport" type="button">تصدير JSON</button></div>' +
+          '<div id="bpQrPreviewBox"></div>' +
+          '<h4 class="admin-sub" style="margin-top:16px">' +
+          (editing ? '✏️ تعديل سؤال دين' : '➕ إضافة سؤال دين يدوي') + '</h4>' +
+          questionForm(editing) +
+          '<button class="btn cyan small" id="bpQrSaveQ" type="button">' +
+          (editing ? 'حفظ التعديل' : 'إضافة السؤال') + '</button>' +
+          (editing ? '<button class="btn ghost small" id="bpQrCancelEdit" type="button">إلغاء التعديل</button>' : '') +
+          '<h4 class="admin-sub" style="margin-top:16px">آخر الأسئلة (' + fmt(qr.questions.length) + ' معروض)</h4>' +
+          '<div class="panel-list">' + (qr.questions.length ? qr.questions.map(q =>
+            '<div class="panel-item"><b>' + esc(q.system) + ' — ' + esc(q.subject) + '</b>' +
+            (q.lesson ? ' — ' + esc(q.lesson) : '') + '<br>' + esc(q.question) +
+            '<div class="row"><button class="btn ghost small" data-qr-edit="' + esc(q.id) + '" type="button">تعديل</button>' +
+            '<button class="btn ghost small" data-qr-del="' + esc(q.id) + '" type="button">حذف للسلة</button></div></div>').join('')
+            : '<p class="muted">مفيش أسئلة دين لسه — استورد ملفاتك من فوق.</p>') + '</div>' +
+          '<h4 class="admin-sub" style="margin-top:16px">🗑️ سلة أسئلة الدين (' + fmt(qr.trash.length) + ')</h4>' +
+          '<div class="panel-list">' + (qr.trash.length ? qr.trash.map(q =>
+            '<div class="panel-item">' + esc(q.question) +
+            '<div class="row"><button class="btn cyan small" data-qr-restore="' + esc(q.id) + '" type="button">استرجاع</button>' +
+            '<button class="btn ghost small" data-qr-purge="' + esc(q.id) + '" type="button">حذف نهائي</button></div></div>').join('')
+            : '<p class="muted">السلة فاضية.</p>') + '</div>' +
+          '<div id="bpQrMsg"></div>';
+        const refresh = async (text) => { await loadQr(); qrMsg(okMsg(text)); };
+        on('bpQrSettings', async () => {
+          try {
+            await qrAct({ action: 'settings', premium: checked('bpQrPremium'),
+              quranmemLocked: checked('bpQrMemLock'), religionLocked: checked('bpQrRelLock') });
+            sectionAccessCache = null;
+            await refresh('اتحفظت إعدادات التحفيظ وأسئلة الدين ✓');
+          } catch (e) { qrMsg(errBox(e)); }
+        });
+        on('bpQrPreview', async () => {
+          try {
+            const r = await qrAct({ action: 'religion-import-preview', text: val('bpQrImport') });
+            document.getElementById('bpQrPreviewBox').innerHTML =
+              '<div class="okbox">جاهز للنشر: ' + fmt(r.valid) + ' سؤال — مكرر: ' +
+              fmt(r.duplicates) + ' — أخطاء: ' + fmt(r.errors.length) + '</div>' +
+              (r.errors.length ? '<div class="err">' + r.errors.slice(0, 10)
+                .map(e => '#' + e.index + ' ' + esc(e.error)).join('<br>') + '</div>' : '') +
+              (r.sample.length ? '<div class="panel-list">' + r.sample.map(q =>
+                '<div class="panel-item"><b>' + esc(q.system) + ' — ' + esc(q.subject) +
+                '</b><br>' + esc(q.question) + '<br><span class="muted">الصح: ' +
+                esc(q.options[q.correct]) + '</span></div>').join('') + '</div>' : '');
+          } catch (e) { qrMsg(errBox(e)); }
+        });
+        on('bpQrImportBtn', async () => {
+          if (!confirm('تنشر أسئلة الدين اللي عاينتها؟')) return;
+          try {
+            const r = await qrAct({ action: 'religion-import', confirm: true, text: val('bpQrImport') });
+            await refresh('اتنشر ' + fmt(r.added) + ' سؤال دين ✓ (مكرر اتساب: ' + fmt(r.duplicates) + ')');
+          } catch (e) { qrMsg(errBox(e)); }
+        });
+        on('bpQrExport', async () => {
+          try {
+            const r = await fetch('/api/admin/quran-religion/export.json', { headers: ctx.headers() });
+            if (!r.ok) throw new Error('تعذر التصدير');
+            const blob = await r.blob();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'qbank-religion-questions.json'; a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          } catch (e) { qrMsg(errBox(e)); }
+        });
+        on('bpQrSaveQ', async () => {
+          try {
+            await qrAct(editing
+              ? { action: 'religion-edit', id: editing.id, question: readForm() }
+              : { action: 'religion-add', question: readForm() });
+            await refresh(editing ? 'اتعدل السؤال ✓' : 'اتضاف سؤال الدين ✓');
+          } catch (e) { qrMsg(errBox(e)); }
+        });
+        on('bpQrCancelEdit', () => drawQr());
+        bodyEl.querySelectorAll('[data-qr-edit]').forEach(b => b.onclick = () => {
+          drawQr(qr.questions.find(q => q.id === b.dataset.qrEdit));
+          bodyEl.scrollIntoView({ behavior: 'smooth' });
+        });
+        bodyEl.querySelectorAll('[data-qr-del]').forEach(b => b.onclick = async () => {
+          if (!confirm('تنقل سؤال الدين ده للسلة؟')) return;
+          try { await qrAct({ action: 'religion-delete', id: b.dataset.qrDel }); await refresh('اتنقل للسلة ✓'); }
+          catch (e) { qrMsg(errBox(e)); }
+        });
+        bodyEl.querySelectorAll('[data-qr-restore]').forEach(b => b.onclick = async () => {
+          try { await qrAct({ action: 'religion-restore', id: b.dataset.qrRestore }); await refresh('استرجع السؤال ✓'); }
+          catch (e) { qrMsg(errBox(e)); }
+        });
+        bodyEl.querySelectorAll('[data-qr-purge]').forEach(b => b.onclick = async () => {
+          if (!confirm('حذف نهائي؟ مش هيترجع.')) return;
+          try { await qrAct({ action: 'religion-purge', id: b.dataset.qrPurge, confirm: true }); await refresh('اتحذف نهائياً ✓'); }
+          catch (e) { qrMsg(errBox(e)); }
+        });
+      }
+      loadQr();
+    })();
 
     on('bpImport', async () => {
       const r = await act({ action: 'question-import', text: val('bpImportText') }, 'bpImportMsg');
@@ -7786,4 +7953,508 @@ function adminChannelHTML(d) {
         'bpBackupMsg', 'استرجعت النسخة ✓');
     });
   };
+})();
+
+/* ================= تحفيظ القرآن + أسئلة الدين (no AI) =================
+   Tracking only: plans, daily portions, 1/3/7-day reviews, typed
+   recitation graded server-side against the bundled Uthmani text,
+   optional browser speech recognition (falls back to typing),
+   deterministic تدريب حفظ questions, and the religion question bank
+   (honest empty state until Seif's files are imported). */
+(function quranMemReligion() {
+  const AYAH_COUNTS_C = [7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
+  const refLabel = (r) => 'سورة ' + SURAH_NAMES[r.surah - 1] + ' — آية ' + fmt(r.ayah);
+  const refsLabel = (refs) => {
+    if (!refs || !refs.length) return 'مفيش ورد';
+    const bySurah = {};
+    for (const r of refs) (bySurah[r.surah] = bySurah[r.surah] || []).push(r.ayah);
+    return Object.entries(bySurah).map(([s, list]) =>
+      'سورة ' + SURAH_NAMES[s - 1] + ' ' + fmt(Math.min(...list)) +
+      (list.length > 1 ? '–' + fmt(Math.max(...list)) : '')).join(' + ');
+  };
+  const localFallback = {
+    load() { return store.get('quranMemLocal', { plans: [], progress: {}, mistakes: {}, streak: 0 }); },
+    save(d) { store.set('quranMemLocal', d); },
+  };
+  let ayahAudio = null;
+  function playAyah(url, repeat) {
+    if (!ayahAudio) { ayahAudio = document.createElement('audio'); ayahAudio.preload = 'auto'; }
+    let left = Math.max(1, repeat || 1);
+    ayahAudio.onended = () => { if (--left > 0) { ayahAudio.currentTime = 0; ayahAudio.play().catch(() => {}); } };
+    ayahAudio.src = url;
+    return ayahAudio.play();
+  }
+  function playRefs(refs, ayahs, repeatEach) {
+    const urls = ayahs.map(a => a.audio).filter(Boolean);
+    if (!urls.length) return Promise.reject(new Error('صوت الآيات مش متاح دلوقتي'));
+    let i = 0, left = Math.max(1, repeatEach || 1);
+    if (!ayahAudio) { ayahAudio = document.createElement('audio'); ayahAudio.preload = 'auto'; }
+    return new Promise((resolve, reject) => {
+      ayahAudio.onended = () => {
+        if (--left > 0) { ayahAudio.currentTime = 0; ayahAudio.play().catch(reject); return; }
+        i++; left = Math.max(1, repeatEach || 1);
+        if (i >= urls.length) return resolve();
+        ayahAudio.src = urls[i]; ayahAudio.play().catch(reject);
+      };
+      ayahAudio.onerror = () => reject(new Error('تعذر تشغيل صوت الآية — جرّب تلاوة السورة كاملة من قسم القرآن'));
+      ayahAudio.src = urls[0]; ayahAudio.play().catch(reject);
+    });
+  }
+
+  async function viewQuranMem() {
+    loading('بنحمّل خطة التحفيظ…');
+    let state;
+    try { state = await api('/api/quran-mem/state'); }
+    catch (e) {
+      if (e && e.data && e.data.sectionLocked) return viewSectionLocked('quranmem');
+      main.innerHTML = head('تحفيظ القرآن') + errBox(e) +
+        '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
+      return;
+    }
+    const dash = state.dashboard || localFallback.load();
+    const plans = dash.plans || [];
+    const due = dash.due || [];
+    const weak = dash.weak || [];
+    const trackCard = (t) => '<div class="panel qm-track' +
+      (state.suggestedTrack === t.id ? ' on' : '') + '"><h3 class="admin-h">' + esc(t.title) +
+      (state.suggestedTrack === t.id ? ' <span class="chip">المقترح ليك</span>' : '') + '</h3>' +
+      t.parts.map(p => '<div class="kv"><span>' + esc(p.label) + '</span><b>' + esc(p.note) + '</b></div>').join('') +
+      '<p class="muted">الإجمالي ' + fmt(t.total) + ' آية</p>' +
+      '<div class="row"><div><label class="f">أخلص في كام يوم؟</label>' +
+      '<input class="in" type="number" min="1" max="365" value="' + (t.id === 'amma' ? 14 : 90) +
+      '" id="qmDays-' + t.id + '"></div>' +
+      '<div><label class="f">أو كام آية في اليوم؟</label>' +
+      '<input class="in" type="number" min="1" max="100" placeholder="اختياري" id="qmPer-' + t.id + '"></div></div>' +
+      '<button class="btn gold" data-qm-plan="' + t.id + '">ابدأ خطة المقرر</button></div>';
+    const planCard = (p) => '<div class="panel qm-plan"><h3 class="admin-h">' + esc(p.title) +
+      (p.paused ? ' <span class="chip">متوقفة</span>' : '') + '</h3>' +
+      '<div class="goalbar"><i style="width:' + p.pct + '%"></i></div>' +
+      '<div class="kv"><span>التقدم</span><b>' + fmt(p.done) + '/' + fmt(p.total) +
+      ' آية — ' + fmt(p.pct) + '٪</b></div>' +
+      '<div class="kv"><span>ورد النهارده</span><b>' + esc(refsLabel(p.today)) + '</b></div>' +
+      '<div class="kv"><span>مراجعات مستحقة</span><b>' + fmt(p.dueCount) + ' آية</b></div>' +
+      '<div class="kv"><span>ميعاد الختام</span><b>' + esc(p.finishDate) + '</b></div>' +
+      '<div class="row">' +
+      (p.today && p.today.length
+        ? '<button class="btn gold small" data-qm-session="' + esc(p.id) + '">ابدأ ورد النهارده</button>' : '') +
+      '<button class="btn cyan small" data-qm-training="' + esc(p.id) + '">تدريب حفظ</button>' +
+      '<button class="btn ghost small" data-qm-pause="' + esc(p.id) + '">' +
+      (p.paused ? 'استئناف' : 'إيقاف مؤقت') + '</button>' +
+      '<button class="btn ghost small" data-qm-edit="' + esc(p.id) + '">تعديل الخطة</button>' +
+      '<button class="btn ghost small" data-qm-delete="' + esc(p.id) + '">حذف</button></div>' +
+      '<div id="qmEdit-' + esc(p.id) + '"></div></div>';
+    main.innerHTML = head('تحفيظ القرآن',
+      'متابعة حفظ من غير AI: ورد يومي، تسميع وتصحيح، ومراجعة بعد يوم و٣ و٧ أيام.' +
+      (state.premium ? ' القسم ده مميز.' : '')) +
+      '<section class="statstrip"><div class="statcells">' +
+      '<div class="statcell"><b>' + fmt(dash.streak || 0) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
+      '<div class="statcell"><b>' + fmt(due.length) + '</b><span>مراجعة مستحقة</span></div>' +
+      '<div class="statcell"><b>' + fmt(weak.length) + '</b><span>آية ضعيفة</span></div>' +
+      '<div class="statcell"><b>' + fmt(plans.length) + '</b><span>خطة شغالة</span></div>' +
+      '</div></section>' +
+      (due.length ? '<div class="panel"><h3 class="admin-h">🔁 مراجعة النهارده (' + fmt(due.length) + ' آية)</h3>' +
+        '<p class="muted">' + esc(refsLabel(due.slice(0, 20))) + '</p>' +
+        '<button class="btn gold" id="qmReviewBtn">ابدأ المراجعة</button></div>' : '') +
+      (weak.length ? '<div class="panel"><h3 class="admin-h">⚠️ آيات بتغلط فيها</h3>' +
+        weak.slice(0, 10).map(w => '<div class="kv"><span>' + esc(refLabel(w)) +
+          '</span><b>غلطت ' + fmt(w.count) + ' مرة</b></div>').join('') +
+        '<button class="btn cyan" id="qmWeakBtn">راجع الآيات الضعيفة</button></div>' : '') +
+      (plans.length ? plans.map(planCard).join('')
+        : '<div class="panel center"><p class="muted">لسه معندكش خطة حفظ — اختار المقرر عليك أو حفظ حر تحت وابدأ النهارده.</p></div>') +
+      '<h3 class="group-title"><span class="group-bar"></span>المقرر عليك</h3>' +
+      state.tracks.map(trackCard).join('') +
+      '<div class="panel"><h3 class="admin-h">حفظ حر / مراجعة المحفوظ القديم</h3>' +
+      '<label class="f">النوع</label><select class="in" id="qmFreeType">' +
+      '<option value="free">حفظ حر — أي سورة</option>' +
+      '<option value="review">مراجعة المحفوظ القديم</option></select>' +
+      '<label class="f">السورة</label><select class="in" id="qmFreeSurah">' +
+      state.surahs.map(s => '<option value="' + s.n + '">' + fmt(s.n) + ' — سورة ' +
+        esc(s.name) + ' (' + fmt(s.ayahs) + ' آية)</option>').join('') + '</select>' +
+      '<div class="row"><div><label class="f">من آية</label>' +
+      '<input class="in" type="number" id="qmFreeFrom" min="1" value="1"></div>' +
+      '<div><label class="f">لآية</label><input class="in" type="number" id="qmFreeTo" min="1" value="7"></div></div>' +
+      '<div class="row"><div><label class="f">أخلص في كام يوم؟</label>' +
+      '<input class="in" type="number" id="qmFreeDays" min="1" max="365" value="7"></div>' +
+      '<div><label class="f">أو كام آية في اليوم؟</label>' +
+      '<input class="in" type="number" id="qmFreePer" min="1" max="100" placeholder="اختياري"></div></div>' +
+      '<button class="btn gold" id="qmFreeBtn">ابدأ الخطة</button><div id="qmMsg"></div></div>' +
+      '<div class="panel"><h3 class="admin-h">📿 أسئلة الدين</h3>' +
+      '<p class="muted">أسئلة التربية الدينية والمواد الشرعية منظمة بالنظام والمادة والدرس.</p>' +
+      '<button class="btn cyan" data-go="religion">افتح أسئلة الدين</button></div></div>';
+    const msg = (html) => { const el = $('#qmMsg'); if (el) el.innerHTML = html; };
+    const createPlan = async (body) => {
+      try {
+        await post('/api/quran-mem/plan', body);
+        sectionAccessCache = null;
+        viewQuranMem();
+      } catch (e) {
+        if (e.status === 401) msg(errBox('افتح المنصة من بوت تيليجرام عشان خطتك تتحفظ على حسابك.'));
+        else msg(errBox(e));
+      }
+    };
+    main.querySelectorAll('[data-qm-plan]').forEach(b => b.onclick = () => {
+      const t = b.dataset.qmPlan;
+      const per = parseInt(($('#qmPer-' + t) || {}).value, 10);
+      createPlan({ track: t, days: parseInt(($('#qmDays-' + t) || {}).value, 10) || 14,
+        perDay: per > 0 ? per : undefined });
+    });
+    $('#qmFreeSurah').onchange = (e) => {
+      const n = +e.target.value;
+      $('#qmFreeTo').value = AYAH_COUNTS_C[n - 1];
+      $('#qmFreeTo').max = AYAH_COUNTS_C[n - 1];
+    };
+    $('#qmFreeBtn').onclick = () => {
+      const per = parseInt($('#qmFreePer').value, 10);
+      createPlan({ track: $('#qmFreeType').value, surah: +$('#qmFreeSurah').value,
+        from: +$('#qmFreeFrom').value, to: +$('#qmFreeTo').value,
+        days: parseInt($('#qmFreeDays').value, 10) || 7, perDay: per > 0 ? per : undefined });
+    };
+    main.querySelectorAll('[data-qm-session]').forEach(b => b.onclick = () => {
+      const p = plans.find(x => x.id === b.dataset.qmSession);
+      if (p) quranSession(p.today, false, p.title);
+    });
+    main.querySelectorAll('[data-qm-training]').forEach(b => b.onclick = () => {
+      const p = plans.find(x => x.id === b.dataset.qmTraining);
+      if (!p) return;
+      const refs = (p.today && p.today.length) ? p.today : due.slice(0, 20);
+      if (!refs.length) { msg(errBox('مفيش آيات للتدريب دلوقتي — ابدأ ورد النهارده الأول.')); return; }
+      quranTraining(refs);
+    });
+    main.querySelectorAll('[data-qm-pause]').forEach(b => b.onclick = async () => {
+      const p = plans.find(x => x.id === b.dataset.qmPause);
+      try { await post('/api/quran-mem/plan', { action: p && p.paused ? 'resume' : 'pause', id: b.dataset.qmPause }); viewQuranMem(); }
+      catch (e) { msg(errBox(e)); }
+    });
+    main.querySelectorAll('[data-qm-delete]').forEach(b => b.onclick = async () => {
+      if (!confirm('تحذف الخطة دي؟ تقدم الآيات المحفوظة هيفضل متسجل.')) return;
+      try { await post('/api/quran-mem/plan', { action: 'delete', id: b.dataset.qmDelete }); viewQuranMem(); }
+      catch (e) { msg(errBox(e)); }
+    });
+    main.querySelectorAll('[data-qm-edit]').forEach(b => b.onclick = () => {
+      const p = plans.find(x => x.id === b.dataset.qmEdit);
+      const box = $('#qmEdit-' + b.dataset.qmEdit);
+      if (!p || !box) return;
+      box.innerHTML = '<div class="row"><div><label class="f">أيام الخطة</label>' +
+        '<input class="in" type="number" min="1" max="365" value="' + p.days + '" id="qmEditDays"></div>' +
+        '<div><label class="f">أو آيات في اليوم</label>' +
+        '<input class="in" type="number" min="1" max="100" value="' + p.perDay + '" id="qmEditPer"></div></div>' +
+        '<button class="btn cyan small" id="qmEditSave">حفظ التعديل</button>';
+      $('#qmEditSave').onclick = () => createPlan({ id: p.id, track: p.track, surah: p.surah,
+        from: p.from, to: p.to, startDate: p.startDate,
+        days: parseInt($('#qmEditDays').value, 10) || p.days,
+        perDay: parseInt($('#qmEditPer').value, 10) || undefined });
+    });
+    const reviewBtn = $('#qmReviewBtn');
+    if (reviewBtn) reviewBtn.onclick = () => quranSession(due.slice(0, 30), true, 'مراجعة الحفظ');
+    const weakBtn = $('#qmWeakBtn');
+    if (weakBtn) weakBtn.onclick = () => quranSession(weak.slice(0, 20), true, 'الآيات الضعيفة');
+  }
+
+  async function fetchAyahs(refs) {
+    const bySurah = {};
+    for (const r of refs) (bySurah[r.surah] = bySurah[r.surah] || []).push(r.ayah);
+    const out = [];
+    for (const [surah, list] of Object.entries(bySurah)) {
+      const from = Math.min(...list), to = Math.max(...list);
+      const d = await api('/api/quran-mem/text?surah=' + surah + '&from=' + from + '&to=' + to);
+      for (const a of d.ayahs) if (list.includes(a.ayah)) out.push(a);
+    }
+    return out.sort((a, b) => (a.surah - b.surah) || (a.ayah - b.ayah));
+  }
+
+  async function quranSession(refs, isReview, title) {
+    loading('بنجهز الآيات…');
+    let ayahs;
+    try { ayahs = await fetchAyahs(refs); }
+    catch (e) {
+      main.innerHTML = head(title || 'جلسة حفظ') + errBox(e) +
+        '<button class="btn ghost" data-go="quranmem">رجوع للتحفيظ</button></div>';
+      return;
+    }
+    let hideLevel = 0; /* 0 full, 1 some words, 2 half, 3 all hidden */
+    const hideText = (text) => {
+      const words = text.split(/\s+/).filter(Boolean);
+      if (hideLevel === 0) return esc(text);
+      return words.map((w, i) => {
+        const hide = hideLevel === 3 || (hideLevel === 1 && i % 3 === 2) ||
+          (hideLevel === 2 && i % 2 === 1);
+        return hide ? '<span class="qm-hidden">••••</span>' : esc(w);
+      }).join(' ');
+    };
+    const draw = () => {
+      main.innerHTML = head(title || 'جلسة حفظ',
+        (isReview ? 'مراجعة' : 'ورد جديد') + ' — ' + esc(refsLabel(refs)) +
+        '. اسمع وكرر، اخفي الكلمات تدريجياً، وبعدين سمّع.') +
+        '<div class="panel"><div class="row">' +
+        '<button class="btn cyan small" id="qmListen">▶ اسمع الآيات</button>' +
+        '<button class="btn ghost small" id="qmListen3">كرر كل آية ٣ مرات</button>' +
+        '<button class="btn ghost small" data-go="quran">تلاوة السورة كاملة</button></div>' +
+        '<label class="f">إخفاء الكلمات</label><div class="row">' +
+        ['النص كامل', 'اخفي كلمات', 'اخفي النص', 'اخفي الكل'].map((label, i) =>
+          '<button class="btn small ' + (hideLevel === i ? 'gold' : 'ghost') +
+          '" data-qm-hide="' + i + '">' + label + '</button>').join('') + '</div>' +
+        '<div class="qm-ayahs">' + ayahs.map((a, i) =>
+          '<div class="qm-ayah"><span class="qm-ayah-no">' + fmt(a.ayah) + '</span>' +
+          '<p class="qm-ayah-text">' + hideText(a.text) + '</p>' +
+          '<button class="btn ghost small" data-qm-ayah-audio="' + i + '">▶ اسمع الآية</button>' +
+          (i + 1 < ayahs.length
+            ? '<button class="btn ghost small" data-qm-link="' + i + '">اربطها باللي بعدها</button>' : '') +
+          '</div>').join('') + '</div></div>' +
+        '<div class="panel"><h3 class="admin-h">🎙️ التسميع</h3>' +
+        '<p class="muted">اكتب الآيات من حفظك، أو دوس ميكروفون وسمّع بصوتك لو جهازك بيدعم. النجاح من ٩٠٪.</p>' +
+        '<textarea class="in qm-recite" id="qmTyped" rows="6" placeholder="اكتب التسميع هنا…"></textarea>' +
+        '<div class="row"><button class="btn gold" id="qmGrade">صحح التسميع</button>' +
+        '<button class="btn cyan" id="qmMic">🎙️ سمّع بصوتك</button>' +
+        '<button class="btn ghost" data-go="quranmem">رجوع للخطة</button></div>' +
+        '<div id="qmResult"></div></div></div>';
+      $('#qmListen').onclick = () => playRefs(refs, ayahs, 1).catch(e => { $('#qmResult').innerHTML = errBox(e); });
+      $('#qmListen3').onclick = () => playRefs(refs, ayahs, 3).catch(e => { $('#qmResult').innerHTML = errBox(e); });
+      main.querySelectorAll('[data-qm-hide]').forEach(b => b.onclick = () => {
+        hideLevel = +b.dataset.qmHide; draw();
+      });
+      main.querySelectorAll('[data-qm-ayah-audio]').forEach(b => b.onclick = () => {
+        const a = ayahs[+b.dataset.qmAyahAudio];
+        if (a && a.audio) playAyah(a.audio, 3).catch(() => {});
+      });
+      main.querySelectorAll('[data-qm-link]').forEach(b => b.onclick = async () => {
+        const i = +b.dataset.qmLink;
+        try { await playRefs(refs.slice(i, i + 2), ayahs.slice(i, i + 2), 2); } catch {}
+      });
+      $('#qmMic').onclick = () => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const result = $('#qmResult');
+        if (!SR) {
+          result.innerHTML = errBox('التسميع الصوتي مش مدعوم على جهازك — اكتب التسميع وهيتصحح بنفس الطريقة.');
+          return;
+        }
+        const rec = new SR();
+        rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = true;
+        let finalText = '';
+        rec.onresult = (ev) => {
+          let interim = '';
+          for (const r of ev.results) {
+            if (r.isFinal) finalText += r[0].transcript + ' ';
+            else interim += r[0].transcript;
+          }
+          $('#qmTyped').value = (finalText + interim).trim();
+        };
+        rec.onerror = () => {
+          result.innerHTML = errBox('الميكروفون مش متاح أو الإذن اترفض — اكتب التسميع بدل الصوت.');
+        };
+        result.innerHTML = '<div class="okbox">🎙️ بسمعك… سمّع الآيات، وبعدين دوس «صحح التسميع».</div>';
+        try { rec.start(); } catch { rec.onerror(); }
+        setTimeout(() => { try { rec.stop(); } catch {} }, 120000);
+      };
+      $('#qmGrade').onclick = async () => {
+        const typed = $('#qmTyped').value.trim();
+        const result = $('#qmResult');
+        if (!typed) { result.innerHTML = errBox('اكتب أو سمّع الأول وبعدين دوس تصحيح.'); return; }
+        result.innerHTML = '<p class="muted"><span class="spin"></span> بنصحح…</p>';
+        try {
+          const d = await post('/api/quran-mem/grade', { refs, typed });
+          const g = d.grade;
+          let saved = null;
+          try {
+            saved = await post('/api/quran-mem/complete',
+              { refs, score: g.score, review: isReview, weakWords: g.weakWords });
+          } catch (e) {
+            if (e.status !== 401) throw e;
+          }
+          result.innerHTML = '<div class="' + (g.passed ? 'okbox' : 'err') + '">' +
+            (g.passed ? '✅ أحسنت! ' : 'لسه شوية — ') + 'نتيجتك ' + fmt(g.score) + '٪ (' +
+            fmt(g.correct) + '/' + fmt(g.total) + ' كلمة صح)' +
+            (g.passed ? ' — المراجعة الجاية بعد يوم، وبعدين ٣، وبعدين ٧ أيام.'
+              : ' — محتاج ٩٠٪ عشان تعدي. ركز على الكلمات الحمرا وسمّع تاني.') + '</div>' +
+            '<p class="qm-ayah-text qm-diff">' + g.words.map(w =>
+              '<span class="' + (w.ok ? 'qm-word-ok' : 'qm-word-bad') + '">' + esc(w.word) + '</span>').join(' ') + '</p>' +
+            (saved ? '' : '<p class="muted">تقدمك ما اتحفظش على حساب لأنك مش داخل من البوت — افتح المنصة من تيليجرام عشان المتابعة تتسجل.</p>') +
+            '<div class="row"><button class="btn cyan small" id="qmAgain">سمّع تاني</button>' +
+            '<button class="btn gold small" data-go="quranmem">رجوع للخطة والمراجعات</button></div>';
+          const again = $('#qmAgain');
+          if (again) again.onclick = () => { $('#qmTyped').value = ''; $('#qmTyped').focus(); };
+        } catch (e) { result.innerHTML = errBox(e); }
+      };
+    };
+    draw();
+  }
+
+  async function quranTraining(refs) {
+    loading('بنجهز تدريب الحفظ…');
+    try {
+      const first = refs[0];
+      const sameSurah = refs.filter(r => r.surah === first.surah);
+      const from = Math.min(...sameSurah.map(r => r.ayah));
+      const to = Math.max(...sameSurah.map(r => r.ayah));
+      const d = await api('/api/quran-mem/training?surah=' + first.surah +
+        '&from=' + from + '&to=' + to + '&count=9');
+      runMcqQuiz({
+        title: 'تدريب حفظ',
+        sub: 'أسئلة من نص الآيات نفسها: أكمل الآية، الآية التالية، ومن أي سورة.',
+        questions: d.questions.map(q => ({ question: q.question, options: q.options,
+          correct: q.correct, label: q.label,
+          explanation: 'سورة ' + SURAH_NAMES[q.surah - 1] + ' — آية ' + fmt(q.ayah) })),
+        backView: 'quranmem',
+      });
+    } catch (e) {
+      main.innerHTML = head('تدريب حفظ') + errBox(e) +
+        '<button class="btn ghost" data-go="quranmem">رجوع للتحفيظ</button></div>';
+    }
+  }
+
+  function runMcqQuiz({ title, sub, questions, backView, onSubmit }) {
+    if (!questions.length) {
+      main.innerHTML = head(title, sub) +
+        '<div class="panel center"><p class="muted">مفيش أسئلة مطابقة لاختيارك دلوقتي.</p>' +
+        '<button class="btn gold pill" data-go="' + backView + '">رجوع</button></div></div>';
+      return;
+    }
+    let idx = 0;
+    const answers = new Array(questions.length).fill(null);
+    const drawQ = () => {
+      const q = questions[idx];
+      main.innerHTML = head(title, sub) +
+        '<div class="panel"><div class="kv"><span>' + esc(q.label || '') + '</span><b>سؤال ' +
+        fmt(idx + 1) + '/' + fmt(questions.length) + '</b></div>' +
+        '<div class="goalbar"><i style="width:' + Math.round(idx / questions.length * 100) + '%"></i></div>' +
+        '<h3 class="qm-question">' + esc(q.question) + '</h3>' +
+        q.options.map((o, i) => '<button type="button" class="list-item qm-option' +
+          (answers[idx] === i ? ' on' : '') + '" data-qm-opt="' + i + '"><b>' +
+          'أبجد'[i] + '</b><span>' + esc(o) + '</span></button>').join('') +
+        '<div class="row">' +
+        (idx > 0 ? '<button class="btn ghost small" id="qmPrev">السابق</button>' : '') +
+        (idx + 1 < questions.length
+          ? '<button class="btn gold small" id="qmNext">التالي</button>'
+          : '<button class="btn gold small" id="qmFinish">خلصت — شوف النتيجة</button>') +
+        '<button class="btn ghost small" data-go="' + backView + '">خروج</button></div>' +
+        '<div id="qmQuizMsg"></div></div></div>';
+      main.querySelectorAll('[data-qm-opt]').forEach(b => b.onclick = () => {
+        answers[idx] = +b.dataset.qmOpt; drawQ();
+      });
+      const prev = $('#qmPrev'); if (prev) prev.onclick = () => { idx--; drawQ(); };
+      const next = $('#qmNext');
+      if (next) next.onclick = () => {
+        if (answers[idx] === null) { $('#qmQuizMsg').innerHTML = errBox('اختار إجابة الأول.'); return; }
+        idx++; drawQ();
+      };
+      const finish = $('#qmFinish');
+      if (finish) finish.onclick = async () => {
+        if (answers.some(a => a === null)) {
+          $('#qmQuizMsg').innerHTML = errBox('لسه في أسئلة من غير إجابة — ارجع كملها.');
+          return;
+        }
+        let review = questions.map((q, i) => ({ ...q, chosen: answers[i],
+          ok: answers[i] === q.correct }));
+        if (onSubmit) {
+          try { review = await onSubmit(answers); } catch (e) {
+            $('#qmQuizMsg').innerHTML = errBox(e); return;
+          }
+        }
+        const correct = review.filter(r => r.ok).length;
+        main.innerHTML = head(title + ' — النتيجة') +
+          '<div class="panel center"><h2 class="title">' + fmt(correct) + '/' +
+          fmt(review.length) + '</h2><p class="sub">' +
+          fmt(Math.round(correct / review.length * 100)) + '٪</p></div>' +
+          review.map((r, i) => '<div class="panel"><div class="kv"><span>سؤال ' +
+            fmt(i + 1) + '</span><b class="' + (r.ok ? 'qm-ok' : 'qm-bad') + '">' +
+            (r.ok ? 'صح' : 'غلط') + '</b></div>' +
+            '<h3 class="qm-question">' + esc(r.question) + '</h3>' +
+            r.options.map((o, j) => '<div class="list-item qm-option' +
+              (j === r.correct ? ' qm-correct' : (j === r.chosen ? ' qm-wrong' : '')) +
+              '"><b>' + 'أبجد'[j] + '</b><span>' + esc(o) + '</span></div>').join('') +
+            (r.explanation ? '<p class="muted">' + esc(r.explanation) + '</p>' : '') +
+            '</div>').join('') +
+          '<button class="btn gold" data-go="' + backView + '">رجوع</button></div>';
+      };
+    };
+    drawQ();
+  }
+
+  async function viewReligion() {
+    loading('بنحمّل أسئلة الدين…');
+    let meta;
+    try { meta = await api('/api/religion/meta'); }
+    catch (e) {
+      if (e && e.data && e.data.sectionLocked) return viewSectionLocked('religion');
+      main.innerHTML = head('أسئلة الدين') + errBox(e) +
+        '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
+      return;
+    }
+    const total = meta.counts.total;
+    const opts = (list, allLabel) => '<option value="">' + allLabel + '</option>' +
+      list.map(x => '<option value="' + esc(x) + '">' + esc(x) + '</option>').join('');
+    main.innerHTML = head('أسئلة الدين',
+      'تربية دينية ومواد شرعية منظمة بالنظام والمادة والوحدة والدرس.' +
+      (meta.premium ? ' القسم ده مميز.' : '')) +
+      '<section class="statstrip"><div class="statcells">' +
+      '<div class="statcell"><b>' + fmt(total) + '</b><span>سؤال</span></div>' +
+      '<div class="statcell"><b>' + fmt(meta.counts.bySystem['عام'] || 0) + '</b><span>عام</span></div>' +
+      '<div class="statcell"><b>' + fmt(meta.counts.bySystem['أزهر'] || 0) + '</b><span>أزهر</span></div>' +
+      '<div class="statcell"><b>' + fmt(meta.mistakes || 0) + '</b><span>غلطة للمراجعة</span></div>' +
+      '</div></section>' +
+      (total === 0
+        ? '<div class="panel center"><h3 class="admin-h">الأسئلة لسه بتتجهز</h3>' +
+          '<p class="muted">بنك أسئلة الدين هيتفتح أول ما ملفات الأسئلة تتنظم وتتراجع. ' +
+          'لحد ما تجهز، درّب حفظك من قسم تحفيظ القرآن.</p>' +
+          '<button class="btn gold pill" data-go="quranmem">روح لتحفيظ القرآن</button></div>'
+        : '<div class="panel"><label class="f">النظام</label><select class="in" id="relSystem">' +
+          '<option value="">الكل</option><option value="عام"' +
+          (meta.branch === 'عام' ? ' selected' : '') + '>عام</option><option value="أزهر"' +
+          (meta.branch === 'أزهر' ? ' selected' : '') + '>أزهر</option></select>' +
+          '<label class="f">المادة</label><select class="in" id="relSubject">' +
+          opts(meta.subjects, 'كل المواد') + '</select>' +
+          '<label class="f">الوحدة</label><select class="in" id="relUnit">' +
+          opts(meta.units, 'كل الوحدات') + '</select>' +
+          '<label class="f">الدرس</label><select class="in" id="relLesson">' +
+          opts(meta.lessons, 'كل الدروس') + '</select>' +
+          '<div class="row"><div><label class="f">السورة (اختياري)</label>' +
+          '<select class="in" id="relSurah"><option value="0">أي سورة</option>' +
+          SURAH_NAMES.map((n, i) => '<option value="' + (i + 1) + '">' + fmt(i + 1) +
+            ' — ' + esc(n) + '</option>').join('') + '</select></div>' +
+          '<div><label class="f">المستوى</label><select class="in" id="relDiff">' +
+          '<option value="">كل المستويات</option><option value="easy">سهل</option>' +
+          '<option value="med">متوسط</option><option value="hard">صعب</option></select></div>' +
+          '<div><label class="f">عدد الأسئلة</label><select class="in" id="relCount">' +
+          [5, 10, 20, 30].map(n => '<option value="' + n + '"' +
+            (n === 10 ? ' selected' : '') + '>' + fmt(n) + '</option>').join('') +
+          '</select></div></div>' +
+          '<div class="switch-row"><span>راجع غلطاتي بس</span>' +
+          '<input type="checkbox" id="relMistakes"></div>' +
+          '<button class="btn gold" id="relStart">ابدأ الاختبار</button>' +
+          '<div id="relMsg"></div></div>') +
+      '<div class="panel"><h3 class="admin-h">🕌 تحفيظ القرآن</h3>' +
+      '<p class="muted">المقرر عليك وحفظ حر مع متابعة ومراجعات.</p>' +
+      '<button class="btn cyan" data-go="quranmem">افتح التحفيظ</button></div></div>';
+    const start = $('#relStart');
+    if (start) start.onclick = async () => {
+      const msg = $('#relMsg');
+      msg.innerHTML = '<p class="muted"><span class="spin"></span> بنجهز الأسئلة…</p>';
+      try {
+        const d = await post('/api/religion/quiz', {
+          system: $('#relSystem').value, subject: $('#relSubject').value,
+          unit: $('#relUnit').value, lesson: $('#relLesson').value,
+          surah: +$('#relSurah').value, difficulty: $('#relDiff').value,
+          count: +$('#relCount').value, mistakesOnly: $('#relMistakes').checked,
+        });
+        if (!d.questions.length) {
+          msg.innerHTML = errBox('مفيش أسئلة مطابقة لاختيارك — وسّع الفلاتر شوية.');
+          return;
+        }
+        runMcqQuiz({
+          title: 'أسئلة الدين',
+          sub: 'اختر الإجابة، والنتيجة والشرح بعد ما تخلص.',
+          questions: d.questions.map(q => ({ ...q,
+            label: [q.system, q.subject, q.lesson].filter(Boolean).join(' — ') })),
+          backView: 'religion',
+          onSubmit: async (answers) => {
+            const r = await post('/api/religion/submit', {
+              answers: d.questions.map((q, i) => ({ id: q.id, chosen: answers[i] })) });
+            return r.review;
+          },
+        });
+      } catch (e) { msg.innerHTML = errBox(e); }
+    };
+  }
+
+  VIEWS.quranmem = viewQuranMem;
+  VIEWS.religion = viewReligion;
 })();
