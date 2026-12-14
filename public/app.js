@@ -116,6 +116,7 @@ const GROUPS = [
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
+    ['customexams','quiz','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
     ['mistakes','notebook','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
     ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
   ]],
@@ -244,7 +245,7 @@ async function sectionIsLocked(section) {
 function go(view, arg) {
   current = view;
   if (view === 'teacher' || view === 'support' || view === 'ai') view = 'home'; /* removed sections */
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz' };
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -301,6 +302,7 @@ async function viewHome() {
       }
       return 'خطة جديدة'; }
     if (kind === 'quranmem') return h && h.sectionAccess && h.sectionAccess.quranmem && !h.sectionAccess.quranmem.accessible ? '🔒 مقفول' : 'ورد ومراجعة';
+    if (kind === 'customexams') return h && h.customExams && h.customExams.live ? '🟢 ' + fmt(h.customExams.live) + ' شغال' : h && h.customExams && h.customExams.upcoming ? '🗓️ ' + fmt(h.customExams.upcoming) + ' جاي' : 'قريباً';
     if (kind === 'religion') return h && h.sectionAccess && h.sectionAccess.religion && !h.sectionAccess.religion.accessible ? '🔒 مقفول' : (h && h.religionQuestions ? fmt(h.religionQuestions) : 'قريباً');
     if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
     if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
@@ -1222,6 +1224,7 @@ window.go = go;
   /* defer until the whole script (incl. challenge views) has loaded */
   setTimeout(() => {
     if (param === 'chat') go('chat');
+    else if (/^ce_[A-Za-z0-9_-]{3,64}$/.test(param)) go('customexams', param.slice(3));
     else if (/^f_[A-Za-z0-9]{8}$/i.test(param)) go('friends', param.slice(2).toUpperCase());
     else if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
     else if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
@@ -5961,6 +5964,7 @@ async function viewNotifications() {
         try { const d = await api('/api/challenge/' + encodeURIComponent(link.code)); chRoom(link.code, d.room); }
         catch { viewChallengeTab('online'); }
       } else if (link.view === 'chat') go('chat', link.pubId || '');
+      else if (link.view === 'customexams') go('customexams', link.examId || '');
       else if (link.view && VIEWS[link.view]) go(link.view);
       else draw();
     });
@@ -7199,6 +7203,7 @@ function adminChannelHTML(d) {
         (owner(d) ? ' — كل الصلاحيات' : ' — صلاحيات محددة') + '</b></div>' +
       botNote(d) + '<div class="bot-panel-menu" style="margin-top:12px">';
     if (can(d, 'add') || can(d, 'del') || owner(d)) h += menuBtn('panel-quran-religion', '🕌 تحفيظ القرآن وأسئلة الدين (استيراد / قفل / إحصائيات)', 'success');
+    if (can(d, 'exams')) h += menuBtn('panel-custom-exams', '📝 امتحاناتي الخاصة (إنشاء / جدولة / نتائج)', 'success');
     if (can(d, 'add')) h += menuBtn('panel-import', '📥 استيراد أسئلة يدوي (نص / JSON)', 'success');
     if (can(d, 'add')) h += menuBtn('panel-add', '➕ إضافة سؤال يدوي لبنك الأسئلة');
     if (can(d, 'del')) h += menuBtn('panel-delete', '🗑️ حذف سؤال أو مسح قسم كامل والسلة', 'danger');
@@ -7233,6 +7238,10 @@ function adminChannelHTML(d) {
     if (can(d, 'add') || can(d, 'del') || owner(d)) {
       h += '<div class="panel panel-sub" id="panel-quran-religion"><h3 class="admin-h">🕌 تحفيظ القرآن وأسئلة الدين</h3>' +
         '<div id="bpQrBody"><p class="muted"><span class="spin"></span> بنحمّل…</p></div></div>';
+    }
+    if (can(d, 'exams')) {
+      h += '<div class="panel panel-sub" id="panel-custom-exams"><h3 class="admin-h">📝 امتحاناتي الخاصة</h3>' +
+        '<div id="bpCeBody"><p class="muted"><span class="spin"></span> بنحمّل…</p></div></div>';
     }
     if (can(d, 'add')) {
       h += '<div class="panel panel-sub" id="panel-import"><h3 class="admin-h">📥 استيراد أسئلة يدوي</h3>' +
@@ -8460,4 +8469,535 @@ function adminChannelHTML(d) {
 
   VIEWS.quranmem = viewQuranMem;
   VIEWS.religion = viewReligion;
+})();
+
+/* ================= امتحاناتي الخاصة (custom exams by Seif) ================= */
+(function customExams() {
+  const fmtDateTime = (ts) => ts ? new Date(ts).toLocaleString('ar-EG', {
+    timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long',
+    hour: 'numeric', minute: '2-digit' }) : 'من غير معاد محدد';
+  const phaseLabel = { live: '🟢 شغال دلوقتي', upcoming: '🗓️ جاي قريب', finished: '🏁 خلص' };
+  let listTimer = null;
+  function countdownText(exam, serverNow) {
+    const now = Date.now() + ((serverNow || Date.now()) - Date.now());
+    const target = exam.phase === 'upcoming' ? exam.startsAt
+      : exam.phase === 'live' ? exam.endsAt : 0;
+    if (!target) return exam.phase === 'live' ? 'مفتوح لحد ما يتقفل من الإدارة' : '';
+    let sec = Math.max(0, Math.round((target - now) / 1000));
+    const d = Math.floor(sec / 86400); sec %= 86400;
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    const left = (d ? fmt(d) + ' يوم و' : '') + fmt(h) + ' ساعة و' + fmt(m) + ' دقيقة و' + fmt(s) + ' ثانية';
+    return exam.phase === 'upcoming' ? 'يبدأ بعد ' + left : 'يقفل بعد ' + left;
+  }
+  const examCard = (e) =>
+    '<div class="panel ce-card ce-' + e.phase + '">' +
+    '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
+    '<h3 class="admin-h" style="margin:0">📝 ' + esc(e.title) + '</h3>' +
+    '<span class="ce-phase">' + phaseLabel[e.phase] + '</span></div>' +
+    (e.description ? '<p class="muted">' + esc(e.description) + '</p>' : '') +
+    '<div class="ce-meta">' +
+    '<span>📚 ' + esc(e.subject || 'عام') + '</span><span>🎓 ' + esc(e.trackLabel) + '</span>' +
+    '<span>❓ ' + fmt(e.questionCount) + ' سؤال</span>' +
+    '<span>⏱️ ' + fmt(e.durationMinutes) + ' دقيقة</span>' +
+    '<span>🔁 ' + fmt(e.attemptsAllowed) + ' محاولة</span></div>' +
+    '<p class="muted">🗓️ ' + esc(fmtDateTime(e.startsAt)) + ' بتوقيت القاهرة</p>' +
+    '<p class="ce-count" data-ce-count="' + esc(e.id) + '">' + esc(countdownText(e, e.serverNow)) + '</p>' +
+    (e.myAttempts ? '<p class="muted">محاولاتك: ' + fmt(e.myAttempts) + '/' + fmt(e.attemptsAllowed) +
+      (e.myBestPct != null ? ' — أحسن نتيجة ' + fmt(e.myBestPct) + '٪' : '') + '</p>' : '') +
+    '<button class="btn ' + (e.phase === 'live' ? 'gold' : 'cyan') + '" data-ce-open="' + esc(e.id) + '">' +
+    (e.activeAttemptId ? 'كمّل الامتحان' : e.phase === 'live' ? 'ادخل الامتحان' :
+      e.phase === 'upcoming' ? 'شوف التفاصيل' : 'شوف النتيجة والترتيب') + '</button></div>';
+
+  async function viewCustomExams(arg) {
+    loading('بنحمّل امتحاناتي الخاصة…');
+    if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
+    let d;
+    try { d = await api('/api/custom-exams'); }
+    catch (e) {
+      main.innerHTML = head('امتحاناتي الخاصة') + errBox(e) +
+        '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
+      return;
+    }
+    const groups = [['live', '🟢 شغالة دلوقتي'], ['upcoming', '🗓️ جاية قريب'], ['finished', '🏁 خلصت']];
+    main.innerHTML = head('امتحاناتي الخاصة 📝',
+      'امتحانات وكويزات من إعداد سيف نفسه، بمعاد ومدة ومحاولات محددة.') +
+      (d.exams.length
+        ? groups.map(([phase, label]) => {
+            const list = d.exams.filter(e => e.phase === phase);
+            return list.length ? '<h3 class="group-title"><span class="group-bar"></span>' +
+              label + '</h3>' + list.map(examCard).join('') : '';
+          }).join('')
+        : '<div class="panel center" style="padding:34px 18px">' +
+          '<div style="font-size:48px">📝</div><h3 class="admin-h">لسه مفيش امتحانات خاصة</h3>' +
+          '<p class="muted">أول ما سيف ينزّل امتحان من صنعه هيظهر هنا وهيوصلك تنبيه بمعاده ومدته.</p>' +
+          '<button class="btn gold pill" data-go="quiz">اتدرب من بنك الأسئلة</button></div>') +
+      '</div>';
+    main.querySelectorAll('[data-ce-open]').forEach(b =>
+      b.onclick = () => viewCustomExamDetail(b.dataset.ceOpen));
+    clearInterval(listTimer);
+    listTimer = setInterval(() => {
+      if (current !== 'customexams') { clearInterval(listTimer); return; }
+      main.querySelectorAll('[data-ce-count]').forEach(el => {
+        const e = d.exams.find(x => x.id === el.dataset.ceCount);
+        if (e) el.textContent = countdownText(e, d.serverNow);
+      });
+    }, 1000);
+    if (arg) viewCustomExamDetail(arg);
+  }
+
+  const leaderboardHTML = (rows) => rows && rows.length
+    ? '<div class="panel"><h3 class="admin-h">🏆 ترتيب الامتحان</h3><div class="panel-list">' +
+      rows.map(r => '<div class="panel-item ce-rank"><b>' + fmt(r.rank) + '</b>' +
+        (r.photo ? '<img class="ce-avatar" src="' + esc(r.photo) + '" alt="">' : '<span class="ce-avatar ce-avatar-fallback">🎓</span>') +
+        '<span class="ce-rank-name">' + esc(r.name) + '</span>' +
+        '<b>' + fmt(r.pct) + '٪</b><span class="muted">' + fmt(r.score) + '/' + fmt(r.maxScore) +
+        ' — ' + fmt(Math.floor(r.timeSec / 60)) + 'د ' + fmt(r.timeSec % 60) + 'ث</span></div>').join('') +
+      '</div></div>'
+    : '<div class="panel"><h3 class="admin-h">🏆 ترتيب الامتحان</h3>' +
+      '<p class="muted">لسه محدش سلّم الامتحان ده.</p></div>';
+
+  async function viewCustomExamDetail(id) {
+    loading('بنحمّل الامتحان…');
+    let d;
+    try { d = await api('/api/custom-exams/' + encodeURIComponent(id)); }
+    catch (e) {
+      main.innerHTML = head('امتحاناتي الخاصة') + errBox(e) +
+        '<button class="btn ghost" data-go="customexams">رجوع للامتحانات</button></div>';
+      return;
+    }
+    const e = d.exam;
+    const last = d.myAttempts.find(a => a.submittedAt);
+    main.innerHTML = '<button class="back" data-go="customexams">→ امتحاناتي الخاصة</button>' +
+      '<div class="view"><h2 class="title">📝 ' + esc(e.title) + '</h2>' +
+      (e.description ? '<p class="sub">' + esc(e.description) + '</p>' : '') +
+      '<div class="panel"><div class="ce-meta">' +
+      '<span>📚 ' + esc(e.subject || 'عام') + '</span><span>🎓 ' + esc(e.trackLabel) + '</span>' +
+      '<span>❓ ' + fmt(e.questionCount) + ' سؤال (' + fmt(e.mcqCount) + ' اختياري' +
+      (e.essayCount ? ' + ' + fmt(e.essayCount) + ' مقالي' : '') + ')</span>' +
+      '<span>⏱️ مدة الحل ' + fmt(e.durationMinutes) + ' دقيقة</span>' +
+      '<span>🔁 المحاولات ' + fmt(e.attemptsAllowed) + '</span></div>' +
+      '<p>🗓️ البداية: <b>' + esc(fmtDateTime(e.startsAt)) + '</b> بتوقيت القاهرة</p>' +
+      (e.endsAt ? '<p>🏁 القفل: <b>' + esc(fmtDateTime(e.endsAt)) + '</b></p>' : '') +
+      '<p class="ce-count">' + esc(countdownText(e, e.serverNow)) + '</p>' +
+      '<p class="muted">' + (e.answerTiming === 'after-submit'
+        ? 'النتيجة والمراجعة بعد ما تسلّم على طول.'
+        : e.answerTiming === 'after-close'
+          ? 'النتيجة تظهر بعد التسليم، والمراجعة بالإجابات بعد قفل الامتحان.'
+          : 'النتيجة تظهر بعد التسليم من غير مراجعة إجابات.') + '</p>' +
+      (e.phase === 'live'
+        ? '<button class="btn gold" id="ceStart">' +
+          (e.activeAttemptId ? 'كمّل محاولتك' : 'ابدأ الامتحان') + '</button>'
+        : e.phase === 'upcoming'
+          ? '<p class="muted">استنى المعاد، وهنبعتلك تنبيه قبلها بساعة وعند البداية.</p>'
+          : '') +
+      '<div id="ceMsg"></div></div>' +
+      (last ? '<div class="panel center"><h3 class="admin-h">نتيجتك</h3>' +
+        '<h2 class="title">' + fmt(last.score) + '/' + fmt(last.maxScore) + ' — ' + fmt(last.pct) + '٪</h2>' +
+        '<button class="btn cyan" id="ceReview">شوف مراجعتي</button></div>' : '') +
+      leaderboardHTML(d.leaderboard) + '</div>';
+    const start = $('#ceStart');
+    if (start) start.onclick = async () => {
+      start.disabled = true;
+      try {
+        const r = await post('/api/custom-exams/' + encodeURIComponent(id) + '/start', {});
+        runCustomExam(r.exam, r.attempt, r.questions);
+      } catch (err) { $('#ceMsg').innerHTML = errBox(err); start.disabled = false; }
+    };
+    const review = $('#ceReview');
+    if (review) review.onclick = () => showCustomResult(e, last, d.leaderboard);
+  }
+
+  function runCustomExam(exam, attempt, questions) {
+    const answers = { ...(attempt.answers || {}) };
+    let idx = 0, timer = null, saveTimer = null, finished = false;
+    const token = setActiveTest('exam', async () => {
+      clearInterval(timer);
+      try { await post('/api/custom-exams/attempt/' + attempt.id + '/autosave', { answers }); } catch {}
+    });
+    const remaining = () => Math.max(0, Math.round((attempt.deadlineAt - Date.now()) / 1000));
+    const autosave = () => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        post('/api/custom-exams/attempt/' + attempt.id + '/autosave', { answers })
+          .then(() => { const el = $('#ceSaved'); if (el) el.textContent = 'اتحفظت إجاباتك ✓'; })
+          .catch(() => { const el = $('#ceSaved'); if (el) el.textContent = 'الحفظ التلقائي متعطل — كمّل وهنحاول تاني'; });
+      }, 600);
+    };
+    async function submit(auto) {
+      if (finished) return;
+      if (!auto && !confirm('متأكد إنك عايز تسلّم الامتحان؟')) return;
+      finished = true;
+      clearInterval(timer); clearTimeout(saveTimer);
+      try {
+        const r = await post('/api/custom-exams/attempt/' + attempt.id + '/submit', { answers });
+        clearActiveTest(token);
+        showCustomResult(exam, r.attempt, r.leaderboard);
+      } catch (e) {
+        finished = false;
+        const el = $('#ceMsg'); if (el) el.innerHTML = errBox(e);
+      }
+    }
+    function draw() {
+      const q = questions[idx];
+      const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
+      main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
+        '<h2 class="title" style="margin:0">📝 ' + esc(exam.title) + '</h2>' +
+        '<span class="ce-timer" id="ceTimer"></span></div>' +
+        '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
+        ' — جاوبت ' + fmt(answered) + ' <span id="ceSaved"></span></p>' +
+        '<div class="goalbar"><i style="width:' + Math.round(answered / questions.length * 100) + '%"></i></div>' +
+        '<div class="panel">' +
+        (q.passage ? '<div class="ce-passage">' + esc(q.passage) + '</div>' : '') +
+        (q.image ? '<img class="ce-qimage" src="' + esc(q.image) + '" alt="صورة السؤال">' : '') +
+        '<h3 class="qm-question">' + esc(q.text) + '</h3>' +
+        (q.type === 'essay'
+          ? '<label class="f">إجابتك المقالية</label><textarea class="in" id="ceEssay" rows="6" ' +
+            'placeholder="اكتب إجابتك هنا…">' + esc(answers[q.id] || '') + '</textarea>'
+          : q.options.map((o, j) =>
+              '<button type="button" class="list-item qm-option' + (answers[q.id] === j ? ' on' : '') +
+              '" data-ce-opt="' + j + '"><b>' + ['أ','ب','ج','د','هـ','و'][j] + '</b><span>' +
+              esc(o) + '</span></button>').join('')) +
+        '<div class="row" style="margin-top:14px">' +
+        '<button class="btn ghost" id="cePrev"' + (idx === 0 ? ' disabled' : '') + '>السابق</button>' +
+        (idx < questions.length - 1
+          ? '<button class="btn cyan" id="ceNext">التالي</button>'
+          : '<button class="btn gold" id="ceSubmit">سلّم الامتحان</button>') +
+        '</div>' +
+        '<div class="ce-dots">' + questions.map((x, i) =>
+          '<button type="button" class="ce-dot' + (i === idx ? ' on' : '') +
+          (answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1 ? ' done' : '') +
+          '" data-ce-dot="' + i + '">' + fmt(i + 1) + '</button>').join('') + '</div>' +
+        '<div id="ceMsg"></div></div></div>';
+      const tick = () => {
+        const el = $('#ceTimer'); if (!el) return;
+        const sec = remaining();
+        el.textContent = '⏱️ ' + fmt(Math.floor(sec / 60)) + ':' + String(sec % 60).padStart(2, '0');
+        el.classList.toggle('ce-timer-low', sec <= 60);
+        if (sec <= 0) submit(true);
+      };
+      tick();
+      main.querySelectorAll('[data-ce-opt]').forEach(b => b.onclick = () => {
+        answers[q.id] = +b.dataset.ceOpt; autosave(); draw();
+      });
+      const essay = $('#ceEssay');
+      if (essay) essay.oninput = () => { answers[q.id] = essay.value; autosave(); };
+      const prev = $('#cePrev'); if (prev) prev.onclick = () => { idx--; draw(); };
+      const next = $('#ceNext'); if (next) next.onclick = () => { idx++; draw(); };
+      const sub = $('#ceSubmit'); if (sub) sub.onclick = () => submit(false);
+      main.querySelectorAll('[data-ce-dot]').forEach(b =>
+        b.onclick = () => { idx = +b.dataset.ceDot; draw(); });
+    }
+    clearInterval(timer);
+    timer = setInterval(() => {
+      if (current !== 'customexams' || finished) return;
+      const el = $('#ceTimer');
+      if (el) {
+        const sec = remaining();
+        el.textContent = '⏱️ ' + fmt(Math.floor(sec / 60)) + ':' + String(sec % 60).padStart(2, '0');
+        el.classList.toggle('ce-timer-low', sec <= 60);
+        if (sec <= 0) submit(true);
+      }
+    }, 1000);
+    draw();
+  }
+
+  function showCustomResult(exam, attempt, leaderboard) {
+    const review = attempt.review || null;
+    main.innerHTML = '<button class="back" data-go="customexams">→ امتحاناتي الخاصة</button>' +
+      '<div class="view"><div class="panel center"><h2 class="title">نتيجتك في ' + esc(exam.title) + '</h2>' +
+      '<h2 class="title" style="font-size:40px">' + fmt(attempt.score) + '/' + fmt(attempt.maxScore) +
+      ' — ' + fmt(attempt.pct) + '٪</h2>' +
+      '<p class="muted">صح ' + fmt(attempt.correctCount) + ' من ' + fmt(attempt.mcqCount) +
+      ' اختياري — وقتك ' + fmt(Math.floor((attempt.timeSec || 0) / 60)) + ' دقيقة و' +
+      fmt((attempt.timeSec || 0) % 60) + ' ثانية' +
+      (attempt.autoSubmitted ? ' — اتسلّم تلقائياً لما الوقت خلص' : '') + '</p>' +
+      (!review ? '<p class="muted">' + (exam.answerTiming === 'never'
+        ? 'مراجعة الإجابات مش متاحة في الامتحان ده.'
+        : 'المراجعة بالإجابات هتظهر بعد قفل الامتحان.') + '</p>' : '') +
+      '</div>' +
+      (review ? review.map((r, i) =>
+        '<div class="panel"><div class="kv"><span>سؤال ' + fmt(i + 1) + '</span><b class="' +
+        (r.type === 'essay' ? '' : r.ok ? 'qm-ok' : 'qm-bad') + '">' +
+        (r.type === 'essay' ? 'مقالي' : r.ok ? 'صح ✓' : 'غلط ✗') + '</b></div>' +
+        (r.passage ? '<div class="ce-passage">' + esc(r.passage) + '</div>' : '') +
+        (r.image ? '<img class="ce-qimage" src="' + esc(r.image) + '" alt="صورة السؤال">' : '') +
+        '<h3 class="qm-question">' + esc(r.text) + '</h3>' +
+        (r.type === 'essay'
+          ? '<p><b>إجابتك:</b> ' + esc(r.essayAnswer || '—') + '</p>' +
+            (r.modelAnswer ? '<p class="muted"><b>الإجابة النموذجية:</b> ' + esc(r.modelAnswer) + '</p>' : '')
+          : r.options.map((o, j) => '<div class="list-item qm-option' +
+              (j === r.correct ? ' qm-correct' : j === r.chosen ? ' qm-wrong' : '') +
+              '"><b>' + ['أ','ب','ج','د','هـ','و'][j] + '</b><span>' + esc(o) +
+              (j === r.correct ? ' — الصح' : j === r.chosen ? ' — إجابتك' : '') + '</span></div>').join('')) +
+        (r.explanation && r.type !== 'essay' ? '<p class="muted">' + esc(r.explanation) + '</p>' : '') +
+        '</div>').join('') : '') +
+      leaderboardHTML(leaderboard) +
+      '<button class="btn gold" data-go="customexams">رجوع للامتحانات</button></div>';
+  }
+
+  VIEWS.customexams = viewCustomExams;
+
+  /* ---------- developer panel section ---------- */
+  const adminHeaders = () => adminPinSession
+    ? { 'x-admin-pin': adminPinSession, 'x-admin-tg': me.id || '',
+        'x-admin-init': (tg && tg.initData) || '' }
+    : {};
+  const toLocalInput = (ts) => {
+    if (!ts) return '';
+    const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60000);
+    return d.toISOString().slice(0, 16);
+  };
+  async function wireAdmin(bodyEl) {
+    if (!bodyEl || bodyEl.dataset.ceWired) return;
+    bodyEl.dataset.ceWired = '1';
+    let data = null, editing = null;
+    const act = (body) => post('/api/admin/custom-exams', body, adminHeaders());
+    const msg = (html) => { const el = $('#bpCeMsg'); if (el) el.innerHTML = html; };
+    const ok = (t) => '<div class="okbox">' + esc(t) + '</div>';
+    function formHTML(e) {
+      e = e || { title: '', subject: '', track: 'all', description: '', status: 'draft',
+        startsAt: 0, endsAt: 0, durationMinutes: 30, attemptsAllowed: 1,
+        shuffleQuestions: false, shuffleOptions: false, answerTiming: 'after-submit',
+        notifyOnPublish: true, notifyReminder: true, notifyBot: true, questions: [] };
+      const sel = (id, opts, val) => '<select class="in" id="' + id + '">' + opts.map(([v, l]) =>
+        '<option value="' + v + '"' + (val === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>';
+      return '<h4 class="admin-sub">' + (editing ? 'تعديل امتحان' : 'امتحان خاص جديد') + '</h4>' +
+        '<label class="f">العنوان</label><input class="in" id="bpCeTitle" value="' + esc(e.title) + '">' +
+        '<div class="row"><div><label class="f">المادة</label><input class="in" id="bpCeSubject" value="' + esc(e.subject) + '"></div>' +
+        '<div><label class="f">النظام</label>' + sel('bpCeTrack',
+          [['all', 'الكل'], ['amma', 'عام'], ['azhar', 'أزهر']], e.track) + '</div>' +
+        '<div><label class="f">الحالة</label>' + sel('bpCeStatus',
+          [['draft', 'مسودة'], ['scheduled', 'مجدول'], ['published', 'منشور'], ['closed', 'مقفول']], e.status) + '</div></div>' +
+        '<label class="f">الوصف</label><textarea class="in" id="bpCeDesc" rows="2">' + esc(e.description) + '</textarea>' +
+        '<div class="row"><div><label class="f">البداية (توقيت جهازك/القاهرة)</label>' +
+        '<input class="in" type="datetime-local" id="bpCeStart" value="' + toLocalInput(e.startsAt) + '"></div>' +
+        '<div><label class="f">القفل (اختياري)</label>' +
+        '<input class="in" type="datetime-local" id="bpCeEnd" value="' + toLocalInput(e.endsAt) + '"></div></div>' +
+        '<div class="row"><div><label class="f">مدة الحل بالدقائق</label>' +
+        '<input class="in" type="number" min="1" max="600" id="bpCeDuration" value="' + (e.durationMinutes || 30) + '"></div>' +
+        '<div><label class="f">المحاولات</label>' +
+        '<input class="in" type="number" min="1" max="20" id="bpCeAttempts" value="' + (e.attemptsAllowed || 1) + '"></div>' +
+        '<div><label class="f">إظهار الإجابات</label>' + sel('bpCeTiming',
+          [['after-submit', 'بعد التسليم'], ['after-close', 'بعد قفل الامتحان'], ['never', 'أبداً']],
+          e.answerTiming) + '</div></div>' +
+        '<div class="switch-row"><span>خلط الأسئلة</span><input type="checkbox" id="bpCeShuffleQ"' +
+        (e.shuffleQuestions ? ' checked' : '') + '></div>' +
+        '<div class="switch-row"><span>خلط الاختيارات</span><input type="checkbox" id="bpCeShuffleO"' +
+        (e.shuffleOptions ? ' checked' : '') + '></div>' +
+        '<div class="switch-row"><span>تنبيه عند النشر/الجدولة</span><input type="checkbox" id="bpCeNotifyPub"' +
+        (e.notifyOnPublish !== false ? ' checked' : '') + '></div>' +
+        '<div class="switch-row"><span>تذكير قبلها بساعة وعند البداية</span><input type="checkbox" id="bpCeNotifyRem"' +
+        (e.notifyReminder !== false ? ' checked' : '') + '></div>' +
+        '<div class="switch-row"><span>تنبيه بوت تيليجرام كمان</span><input type="checkbox" id="bpCeNotifyBot"' +
+        (e.notifyBot !== false ? ' checked' : '') + '></div>' +
+        '<h4 class="admin-sub" style="margin-top:16px">الأسئلة (JSON)</h4>' +
+        '<p class="muted">كل سؤال: text, options, correct (من صفر), explanation, passage, image. ' +
+        'المقالي: type:"essay", text, modelAnswer.</p>' +
+        '<textarea class="in" id="bpCeQuestions" rows="10" dir="ltr" style="text-align:left">' +
+        esc(JSON.stringify(e.questions || [], null, 2)) + '</textarea>' +
+        '<h4 class="admin-sub" style="margin-top:16px">إضافة سؤال بسرعة</h4>' +
+        '<label class="f">نص السؤال / القطعة قبلها (اختياري)</label>' +
+        '<textarea class="in" id="bpCeQPassage" rows="2" placeholder="القطعة أو المقدمة"></textarea>' +
+        '<textarea class="in" id="bpCeQText" rows="2" placeholder="نص السؤال"></textarea>' +
+        [1, 2, 3, 4].map(i => '<label class="f">اختيار ' + i + '</label><input class="in" id="bpCeQO' + i + '">').join('') +
+        '<div class="row"><div><label class="f">رقم الصح (1-4)</label>' +
+        '<input class="in" type="number" min="1" max="4" id="bpCeQCorrect" value="1"></div>' +
+        '<div><label class="f">صورة السؤال (اختياري، لحد 1.5MB)</label>' +
+        '<input class="in" type="file" id="bpCeQImage" accept="image/png,image/jpeg,image/webp,image/gif"></div></div>' +
+        '<label class="f">الشرح</label><textarea class="in" id="bpCeQExpl" rows="2"></textarea>' +
+        '<button class="btn ghost small" id="bpCeAddQ" type="button">ضيف السؤال للقائمة</button> ' +
+        '<button class="btn ghost small" id="bpCeAddEssay" type="button">ضيفه كمقالي (النص + الشرح كنموذجية)</button>' +
+        '<h4 class="admin-sub" style="margin-top:16px">استيراد أسئلة (نص أو JSON)</h4>' +
+        '<textarea class="in" id="bpCeImport" rows="5" placeholder="سؤال | اختيار1 | اختيار2 | اختيار3 | اختيار4 | 2 | الشرح"></textarea>' +
+        '<div class="row"><button class="btn ghost small" id="bpCeImportPreview" type="button">معاينة الاستيراد</button>' +
+        '<button class="btn cyan small" id="bpCeImportGo" type="button">استيراد كامتحان جديد</button></div>' +
+        '<div class="row" style="margin-top:14px">' +
+        '<button class="btn gold" id="bpCeSave" type="button">' + (editing ? 'احفظ التعديل' : 'اعمل الامتحان') + '</button>' +
+        '<button class="btn cyan" id="bpCeSaveNotify" type="button">احفظ وابعت تنبيه دلوقتي</button>' +
+        (editing ? '<button class="btn ghost" id="bpCeCancelEdit" type="button">إلغاء التعديل</button>' : '') +
+        '</div><div id="bpCeMsg"></div>';
+    }
+    function readForm() {
+      const v = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+      const c = (id) => { const el = document.getElementById(id); return !!(el && el.checked); };
+      let questions;
+      try { questions = JSON.parse(v('bpCeQuestions') || '[]'); }
+      catch { throw new Error('JSON الأسئلة مش سليم — راجع الأقواس والفواصل'); }
+      if (!Array.isArray(questions)) throw new Error('الأسئلة لازم تكون قائمة JSON');
+      return { title: v('bpCeTitle'), subject: v('bpCeSubject'), track: v('bpCeTrack'),
+        status: v('bpCeStatus'), description: v('bpCeDesc'),
+        startsAt: v('bpCeStart') ? Date.parse(v('bpCeStart')) : 0,
+        endsAt: v('bpCeEnd') ? Date.parse(v('bpCeEnd')) : 0,
+        durationMinutes: +v('bpCeDuration') || 30, attemptsAllowed: +v('bpCeAttempts') || 1,
+        answerTiming: v('bpCeTiming'), shuffleQuestions: c('bpCeShuffleQ'),
+        shuffleOptions: c('bpCeShuffleO'), notifyOnPublish: c('bpCeNotifyPub'),
+        notifyReminder: c('bpCeNotifyRem'), notifyBot: c('bpCeNotifyBot'), questions };
+    }
+    async function refresh(note) {
+      try {
+        data = await api('/api/admin/custom-exams', { headers: adminHeaders() });
+      } catch (e) { bodyEl.innerHTML = errBox(e); return; }
+      const statusLabel = { draft: 'مسودة', scheduled: 'مجدول', published: 'منشور', closed: 'مقفول' };
+      bodyEl.innerHTML =
+        (data.botConnected ? '' : '<div class="panel-note">⚠️ <b>يحتاج ربط البوت:</b> تنبيهات تيليجرام مش هتتبعت لحد ما BOT_TOKEN يتعين على سيرفر المنصة. التنبيه جوه المنصة شغال.</div>') +
+        '<div class="panel-list">' + (data.exams.length ? data.exams.map(e =>
+          '<div class="panel-item"><b>📝 ' + esc(e.title) + '</b> — ' + statusLabel[e.status] +
+          ' — ' + esc(e.subject || '') + ' — ' + (e.track === 'amma' ? 'عام' : e.track === 'azhar' ? 'أزهر' : 'الكل') +
+          '<br><span class="muted">' + esc(fmtDateTime(e.startsAt)) + ' — ' + fmt(e.questions.length) +
+          ' سؤال — ' + fmt(e.durationMinutes) + ' دقيقة — محاولات مسلّمة ' + fmt(e.attempts) +
+          (e.source === 'seed' ? ' — من ملف المنصة' : '') +
+          (e.seedConflictVersion ? ' — ⚠️ فيه نسخة ملف أحدث من تعديلك' : '') + '</span>' +
+          '<div class="row">' +
+          '<button class="btn ghost small" data-ce-edit="' + esc(e.id) + '">تعديل</button>' +
+          '<button class="btn ghost small" data-ce-dup="' + esc(e.id) + '">نسخ</button>' +
+          '<button class="btn ghost small" data-ce-attempts="' + esc(e.id) + '">المحاولات</button>' +
+          '<button class="btn ghost small" data-ce-notify="' + esc(e.id) + '">ابعت تنبيه</button>' +
+          '<button class="btn ghost small" data-ce-export="' + esc(e.id) + '">CSV</button>' +
+          '<button class="btn ghost small" data-ce-exportjson="' + esc(e.id) + '">JSON</button>' +
+          '<button class="btn ghost small" data-ce-del="' + esc(e.id) + '">حذف للسلة</button>' +
+          '</div></div>').join('')
+          : '<p class="muted">لسه مفيش امتحانات خاصة — اعمل أول امتحان من النموذج تحت، أو ابعت الصور والأسئلة لميوز يرفعها في ملف المنصة.</p>') +
+        '</div>' +
+        (data.trash.length ? '<h4 class="admin-sub" style="margin-top:16px">🗑️ السلة</h4><div class="panel-list">' +
+          data.trash.map(e => '<div class="panel-item"><b>' + esc(e.title) + '</b>' +
+            '<div class="row"><button class="btn ghost small" data-ce-restore="' + esc(e.id) + '">استرجاع كمسودة</button>' +
+            '<button class="btn ghost small" data-ce-purge="' + esc(e.id) + '">حذف نهائي</button></div></div>').join('') +
+          '</div>' : '') +
+        '<div id="bpCeAttempts"></div>' + formHTML(editing) ;
+      if (note) msg(ok(note));
+      wire();
+    }
+    function wire() {
+      const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+      const save = async (notifyNow) => {
+        try {
+          const exam = readForm();
+          const r = await act({ action: editing ? 'update' : 'create',
+            id: editing ? editing.id : undefined, exam, notifyNow });
+          editing = null;
+          await refresh('اتحفظ الامتحان ✓' + (r.notify
+            ? ' — التنبيه وصل جوه المنصة لـ ' + fmt(r.notify.recipients) + ' طالب' +
+              (r.notify.botConnected ? ' وبوت تيليجرام بعت ' + fmt(r.notify.botSent) : ' (البوت مش مربوط)')
+            : ''));
+        } catch (e) { msg(errBox(e)); }
+      };
+      on('bpCeSave', () => save(false));
+      on('bpCeSaveNotify', () => save(true));
+      on('bpCeCancelEdit', async () => { editing = null; await refresh(); });
+      const pushQuestion = async (essay) => {
+        try {
+          const v = (id) => document.getElementById(id).value;
+          let questions;
+          try { questions = JSON.parse(v('bpCeQuestions') || '[]'); } catch { questions = []; }
+          const q = essay
+            ? { type: 'essay', passage: v('bpCeQPassage'), text: v('bpCeQText'),
+                modelAnswer: v('bpCeQExpl') }
+            : { type: 'mcq', passage: v('bpCeQPassage'), text: v('bpCeQText'),
+                options: [1, 2, 3, 4].map(i => v('bpCeQO' + i)).filter(Boolean),
+                correct: (+v('bpCeQCorrect') || 1) - 1, explanation: v('bpCeQExpl') };
+          const file = document.getElementById('bpCeQImage').files[0];
+          if (file) {
+            if (file.size > 1500 * 1024) throw new Error('الصورة أكبر من 1.5MB');
+            q.image = await new Promise((resolve, reject) => {
+              const r = new FileReader();
+              r.onload = () => resolve(r.result); r.onerror = reject;
+              r.readAsDataURL(file);
+            });
+          }
+          if (!q.text && !q.image) throw new Error('اكتب نص السؤال أو حط صورة');
+          questions.push(q);
+          document.getElementById('bpCeQuestions').value = JSON.stringify(questions, null, 2);
+          msg(ok('اتضاف السؤال — بقى عندك ' + fmt(questions.length) + ' سؤال. احفظ الامتحان لما تخلص.'));
+        } catch (e) { msg(errBox(e)); }
+      };
+      on('bpCeAddQ', () => pushQuestion(false));
+      on('bpCeAddEssay', () => pushQuestion(true));
+      on('bpCeImportPreview', async () => {
+        try {
+          const r = await act({ action: 'import-preview',
+            text: document.getElementById('bpCeImport').value, exam: readForm() });
+          msg((r.errors && r.errors.length ? errBox(r.errors.join(' — ')) : '') +
+            ok('معاينة: ' + fmt(r.preview.questionCount) + ' سؤال جاهزين للاستيراد'));
+        } catch (e) { msg(errBox(e)); }
+      });
+      on('bpCeImportGo', async () => {
+        try {
+          const r = await act({ action: 'import',
+            text: document.getElementById('bpCeImport').value, exam: readForm() });
+          editing = null;
+          await refresh('اتستورد الامتحان ✓ (' + fmt(r.exam.questions.length) + ' سؤال)');
+        } catch (e) { msg(errBox(e)); }
+      });
+      bodyEl.querySelectorAll('[data-ce-edit]').forEach(b => b.onclick = async () => {
+        editing = data.exams.find(e => e.id === b.dataset.ceEdit);
+        await refresh();
+        bodyEl.scrollIntoView({ behavior: 'smooth' });
+      });
+      bodyEl.querySelectorAll('[data-ce-dup]').forEach(b => b.onclick = async () => {
+        try { await act({ action: 'duplicate', id: b.dataset.ceDup }); await refresh('اتعملت نسخة مسودة ✓'); }
+        catch (e) { msg(errBox(e)); }
+      });
+      bodyEl.querySelectorAll('[data-ce-del]').forEach(b => b.onclick = async () => {
+        if (!confirm('تنقل الامتحان للسلة؟')) return;
+        try { await act({ action: 'delete', id: b.dataset.ceDel, confirm: true }); await refresh('اتنقل للسلة ✓'); }
+        catch (e) { msg(errBox(e)); }
+      });
+      bodyEl.querySelectorAll('[data-ce-restore]').forEach(b => b.onclick = async () => {
+        try { await act({ action: 'restore', id: b.dataset.ceRestore }); await refresh('استرجع كمسودة ✓'); }
+        catch (e) { msg(errBox(e)); }
+      });
+      bodyEl.querySelectorAll('[data-ce-purge]').forEach(b => b.onclick = async () => {
+        if (!confirm('حذف نهائي؟ المحاولات هتفضل مسجلة بس الامتحان مش هيرجع.')) return;
+        try { await act({ action: 'purge', id: b.dataset.cePurge, confirm: true }); await refresh('اتحذف نهائياً ✓'); }
+        catch (e) { msg(errBox(e)); }
+      });
+      bodyEl.querySelectorAll('[data-ce-notify]').forEach(b => b.onclick = async () => {
+        try {
+          const r = await act({ action: 'notify', id: b.dataset.ceNotify });
+          msg(ok('التنبيه وصل جوه المنصة لـ ' + fmt(r.notify.recipients) + ' طالب' +
+            (r.notify.botConnected ? ' — بوت تيليجرام بعت ' + fmt(r.notify.botSent) + '/' + fmt(r.notify.botAttempted)
+              : ' — البوت مش مربوط فمفيش تنبيه تيليجرام')));
+        } catch (e) { msg(errBox(e)); }
+      });
+      const download = async (path, name) => {
+        const r = await fetch(path, { headers: adminHeaders() });
+        if (!r.ok) { msg(errBox('التصدير فشل')); return; }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      };
+      bodyEl.querySelectorAll('[data-ce-export]').forEach(b => b.onclick = () =>
+        download('/api/admin/custom-exams/export.csv?examId=' + encodeURIComponent(b.dataset.ceExport),
+          'qbank-custom-exam.csv'));
+      bodyEl.querySelectorAll('[data-ce-exportjson]').forEach(b => b.onclick = () =>
+        download('/api/admin/custom-exams/export.json?examId=' + encodeURIComponent(b.dataset.ceExportjson),
+          'qbank-custom-exam.json'));
+      bodyEl.querySelectorAll('[data-ce-attempts]').forEach(b => b.onclick = async () => {
+        const box = $('#bpCeAttempts');
+        box.innerHTML = '<p class="muted"><span class="spin"></span> بنحمّل المحاولات…</p>';
+        try {
+          const r = await api('/api/admin/custom-exams/attempts?examId=' +
+            encodeURIComponent(b.dataset.ceAttempts), { headers: adminHeaders() });
+          box.innerHTML = '<h4 class="admin-sub">محاولات: ' + esc(r.exam.title) + '</h4>' +
+            (r.attempts.length ? '<div class="panel-list">' + r.attempts.map(a =>
+              '<div class="panel-item"><b>' + esc(a.name) + '</b>' +
+              (a.username ? ' @' + esc(a.username) : '') + ' — ' + esc(a.userId) +
+              '<br><span class="muted">' + esc(fmtDateTime(a.startedAt)) + ' — ' +
+              (a.submittedAt ? fmt(a.score) + '/' + fmt(a.maxScore) + ' (' + fmt(a.pct) + '٪)' +
+                (a.autoSubmitted ? ' — تسليم تلقائي' : '') : 'لسه بيحل') + '</span>' +
+              (a.review ? a.review.filter(x => x.type === 'essay').map(x =>
+                '<p><b>مقالي:</b> ' + esc(x.text) + '<br>إجابته: ' + esc(x.essayAnswer || '—') + '</p>').join('') : '') +
+              '</div>').join('') + '</div>'
+              : '<p class="muted">لسه مفيش محاولات.</p>');
+          box.scrollIntoView({ behavior: 'smooth' });
+        } catch (e) { box.innerHTML = errBox(e); }
+      });
+    }
+    refresh();
+  }
+  const observer = new MutationObserver(() => {
+    const el = document.getElementById('bpCeBody');
+    if (el) wireAdmin(el);
+  });
+  observer.observe(main, { childList: true, subtree: true });
 })();

@@ -23,10 +23,11 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214u-religion-bank';
+const VERSION = 'qbank-altare-20261214v-custom-exams';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
+const CE = require('./custom-exams-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
@@ -544,7 +545,7 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
@@ -554,6 +555,7 @@ try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime 
   posts: Array.isArray(r.posts) ? r.posts : [],
   postReports: Array.isArray(r.postReports) ? r.postReports : [],
   pointTransactions: Array.isArray(r.pointTransactions) ? r.pointTransactions : [],
+  customExams: (r.customExams && typeof r.customExams === 'object' && !Array.isArray(r.customExams)) ? r.customExams : { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} },
   settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
 if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
 if (!runtime.settings.maintenance || typeof runtime.settings.maintenance !== 'object')
@@ -636,6 +638,7 @@ const PANEL_PERMISSIONS = {
   broadcast: '📢 إذاعة شاملة', chats: '📡 إدارة الجروبات/القنوات',
   users: '👥 إدارة الأعضاء والحظر', admins: '🛡️ إدارة الأدمنز',
   buttons: '🎛️ إدارة الأزرار', pub: '📣 نظام النشر والتوزيع',
+  exams: '📝 امتحاناتي الخاصة',
 };
 const QUIZ_STYLES = {
   card_classic: '🃏 الكلاسيكي', gold: '🏆 الذهبي', cyan: '💎 السماوي',
@@ -653,6 +656,7 @@ const PANEL_MAIN_BUTTONS = [
   ['main|profile', 'profile', '📊 ملفك وإحصائياتك'], ['main|calc', 'calc', '🧮 الآلة الحاسبة'],
   ['main|schedule', 'schedule', '📅 جدول مذاكرة'], ['main|guide', 'guide', '📖 دليل المنصة'], ['main|quranmem', 'quranmem', '🕌 تحفيظ القرآن'],
   ['main|religion', 'religion', '📿 أسئلة الدين'],
+  ['main|customexams', 'customexams', '📝 امتحاناتي الخاصة'],
 ];
 function panelDefaults() {
   return {
@@ -2404,6 +2408,537 @@ function touchQuranStreak(u) {
 const validRef = (r) => r && Number.isInteger(+r.surah) && +r.surah >= 1 && +r.surah <= 114 &&
   Number.isInteger(+r.ayah) && +r.ayah >= 1 && +r.ayah <= QC.AYAH_COUNTS[+r.surah - 1];
 
+/* ---------- custom exams («امتحاناتي الخاصة») ----------
+   Seif's own scheduled exams/quizzes. Exams live in runtime (panel-made)
+   and/or data/custom-exams.json (repo-seeded by Muse from Seif's files,
+   survives redeploy). Seed merge is by id + file version; a panel edit of
+   a seeded exam is never overwritten blindly by a newer seed. Attempts,
+   deadlines, attempt limits and answer visibility are server-enforced. */
+function customExamsState() {
+  if (!runtime.customExams || typeof runtime.customExams !== 'object' || Array.isArray(runtime.customExams))
+    runtime.customExams = { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} };
+  const st = runtime.customExams;
+  if (!Array.isArray(st.exams)) st.exams = [];
+  if (!Array.isArray(st.trash)) st.trash = [];
+  if (!Array.isArray(st.attempts)) st.attempts = [];
+  if (!st.seeded || typeof st.seeded !== 'object') st.seeded = {};
+  if (!st.tombstones || typeof st.tombstones !== 'object') st.tombstones = {};
+  return st;
+}
+let customSeedCache = null, customSeedStamp = '';
+function customExamsSeed() {
+  const file = path.join(DATA, 'custom-exams.json');
+  let stamp = 'none';
+  try { const f = fs.statSync(file); stamp = f.mtimeMs + ':' + f.size; } catch {}
+  if (customSeedCache && customSeedStamp === stamp) return customSeedCache;
+  const d = readJSON(file);
+  const version = d && Number.isFinite(+d.version) ? Math.trunc(+d.version) : 0;
+  const exams = (d && Array.isArray(d.exams) ? d.exams : [])
+    .map(e => CE.normalizeExam({ ...e, source: 'seed', seedVersion: version }, { allowEmpty: true }))
+    .filter(x => x.exam.id && !x.errors.length).map(x => x.exam);
+  customSeedCache = { version, exams };
+  customSeedStamp = stamp;
+  return customSeedCache;
+}
+function mergeCustomExamsSeed() {
+  const st = customExamsState(), seed = customExamsSeed();
+  let changed = false;
+  for (const se of seed.exams) {
+    const known = st.seeded[se.id] || 0;
+    if (seed.version <= known) continue;
+    const cur = st.exams.find(e => e.id === se.id);
+    const inTrash = st.trash.some(e => e.id === se.id);
+    if (cur && cur.localEditedAt) {
+      /* developer edited it in the panel: keep the edit, flag the conflict */
+      cur.seedConflictVersion = seed.version;
+    } else if (inTrash && (st.tombstones[se.id] || 0) >= seed.version) {
+      /* deleted after this seed version: stays deleted */
+    } else if (cur) {
+      Object.assign(cur, se, { createdAt: cur.createdAt || se.createdAt || Date.now(),
+        notifyMarks: cur.notifyMarks || {} });
+    } else {
+      st.trash = st.trash.filter(e => e.id !== se.id);
+      st.exams.push({ ...se, createdAt: se.createdAt || Date.now(), updatedAt: Date.now() });
+    }
+    st.seeded[se.id] = seed.version;
+    changed = true;
+  }
+  if (changed) saveRuntime();
+  return st;
+}
+function customExamsHealth() {
+  const now = Date.now();
+  const list = mergeCustomExamsSeed().exams.filter(e => e.status !== 'draft');
+  return { total: list.length,
+    live: list.filter(e => CE.phaseOf(e, now) === 'live').length,
+    upcoming: list.filter(e => CE.phaseOf(e, now) === 'upcoming').length };
+}
+const trackLabel = (t) => t === 'amma' ? 'عام' : t === 'azhar' ? 'أزهر' : 'الكل';
+function examMatchesUser(exam, u) {
+  if (exam.track === 'all') return true;
+  const branch = u ? (u.branch || '') : '';
+  if (!branch) return true; /* unknown branch: show, student chose no track yet */
+  return (exam.track === 'amma' && branch === 'عام') || (exam.track === 'azhar' && branch === 'أزهر');
+}
+function examPublicView(exam, u, now) {
+  const st = customExamsState();
+  const mine = u ? st.attempts.filter(a => a.examId === exam.id && a.userId === u.id) : [];
+  const active = mine.find(a => !a.submittedAt && a.deadlineAt > now);
+  return {
+    id: exam.id, title: exam.title, subject: exam.subject, track: exam.track,
+    trackLabel: trackLabel(exam.track), description: exam.description,
+    phase: CE.phaseOf(exam, now), startsAt: exam.startsAt, endsAt: CE.windowEnd(exam),
+    durationMinutes: exam.durationMinutes, attemptsAllowed: exam.attemptsAllowed,
+    questionCount: exam.questions.length,
+    mcqCount: exam.questions.filter(q => q.type === 'mcq').length,
+    essayCount: exam.questions.filter(q => q.type === 'essay').length,
+    answerTiming: exam.answerTiming,
+    myAttempts: mine.filter(a => a.submittedAt).length,
+    myBestPct: mine.filter(a => a.submittedAt).reduce((m, a) => Math.max(m, a.pct || 0), null),
+    activeAttemptId: active ? active.id : null,
+    serverNow: now,
+  };
+}
+function finalizeAttempt(exam, attempt, now, auto) {
+  if (attempt.submittedAt) return attempt;
+  const g = CE.gradeAttempt(exam, attempt, attempt.answers || {});
+  attempt.submittedAt = now;
+  attempt.autoSubmitted = !!auto;
+  attempt.score = g.score; attempt.maxScore = g.maxScore;
+  attempt.correctCount = g.correctCount; attempt.mcqCount = g.mcqCount;
+  attempt.pct = g.pct;
+  attempt.timeSec = Math.max(0, Math.round((now - attempt.startedAt) / 1000));
+  saveRuntime();
+  return attempt;
+}
+function attemptView(exam, attempt, now) {
+  const visible = CE.answersVisible(exam, attempt, now);
+  const base = { id: attempt.id, examId: exam.id, startedAt: attempt.startedAt,
+    deadlineAt: attempt.deadlineAt, submittedAt: attempt.submittedAt || 0,
+    autoSubmitted: !!attempt.autoSubmitted, serverNow: now,
+    answers: attempt.answers || {} };
+  if (attempt.submittedAt) {
+    base.score = attempt.score; base.maxScore = attempt.maxScore;
+    base.correctCount = attempt.correctCount; base.mcqCount = attempt.mcqCount;
+    base.pct = attempt.pct; base.timeSec = attempt.timeSec;
+    base.answersVisible = visible;
+    if (visible) base.review = CE.gradeAttempt(exam, attempt, attempt.answers || {}).review;
+  }
+  return base;
+}
+function examLeaderboard(exam) {
+  const st = customExamsState();
+  const best = new Map();
+  for (const a of st.attempts) {
+    if (a.examId !== exam.id || !a.submittedAt) continue;
+    const cur = best.get(a.userId);
+    if (!cur || a.pct > cur.pct || (a.pct === cur.pct && a.timeSec < cur.timeSec)) best.set(a.userId, a);
+  }
+  return [...best.values()]
+    .sort((x, y) => (y.pct - x.pct) || (x.timeSec - y.timeSec) || (x.submittedAt - y.submittedAt))
+    .slice(0, 100)
+    .map((a, i) => {
+      const u = runtime.users[a.userId];
+      return { rank: i + 1, name: u ? displayNameOf(u) : 'طالب',
+        photo: u ? publicPhoto(u) : '', pct: a.pct, score: a.score,
+        maxScore: a.maxScore, timeSec: a.timeSec, submittedAt: a.submittedAt };
+    });
+}
+async function notifyCustomExam(exam, kind) {
+  /* kind: published | reminder | started. In-platform always; bot push only
+     when configured + exam allows it. Honest counts, never fake success. */
+  const users = Object.values(runtime.users)
+    .filter(u => !runtime.bans[u.id] && examMatchesUser(exam, u) &&
+      (exam.track === 'all' || u.branch));
+  const when = exam.startsAt
+    ? new Date(exam.startsAt).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo',
+        weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
+    : '';
+  const titles = {
+    published: '📝 امتحان خاص جديد: ' + exam.title,
+    reminder: '⏰ فاضل ساعة على امتحان: ' + exam.title,
+    started: '🚀 الامتحان بدأ: ' + exam.title,
+  };
+  const body = [exam.subject, trackLabel(exam.track),
+    when ? 'المعاد: ' + when + ' بتوقيت القاهرة' : '',
+    'المدة: ' + exam.durationMinutes + ' دقيقة',
+    'الأسئلة: ' + exam.questions.length].filter(Boolean).join(' — ');
+  let created = 0;
+  for (const u of users) {
+    if (createNotification(u, { type: 'custom_exam_' + kind, title: titles[kind], body,
+      link: { view: 'customexams', examId: exam.id },
+      dedupeKey: 'ce:' + exam.id + ':' + kind + ':' + (exam.startsAt || exam.publishedAt || 0) }))
+      created++;
+  }
+  let botSent = 0, botAttempted = 0;
+  if (exam.notifyBot && process.env.BOT_TOKEN) {
+    const text = titles[kind] + '\n' + body;
+    for (let i = 0; i < users.length; i += 20) {
+      const chunk = users.slice(i, i + 20);
+      const results = await Promise.all(chunk.map(u =>
+        sendBotMessage(u, text, 'افتح الامتحان 📝', 'ce_' + exam.id)));
+      for (const r of results) {
+        if (r.sent) { botAttempted++; botSent++; }
+        else if (r.reason === 'telegram-refused' || r.reason === 'telegram-unreachable') botAttempted++;
+      }
+      if (i + 20 < users.length) await new Promise(r => setTimeout(r, 700));
+    }
+  }
+  return { recipients: created, botConnected: !!process.env.BOT_TOKEN,
+    botAttempted, botSent };
+}
+async function customExamsTick() {
+  try {
+    const st = mergeCustomExamsSeed(), now = Date.now();
+    for (const attempt of st.attempts) {
+      if (!attempt.submittedAt && attempt.deadlineAt <= now) {
+        const exam = st.exams.find(e => e.id === attempt.examId) ||
+          st.trash.find(e => e.id === attempt.examId);
+        if (exam) finalizeAttempt(exam, attempt, attempt.deadlineAt, true);
+      }
+    }
+    for (const exam of st.exams) {
+      if (exam.status === 'draft' || exam.status === 'closed') continue;
+      exam.notifyMarks = exam.notifyMarks || {};
+      const key = String(exam.startsAt || exam.publishedAt || 0);
+      if (exam.notifyOnPublish && !exam.notifyMarks['published:' + key] &&
+          CE.phaseOf(exam, now) !== 'finished') {
+        exam.notifyMarks['published:' + key] = now; saveRuntime();
+        await notifyCustomExam(exam, 'published');
+      }
+      if (exam.notifyReminder && exam.startsAt && now >= exam.startsAt - 3600000 &&
+          now < exam.startsAt && !exam.notifyMarks['reminder:' + key]) {
+        exam.notifyMarks['reminder:' + key] = now; saveRuntime();
+        await notifyCustomExam(exam, 'reminder');
+      }
+      if (exam.notifyReminder && exam.startsAt && now >= exam.startsAt &&
+          now < exam.startsAt + 3600000 && !exam.notifyMarks['started:' + key] &&
+          CE.phaseOf(exam, now) === 'live') {
+        exam.notifyMarks['started:' + key] = now; saveRuntime();
+        await notifyCustomExam(exam, 'started');
+      }
+    }
+  } catch {}
+}
+const customExamsTimer = setInterval(customExamsTick, 30000);
+if (customExamsTimer.unref) customExamsTimer.unref();
+setTimeout(() => customExamsTick().catch(() => {}), 5000).unref?.();
+
+async function customExamsApi(req, res, url) {
+  const pathName = url.pathname;
+  const isStudent = pathName.startsWith('/api/custom-exams');
+  const isAdmin = pathName.startsWith('/api/admin/custom-exams');
+  if (!isStudent && !isAdmin) return false;
+  const st = mergeCustomExamsSeed();
+  const now = Date.now();
+  const meUser = sessionUser(req);
+  const needUser = () => {
+    if (!meUser || runtime.bans[meUser.id]) {
+      json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان تدخل الامتحان ويتحفظ على حسابك' });
+      return null;
+    }
+    return meUser;
+  };
+
+  if (isAdmin) {
+    const actor = panelActor(req);
+    if (!actor) return json(res, 401, { error: 'لوحة المطور مقفولة — ادخل بالـ PIN أو بحساب أدمن' }), true;
+    if (!panelCan(actor, 'exams'))
+      return json(res, 403, { error: 'مفيش صلاحية امتحاناتي الخاصة لحسابك' }), true;
+    const adminExamView = (e) => ({ ...e, phase: CE.phaseOf(e, now),
+      attempts: st.attempts.filter(a => a.examId === e.id && a.submittedAt).length,
+      activeAttempts: st.attempts.filter(a => a.examId === e.id && !a.submittedAt).length });
+    if (req.method === 'GET' && pathName === '/api/admin/custom-exams') {
+      return json(res, 200, { exams: st.exams.map(adminExamView),
+        trash: st.trash.map(adminExamView), botConnected: !!process.env.BOT_TOKEN,
+        seedVersion: customExamsSeed().version }), true;
+    }
+    if (req.method === 'GET' && pathName === '/api/admin/custom-exams/export.json') {
+      const exam = st.exams.find(e => e.id === url.searchParams.get('examId'));
+      if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      const attempts = st.attempts.filter(a => a.examId === exam.id).map(a => {
+        const u = runtime.users[a.userId];
+        return { ...a, studentName: u ? displayNameOf(u) : '', username: u ? (u.username || '') : '',
+          review: a.submittedAt ? CE.gradeAttempt(exam, a, a.answers || {}).review : undefined };
+      });
+      return send(res, 200, JSON.stringify({ exam, attempts }, null, 2),
+        'application/json; charset=utf-8',
+        { 'Content-Disposition': 'attachment; filename="qbank-custom-exam-' + exam.id + '.json"' }), true;
+    }
+    if (req.method === 'GET' && pathName === '/api/admin/custom-exams/export.csv') {
+      const exam = st.exams.find(e => e.id === url.searchParams.get('examId'));
+      if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      const rows = [['exam', 'student', 'username', 'userId', 'attempt', 'startedAt', 'submittedAt',
+        'score', 'maxScore', 'pct', 'correct', 'mcq', 'timeSec', 'essayAnswers']];
+      const byUser = {};
+      for (const a of st.attempts.filter(x => x.examId === exam.id && x.submittedAt)
+          .sort((x, y) => x.startedAt - y.startedAt)) {
+        byUser[a.userId] = (byUser[a.userId] || 0) + 1;
+        const u = runtime.users[a.userId];
+        const essays = exam.questions.filter(q => q.type === 'essay')
+          .map(q => q.text + ' => ' + String((a.answers || {})[q.id] || '')).join(' || ');
+        rows.push([exam.title, u ? displayNameOf(u) : '', u ? (u.username || '') : '', a.userId,
+          byUser[a.userId], new Date(a.startedAt).toISOString(),
+          new Date(a.submittedAt).toISOString(), a.score, a.maxScore, a.pct,
+          a.correctCount, a.mcqCount, a.timeSec, essays]);
+      }
+      return send(res, 200, '﻿' + rows.map(r => r.map(CE.csvEscape).join(',')).join('\n'),
+        'text/csv; charset=utf-8',
+        { 'Content-Disposition': 'attachment; filename="qbank-custom-exam-' + exam.id + '.csv"' }), true;
+    }
+    if (req.method === 'GET' && pathName === '/api/admin/custom-exams/attempts') {
+      const exam = st.exams.find(e => e.id === url.searchParams.get('examId')) ||
+        st.trash.find(e => e.id === url.searchParams.get('examId'));
+      if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      const attempts = st.attempts.filter(a => a.examId === exam.id)
+        .sort((a, b) => b.startedAt - a.startedAt).slice(0, 500).map(a => {
+          const u = runtime.users[a.userId];
+          return { id: a.id, userId: a.userId, name: u ? displayNameOf(u) : 'طالب',
+            username: u ? (u.username || '') : '', startedAt: a.startedAt,
+            submittedAt: a.submittedAt || 0, score: a.score, maxScore: a.maxScore,
+            pct: a.pct, timeSec: a.timeSec, autoSubmitted: !!a.autoSubmitted,
+            review: a.submittedAt ? CE.gradeAttempt(exam, a, a.answers || {}).review : null };
+        });
+      return json(res, 200, { exam: adminExamView(exam), attempts }), true;
+    }
+    if (req.method !== 'POST') return json(res, 404, { error: 'غير موجود' }), true;
+    const body = await readBody(req, 8 * 1024 * 1024);
+    if (!body) return json(res, 400, { error: 'الطلب كبير أو مش سليم (حد الصور 6MB للامتحان)' }), true;
+    const action = String(body.action || '');
+    const findExam = () => st.exams.find(e => e.id === String(body.id || ''));
+    const done = (obj) => { saveRuntime(); return json(res, 200, obj), true; };
+
+    if (action === 'import-preview' || action === 'import') {
+      const parsed = CE.parseImport(body.text);
+      if (parsed.errors && parsed.errors.length && !(parsed.questions || []).length)
+        return json(res, 400, { error: parsed.errors.join(' — '), errors: parsed.errors }), true;
+      const base = { ...(parsed.exam || {}), ...(body.exam || {}),
+        questions: parsed.questions || [] };
+      const { exam, errors } = CE.normalizeExam(base, { allowEmpty: true });
+      const allErrors = [...(parsed.errors || []), ...errors];
+      if (action === 'import-preview')
+        return json(res, 200, { preview: { ...exam, questionCount: exam.questions.length },
+          errors: allErrors }), true;
+      if (allErrors.length)
+        return json(res, 400, { error: allErrors.join(' — '), errors: allErrors }), true;
+      exam.id = exam.id && !st.exams.some(e => e.id === exam.id) ? exam.id
+        : 'ce-' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+      exam.createdAt = now; exam.updatedAt = now;
+      if (exam.status !== 'draft' && !exam.publishedAt) exam.publishedAt = now;
+      st.exams.push(exam);
+      panelAudit(actor, 'custom-exam-import', exam.id + ' ' + exam.title);
+      let notify = null;
+      if (body.notifyNow && exam.status !== 'draft') notify = await notifyCustomExam(exam, 'published');
+      return done({ exam: adminExamView(exam), notify });
+    }
+    if (action === 'create' || action === 'update') {
+      const existing = action === 'update' ? findExam() : null;
+      if (action === 'update' && !existing)
+        return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      const { exam, errors } = CE.normalizeExam({ ...(body.exam || {}),
+        id: existing ? existing.id : (body.exam && body.exam.id) }, { allowEmpty: true });
+      if (errors.length) return json(res, 400, { error: errors.join(' — '), errors }), true;
+      exam.createdAt = existing ? existing.createdAt : now;
+      exam.updatedAt = now;
+      exam.source = existing ? existing.source : 'panel';
+      exam.seedVersion = existing ? existing.seedVersion : 0;
+      exam.localEditedAt = existing && existing.source === 'seed' ? now : (existing ? existing.localEditedAt : 0);
+      exam.notifyMarks = existing ? (existing.notifyMarks || {}) : {};
+      exam.publishedAt = exam.status === 'draft' ? (existing ? existing.publishedAt : 0)
+        : ((existing && existing.publishedAt) || now);
+      exam.closedAt = exam.status === 'closed' ? now : 0;
+      if (existing) Object.assign(existing, exam);
+      else {
+        exam.id = exam.id && !st.exams.some(e => e.id === exam.id) &&
+          !st.trash.some(e => e.id === exam.id) ? exam.id
+          : 'ce-' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+        st.exams.push(exam);
+      }
+      const saved = existing || exam;
+      panelAudit(actor, 'custom-exam-' + action, saved.id + ' ' + saved.title);
+      let notify = null;
+      if (body.notifyNow && saved.status !== 'draft') {
+        saved.notifyMarks['published:' + (saved.startsAt || saved.publishedAt || 0)] = now;
+        notify = await notifyCustomExam(saved, 'published');
+      }
+      return done({ exam: adminExamView(saved), notify });
+    }
+    if (action === 'duplicate') {
+      const src = findExam();
+      if (!src) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      const copy = JSON.parse(JSON.stringify(src));
+      copy.id = 'ce-' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+      copy.title = (src.title + ' — نسخة').slice(0, 160);
+      copy.status = 'draft'; copy.source = 'panel'; copy.seedVersion = 0;
+      copy.localEditedAt = 0; copy.notifyMarks = {}; copy.publishedAt = 0; copy.closedAt = 0;
+      copy.createdAt = now; copy.updatedAt = now;
+      st.exams.push(copy);
+      panelAudit(actor, 'custom-exam-duplicate', src.id + ' -> ' + copy.id);
+      return done({ exam: adminExamView(copy) });
+    }
+    if (action === 'delete') {
+      const exam = findExam();
+      if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      if (body.confirm !== true) return json(res, 400, { error: 'أكد الحذف الأول' }), true;
+      st.exams = st.exams.filter(e => e.id !== exam.id);
+      exam.deletedAt = now;
+      st.trash.push(exam);
+      if (exam.source === 'seed') st.tombstones[exam.id] = customExamsSeed().version;
+      panelAudit(actor, 'custom-exam-delete', exam.id + ' ' + exam.title);
+      return done({ ok: true });
+    }
+    if (action === 'restore') {
+      const exam = st.trash.find(e => e.id === String(body.id || ''));
+      if (!exam) return json(res, 404, { error: 'الامتحان مش في السلة' }), true;
+      st.trash = st.trash.filter(e => e.id !== exam.id);
+      delete exam.deletedAt;
+      exam.status = 'draft'; exam.updatedAt = now;
+      st.exams.push(exam);
+      panelAudit(actor, 'custom-exam-restore', exam.id + ' ' + exam.title);
+      return done({ exam: adminExamView(exam) });
+    }
+    if (action === 'purge') {
+      const exam = st.trash.find(e => e.id === String(body.id || ''));
+      if (!exam) return json(res, 404, { error: 'الامتحان مش في السلة' }), true;
+      if (body.confirm !== true) return json(res, 400, { error: 'أكد الحذف النهائي الأول' }), true;
+      st.trash = st.trash.filter(e => e.id !== exam.id);
+      if (exam.source === 'seed') st.tombstones[exam.id] = customExamsSeed().version;
+      panelAudit(actor, 'custom-exam-purge', exam.id + ' ' + exam.title);
+      return done({ ok: true });
+    }
+    if (action === 'status') {
+      const exam = findExam();
+      if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      if (!CE.STATUSES.includes(body.status))
+        return json(res, 400, { error: 'حالة مش معروفة' }), true;
+      const { errors } = CE.normalizeExam({ ...exam, status: body.status });
+      if (errors.length) return json(res, 400, { error: errors.join(' — '), errors }), true;
+      exam.status = body.status; exam.updatedAt = now;
+      if (body.status !== 'draft' && !exam.publishedAt) exam.publishedAt = now;
+      exam.closedAt = body.status === 'closed' ? now : 0;
+      if (exam.source === 'seed') exam.localEditedAt = now;
+      panelAudit(actor, 'custom-exam-status', exam.id + ' ' + body.status);
+      let notify = null;
+      if (body.notifyNow && body.status !== 'draft') {
+        exam.notifyMarks = exam.notifyMarks || {};
+        exam.notifyMarks['published:' + (exam.startsAt || exam.publishedAt || 0)] = now;
+        notify = await notifyCustomExam(exam, 'published');
+      }
+      return done({ exam: adminExamView(exam), notify });
+    }
+    if (action === 'notify') {
+      const exam = findExam();
+      if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      if (exam.status === 'draft')
+        return json(res, 400, { error: 'الامتحان لسه مسودة — انشره أو جدوله الأول' }), true;
+      const notify = await notifyCustomExam(exam, 'published');
+      panelAudit(actor, 'custom-exam-notify', exam.id + ' recipients=' + notify.recipients);
+      return done({ notify });
+    }
+    return json(res, 400, { error: 'إجراء غير معروف' }), true;
+  }
+
+  /* ---- student ---- */
+  if (req.method === 'GET' && pathName === '/api/custom-exams') {
+    const list = st.exams.filter(e => e.status !== 'draft' && examMatchesUser(e, meUser))
+      .map(e => examPublicView(e, meUser, now))
+      .sort((a, b) => {
+        const order = { live: 0, upcoming: 1, finished: 2 };
+        return (order[a.phase] - order[b.phase]) ||
+          ((a.startsAt || 0) - (b.startsAt || 0));
+      });
+    return json(res, 200, { exams: list, serverNow: now,
+      branch: meUser ? (meUser.branch || '') : '' }), true;
+  }
+  const detailMatch = pathName.match(/^\/api\/custom-exams\/([A-Za-z0-9_-]{3,64})$/);
+  if (req.method === 'GET' && detailMatch) {
+    const exam = st.exams.find(e => e.id === detailMatch[1] && e.status !== 'draft');
+    if (!exam || !examMatchesUser(exam, meUser))
+      return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+    const mine = meUser ? st.attempts.filter(a => a.examId === exam.id && a.userId === meUser.id)
+      .sort((a, b) => b.startedAt - a.startedAt) : [];
+    for (const a of mine)
+      if (!a.submittedAt && a.deadlineAt <= now) finalizeAttempt(exam, a, a.deadlineAt, true);
+    return json(res, 200, { exam: examPublicView(exam, meUser, now),
+      leaderboard: examLeaderboard(exam),
+      myAttempts: mine.map(a => attemptView(exam, a, now)) }), true;
+  }
+  const startMatch = pathName.match(/^\/api\/custom-exams\/([A-Za-z0-9_-]{3,64})\/start$/);
+  if (req.method === 'POST' && startMatch) {
+    const u = needUser(); if (!u) return true;
+    const exam = st.exams.find(e => e.id === startMatch[1] && e.status !== 'draft');
+    if (!exam || !examMatchesUser(exam, u))
+      return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+    const phase = CE.phaseOf(exam, now);
+    if (phase === 'upcoming')
+      return json(res, 403, { error: 'الامتحان لسه ما بدأش', startsAt: exam.startsAt, serverNow: now }), true;
+    if (phase !== 'live')
+      return json(res, 403, { error: 'الامتحان ده قفل خلاص' }), true;
+    if (!exam.questions.length)
+      return json(res, 400, { error: 'الامتحان لسه من غير أسئلة' }), true;
+    const mine = st.attempts.filter(a => a.examId === exam.id && a.userId === u.id);
+    for (const a of mine)
+      if (!a.submittedAt && a.deadlineAt <= now) finalizeAttempt(exam, a, a.deadlineAt, true);
+    const active = mine.find(a => !a.submittedAt && a.deadlineAt > now);
+    if (active)
+      return json(res, 200, { exam: examPublicView(exam, u, now),
+        attempt: attemptView(exam, active, now),
+        questions: CE.studentQuestions(exam, active), resumed: true }), true;
+    if (mine.filter(a => a.submittedAt).length >= exam.attemptsAllowed)
+      return json(res, 403, { error: 'خلصت محاولاتك في الامتحان ده (' + exam.attemptsAllowed + ')' }), true;
+    const id = 'cea-' + Date.now().toString(36) + crypto.randomBytes(6).toString('base64url');
+    const order = CE.attemptOrder(exam, id);
+    const windowEnd = CE.windowEnd(exam);
+    const deadlineAt = Math.min(now + exam.durationMinutes * 60000,
+      windowEnd && windowEnd > now ? windowEnd : Infinity);
+    const attempt = { id, examId: exam.id, userId: u.id, startedAt: now,
+      deadlineAt, submittedAt: 0, answers: {}, ...order };
+    st.attempts.push(attempt);
+    saveRuntime();
+    return json(res, 200, { exam: examPublicView(exam, u, now),
+      attempt: attemptView(exam, attempt, now),
+      questions: CE.studentQuestions(exam, attempt), resumed: false }), true;
+  }
+  const attemptMatch = pathName.match(/^\/api\/custom-exams\/attempt\/([A-Za-z0-9_-]{3,80})\/(autosave|submit|review)$/);
+  if (attemptMatch && (req.method === 'POST' || req.method === 'GET')) {
+    const u = needUser(); if (!u) return true;
+    const attempt = st.attempts.find(a => a.id === attemptMatch[1] && a.userId === u.id);
+    if (!attempt) return json(res, 404, { error: 'المحاولة مش موجودة' }), true;
+    const exam = st.exams.find(e => e.id === attempt.examId) ||
+      st.trash.find(e => e.id === attempt.examId);
+    if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+    if (!attempt.submittedAt && attempt.deadlineAt <= now)
+      finalizeAttempt(exam, attempt, attempt.deadlineAt, true);
+    if (attemptMatch[2] === 'review') {
+      if (!attempt.submittedAt)
+        return json(res, 403, { error: 'لسه ما سلمتش الامتحان' }), true;
+      return json(res, 200, { exam: examPublicView(exam, u, now),
+        attempt: attemptView(exam, attempt, now),
+        leaderboard: examLeaderboard(exam) }), true;
+    }
+    if (attempt.submittedAt)
+      return json(res, 200, { attempt: attemptView(exam, attempt, now),
+        leaderboard: examLeaderboard(exam), alreadySubmitted: true }), true;
+    const body = await readBody(req, 512 * 1024);
+    if (!body) return json(res, 400, { error: 'الطلب مش سليم' }), true;
+    const incoming = body.answers && typeof body.answers === 'object' ? body.answers : {};
+    const clean = {};
+    for (const q of exam.questions) {
+      if (!(q.id in incoming)) continue;
+      clean[q.id] = q.type === 'essay'
+        ? String(incoming[q.id] || '').slice(0, 8000)
+        : (Number.isInteger(incoming[q.id]) ? incoming[q.id] : -1);
+    }
+    attempt.answers = { ...(attempt.answers || {}), ...clean };
+    attempt.updatedAt = now;
+    if (attemptMatch[2] === 'submit') finalizeAttempt(exam, attempt, now, false);
+    saveRuntime();
+    return json(res, 200, { attempt: attemptView(exam, attempt, now),
+      leaderboard: attempt.submittedAt ? examLeaderboard(exam) : undefined }), true;
+  }
+  return json(res, 404, { error: 'غير موجود' }), true;
+}
+
 async function quranApi(req, res, url) {
   const pathName = url.pathname;
   const isMem = pathName.startsWith('/api/quran-mem/');
@@ -2789,6 +3324,7 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/profile' &&
       rateLimited(req, res, 'profile-save', 20)) return;
 
+  if (await customExamsApi(req, res, url)) return;
   if (await quranApi(req, res, url)) return;
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return json(res, 200, { ok: true, bankTotal: bankTotalEffective(),
@@ -2802,6 +3338,7 @@ async function api(req, res, url) {
       sectionAccess: sectionAccessForUser(sessionUser(req), req),
       botNotify: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION,
       religionQuestions: religionState().questions.length,
+      customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText() });
   }
   if (req.method === 'GET' && url.pathname === '/api/section-access') {
