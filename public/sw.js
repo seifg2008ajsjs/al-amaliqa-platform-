@@ -3,7 +3,7 @@
    Caches ONLY the app shell/static assets. API responses (questions,
    answers, exams, profiles) are never cached, so protection and data
    freshness are unchanged outside Telegram. */
-const CACHE = 'qbank-shell-20261214-apkdl1';
+const CACHE = 'qbank-shell-20261214-security1';
 const SHELL = [
   '/',
   '/index.html',

@@ -75,8 +75,20 @@ async function api(path, opts) {
   const tok = store.get('sessionToken', '');
   if (tok) opts.headers = Object.assign({ 'x-qbank-session': tok }, opts.headers || {});
   opts.headers = Object.assign({ 'x-qbank-device': deviceId }, opts.headers || {});
-  const r = await fetch(path, opts);
+  let r = await fetch(path, opts);
   let data = null; try { data = await r.json(); } catch {}
+  /* content endpoints require a signed session: refresh it once and retry
+     (covers first load race / session invalidated by a redeploy) */
+  if (r.status === 401 && window.__sessionTick &&
+      /^\/api\/(questions|models|past-exams|summaries|religion|duel)/.test(path)) {
+    try { await window.__sessionTick(false); } catch {}
+    const tok2 = store.get('sessionToken', '');
+    if (tok2) {
+      opts.headers = Object.assign({}, opts.headers || {}, { 'x-qbank-session': tok2 });
+      r = await fetch(path, opts);
+      data = null; try { data = await r.json(); } catch {}
+    }
+  }
   if (!r.ok) throw Object.assign(new Error((data && data.error) || 'حصلت مشكلة، حاول تاني'), { status: r.status, data });
   return data;
 }

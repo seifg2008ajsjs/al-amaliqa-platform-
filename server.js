@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214aj-apk-download';
+const VERSION = 'qbank-altare-20261214ak-security';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -1054,8 +1054,50 @@ const cleanName = (v) => String(v || 'طالب').slice(0, 60).trim() || 'طال�
 const rateBuckets = new Map();
 const adminFails = new Map();
 function clientIp(req) {
-  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return xff || req.socket.remoteAddress || 'unknown';
+  /* Last XFF hop is appended by the hosting proxy; earlier entries are
+     client-supplied and spoofable, so never key rate limits on them. */
+  const hops = String(req.headers['x-forwarded-for'] || '').split(',')
+    .map(x => x.trim()).filter(x => net.isIP(x));
+  return hops[hops.length - 1] || req.socket.remoteAddress || 'unknown';
+}
+/* ---- content protection: signed session + per-student pull quota ----
+   Question/model/past/religion payloads carry answers+explanations for
+   instant review, so they are never served anonymously in production
+   (BOT_TOKEN set): a Telegram-verified or app-login session (or the
+   owner PIN) is required, banned accounts are refused, and each
+   student has an hourly/daily pull budget so one account cannot drain
+   the bank. Dev without BOT_TOKEN stays open for local tests. */
+const CONTENT_PULL_HOUR = 400, CONTENT_PULL_DAY = 2500;
+function contentActor(req) {
+  if (!process.env.BOT_TOKEN) return { dev: true, id: 'dev' };
+  if (isAdminRequest(req)) return { owner: true, id: 'owner' };
+  const u = sessionUser(req);
+  if (!u || runtime.bans[u.id]) return null;
+  return u;
+}
+function requireContent(req, res) {
+  const actor = contentActor(req);
+  if (!actor) json(res, 401, { error: 'افتح المنصة من بوت تيليجرام أو سجل دخولك في التطبيق الأول' });
+  return actor;
+}
+function contentPullAllowed(req, res, actor, count) {
+  if (!actor || actor.dev || actor.owner || !count) return true;
+  if (!runtime.contentPulls || typeof runtime.contentPulls !== 'object')
+    runtime.contentPulls = {};
+  const now = Date.now(), day = cairoDay();
+  let rec = runtime.contentPulls[actor.id];
+  if (!rec || typeof rec !== 'object') rec = runtime.contentPulls[actor.id] = {};
+  if (!rec.hourStart || now - rec.hourStart >= 3600000) { rec.hourStart = now; rec.hourCount = 0; }
+  if (rec.day !== day) { rec.day = day; rec.dayCount = 0; }
+  if ((rec.hourCount || 0) + count > CONTENT_PULL_HOUR ||
+      (rec.dayCount || 0) + count > CONTENT_PULL_DAY) {
+    json(res, 429, { error: 'وصلت لحد الأسئلة المسموح في الفترة دي، استنى شوية وكمل مذاكرة' });
+    return false;
+  }
+  rec.hourCount = (rec.hourCount || 0) + count;
+  rec.dayCount = (rec.dayCount || 0) + count;
+  saveRuntime();
+  return true;
 }
 /* returns true when the request was blocked (429 already sent) */
 function rateLimited(req, res, bucket, limit, keyOverride) {
@@ -1116,6 +1158,8 @@ function verifyInitData(initData) {
     if (a.length!==b.length || !crypto.timingSafeEqual(a,b)) return null;
     const user = JSON.parse(params.get('user') || '{}');
     const authDate = parseInt(params.get('auth_date') || '0', 10) || 0;
+    const ageSec = Date.now() / 1000 - authDate;
+    if (!authDate || ageSec < -300 || ageSec > 24 * 3600) return null;
     return { id: String(user.id||''), username: user.username||'',
       name: [user.first_name,user.last_name].filter(Boolean).join(' ') || user.username || '',
       photo: /^https:\/\/t\.me\//.test(String(user.photo_url || '')) ? String(user.photo_url) : '',
@@ -1448,6 +1492,7 @@ function isAdminRequest(req) {
     adminFails.set(ip, rec);
     return false;
   }
+  adminFails.delete(ip);
   if (process.env.ADMIN_TELEGRAM_ID) {
     const claimed = String(req.headers['x-admin-tg'] || '');
     const vUser = verifyInitData(String(req.headers['x-admin-init'] || ''));
@@ -3258,6 +3303,7 @@ async function quranApi(req, res, url) {
       mistakes: meUser ? Object.keys(ensureQuranUser(meUser) && meUser.religion.mistakes).length : 0 }), true;
   }
   if (req.method === 'POST' && pathName === '/api/religion/quiz') {
+    if (process.env.BOT_TOKEN && !needUser()) return true;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
     let pool = religionState().questions.slice();
     if (body.system && body.system !== 'الكل')
@@ -3284,6 +3330,7 @@ async function quranApi(req, res, url) {
         difficulty: q.difficulty, source: q.source || '', sourceType: q.sourceType || 'practice', question: q.question, options: q.options })) }), true;
   }
   if (req.method === 'POST' && pathName === '/api/religion/submit') {
+    if (process.env.BOT_TOKEN && !needUser()) return true;
     const body = await readBody(req, 262144); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
     const answers = (Array.isArray(body.answers) ? body.answers : []).slice(0, 50);
     const byId = new Map(religionState().questions.map(q => [q.id, q]));
@@ -3524,12 +3571,15 @@ async function api(req, res, url) {
     return json(res, 200, { total: bankTotalEffective(), groups: GROUPS, subjects });
   }
   if (req.method === 'GET' && url.pathname === '/api/questions') {
+    const actorQ = requireContent(req, res); if (!actorQ) return;
+    if (actorQ.id && rateLimited(req, res, 'questions-student', 30, actorQ.id)) return;
     const code = safeCode(q.get('subject'));
     if (!code || !SUBJECTS[code]) return json(res, 400, { error: 'مادة غير معروفة' });
     const count = clampInt(q.get('count'), 10, 1, 50); /* capped: bulk bank scraping costs more */
     const diff = ['easy', 'med', 'hard'].includes(q.get('difficulty')) ? q.get('difficulty') : null;
     const p = q.get('path') && /^[\w.]{1,16}$/.test(q.get('path')) ? q.get('path') : null;
     const items = pickQuestions(code, { path: p, difficulty: diff, count }).map(fullQ);
+    if (!contentPullAllowed(req, res, actorQ, items.length)) return;
     return json(res, 200, { subject: code, count: items.length, questions: items });
   }
   if (req.method === 'GET' && url.pathname === '/api/books') {
@@ -3556,10 +3606,8 @@ async function api(req, res, url) {
       file_name: bookFileName(b),
       proxy_url: '/api/books/' + encodeURIComponent(String(b.i)) + '/download',
       telegram_url: telegramOk && panelState().library.telegramEnabled ? 'https://t.me/QuestionBank_1bot?start=book_' + b.i : null,
-      /* u is a relative /download/<token> path in the source catalog;
-         absolutise server-side only (source host never shown in the UI text) */
-      download_url: b.u ? (/^https?:\/\//.test(b.u) ? b.u
-        : 'https://megalibrarybooks.apps.bot-hosting.cloud' + (b.u.startsWith('/') ? b.u : '/' + b.u)) : null };
+      /* upstream URL/token never leaves the server; proxy_url only */
+      download_url: null };
     });
     return json(res, 200, { total, page, pages, items, index: idx });
   }
@@ -3567,6 +3615,7 @@ async function api(req, res, url) {
       parts[2] && parts[3] === 'download' && !parts[4])
     return downloadBook(req, res, decodeURIComponent(parts[2]));
   if (req.method === 'GET' && url.pathname === '/api/models') {
+    if (!requireContent(req, res)) return;
     return json(res, 200, { models: models().models.map(m => ({ id: m.id, title: m.title,
       subject: m.subject, subjectName: m.subjectName, branch: m.branch, modelNo: m.modelNo,
       durationMinutes: m.durationMinutes, count: m.questions.length,
@@ -3574,11 +3623,13 @@ async function api(req, res, url) {
       note: m.note })) });
   }
   if (req.method === 'GET' && url.pathname === '/api/models/lessons') {
+    if (!requireContent(req, res)) return;
     const subject = safeCode(q.get('subject'));
     if (!subject) return json(res, 400, { error: 'مادة غير معروفة' });
     return json(res, 200, modelLessonIndex(subject));
   }
   if (req.method === 'GET' && url.pathname === '/api/models/by-lesson') {
+    const actorM = requireContent(req, res); if (!actorM) return;
     const subject = safeCode(q.get('subject'));
     if (!subject) return json(res, 400, { error: 'مادة غير معروفة' });
     const chapter = q.get('chapter') || null;
@@ -3586,9 +3637,11 @@ async function api(req, res, url) {
     const unclassified = q.get('unclassified') === '1';
     const chapterOnly = q.get('chapter_only') === '1';
     const items = modelQuestionsByLesson(subject, { chapter, lessonPath, unclassified, chapterOnly });
+    if (!contentPullAllowed(req, res, actorM, items.length)) return;
     return json(res, 200, { subject, count: items.length, questions: items });
   }
   if (req.method === 'GET' && parts[1] === 'models' && parts[2]) {
+    const actorMD = requireContent(req, res); if (!actorMD) return;
     const m = models().models.find(x => x.id === decodeURIComponent(parts[2]));
     if (!m) return json(res, 404, { error: 'النموذج غير موجود' });
     if (m.locked) return json(res, 200, { id: m.id, title: m.title, subject: m.subject,
@@ -3596,6 +3649,7 @@ async function api(req, res, url) {
       questions: [], passages: [], essays: [] });
     const figPrefix = { phys: '', math_pure: 'mathpure-', math_applied: 'mathapplied-',
       bio: 'bio-', geo: 'geo-', stat_lit: 'stat-', hist: 'hist-', chem: 'chem-' }[m.subject];
+    if (!contentPullAllowed(req, res, actorMD, m.questions.length + (m.essays || []).length)) return;
     if (figPrefix !== undefined) {
       const figs = readJSON(path.join(DATA, 'model-figs-' + figPrefix + m.modelNo + '.json')) || {};
       const fill = (q) => q.figure && q.figure.startsWith('fig:')
@@ -3606,6 +3660,7 @@ async function api(req, res, url) {
     return json(res, 200, m);
   }
   if (req.method === 'GET' && url.pathname === '/api/summaries') {
+    if (!requireContent(req, res)) return;
     if (!panelState().summaries.enabled && !panelActor(req))
       return json(res, 403, { error: 'الملخصات مقفولة من الإدارة حالياً' });
     const idx = summariesIndex(), hidden = panelState().summaries.hiddenSubjects;
@@ -3615,6 +3670,7 @@ async function api(req, res, url) {
     return json(res, 200, { ...idx, groups });
   }
   if (req.method === 'GET' && parts[1] === 'summaries' && parts[2]) {
+    if (!requireContent(req, res)) return;
     const code = safeCode(decodeURIComponent(parts[2]));
     if (!code) return json(res, 400, { error: 'مادة غير معروفة' });
     if ((!panelState().summaries.enabled ||
@@ -3634,6 +3690,7 @@ async function api(req, res, url) {
   }
   /* past-year exams: same structure as models; honest empty until data lands */
   if (req.method === 'GET' && url.pathname === '/api/past-exams') {
+    if (!requireContent(req, res)) return;
     return json(res, 200, { exams: pastExams().exams.map(m => ({ id: m.id, title: m.title,
       subject: m.subject, subjectName: m.subjectName, branch: m.branch, modelNo: m.modelNo,
       year: m.year, round: m.round, durationMinutes: m.durationMinutes,
@@ -3641,24 +3698,29 @@ async function api(req, res, url) {
       locked: !!m.locked, lockNote: m.lockNote, note: m.note })) });
   }
   if (req.method === 'GET' && url.pathname === '/api/past-exams/lessons') {
+    if (!requireContent(req, res)) return;
     const subject = safeCode(q.get('subject'));
     if (!subject) return json(res, 400, { error: 'مادة غير معروفة' });
     return json(res, 200, modelLessonIndex(subject, pastExams().exams));
   }
   if (req.method === 'GET' && url.pathname === '/api/past-exams/by-lesson') {
+    const actorP = requireContent(req, res); if (!actorP) return;
     const subject = safeCode(q.get('subject'));
     if (!subject) return json(res, 400, { error: 'مادة غير معروفة' });
     const items = modelQuestionsByLesson(subject, { chapter: q.get('chapter') || null,
       lessonPath: q.get('path') || null, unclassified: q.get('unclassified') === '1',
       chapterOnly: q.get('chapter_only') === '1' }, pastExams().exams, fillPastFigs);
+    if (!contentPullAllowed(req, res, actorP, items.length)) return;
     return json(res, 200, { subject, count: items.length, questions: items });
   }
   if (req.method === 'GET' && parts[1] === 'past-exams' && parts[2]) {
+    const actorPD = requireContent(req, res); if (!actorPD) return;
     const m = pastExams().exams.find(x => x.id === decodeURIComponent(parts[2]));
     if (!m) return json(res, 404, { error: 'الامتحان غير موجود' });
     if (m.locked) return json(res, 200, { id: m.id, title: m.title, subject: m.subject,
       year: m.year, round: m.round, locked: true, lockNote: m.lockNote,
       count: m.questions.length, questions: [], passages: [], essays: [] });
+    if (!contentPullAllowed(req, res, actorPD, m.questions.length + (m.essays || []).length)) return;
     return json(res, 200, fillPastFigs(m));
   }
   /* adhkar cards (lazy WebP; morning/evening) */
@@ -3730,6 +3792,7 @@ async function api(req, res, url) {
 
   /* duel */
   if (req.method === 'POST' && url.pathname === '/api/duel/create') {
+    if (!requireContent(req, res)) return;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const code2 = safeCode(body.subject);
     if (!code2 || !SUBJECTS[code2]) return json(res, 400, { error: 'مادة غير معروفة' });
@@ -3753,6 +3816,7 @@ async function api(req, res, url) {
     return json(res, 200, { code, duel: duelView(runtime.duels[code]) });
   }
   if (req.method === 'POST' && url.pathname === '/api/duel/join') {
+    if (!requireContent(req, res)) return;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const d = runtime.duels[String(body.code || '').trim().toUpperCase()];
     if (!d) return json(res, 404, { error: 'الغرفة غير موجودة — تأكد من الكود' });
@@ -3874,12 +3938,20 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/session') {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const verifiedUser = verifyInitData(body.initData);
-    const freshAuth = verifiedUser && (!verifiedUser.authDate ||
-      Date.now() / 1000 - verifiedUser.authDate < 24 * 3600);
-    const id = (verifiedUser && verifiedUser.id) || String(body.tg_id || body.anon_id || '').slice(0,64);
+    const freshAuth = !!verifiedUser;
+    const sessUser = sessionUser(req);
+    /* Production identity is verified initData or an existing signed
+       session only; a claimed tg_id in the body is never trusted
+       (anon-* local ids keep presence working for guests). */
+    const claimedAnon = /^anon-[A-Za-z0-9_-]{4,40}$/.test(String(body.anon_id || ''))
+      ? String(body.anon_id) : '';
+    const id = (verifiedUser && verifiedUser.id) || (sessUser && sessUser.id) ||
+      (process.env.BOT_TOKEN ? claimedAnon
+        : String(body.tg_id || body.anon_id || '').slice(0,64));
     if (!id) return json(res, 200, { ok:true, online: onlineCount(), verified:false });
-    const u = touchUser(id, (verifiedUser&&verifiedUser.name)||body.name,
-      (verifiedUser&&verifiedUser.username)||body.username, !!verifiedUser,
+    const u = touchUser(id, (verifiedUser&&verifiedUser.name)||(sessUser&&sessUser.name)||body.name,
+      (verifiedUser&&verifiedUser.username)||(sessUser&&sessUser.username)||
+        (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
     if (!body.heartbeat) {
       u.logins = (u.logins||0)+1;
@@ -3924,6 +3996,7 @@ async function api(req, res, url) {
 
   /* random duel matchmaking */
   if (req.method === 'POST' && url.pathname === '/api/duel/random') {
+    if (!requireContent(req, res)) return;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const name = cleanName(body.name);
     const subject = safeCode(body.subject) && SUBJECTS[body.subject] ? body.subject : null;
@@ -4894,7 +4967,10 @@ async function api(req, res, url) {
     const body = await readBody(req, 786432);
     if (!body) return json(res, 400, { error: 'طلب غير صالح أو كبير جداً' });
     const verifiedUser = verifyInitData(body.initData);
-    const id = (verifiedUser && verifiedUser.id) || String(body.tg_id || body.anon_id || '').slice(0, 64);
+    const sessP = sessionUser(req);
+    const id = (verifiedUser && verifiedUser.id) || (sessP && sessP.id) ||
+      (process.env.BOT_TOKEN ? '' : String(body.tg_id || body.anon_id || '').slice(0, 64));
+    if (!id) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام أو سجل دخولك في التطبيق الأول' });
     if (!id) return json(res, 400, { error: 'معرف مطلوب' });
     if (runtime.bans[id]) return json(res, 403, { error: 'الحساب موقوف' });
     if (body.bio !== undefined && String(body.bio).length > 160)
@@ -4926,8 +5002,9 @@ async function api(req, res, url) {
           JSON.stringify(body.lamm).length > 60000)
         return json(res, 400, { error: 'خطة لمّ المتراكم غير صالحة أو كبيرة جداً' });
     }
-    const u = touchUser(id, (verifiedUser && verifiedUser.name) || body.name,
-      (verifiedUser && verifiedUser.username) || body.username, !!verifiedUser,
+    const u = touchUser(id, (verifiedUser && verifiedUser.name) || (sessP && sessP.name) || body.name,
+      (verifiedUser && verifiedUser.username) || (sessP && sessP.username) ||
+        (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
     const wantedName = body.displayName !== undefined ? body.displayName : body.name;
     if (wantedName !== undefined) {
@@ -5022,10 +5099,13 @@ async function api(req, res, url) {
   /* activity + admin */
   if (req.method === 'POST' && url.pathname === '/api/activity') {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-    const tgId = String(body.tg_id || '').slice(0, 32);
-    const id = tgId || String(body.anon_id || '').slice(0, 64);
+    const sessA = sessionUser(req);
+    const id = (sessA && sessA.id) ||
+      (process.env.BOT_TOKEN ? '' : String(body.tg_id || body.anon_id || '').slice(0, 64));
+    if (!id) return json(res, 401, { error: 'جلسة غير صالحة' });
     if (id && runtime.bans[id]) return json(res, 200, { ok: false, banned: true });
-    const _u = touchUser(id, body.name, body.username, false);
+    const _u = touchUser(id, (sessA && sessA.name) || body.name,
+      (sessA && sessA.username) || (process.env.BOT_TOKEN ? '' : body.username), false);
     const hasScore = body.score !== null && body.score !== undefined && Number.isFinite(+body.score);
     const rawAction = String(body.action || '').slice(0, 60);
     const action = /^[a-z]+(:[\w.-]+)?$/.test(rawAction) ? rawAction : 'other';
@@ -5066,7 +5146,7 @@ async function api(req, res, url) {
       return ok;
     };
     if (req.method === 'GET' && url.pathname === '/api/admin/export.csv') {
-      if (!need('users')) return;
+      if (!need(null, true)) return;
 
       const esc = (v) => { let t = String(v === null || v === undefined ? '' : v);
         if (/^[=+\-@]/.test(t)) t = "'" + t;
@@ -5468,7 +5548,8 @@ async function api(req, res, url) {
     }
     /* ---- bot-panel parity actions (permission-checked dispatch) ---- */
     if (req.method === 'GET' && url.pathname === '/api/admin/panel/questions') {
-      if (!need('del') && !need('add')) return;
+      if (!panelCan(actor, 'del') && !panelCan(actor, 'add'))
+        return json(res, 403, { error: 'معندكش صلاحية الإجراء ده في لوحة المطور' });
       const subject = safeCode(q.get('subject') || 'arabic');
       if (!subject || !SUBJECTS[subject]) return json(res, 400, { error: 'مادة غير معروفة' });
       const needle = String(q.get('q') || '').toLowerCase().trim();
@@ -5838,7 +5919,7 @@ async function api(req, res, url) {
       }
       /* admins + detailed permissions */
       if (action === 'admin-upsert' || action === 'admin-remove') {
-        if (!need('admins')) return;
+        if (!need(null, true)) return;
         const id = String(body.id || '').slice(0, 64);
         if (!id) return fail(400, 'آيدي الأدمن مطلوب');
         if (process.env.ADMIN_TELEGRAM_ID && id === String(process.env.ADMIN_TELEGRAM_ID))
