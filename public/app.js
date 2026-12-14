@@ -1438,8 +1438,8 @@ function pwaCardHTML() {
       '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>' +
-    '<p class="muted">نزّل ملف التطبيق وثبّته على موبايلك، وبعدين ادخل بكود من البوت بنفس حسابك.</p>' +
-    '<a class="btn cyan small" href="/download/QBank.apk" download="QBank.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>';
+    '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين ادخل بكود من البوت بنفس حسابك.</p>' +
+    '<a class="btn cyan small" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
@@ -1474,7 +1474,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="/download/QBank.apk" download="QBank.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>') +
+        '<a class="btn cyan app-login-btn" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -1483,7 +1483,7 @@ function viewAppLogin() {
 function wirePwaCard() {
   const apkBtn = $('#apkDownloadBtn');
   if (apkBtn) apkBtn.onclick = (e) => {
-    if (inTelegram() && tg && tg.openLink) { e.preventDefault(); try { tg.openLink(location.origin + '/download/QBank.apk', { try_instant_view: false }); } catch {} }
+    if (inTelegram() && tg && tg.openTelegramLink) { e.preventDefault(); try { tg.openTelegramLink('https://t.me/QuestionBank_1bot?start=apk'); } catch {} }
   };
   const logoutBtn = $('#pwaLogoutBtn');
   if (logoutBtn) logoutBtn.onclick = async () => {
