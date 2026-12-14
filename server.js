@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214t-quran-mem-religion';
+const VERSION = 'qbank-altare-20261214u-religion-bank';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -2318,11 +2318,26 @@ function quranSettings() {
   s.premium = !!s.premium; /* premium-ready flag only; no payment built */
   return s;
 }
+let religionSeedCache;
+function religionSeed() {
+  if (religionSeedCache !== undefined) return religionSeedCache;
+  const d = readGzB64(path.join(DATA, 'religion-questions.json.gz.b64'));
+  const list = d && Array.isArray(d.questions) ? d.questions : [];
+  religionSeedCache = list.map(q => QC.validateReligionQuestion(q)).filter(v => v.question)
+    .map((v, i) => ({ ...v.question, id: 'seed-rq-' + (i + 1), seeded: true }));
+  return religionSeedCache;
+}
 function religionState() {
   const p = panelState();
   if (!p.religion || typeof p.religion !== 'object') p.religion = { questions: [], trash: [] };
   if (!Array.isArray(p.religion.questions)) p.religion.questions = [];
   if (!Array.isArray(p.religion.trash)) p.religion.trash = [];
+  if (!p.religion.seededVersion) {
+    const existing = new Set(p.religion.questions.map(QC.religionDupKey));
+    for (const q of religionSeed())
+      if (!existing.has(QC.religionDupKey(q))) p.religion.questions.push(q);
+    p.religion.seededVersion = 1;
+  }
   return p.religion;
 }
 function ensureQuranUser(u) {
@@ -2557,15 +2572,16 @@ async function quranApi(req, res, url) {
   /* ---- religion questions ---- */
   if (req.method === 'GET' && pathName === '/api/religion/meta') {
     const qs = religionState().questions;
-    const counts = { total: qs.length, bySystem: {}, bySubject: {}, byDifficulty: {} };
+    const counts = { total: qs.length, bySystem: {}, bySubject: {}, byDifficulty: {}, bySourceType: {} };
     for (const q of qs) {
       counts.bySystem[q.system] = (counts.bySystem[q.system] || 0) + 1;
       counts.bySubject[q.subject] = (counts.bySubject[q.subject] || 0) + 1;
       counts.byDifficulty[q.difficulty] = (counts.byDifficulty[q.difficulty] || 0) + 1;
+      counts.bySourceType[q.sourceType || 'practice'] = (counts.bySourceType[q.sourceType || 'practice'] || 0) + 1;
     }
     const facets = (key) => [...new Set(qs.map(q => q[key]).filter(Boolean))].sort();
     return json(res, 200, { ok: true, premium: quranSettings().premium, counts,
-      subjects: facets('subject'), units: facets('unit'), lessons: facets('lesson'),
+      subjects: facets('subject'), units: facets('unit'), lessons: facets('lesson'), sources: facets('source'),
       branch: meUser ? (meUser.branch || '') : '',
       mistakes: meUser ? Object.keys(ensureQuranUser(meUser) && meUser.religion.mistakes).length : 0 }), true;
   }
@@ -2579,6 +2595,8 @@ async function quranApi(req, res, url) {
     if (body.lesson) pool = pool.filter(q => q.lesson === body.lesson);
     if (+body.surah) pool = pool.filter(q => q.surah === +body.surah);
     if (body.difficulty) pool = pool.filter(q => q.difficulty === body.difficulty);
+    if (body.sourceType) pool = pool.filter(q => (q.sourceType || 'practice') === body.sourceType);
+    if (body.source) pool = pool.filter(q => q.source === body.source);
     if (body.mistakesOnly) {
       const u = needUser(); if (!u) return true;
       ensureQuranUser(u);
@@ -2591,7 +2609,7 @@ async function quranApi(req, res, url) {
     return json(res, 200, { ok: true, total: pool.length,
       questions: pool.slice(0, count).map(q => ({ id: q.id, system: q.system,
         subject: q.subject, unit: q.unit, lesson: q.lesson, surah: q.surah,
-        difficulty: q.difficulty, question: q.question, options: q.options })) }), true;
+        difficulty: q.difficulty, source: q.source || '', sourceType: q.sourceType || 'practice', question: q.question, options: q.options })) }), true;
   }
   if (req.method === 'POST' && pathName === '/api/religion/submit') {
     const body = await readBody(req, 262144); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
@@ -2606,7 +2624,7 @@ async function quranApi(req, res, url) {
       if (ok) correct++;
       review.push({ id: q.id, question: q.question, options: q.options, chosen,
         correct: q.correct, ok, explanation: q.explanation || '',
-        system: q.system, subject: q.subject, lesson: q.lesson, surah: q.surah });
+        system: q.system, subject: q.subject, lesson: q.lesson, surah: q.surah, source: q.source || '', sourceType: q.sourceType || 'practice' });
     }
     if (meUser && !runtime.bans[meUser.id]) {
       ensureQuranUser(meUser);

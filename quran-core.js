@@ -168,12 +168,13 @@ function validateReligionQuestion(raw) {
     correct: parseInt(raw.correct ?? raw.c, 10),
     explanation: String(raw.explanation || raw.e || '').slice(0, 3000).trim(),
     source: String(raw.source || '').slice(0, 200).trim(),
+    sourceType: ['past','practice'].includes(raw.sourceType) ? raw.sourceType : (/امتحان|دور (أول|ثان)|20\d\d/.test(String(raw.source||'')) ? 'past' : 'practice'),
   };
   if (!q.system) return { error: 'النظام لازم يكون عام أو أزهر أو الكل' };
   if (!q.subject) return { error: 'المادة ناقصة' };
   if (!q.question) return { error: 'نص السؤال ناقص' };
   if (q.options.length !== 4 || q.options.some(o => !o)) return { error: 'لازم ٤ اختيارات مليانة' };
-  if (new Set(q.options.map(normalizeAr)).size !== 4) return { error: 'في اختيارات مكررة' };
+  if (new Set(q.options.map(o => normalizeAr(o) + '|' + o.replace(/[^0-9A-Za-z]/g, ''))).size !== 4) return { error: 'في اختيارات مكررة' };
   if (!(q.correct >= 0 && q.correct <= 3)) return { error: 'رقم الإجابة الصحيحة لازم 0-3' };
   if (q.surah < 0 || q.surah > 114) return { error: 'رقم السورة لازم 0-114' };
   return { question: q };

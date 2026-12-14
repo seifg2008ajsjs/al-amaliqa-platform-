@@ -8406,6 +8406,9 @@ function adminChannelHTML(d) {
           opts(meta.units, 'كل الوحدات') + '</select>' +
           '<label class="f">الدرس</label><select class="in" id="relLesson">' +
           opts(meta.lessons, 'كل الدروس') + '</select>' +
+          '<label class="f">المصدر</label><select class="in" id="relSourceType">' +
+          '<option value="">الكل</option><option value="past">امتحانات سنين سابقة (' + fmt((meta.counts.bySourceType||{}).past||0) + ')</option>' +
+          '<option value="practice">تدريب بنفس شكل الامتحان (' + fmt((meta.counts.bySourceType||{}).practice||0) + ')</option></select>' +
           '<div class="row"><div><label class="f">السورة (اختياري)</label>' +
           '<select class="in" id="relSurah"><option value="0">أي سورة</option>' +
           SURAH_NAMES.map((n, i) => '<option value="' + (i + 1) + '">' + fmt(i + 1) +
@@ -8432,7 +8435,7 @@ function adminChannelHTML(d) {
         const d = await post('/api/religion/quiz', {
           system: $('#relSystem').value, subject: $('#relSubject').value,
           unit: $('#relUnit').value, lesson: $('#relLesson').value,
-          surah: +$('#relSurah').value, difficulty: $('#relDiff').value,
+          surah: +$('#relSurah').value, difficulty: $('#relDiff').value, sourceType: $('#relSourceType').value,
           count: +$('#relCount').value, mistakesOnly: $('#relMistakes').checked,
         });
         if (!d.questions.length) {
@@ -8443,7 +8446,7 @@ function adminChannelHTML(d) {
           title: 'أسئلة الدين',
           sub: 'اختر الإجابة، والنتيجة والشرح بعد ما تخلص.',
           questions: d.questions.map(q => ({ ...q,
-            label: [q.system, q.subject, q.lesson].filter(Boolean).join(' — ') })),
+            label: [q.system, q.subject, q.lesson, q.source].filter(Boolean).join(' — ') })),
           backView: 'religion',
           onSubmit: async (answers) => {
             const r = await post('/api/religion/submit', {
