@@ -1429,13 +1429,36 @@ window.go = go;
 })();
 
 
+/* ---- app account: login persists on device, clear login/logout ---- */
+async function appLogout(btn) {
+  if (btn) btn.disabled = true;
+  try { await post('/api/app-login/logout', {}); } catch {}
+  store.set('appLogin', null); store.set('sessionToken', '');
+  location.reload();
+}
+function accountPanelHTML() {
+  if (me.appLogin)
+    return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
+      '<p class="muted">✅ مسجل دخولك يا ' + esc(me.name) + ' — حسابك محفوظ على الجهاز ده ومش هيطلب كود تاني.</p>' +
+      '<button type="button" class="btn ghost small" id="profileLogoutBtn">تسجيل الخروج</button></div>';
+  if (inTelegram())
+    return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
+      '<p class="muted">✅ داخل من تيليجرام بحسابك. في تطبيق QBank سجل مرة واحدة بالكود وهيتحفظ دخولك على الجهاز.</p></div>';
+  return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
+    '<p class="muted">مش مسجل دخولك في التطبيق.</p>' +
+    '<button type="button" class="btn gold small" id="profileLoginBtn">تسجيل الدخول</button></div>';
+}
+function wireAccountPanel() {
+  const out = $('#profileLogoutBtn'); if (out) out.onclick = () => appLogout(out);
+  const inn = $('#profileLoginBtn'); if (inn) inn.onclick = () => viewAppLogin();
+}
 /* ---- APK download + bot-code login card (home) ---- */
 function pwaCardHTML() {
   const standalone = isStandaloneApp();
   const loggedIn = !!me.appLogin;
   if (standalone && loggedIn)
     return '<section class="panel pwa-card"><b>✅ إنت داخل تطبيق QBank بحسابك</b>' +
-      '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط.</p>' +
+      '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط، ودخولك محفوظ على الجهاز.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>' +
     '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين ادخل بكود من البوت بنفس حسابك.</p>' +
@@ -1486,12 +1509,7 @@ function wirePwaCard() {
     if (inTelegram() && tg && tg.openTelegramLink) { e.preventDefault(); try { tg.openTelegramLink('https://t.me/QuestionBank_1bot?start=apk'); } catch {} }
   };
   const logoutBtn = $('#pwaLogoutBtn');
-  if (logoutBtn) logoutBtn.onclick = async () => {
-    logoutBtn.disabled = true;
-    try { await post('/api/app-login/logout', {}); } catch {}
-    store.set('appLogin', null); store.set('sessionToken', '');
-    location.reload();
-  };
+  if (logoutBtn) logoutBtn.onclick = () => appLogout(logoutBtn);
   const msg = $('#pwaLoginMsg');
   const identifier = () => ($('#pwaIdentifier') && $('#pwaIdentifier').value || '').trim();
   const requestBtn = $('#pwaRequestBtn');
@@ -1517,7 +1535,7 @@ function wirePwaCard() {
     verifyBtn.disabled = true;
     try { const d = await post('/api/app-login/verify', { identifier: identifier(), code, deviceId });
       if (d.session) store.set('sessionToken', d.session);
-      store.set('appLogin', { id: d.me.id, name: d.me.name, username: d.me.username, photo: d.me.photo || '' });
+      store.set('appLogin', { id: d.me.id, name: d.me.name, username: d.me.username, photo: d.me.photo || '', savedAt: Date.now() });
       me = { id: String(d.me.id), username: d.me.username || '', photo: d.me.photo || '', name: d.me.name, appLogin: true };
       store.set('name', d.me.name);
       if (window.__sessionTick) window.__sessionTick(true);
@@ -1537,6 +1555,8 @@ window.__sessionTick = function (heartbeat) {
     .then(d => {
       if (d && d.banned) showBanned();
       if (d && d.session) store.set('sessionToken', d.session);
+      if (me.appLogin && d && d.me) store.set('appLogin', { id: me.id, name: d.me.name || me.name,
+        username: me.username || '', photo: d.me.photo || me.photo || '', savedAt: Date.now() });
       if (d && d.me && d.me.photo) me.photo = d.me.photo;
       if (d && d.me && d.me.name) { me.name = d.me.name; store.set('name', d.me.name);
         if (profileCache && profileCache.name !== d.me.name) {
@@ -5874,7 +5894,7 @@ async function viewProfile4() {
           ' • ' + esc(notifTime(t.at)) + '</span><b>' + (t.sent ? '-' : '+') + fmt(t.amount) + '</b></div>').join('') +
         '</div>' : '') +
     '</section>' +
-    '<section data-profile-tab="settings" hidden>' +
+    '<section data-profile-tab="settings" hidden>' + accountPanelHTML() +
     '<div class="panel"><h3 class="admin-h">المظهر والإشعارات</h3>' +
     '<div class="row"><button class="btn ghost small" id="pTheme" type="button">تبديل الوضع النهاري / الليلي</button>' +
     '<button class="btn ghost small" data-go="notifications" type="button">الإشعارات</button>' +
@@ -5928,6 +5948,7 @@ async function viewProfile4() {
       updatePointsPill();
     } catch (e) { btn.disabled = false; msg(errBox(e)); }
   });
+  wireAccountPanel();
   const onboardingBtn = $('#pOnboardingReplay');
   if (onboardingBtn) onboardingBtn.onclick = () => {
     if (window.__openOnboarding) window.__openOnboarding(true);

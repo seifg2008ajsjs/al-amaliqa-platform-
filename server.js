@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214at-challenge-join';
+const VERSION = 'qbank-altare-20261214au-app-login-persist';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -1357,13 +1357,20 @@ function issueSession(u) {
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
   return payload + '.' + sig;
 }
-function sessionUser(req) {
+function sessionUser(req, opts) {
   const tok = String(req.headers['x-qbank-session'] || '');
   const parts = tok.split('.');
   if (parts.length !== 3 && parts.length !== 4) return null;
   const [pubId, exp] = parts;
   const sig = parts[parts.length - 1];
-  if (!/^p[\w-]{8,24}$/.test(pubId) || !(+exp > Date.now())) return null;
+  if (!/^p[\w-]{8,24}$/.test(pubId)) return null;
+  const expired = !(+exp > Date.now());
+  /* app-login tokens (4 parts, device-bound) may be renewed by
+     /api/session within a 90-day grace after expiry, so a student who
+     logged in once is never asked for a code again on that device.
+     Signature + epoch + device are still fully checked below. */
+  if (expired && !(opts && opts.renewApp && parts.length === 4 &&
+      +exp > Date.now() - 90 * 24 * 3600 * 1000)) return null;
   const payload = parts.slice(0, -1).join('.');
   const expect = crypto.createHmac('sha256', SESSION_SECRET)
     .update(payload).digest('base64url');
@@ -1388,7 +1395,7 @@ function sessionUser(req) {
 }
 function issueAppSession(u, deviceId) {
   ensurePub(u);
-  const exp = Date.now() + 7 * 24 * 3600 * 1000;
+  const exp = Date.now() + 90 * 24 * 3600 * 1000; /* sliding: renewed on every /api/session */
   const devHash = crypto.createHmac('sha256', SESSION_SECRET)
     .update('app-device:' + deviceId).digest('base64url').slice(0, 22);
   const payload = u.pubId + '.' + exp + '.' +
@@ -3990,7 +3997,8 @@ async function api(req, res, url) {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const verifiedUser = verifyInitData(body.initData);
     const freshAuth = !!verifiedUser;
-    const sessUser = sessionUser(req);
+    const sessUser = sessionUser(req, { renewApp: true });
+    const isAppSession = String(req.headers['x-qbank-session'] || '').split('.').length === 4 && !!sessUser;
     /* Production identity is verified initData or an existing signed
        session only; a claimed tg_id in the body is never trusted
        (anon-* local ids keep presence working for guests). */
@@ -4011,10 +4019,12 @@ async function api(req, res, url) {
     saveRuntime();
     /* challenge session token: verified Telegram identity; anon only when
        BOT_TOKEN is unset (dev) — in production open the platform via the bot */
-    const canChallenge = !runtime.bans[id] && (process.env.BOT_TOKEN ? !!freshAuth : true);
+    const canChallenge = !runtime.bans[id] && (process.env.BOT_TOKEN ? (!!freshAuth || isAppSession) : true);
     return json(res, 200, { ok:true, banned:!!runtime.bans[id], verified:!!verifiedUser,
       signatureChecked: !!process.env.BOT_TOKEN, online: onlineCount(),
-      session: canChallenge ? issueSession(u) : null,
+      session: !canChallenge ? null : (isAppSession && !freshAuth
+        ? issueAppSession(u, String(req.headers['x-qbank-device'] || '')) : issueSession(u)),
+      appLogin: isAppSession,
       me: { name: u.displayName || u.name, photo: publicPhoto(u),
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
       maintenance: maintenanceState(), sectionAccess: sectionAccessForUser(u, req),
