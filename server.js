@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214x-exam-reminder10';
+const VERSION = 'qbank-altare-20261214y-beba-banner';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -996,9 +996,16 @@ function panelOverview(actor) {
 }
 
 let saveTimer = null;
+function flushRuntime() {
+  clearTimeout(saveTimer); saveTimer = null;
+  try { const tmp = RUNTIME_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(runtime));
+    fs.renameSync(tmp, RUNTIME_FILE); return true;
+  } catch { try { fs.writeFileSync(RUNTIME_FILE, JSON.stringify(runtime)); return true; } catch { return false; } }
+}
 function saveRuntime() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { fs.writeFileSync(RUNTIME_FILE, JSON.stringify(runtime)); } catch {} }, 300);
+  saveTimer = setTimeout(flushRuntime, 300);
 }
 
 /* ---------- http plumbing ---------- */
@@ -1276,12 +1283,21 @@ function newPubId() {
 function ensurePub(u) { if (u && !u.pubId) u.pubId = newPubId(); return u; }
 function publicPhoto(u) {
   if (!u) return '';
-  if (u.photo) return '/api/avatar/' + ensurePub(u).pubId;
+  if (u.photo) return '/api/avatar/' + ensurePub(u).pubId + '?v=' + (+u.photoVer || 1);
   return u.tgPhoto || '';
 }
 function publicCover(u) {
   if (!u || !u.cover) return '';
-  return '/api/cover/' + ensurePub(u).pubId;
+  return '/api/cover/' + ensurePub(u).pubId + '?v=' + (+u.coverVer || 1);
+}
+/* remove/mark-read the invite notification once accepted/declined/expired
+   so the message never lingers inside the challenge (Beba feedback) */
+function clearInviteNotification(userId, code) {
+  if (!userId || !code) return 0;
+  const before = runtime.notifications.length;
+  runtime.notifications = runtime.notifications.filter(n =>
+    !(n.userId === userId && n.dedupeKey === 'ch-invite:' + code));
+  return before - runtime.notifications.length;
 }
 function issueSession(u) {
   ensurePub(u);
@@ -4291,11 +4307,14 @@ async function api(req, res, url) {
     const m = raw && String(raw).match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
     if (!m) return json(res, 404, { error: 'لا توجد صورة' });
     const buf = Buffer.from(m[2], 'base64');
+    const etag = '"' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"';
+    if (req.headers['if-none-match'] === etag)
+      return send(res, 304, '', 'image/' + m[1], { ETag: etag });
     if (req.method === 'HEAD')
       return send(res, 200, '', 'image/' + m[1],
-        { 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400' });
+        { 'Content-Length': buf.length, ETag: etag, 'Cache-Control': 'public, max-age=86400, immutable' });
     return send(res, 200, buf, 'image/' + m[1],
-      { 'Cache-Control': 'public, max-age=86400' });
+      { ETag: etag, 'Cache-Control': 'public, max-age=86400, immutable' });
   }
   if (parts[1] === 'challenge') {
     const meUser = sessionUser(req);
@@ -4456,8 +4475,10 @@ async function api(req, res, url) {
       }
       const r = CH.joinRoom(room, challengePlayer(meUser), now);
       tickChallenge(room, now);
-      if (!r.ok) return json(res, r.code === 'expired' ? 410 : 409, { error: r.message,
-        room: challengeRoomView(room, now, meUser.id, false) });
+      if (!r.ok) { if (r.code === 'expired') clearInviteNotification(meUser.id, room.code);
+        return json(res, r.code === 'expired' ? 410 : 409, { error: r.message,
+        room: challengeRoomView(room, now, meUser.id, false) }); }
+      clearInviteNotification(meUser.id, room.code);
       saveRuntime();
       logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
         action: 'challenge:accept', meta: { subject: room.settings.subject, detail: room.code } });
@@ -4482,6 +4503,7 @@ async function api(req, res, url) {
       if (rl('decline', 10)) return;
       if (!isTarget) return json(res, 403, { error: 'الدعوة دي مش موجهة ليك' });
       const r = CH.declineRoom(room, meUser.id, now);
+      clearInviteNotification(meUser.id, room.code);
       finalizeChallenge(room); saveRuntime();
       if (!r.ok) return json(res, 409, { error: r.message });
       return json(res, 200, { ok: true });
@@ -4639,9 +4661,9 @@ async function api(req, res, url) {
       displayName: u.displayName || '', bio: u.bio || '',
       branch: u.branch || '', track: u.track || '',
       friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
-      photo: (u.photo && u.photo.length <= 170000) ? u.photo : (u.tgPhoto || ''),
+      photo: publicPhoto(u), tgPhoto: u.tgPhoto || '',
       hasUploadedPhoto: !!u.photo,
-      cover: (u.cover && u.cover.length <= 260000) ? u.cover : '',
+      cover: publicCover(u),
       hasCover: !!u.cover,
       lamm: canAccessSection(req, 'lamm', u) ? (u.lammPlan || null) : null,
       acceptMessages: ensureChatFields(u).acceptMessages === true,
@@ -4676,7 +4698,7 @@ async function api(req, res, url) {
         [['photo', 170000, 120 * 1024, 'الصورة'], ['cover', 260000, 190 * 1024, 'صورة الغلاف']]) {
       if (body[field] === undefined) continue;
       const img = String(body[field] || '');
-      if (img === '') continue;
+      if (img === '' || /^\/api\/(avatar|cover)\/p[\w-]+(\?v=\d+)?$/.test(img)) continue;
       const m = img.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
       if (!m) return json(res, 400, { error: label + ' غير صالحة — لازم JPEG أو PNG أو WebP' });
       const b64 = m[2];
@@ -4708,20 +4730,27 @@ async function api(req, res, url) {
     if (body.bio !== undefined) u.bio = String(body.bio || '').slice(0, 160);
     if (body.branch !== undefined) u.branch = String(body.branch || '');
     if (body.track !== undefined) u.track = String(body.track || '').slice(0, 40);
-    if (body.photo !== undefined) u.photo = String(body.photo || '');
-    if (body.cover !== undefined) u.cover = String(body.cover || '');
+    /* empty photo/cover NEVER wipes a saved image unless the student
+       explicitly pressed remove (photoClear/coverClear) — old clients
+       sent '' on every save and the photo/cover disappeared on reload */
+    if (body.photoClear === true) { u.photo = ''; u.photoVer = Date.now(); }
+    else if (typeof body.photo === 'string' && body.photo.startsWith('data:image/')) {
+      u.photo = body.photo; u.photoVer = Date.now(); }
+    if (body.coverClear === true) { u.cover = ''; u.coverVer = Date.now(); }
+    else if (typeof body.cover === 'string' && body.cover.startsWith('data:image/')) {
+      u.cover = body.cover; u.coverVer = Date.now(); }
     if (body.lamm !== undefined) u.lammPlan = body.lamm;
     if (body.acceptMessages !== undefined)
       ensureChatFields(u).acceptMessages = body.acceptMessages === true;
-    saveRuntime();
+    flushRuntime(); /* photo/cover must survive an immediate reload/restart */
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
     return json(res, 200, { ok: true, profile: { name: u.displayName || u.name,
       displayName: u.displayName || '',
       friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       bio: u.bio || '', branch: u.branch || '', track: u.track || '',
       acceptMessages: ensureChatFields(u).acceptMessages === true,
-      photo: u.photo || u.tgPhoto || '', hasUploadedPhoto: !!u.photo,
-      cover: u.cover || '', hasCover: !!u.cover,
+      photo: publicPhoto(u), tgPhoto: u.tgPhoto || '', hasUploadedPhoto: !!u.photo,
+      cover: publicCover(u), hasCover: !!u.cover,
       points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, avgScore: avgScoreOf(u),
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } } });
   }
@@ -4739,12 +4768,44 @@ async function api(req, res, url) {
   /* leaderboard (public: no ids/usernames) */
   if (req.method === 'GET' && url.pathname === '/api/leaderboard') {
     const meLb = sessionUser(req);
-    const top = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
+    const today = cairoDay(), month = today.slice(0, 7);
+    const correctOf = (u) => {
+      let d = 0, m = 0;
+      const cd = (u.correctDays && typeof u.correctDays === 'object') ? u.correctDays : {};
+      for (const [day, n] of Object.entries(cd)) {
+        if (day === today) d += +n || 0;
+        if (day.startsWith(month)) m += +n || 0;
+      }
+      for (const e of runtime.challengeHistory) {
+        if (e.status !== 'finished' || !e.at || !Array.isArray(e.players)) continue;
+        const day = cairoDayOfTs(e.at);
+        if (day !== today && !day.startsWith(month)) continue;
+        const p = e.players.find(x => x.pubId && x.pubId === u.pubId);
+        if (!p) continue;
+        if (day === today) d += +p.score || 0;
+        if (day.startsWith(month)) m += +p.score || 0;
+      }
+      const attempts = (runtime.customExams && runtime.customExams.attempts) || [];
+      for (const at of attempts) {
+        if (at.userId !== u.id || !at.submittedAt) continue;
+        const day = cairoDayOfTs(at.submittedAt);
+        const correct = +at.correctCount || 0;
+        if (day === today) d += correct;
+        if (day.startsWith(month)) m += correct;
+      }
+      return { correctToday: d, correctMonth: m };
+    };
+    const all = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
       .map(u => ({ pubId: ensurePub(u).pubId, isMe: !!(meLb && meLb.id === u.id),
         name: u.displayName || u.name, photo: publicPhoto(u),
-        points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, title: u.activeTitle || '' }))
-      .sort((a, b) => b.points - a.points).slice(0, 20);
-    return json(res, 200, { top });
+        points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
+        title: u.activeTitle || '', ...correctOf(u) }));
+    const top = all.slice().sort((a, b) => b.points - a.points).slice(0, 20);
+    const correctToday = all.filter(u => u.correctToday > 0)
+      .sort((a, b) => b.correctToday - a.correctToday || b.points - a.points).slice(0, 20);
+    const correctMonth = all.filter(u => u.correctMonth > 0)
+      .sort((a, b) => b.correctMonth - a.correctMonth || b.points - a.points).slice(0, 20);
+    return json(res, 200, { top, correctToday, correctMonth, day: today, month });
   }
 
   /* activity + admin */
@@ -4764,6 +4825,12 @@ async function api(req, res, url) {
     if (_u && hasScore && /^(quiz|model|past|lamm)(:|$)/.test(action)) {
       _u.scoreSum = (_u.scoreSum || 0) + (+body.score);
       _u.scoreCount = (_u.scoreCount || 0) + 1;
+      /* most-correct leaderboard (today/month): score = correct count */
+      if (!_u.correctDays || typeof _u.correctDays !== 'object') _u.correctDays = {};
+      const dk = cairoDay();
+      _u.correctDays[dk] = (+_u.correctDays[dk] || 0) + Math.max(0, Math.min(500, Math.round(+body.score)));
+      const days = Object.keys(_u.correctDays).sort();
+      while (days.length > 62) delete _u.correctDays[days.shift()];
     }
     const metaIn = (body.meta && typeof body.meta === 'object') ? body.meta
       : { subject: body.subject, total: body.total, detail: body.detail };

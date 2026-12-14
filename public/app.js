@@ -311,7 +311,22 @@ async function viewHome() {
     if (kind === 'points') return st.points ? fmt(st.points) : '';
     return '';
   };
-  main.innerHTML =
+  const examBanner = (() => {
+    const now = new Date();
+    const cairo = new Date(now.getTime() + (2 * 60 + now.getTimezoneOffset()) * 60000);
+    const start = new Date(cairo); start.setHours(22, 0, 0, 0);
+    const end = new Date(start.getTime() + 3 * 3600000);
+    if (cairo >= end) return '';
+    if (store.get('examBannerDismissed', '') === cairo.toISOString().slice(0, 10)) return '';
+    const live = cairo >= start;
+    const txt = live
+      ? '🔴 اختبار شامل على الدعامة والحركة والهرمونات شغال دلوقتي — ادخل من «امتحاناتي الخاصة» وحل قبل ما يقفل ⏰'
+      : '📢 النهارده الساعة 10 بالليل: اختبار شامل على الدعامة والحركة والهرمونات — 3 ساعات، درجات وترتيب أوائل 🏆 جهز نفسك يا بطل 💪';
+    return '<div class="exam-ticker" role="status"><div class="exam-ticker-track"><span>' +
+      esc(txt) + '</span><span aria-hidden="true">' + esc(txt) + '</span></div>' +
+      '<button type="button" class="exam-ticker-x" id="examTickerX" aria-label="إخفاء الشريط">✕</button></div>';
+  })();
+  main.innerHTML = examBanner +
     '<section class="hero">' +
       '<div class="hero-top"><span class="hero-track">' + icon('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
       '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
@@ -335,6 +350,13 @@ async function viewHome() {
         '<span class="tile-ic">' + icon(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
       '</div></section>').join('');
   updatePointsPill();
+  const tickerX = $('#examTickerX');
+  if (tickerX) tickerX.onclick = () => {
+    const now = new Date();
+    const cairo = new Date(now.getTime() + (2 * 60 + now.getTimezoneOffset()) * 60000);
+    store.set('examBannerDismissed', cairo.toISOString().slice(0, 10));
+    const t = tickerX.closest('.exam-ticker'); if (t) t.remove();
+  };
   try {
     if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
     const h = await api('/api/health'); healthCache = h;
@@ -1725,13 +1747,14 @@ if (current === 'home') go('home');
 function safePhoto(p) {
   p = String(p || '');
   return (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ||
-    /^https:\/\/t\.me\//.test(p) || /^\/api\/(avatar|cover)\/p[\w-]+$/.test(p)) ? p : '';
+    /^https:\/\/t\.me\//.test(p) || /^\/api\/(avatar|cover)\/p[\w-]+(\?v=\d+)?$/.test(p)) ? p : '';
 }
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
   const initial = esc(String(name || 'ط').trim().charAt(0) || 'ط');
   return '<span class="avatar ' + (cls || '') + '" aria-hidden="true">' +
-    (p ? '<img alt="" src="' + esc(p) + '">' : '<span class="avatar-initial">' + initial + '</span>') + '</span>';
+    '<span class="avatar-initial">' + initial + '</span>' +
+    (p ? '<img alt="" src="' + esc(p) + '" onerror="this.remove()">' : '') + '</span>';
 }
 function fmtDate(v) {
   if (!v) return '—';
@@ -2043,17 +2066,29 @@ async function viewLeaderboard2() {
     '<span class="muted">نقاطي: ' + fmt(s.points) + ' • اختبارات: ' + fmt(s.exams) +
     ' • نسبة الصح: ' + fmt(pct) + '٪</span></div></div>';
   loading('بنحمّل لوحة الشرف…');
-  let top = [];
+  let top = [], lbData = {};
   try {
     const d = await api('/api/leaderboard');
-    top = (d && d.top) || [];
+    lbData = d || {}; top = (d && d.top) || [];
   } catch (e) {
     main.innerHTML = head('لوحة الشرف') + ownPanel + errBox(e) +
       '<button class="btn" data-go="quiz">زوّد نقاطك باختبار جديد</button></div>';
     return;
   }
-  main.innerHTML = head('لوحة الشرف', 'ترتيب الطلاب بالنقاط على المنصة.') + ownPanel +
+  const correctList = (rows, label) => '<div class="panel lb-list"><h3 class="admin-h">' + label + '</h3>' +
+    (rows && rows.length ? rows.map((u, i) =>
+      '<div class="lb-row' + (i < 3 ? ' lb-top lb-' + (i + 1) : '') + '">' +
+      '<span class="lb-rank">' + fmt(i + 1) + '</span>' +
+      avatarHTML(u.photo, u.name, 'avatar-md') +
+      '<span class="lb-name"><b>' + esc(u.name || 'طالب') + (u.isMe ? ' (أنت)' : '') + '</b></span>' +
+      '<span class="lb-pts"><b>' + fmt(label.includes('النهارده') ? u.correctToday : u.correctMonth) +
+      '</b><span class="muted">إجابة صح</span></span></div>').join('')
+      : '<p class="muted">لسه مفيش إجابات صح مسجلة في الفترة دي — حل اختبار وكن أول اسم.</p>') + '</div>';
+  main.innerHTML = head('لوحة الشرف', 'ترتيب الطلاب بالنقاط، وأكتر واحد حل صح النهارده وفي الشهر.') + ownPanel +
     '<div id="honorsSlot"></div>' +
+    correctList(lbData.correctToday, '🎯 أكتر إجابات صح النهارده') +
+    correctList(lbData.correctMonth, '📅 أكتر إجابات صح في الشهر') +
+    '<h3 class="admin-h" style="margin:14px 4px 8px">🏆 الترتيب العام بالنقاط</h3>' +
     (top.length
       ? '<div class="panel lb-list">' + top.map((u, i) =>
           '<div class="lb-row' + (i < 3 ? ' lb-top lb-' + (i + 1) : '') + '">' +
@@ -3719,9 +3754,11 @@ async function chHistory() {
   });
 }
 /* pending invite banner (any screen, via 30s heartbeat) */
+const handledInvites = new Set();
 window.__onPendingInvite = function (invite) {
   let banner = document.getElementById('inviteBanner');
   if (!invite) { if (banner) banner.remove(); return; }
+  if (handledInvites.has(invite.code)) { if (banner) banner.remove(); return; }
   if (banner && banner.dataset.code === invite.code) return;
   if (banner) banner.remove();
   banner = document.createElement('div');
@@ -3736,7 +3773,7 @@ window.__onPendingInvite = function (invite) {
     '<button class="btn ghost small" id="inviteDecline">رفض</button>';
   document.body.appendChild(banner);
   banner.querySelector('#inviteAccept').onclick = async () => {
-    banner.remove();
+    handledInvites.add(invite.code); banner.remove();
     try {
       await ensureChallengeSession();
       const d = await chJoin(invite.code);
@@ -3744,7 +3781,7 @@ window.__onPendingInvite = function (invite) {
     } catch (e) { if (!e.cancelled) alert(e.message); }
   };
   banner.querySelector('#inviteDecline').onclick = async () => {
-    banner.remove();
+    handledInvites.add(invite.code); banner.remove();
     try { await post('/api/challenge/' + invite.code + '/decline', {}); } catch {}
   };
 };
@@ -5349,6 +5386,8 @@ async function viewProfile4() {
   let prof = Object.assign({ name: me.name, bio: '', branch: '', track: '',
     photo: me.photo || '', cover: '' }, profileCache || {});
   delete prof.username;
+  if (!safePhoto(prof.photo)) prof.photo = me.photo || '';
+  if (!safePhoto(prof.cover)) prof.cover = '';
   try {
     await window.__sessionTick(true);
     const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
@@ -5356,10 +5395,11 @@ async function viewProfile4() {
       Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
   } catch {}
   if (!prof.name) prof.name = me.name;
-  let photo = safePhoto(prof.photo);
+  let photo = safePhoto(prof.photo) || safePhoto(me.photo);
   let uploadedPhoto = prof.hasUploadedPhoto ? photo : '';
   let cover = safePhoto(prof.cover);
   let uploadedCover = prof.hasCover ? cover : '';
+  let photoChanged = false, coverChanged = false, photoClear = false, coverClear = false;
   const points = prof.points !== undefined && prof.points !== null ? prof.points : s.points;
   const exams = prof.exams !== undefined && prof.exams !== null ? prof.exams : s.exams;
   const avg = prof.avgScore !== undefined && prof.avgScore !== null ? avgText(prof.avgScore) : fmt(localPct) + '٪';
@@ -5370,7 +5410,7 @@ async function viewProfile4() {
     ? Math.round(lammPlan.lessons.filter(l => l.status === 'done').length /
         lammPlan.lessons.length * 100) : null;
   const coverHTML = () => cover
-    ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '">'
+    ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="this.outerHTML=\'<div class=&quot;profile-cover-empty&quot;><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>\'">'
     : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
   main.innerHTML = head('ملفي وإحصائياتي') +
     '<div class="panel profile-premium">' +
@@ -5533,7 +5573,7 @@ async function viewProfile4() {
   const pickPhoto = async (source) => {
     const cropped = await openCropEditor(source, 'photo');
     if (!cropped) return;
-    photo = cropped; uploadedPhoto = cropped; drawAvatar();
+    photo = cropped; uploadedPhoto = cropped; photoChanged = true; photoClear = false; drawAvatar();
     msg('<div class="okbox">الصورة مضبوطة زي المعاينة — دوس «حفظ الملف» عشان تتثبت.</div>');
   };
   $('#pPhoto').addEventListener('change', async e => {
@@ -5546,7 +5586,7 @@ async function viewProfile4() {
   const pickCover = async (source) => {
     const cropped = await openCropEditor(source, 'cover');
     if (!cropped) return;
-    cover = cropped; uploadedCover = cropped; drawCover();
+    cover = cropped; uploadedCover = cropped; coverChanged = true; coverClear = false; drawCover();
     msg('<div class="okbox">الغلاف مضبوط زي المعاينة — دوس «حفظ الملف» عشان يتثبت.</div>');
   };
   $('#pCover').addEventListener('change', async e => {
@@ -5557,7 +5597,8 @@ async function viewProfile4() {
   const adjCover = $('#pCoverAdjust');
   if (adjCover) adjCover.onclick = () => { if (uploadedCover) pickCover(uploadedCover); };
   const rm = $('#pPhotoRemove');
-  if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = ''; drawAvatar();
+  if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = '';
+    photoChanged = false; photoClear = true; drawAvatar();
     msg('<p class="muted">اتشالت الصورة المرفوعة من المعاينة — دوس حفظ للتثبيت.</p>'); };
   const acceptMsgEl = $('#pAcceptMsg');
   if (acceptMsgEl) acceptMsgEl.onchange = async () => {
@@ -5570,14 +5611,17 @@ async function viewProfile4() {
     } catch (e) { acceptMsgEl.checked = !acceptMsgEl.checked; msg(errBox(e)); }
   };
   const rmCover = $('#pCoverRemove');
-  if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = ''; drawCover();
+  if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = '';
+    coverChanged = false; coverClear = true; drawCover();
     msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>'); };
   $('#pSave').onclick = async () => {
     const name = $('#pName').value.trim();
     const payload = { tg_id: me.id, anon_id: me.anon || '', name, displayName: name,
       username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
       branch: $('#pBranch').value, track: $('#pTrack').value.trim(),
-      photo: uploadedPhoto || '', cover: uploadedCover || '',
+      /* only send image data when it actually changed; empty never wipes */
+      photo: photoChanged ? uploadedPhoto : undefined, photoClear,
+      cover: coverChanged ? uploadedCover : undefined, coverClear,
       acceptMessages: !!($('#pAcceptMsg') && $('#pAcceptMsg').checked),
       initData: (tg && tg.initData) || '' };
     profileCache = { name: name || prof.name, bio: payload.bio, branch: payload.branch,
@@ -5588,6 +5632,17 @@ async function viewProfile4() {
     const btn = $('#pSave'); btn.disabled = true;
     try {
       const saved = await post('/api/profile', payload);
+      if (saved && saved.profile) {
+        profileCache = Object.assign({}, profileCache, {
+          photo: saved.profile.photo || photo, cover: saved.profile.cover || cover,
+          hasUploadedPhoto: saved.profile.hasUploadedPhoto, hasCover: saved.profile.hasCover });
+        store.set('profile', profileCache);
+        photo = safePhoto(profileCache.photo) || photo; cover = safePhoto(profileCache.cover);
+        uploadedPhoto = saved.profile.hasUploadedPhoto ? photo : '';
+        uploadedCover = saved.profile.hasCover ? cover : '';
+        photoChanged = coverChanged = photoClear = coverClear = false;
+        drawAvatar(); drawCover();
+      }
       const finalName = saved && saved.profile && saved.profile.name;
       if (finalName) {
         me.name = finalName; store.set('name', finalName);
@@ -6028,7 +6083,7 @@ async function viewPublicProfile(pubId) {
       '<button class="back" id="ppBack">→ رجوع</button><div class="view">' +
       '<div class="panel profile-premium">' +
       '<div class="profile-cover">' + (cover
-        ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '">'
+        ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="this.outerHTML=\'<div class=&quot;profile-cover-empty&quot;><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>\'">'
         : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
       '</div><div class="profile-premium-body">' +
       '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +

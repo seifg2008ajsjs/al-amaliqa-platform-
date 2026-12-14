@@ -986,3 +986,25 @@ body[data-qstyle="exam"] .qtext{font-size:17px}
 .ce-rank-name{flex:1;min-width:90px;font-weight:800;overflow-wrap:anywhere}
 .ce-avatar{width:38px;height:38px;border-radius:50%;object-fit:cover}
 .ce-avatar-fallback{display:inline-flex;align-items:center;justify-content:center;background:var(--surface2)}
+
+/* ---- Beba feedback: clearer UI (same gold/cyan identity, no redesign)
+   + moving exam announcement ticker (light, dismissible) ---- */
+:root{--dim:#b7c2da}
+html[data-theme="light"]{--dim:#46587a}
+.muted{font-size:14.5px}
+.tile .desc,.group-title{line-height:1.7}
+.avatar{position:relative}
+.avatar-initial{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.avatar img{position:relative;z-index:1}
+.exam-ticker{position:relative;overflow:hidden;border-radius:14px;margin:0 0 14px;
+  background:linear-gradient(90deg,rgba(240,178,62,.22),rgba(45,212,238,.18));
+  border:1px solid rgba(240,178,62,.55);padding:10px 38px 10px 12px}
+.exam-ticker-track{display:flex;gap:48px;width:max-content;white-space:nowrap;
+  font-weight:800;font-size:15px;color:var(--text);
+  animation:examTicker 22s linear infinite}
+.exam-ticker:hover .exam-ticker-track,.exam-ticker:active .exam-ticker-track{animation-play-state:paused}
+@keyframes examTicker{from{transform:translateX(0)}to{transform:translateX(50%)}}
+.exam-ticker-x{position:absolute;top:50%;inset-inline-end:8px;transform:translateY(-50%);
+  width:28px;height:28px;border-radius:50%;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);font-size:13px;cursor:pointer;z-index:2}
+@media (prefers-reduced-motion:reduce){.exam-ticker-track{animation:none;white-space:normal;width:auto}}
