@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214av-auto-certificates';
+const VERSION = 'qbank-altare-20261215aw-reveal-results';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -2814,7 +2814,10 @@ function mergeCustomExamsSeed() {
       /* deleted after this seed version: stays deleted */
     } else if (cur) {
       Object.assign(cur, se, { createdAt: cur.createdAt || se.createdAt || Date.now(),
-        notifyMarks: cur.notifyMarks || {} });
+        notifyMarks: cur.notifyMarks || {},
+        resultsRevealedAt: cur.resultsRevealedAt || se.resultsRevealedAt || 0,
+        certificatesIssuedAt: cur.certificatesIssuedAt || se.certificatesIssuedAt || 0,
+        resultsAnnouncedAt: cur.resultsAnnouncedAt || se.resultsAnnouncedAt || 0 });
     } else {
       st.trash = st.trash.filter(e => e.id !== se.id);
       st.exams.push({ ...se, createdAt: se.createdAt || Date.now(), updatedAt: Date.now() });
@@ -2862,7 +2865,8 @@ function examPublicView(exam, u, now, developerPreview) {
     essayCount: exam.questions.filter(q => q.type === 'essay').length,
     answerTiming: (!developerPreview && CE.resultsHidden(exam, now)) ? 'after-close' : exam.answerTiming,
     resultsHidden: !developerPreview && CE.resultsHidden(exam, now),
-    resultsAt: CE.windowEnd(exam),
+    resultsRevealedAt: exam.resultsRevealedAt || 0,
+    resultsAt: exam.resultsRevealedAt || CE.windowEnd(exam),
     myAttempts: real.filter(a => a.submittedAt).length,
     myBestPct: (!developerPreview && CE.resultsHidden(exam, now)) ? null
       : real.filter(a => a.submittedAt).reduce((m, a) => Math.max(m, a.pct || 0), null),
@@ -2894,7 +2898,7 @@ function attemptView(exam, attempt, now) {
   if (attempt.submittedAt) {
     const hidden = !attempt.developerPreview && CE.resultsHidden(exam, now);
     base.resultsHidden = hidden;
-    base.resultsAt = CE.windowEnd(exam);
+    base.resultsAt = exam.resultsRevealedAt || CE.windowEnd(exam);
     base.answersVisible = visible;
     if (hidden) {
       base.answers = {};
@@ -2970,6 +2974,84 @@ async function notifyCustomExam(exam, kind) {
   return { recipients: created, botConnected: !!process.env.BOT_TOKEN,
     botAttempted, botSent };
 }
+
+async function revealExamResults(exam, opts) {
+  opts = opts || {};
+  const st = customExamsState(), now = Date.now();
+  for (const a of st.attempts)
+    if (a.examId === exam.id && !a.submittedAt && a.deadlineAt <= now)
+      finalizeAttempt(exam, a, a.deadlineAt, true);
+  const real = st.attempts.filter(a => a.examId === exam.id && !a.developerPreview);
+  const active = real.filter(a => !a.submittedAt && a.deadlineAt > now);
+  if (active.length && !opts.force)
+    return { conflict: true, active: active.length,
+      submitted: real.filter(a => a.submittedAt).length };
+  const alreadyRevealed = !!exam.resultsRevealedAt;
+  if (!alreadyRevealed) exam.resultsRevealedAt = now;
+  exam.updatedAt = now;
+  saveRuntime();
+  const board = examLeaderboard(exam, now, false);
+  const rankByUser = new Map();
+  const best = new Map();
+  for (const a of real.filter(x => x.submittedAt)) {
+    const cur = best.get(a.userId);
+    if (!cur || a.pct > cur.pct || (a.pct === cur.pct && a.timeSec < cur.timeSec))
+      best.set(a.userId, a);
+  }
+  [...best.values()].sort((x, y) => (y.pct - x.pct) ||
+    (x.timeSec - y.timeSec) || (x.submittedAt - y.submittedAt))
+    .forEach((a, i) => rankByUser.set(a.userId, i + 1));
+  /* top-3 certificates now, deduped by issueCertificate reasonKey */
+  const certificates = issueExamCertificates(exam);
+  if (!exam.certificatesIssuedAt) exam.certificatesIssuedAt = now;
+  /* private platform + bot notice to every submitted student (deduped) */
+  let created = 0, botAttempted = 0, botSent = 0;
+  const recipients = [...best.values()].map(a => ({ a, u: runtime.users[a.userId] }))
+    .filter(x => x.u && !runtime.bans[x.u.id]);
+  for (const { a, u } of recipients) {
+    const rank = rankByUser.get(u.id);
+    const title = '🏆 نتيجة الامتحان ظهرت: ' + exam.title;
+    const body = 'درجتك ' + a.score + '/' + a.maxScore + ' (' + a.pct + '٪)' +
+      (rank ? ' — ترتيبك ' + rank : '') +
+      '. افتح المنصة شوف نتيجتك ومراجعة الإجابات والترتيب' +
+      (rank && rank <= 3 ? ' وشهادتك 🏅' : '') + '.';
+    const alreadyNotified = runtime.notifications.some(n =>
+      n.userId === u.id && n.dedupeKey === 'ce:' + exam.id + ':results');
+    if (!alreadyNotified && createNotification(u, { type: 'custom_exam_results', title, body,
+      link: { view: 'customexams', examId: exam.id },
+      dedupeKey: 'ce:' + exam.id + ':results' })) created++;
+    if (!alreadyNotified && exam.notifyBot && process.env.BOT_TOKEN) {
+      const r = await sendBotMessage(u, title + '\n' + body,
+        'شوف نتيجتي 🏆', 'ce_' + exam.id);
+      if (r.sent) { botAttempted++; botSent++; }
+      else if (r.reason === 'telegram-refused' || r.reason === 'telegram-unreachable') botAttempted++;
+    }
+  }
+  /* public announcement in the challenge channel (once; retry if it failed) */
+  let channel = { sent: false, reason: 'already-announced' };
+  if (!exam.resultsAnnouncedAt) {
+    const medals = ['🥇', '🥈', '🥉'];
+    const topText = board.slice(0, 3).map((r, i) =>
+      medals[i] + ' المركز ' + ['الأول', 'الثاني', 'الثالث'][i] + ': ' + r.name +
+      ' — ' + r.score + '/' + r.maxScore + ' (' + r.pct + '٪)').join('\n');
+    channel = await sendChannelMessage(
+      '🏆 نتيجة الامتحان ظهرت يا أبطال!\n\n📝 ' + exam.title + '\n\n' +
+      (topText ? '🎖️ أوائل الامتحان:\n' + topText + '\n\n' : '') +
+      '🏅 شهادات التكريم اتبعتت لأول 3 على البوت والمنصة وهتنزل على أجهزتهم تلقائياً.\n' +
+      '📊 كل طالب سلّم وصله إشعار خاص بدرجته وترتيبه، والمراجعة بالإجابات والتفسير متاحة دلوقتي في المنصة.\n\n' +
+      'مبروك للأوائل 👏 وكل واحد دخل وحاول هو كسبان 💪',
+      [{ text: 'شوف النتيجة والترتيب 🏆',
+        url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=ce_' + exam.id }]);
+    if (channel.sent) exam.resultsAnnouncedAt = Date.now();
+  }
+  saveRuntime();
+  return { alreadyRevealed, active: active.length, submitted: best.size,
+    recipients: created, botConnected: !!process.env.BOT_TOKEN,
+    botAttempted, botSent, certificates: certificates.length,
+    channelSent: !!channel.sent, channelReason: channel.reason || '',
+    leaderboard: board.slice(0, 10) };
+}
+
 async function customExamsTick() {
   try {
     const st = mergeCustomExamsSeed(), now = Date.now();
@@ -2983,13 +3065,15 @@ async function customExamsTick() {
     for (const exam of st.exams) {
       /* exam just closed: top-3 certificates go out automatically once.
          Exams that closed long before this feature only get marked. */
-      if (exam.status !== 'draft' && !exam.certificatesIssuedAt &&
-          CE.phaseOf(exam, now) === 'finished') {
-        exam.certificatesIssuedAt = now; saveRuntime();
+      if (exam.status !== 'draft' && CE.phaseOf(exam, now) === 'finished' &&
+          !exam.resultsAnnouncedAt) {
         if (now - (CE.windowEnd(exam) || now) < 24 * 3600 * 1000) {
-          const issued = issueExamCertificates(exam);
-          if (issued.length)
-            console.log('[qbank] exam certificates issued ' + exam.id + ': ' + issued.length);
+          const r = await revealExamResults(exam, { force: true });
+          console.log('[qbank] exam results revealed ' + exam.id +
+            ': submitted=' + r.submitted + ' certs=' + r.certificates +
+            ' channel=' + r.channelSent);
+        } else if (!exam.certificatesIssuedAt) {
+          exam.certificatesIssuedAt = now; exam.resultsAnnouncedAt = now; saveRuntime();
         }
       }
       if (exam.status === 'draft' || exam.status === 'closed') continue;
@@ -3168,6 +3252,9 @@ async function customExamsApi(req, res, url) {
       exam.seedVersion = existing ? existing.seedVersion : 0;
       exam.localEditedAt = existing && existing.source === 'seed' ? now : (existing ? existing.localEditedAt : 0);
       exam.notifyMarks = existing ? (existing.notifyMarks || {}) : {};
+      exam.resultsRevealedAt = existing ? (existing.resultsRevealedAt || 0) : 0;
+      exam.certificatesIssuedAt = existing ? (existing.certificatesIssuedAt || 0) : 0;
+      exam.resultsAnnouncedAt = existing ? (existing.resultsAnnouncedAt || 0) : 0;
       exam.publishedAt = exam.status === 'draft' ? (existing ? existing.publishedAt : 0)
         : ((existing && existing.publishedAt) || now);
       exam.closedAt = exam.status === 'closed' ? now : 0;
@@ -3195,6 +3282,7 @@ async function customExamsApi(req, res, url) {
       copy.title = (src.title + ' — نسخة').slice(0, 160);
       copy.status = 'draft'; copy.source = 'panel'; copy.seedVersion = 0;
       copy.localEditedAt = 0; copy.notifyMarks = {}; copy.publishedAt = 0; copy.closedAt = 0;
+      copy.resultsRevealedAt = 0; copy.certificatesIssuedAt = 0; copy.resultsAnnouncedAt = 0;
       copy.createdAt = now; copy.updatedAt = now;
       st.exams.push(copy);
       panelAudit(actor, 'custom-exam-duplicate', src.id + ' -> ' + copy.id);
@@ -3249,6 +3337,23 @@ async function customExamsApi(req, res, url) {
         notify = await notifyCustomExam(exam, 'published');
       }
       return done({ exam: adminExamView(exam), notify });
+    }
+    if (action === 'reveal-results') {
+      if (!actor.owner)
+        return json(res, 403, { error: 'إظهار النتايج للمالك بس' }), true;
+      const exam = findExam();
+      if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      if (exam.status === 'draft')
+        return json(res, 400, { error: 'الامتحان لسه مسودة' }), true;
+      const reveal = await revealExamResults(exam, { force: body.force === true });
+      if (reveal.conflict)
+        return json(res, 409, { error: 'لسه فيه ' + reveal.active +
+          ' طالب بيحل — استنى يخلصوا أو أكد الإظهار رغم كده',
+          active: reveal.active, submitted: reveal.submitted }), true;
+      panelAudit(actor, 'custom-exam-reveal-results', exam.id +
+        ' submitted=' + reveal.submitted + ' certs=' + reveal.certificates +
+        ' channel=' + reveal.channelSent);
+      return done({ exam: adminExamView(exam), reveal });
     }
     if (action === 'notify') {
       const exam = findExam();

@@ -127,6 +127,9 @@ function normalizeExam(raw, opts) {
     updatedAt: +e.updatedAt || 0,
     publishedAt: +e.publishedAt || 0,
     closedAt: +e.closedAt || 0,
+    resultsRevealedAt: +e.resultsRevealedAt || 0,
+    certificatesIssuedAt: +e.certificatesIssuedAt || 0,
+    resultsAnnouncedAt: +e.resultsAnnouncedAt || 0,
     notifyMarks: (e.notifyMarks && typeof e.notifyMarks === 'object' && !Array.isArray(e.notifyMarks))
       ? e.notifyMarks : {},
   };
@@ -216,6 +219,7 @@ function gradeAttempt(exam, attempt, answers) {
 }
 
 function resultsHidden(exam, now) {
+  if (exam && +exam.resultsRevealedAt) return false;
   now = now || Date.now();
   const end = windowEnd(exam);
   return phaseOf(exam, now) !== 'finished' && !!end && now < end;
@@ -227,6 +231,7 @@ function answersVisible(exam, attempt, now) {
      explanations, grades and ranking stay hidden until the window closes,
      even if the exam was configured as after-submit. */
   if (resultsHidden(exam, now)) return false;
+  if (+exam.resultsRevealedAt) return true;
   if (exam.answerTiming === 'after-submit') return true;
   if (exam.answerTiming === 'after-close') return phaseOf(exam, now) === 'finished';
   return false;

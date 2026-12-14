@@ -9168,6 +9168,8 @@ function adminChannelHTML(d) {
       '<p class="ce-count">' + esc(countdownText(e, e.serverNow)) + '</p>' +
       '<p class="muted">' + (e.resultsHidden
         ? 'استنى درجتك والمراجعة والترتيب بعد قفل الامتحان.'
+        : e.resultsRevealedAt
+        ? '🏆 النتيجة والمراجعة والترتيب ظهروا خلاص.'
         : e.answerTiming === 'after-submit'
         ? 'النتيجة والمراجعة بعد ما تسلّم على طول.'
         : e.answerTiming === 'after-close'
@@ -9546,6 +9548,9 @@ function adminChannelHTML(d) {
           '<button class="btn ghost small" data-ce-edit="' + esc(e.id) + '">تعديل</button>' +
           '<button class="btn ghost small" data-ce-dup="' + esc(e.id) + '">نسخ</button>' +
           '<button class="btn small" data-ce-live="' + esc(e.id) + '">🔴 متابعة لايف</button>' +
+          (e.resultsRevealedAt
+            ? '<button class="btn ghost small" data-ce-reveal="' + esc(e.id) + '">🏆 النتايج ظاهرة — إعادة إرسال الإعلان</button>'
+            : '<button class="btn gold small" data-ce-reveal="' + esc(e.id) + '">🏆 إظهار النتايج دلوقتي</button>') +
           '<button class="btn ghost small" data-ce-attempts="' + esc(e.id) + '">المحاولات</button>' +
           '<button class="btn ghost small" data-ce-notify="' + esc(e.id) + '">ابعت تنبيه</button>' +
           '<button class="btn ghost small" data-ce-export="' + esc(e.id) + '">CSV</button>' +
@@ -9646,6 +9651,23 @@ function adminChannelHTML(d) {
         if (!confirm('حذف نهائي؟ المحاولات هتفضل مسجلة بس الامتحان مش هيرجع.')) return;
         try { await act({ action: 'purge', id: b.dataset.cePurge, confirm: true }); await refresh('اتحذف نهائياً ✓'); }
         catch (e) { msg(errBox(e)); }
+      });
+      bodyEl.querySelectorAll('[data-ce-reveal]').forEach(b => b.onclick = async () => {
+        if (!confirm('تظهر النتيجة والمراجعة والترتيب للطلاب دلوقتي، وتبعت إشعار خاص لكل اللي سلّم، وشهادات أول 3، وإعلان في قناة التحديات؟')) return;
+        try {
+          let r;
+          try { r = await act({ action: 'reveal-results', id: b.dataset.ceReveal }); }
+          catch (e) {
+            if (!/لسه فيه/.test(String(e && e.message || e)) ||
+                !confirm(String(e.message || e) + '\nتظهر النتايج رغم كده؟')) throw e;
+            r = await act({ action: 'reveal-results', id: b.dataset.ceReveal, force: true });
+          }
+          await refresh('النتايج ظهرت ✓ — سلّموا ' + fmt(r.reveal.submitted) +
+            ' — إشعارات منصة ' + fmt(r.reveal.recipients) +
+            ' — بوت ' + fmt(r.reveal.botSent) + '/' + fmt(r.reveal.botAttempted) +
+            ' — شهادات أول 3: ' + fmt(r.reveal.certificates) +
+            (r.reveal.channelSent ? ' — إعلان القناة اتنشر ✓' : ' — إعلان القناة ما اتنشرش (' + (r.reveal.channelReason || '؟') + ')'));
+        } catch (e) { msg(errBox(e)); }
       });
       bodyEl.querySelectorAll('[data-ce-notify]').forEach(b => b.onclick = async () => {
         try {
