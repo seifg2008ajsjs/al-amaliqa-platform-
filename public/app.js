@@ -330,33 +330,6 @@ function examDaysLeft() {
   const target = new Date('2027-06-26T09:00:00+03:00').getTime();
   return Math.max(0, Math.ceil((target - Date.now()) / 86400000));
 }
-async function loadHomeOnline() {
-  const body = $('#homeOnlineBody'); if (!body) return;
-  const draw = async () => {
-    if (!store.get('sessionToken', '') && window.__sessionTick) { try { await window.__sessionTick(false); } catch {} }
-    if (!store.get('sessionToken', '')) {
-      body.innerHTML = '<p class="muted">افتح المنصة من البوت أو سجّل دخولك عشان تشوف الطلاب المتصلين وتتحداهم.</p>';
-      return;
-    }
-    const d = await api('/api/challenge/online');
-    if (current !== 'home' || !$('#homeOnlineBody')) return;
-    const head = '<div class="kv"><span>متصلون الآن (الظاهرين)</span><b>' + fmt(d.count) + ' طالب</b></div>' +
-      '<div class="row"><button class="btn ghost small" id="homeOnlineRefresh">↻ تحديث</button>' +
-      '<button class="btn cyan small" data-go="duel">كل التحديات</button></div>' +
-      (d.myShowOnline ? '' : '<p class="muted">انت مش ظاهر في القائمة. فعّل «الظهور في قائمة المتصلين» من ملفك لو عايز الطلاب يشوفوك ويتحدوك. اللي بيظهر الاسم والصورة بس.</p>');
-    body.innerHTML = head + ((d.online || []).length
-      ? d.online.slice(0, 10).map(p => chPlayerRow(p,
-          '<button class="btn small ch-challenge-btn" data-home-challenge="' + esc(p.pubId) +
-          '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
-      : '<p class="muted">مفيش طلاب ظاهرين متصلين دلوقتي.</p>');
-    const r = $('#homeOnlineRefresh'); if (r) r.onclick = () => { r.disabled = true; draw().catch(() => { r.disabled = false; }); };
-    body.querySelectorAll('[data-home-challenge]').forEach(b => b.onclick = () => {
-      window.__pendingChallengeTarget = { pubId: b.dataset.homeChallenge, name: b.dataset.name };
-      go('duel');
-    });
-  };
-  try { await draw(); } catch { body.innerHTML = '<p class="muted">تعذّر تحميل المتصلين دلوقتي.</p>'; }
-}
 async function viewHome() {
   const st = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
   const pct = st.answered ? Math.round(st.correct / st.answered * 100) : 0;
@@ -418,8 +391,6 @@ async function viewHome() {
       '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
       '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
     '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
-    '<section class="group" id="homeOnline"><h3 class="group-title"><span class="group-bar"></span>⚔️ طلاب متصلين دلوقتي</h3>' +
-    '<div class="panel" id="homeOnlineBody"><p class="muted">بنحمّل المتصلين…</p></div></section>' +
     GROUPS.map(g =>
       '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
       '<div class="grid">' + g[1].map(t =>
@@ -429,7 +400,6 @@ async function viewHome() {
       '</div></section>').join('');
   updatePointsPill();
   wirePwaCard();
-  loadHomeOnline();
   const tickerX = $('#examTickerX');
   if (tickerX) tickerX.onclick = () => {
     const now = new Date();
@@ -3492,7 +3462,8 @@ function stopChallengePoll() {
   stopDuelPoll();
 }
 async function ensureChallengeSession() {
-  const d = window.__sessionTick ? await window.__sessionTick(true) : null;
+  const d = window.__sessionTick ? await Promise.race([window.__sessionTick(true),
+    new Promise(r => setTimeout(() => r(null), 8000))]) : null;
   if (!store.get('sessionToken', ''))
     throw new Error('التحدي المباشر بيشتغل بهويتك من تيليجرام — افتح المنصة من بوت @QuestionBank_1bot عشان اسمك وصورتك يظهروا تلقائياً.');
   return d;
@@ -3649,6 +3620,7 @@ async function viewChallengeTab(tab) {
   loading('بنجهّز التحدي المباشر…');
   try { await ensureChallengeSession(); }
   catch (e) {
+    if (seq !== chSeq || current !== 'duel') return;
     main.innerHTML = head('تحدي 1 ضد 1 مباشر') + errBox(e) +
       '<a class="btn cyan" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">افتح المنصة من البوت</a></div>';
     return;
@@ -3698,7 +3670,7 @@ async function chOnline() {
     });
     main.querySelectorAll('[data-myroom]').forEach(b => b.onclick = () => chRoom(b.dataset.myroom));
   };
-  try { await draw(); } catch (e) { main.innerHTML = head('تحدي 1 ضد 1') + errBox(e) + '</div>'; return; }
+  try { await draw(); } catch (e) { if (seq === chSeq && current === 'duel') main.innerHTML = head('تحدي 1 ضد 1') + errBox(e) + '</div>'; return; }
   chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
 }
 async function chCreateForm(target) {
