@@ -1273,7 +1273,7 @@ window.go = go;
   document.addEventListener('keydown', e => {
     const k = (e.key || '').toLowerCase();
     if (!protOn()) return;
-    if (k === 'printscreen') { showShield(2500); try { navigator.clipboard && navigator.clipboard.writeText(''); } catch {} }
+    if (k === 'printscreen') { showShield(2500); try { const pr = navigator.clipboard && navigator.clipboard.writeText(''); if (pr && pr.catch) pr.catch(() => {}); } catch {} }
     if ((e.ctrlKey || e.metaKey) && ['c','x','s','p','u'].includes(k) && !e.target.closest('input,textarea')) e.preventDefault();
     if (k === 'f12') e.preventDefault();
   });
@@ -8733,10 +8733,85 @@ function adminChannelHTML(d) {
     if (review) review.onclick = () => showCustomResult(e, last, d.leaderboard);
   }
 
+  /* Anti-cheat guard: active ONLY while taking a custom exam.
+     Honest limit: a web page cannot fully block OS screenshots / a second
+     phone camera; this blocks copy/select/drag/shortcuts and hides the
+     questions on focus loss, tab switch and PrintScreen attempts. */
+  function antiCheatGuard() {
+    document.body.classList.add('ce-exam-active');
+    const shield = document.createElement('div');
+    shield.className = 'ce-exam-shield';
+    shield.innerHTML = '<div><b>🔒 الامتحان محمي</b>' +
+      '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
+      '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
+    document.body.appendChild(shield);
+    let flashTimer = null;
+    const show = () => shield.classList.add('on');
+    const hide = () => { if (!document.hidden && document.hasFocus()) shield.classList.remove('on'); };
+    const flash = (ms) => { show(); clearTimeout(flashTimer);
+      flashTimer = setTimeout(hide, ms || 1800); };
+    shield.querySelector('button').onclick = hide;
+    const inEssay = (e) => e.target && e.target.closest && e.target.closest('textarea');
+    const block = (e) => { e.preventDefault(); e.stopPropagation(); flash(1400); };
+    const onContext = (e) => block(e);
+    const onCopyCut = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      try { e.clipboardData && e.clipboardData.setData('text/plain', ''); } catch {}
+      flash(1400); };
+    const onDrag = (e) => block(e);
+    const onSelect = (e) => { if (!inEssay(e)) e.preventDefault(); };
+    const onKey = (e) => {
+      const k = (e.key || '').toLowerCase();
+      if (k === 'printscreen') { e.preventDefault();
+        try { const pr = navigator.clipboard && navigator.clipboard.writeText('');
+          if (pr && pr.catch) pr.catch(() => {}); } catch {}
+        flash(3000); return; }
+      if (k === 'f12') return block(e);
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i','j','c'].includes(k)) return block(e);
+      if ((e.ctrlKey || e.metaKey) && ['c','x','s','p','u'].includes(k)) return block(e);
+      if ((e.ctrlKey || e.metaKey) && k === 'a' && !inEssay(e)) return block(e);
+    };
+    const onVis = () => { if (document.hidden) show(); else flash(900); };
+    const onBlur = () => show();
+    const onFocus = () => flash(700);
+    const onPrint = () => show();
+    const onPageHide = () => show();
+    document.addEventListener('contextmenu', onContext, true);
+    document.addEventListener('copy', onCopyCut, true);
+    document.addEventListener('cut', onCopyCut, true);
+    document.addEventListener('dragstart', onDrag, true);
+    document.addEventListener('selectstart', onSelect, true);
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('beforeprint', onPrint);
+    window.addEventListener('pagehide', onPageHide);
+    try { window.getSelection && window.getSelection().removeAllRanges(); } catch {}
+    return function stopAntiCheatGuard() {
+      clearTimeout(flashTimer);
+      document.body.classList.remove('ce-exam-active');
+      shield.remove();
+      document.removeEventListener('contextmenu', onContext, true);
+      document.removeEventListener('copy', onCopyCut, true);
+      document.removeEventListener('cut', onCopyCut, true);
+      document.removeEventListener('dragstart', onDrag, true);
+      document.removeEventListener('selectstart', onSelect, true);
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('beforeprint', onPrint);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }
+
   function runCustomExam(exam, attempt, questions) {
     const answers = { ...(attempt.answers || {}) };
     let idx = 0, timer = null, saveTimer = null, finished = false;
+    const stopGuard = antiCheatGuard();
     const token = setActiveTest('exam', async () => {
+      stopGuard();
       clearInterval(timer);
       try { await post('/api/custom-exams/attempt/' + attempt.id + '/autosave', { answers }); } catch {}
     });
@@ -8756,6 +8831,7 @@ function adminChannelHTML(d) {
       clearInterval(timer); clearTimeout(saveTimer);
       try {
         const r = await post('/api/custom-exams/attempt/' + attempt.id + '/submit', { answers });
+        stopGuard();
         clearActiveTest(token);
         showCustomResult(exam, r.attempt, r.leaderboard);
       } catch (e) {
@@ -8774,7 +8850,7 @@ function adminChannelHTML(d) {
         '<div class="goalbar"><i style="width:' + Math.round(answered / questions.length * 100) + '%"></i></div>' +
         '<div class="panel">' +
         (q.passage ? '<div class="ce-passage">' + esc(q.passage) + '</div>' : '') +
-        (q.image ? '<img class="ce-qimage" src="' + esc(q.image) + '" alt="صورة السؤال">' : '') +
+        (q.image ? '<img draggable="false" class="ce-qimage" src="' + esc(q.image) + '" alt="صورة السؤال">' : '') +
         '<h3 class="qm-question">' + esc(q.text) + '</h3>' +
         (q.type === 'essay'
           ? '<label class="f">إجابتك المقالية</label><textarea class="in" id="ceEssay" rows="6" ' +
@@ -8848,7 +8924,7 @@ function adminChannelHTML(d) {
         (r.type === 'essay' ? '' : r.ok ? 'qm-ok' : 'qm-bad') + '">' +
         (r.type === 'essay' ? 'مقالي' : r.ok ? 'صح ✓' : 'غلط ✗') + '</b></div>' +
         (r.passage ? '<div class="ce-passage">' + esc(r.passage) + '</div>' : '') +
-        (r.image ? '<img class="ce-qimage" src="' + esc(r.image) + '" alt="صورة السؤال">' : '') +
+        (r.image ? '<img draggable="false" class="ce-qimage" src="' + esc(r.image) + '" alt="صورة السؤال">' : '') +
         '<h3 class="qm-question">' + esc(r.text) + '</h3>' +
         (r.type === 'essay'
           ? '<p><b>إجابتك:</b> ' + esc(r.essayAnswer || '—') + '</p>' +

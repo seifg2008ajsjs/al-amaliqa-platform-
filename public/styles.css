@@ -1008,3 +1008,15 @@ html[data-theme="light"]{--dim:#46587a}
   width:28px;height:28px;border-radius:50%;border:1px solid var(--border);
   background:var(--surface);color:var(--text);font-size:13px;cursor:pointer;z-index:2}
 @media (prefers-reduced-motion:reduce){.exam-ticker-track{animation:none;white-space:normal;width:auto}}
+
+/* custom-exam anti-cheat (exam only, no student watermark) */
+body.ce-exam-active{-webkit-touch-callout:none}
+body.ce-exam-active *:not(textarea){-webkit-user-select:none!important;user-select:none!important}
+body.ce-exam-active img{-webkit-user-drag:none;pointer-events:none}
+.ce-exam-shield{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;
+  background:rgba(5,8,15,.98);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  color:#f2f5fc;text-align:center;padding:24px}
+.ce-exam-shield.on{display:flex}
+.ce-exam-shield b{font-size:24px;font-weight:900;color:#f5c15c}
+.ce-exam-shield p{color:#c3cbdf;margin:10px 0 18px;font-size:15px;line-height:1.8}
+@media print{body.ce-exam-active{display:none!important}}
