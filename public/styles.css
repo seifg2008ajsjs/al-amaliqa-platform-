@@ -1020,3 +1020,10 @@ body.ce-exam-active img{-webkit-user-drag:none;pointer-events:none}
 .ce-exam-shield b{font-size:24px;font-weight:900;color:#f5c15c}
 .ce-exam-shield p{color:#c3cbdf;margin:10px 0 18px;font-size:15px;line-height:1.8}
 @media print{body.ce-exam-active{display:none!important}}
+
+/* PWA install + bot-code login */
+.pwa-card{margin:14px 0}
+.pwa-card .btn{margin-top:8px}
+.pwa-login{margin-top:14px;border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.pwa-input{width:100%;max-width:340px;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface2,var(--surface));color:var(--text);font-size:16px;text-align:left}
+.pwa-input:focus{outline:2px solid var(--accent2,#2dd4ee);outline-offset:1px}

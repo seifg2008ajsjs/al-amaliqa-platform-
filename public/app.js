@@ -18,7 +18,21 @@ try {
   if (u) me = { id: String(u.id || ''), username: u.username || '', photo: u.photo_url || '',
     name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '' };
 } catch {}
+if (!me.id) { const savedLogin = store.get('appLogin', null);
+  if (savedLogin && savedLogin.id) me = { id: String(savedLogin.id), username: savedLogin.username || '',
+    photo: savedLogin.photo || '', name: savedLogin.name || 'طالب', appLogin: true }; }
 if (!me.name) me.name = 'طالب';
+/* ---- PWA: installable outside Telegram; SW caches shell only, never /api ---- */
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e;
+  const b = document.getElementById('pwaInstallBtn'); if (b) b.hidden = false; });
+window.addEventListener('appinstalled', () => { deferredInstallPrompt = null;
+  const c = document.getElementById('pwaCard'); if (c) c.remove(); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+const isStandaloneApp = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const inTelegram = () => !!(tg && tg.initData);
 const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
 /* light/dark like Muse QBank (default dark, saved choice) */
 (function theme() {
@@ -220,6 +234,7 @@ function viewSectionLocked(section) {
 let sectionAccessCache = null;
 async function fetchSectionAccess() {
   if (adminPinSession) return null;
+  wirePwaCard();
   try {
     if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
     const d = await api('/api/section-access');
@@ -336,6 +351,7 @@ async function viewHome() {
       '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon('play') + 'ابدأ اختبار دلوقتي</button>' +
       '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
     '</section>' +
+    pwaCardHTML() +
     '<section class="statstrip"><div class="statcells">' +
       '<div class="statcell"><b>' + fmt(st.points || 0) + '</b><span>نقطة</span></div>' +
       '<div class="statcell"><b>' + fmt(pct) + '٪</b><span>نسبة الصح</span></div>' +
@@ -1282,8 +1298,80 @@ window.go = go;
   window.addEventListener('beforeprint', () => { if (protOn()) showShield(3000); });
 })();
 
+
+/* ---- PWA install + bot-code login card (home) ---- */
+function pwaCardHTML() {
+  const standalone = isStandaloneApp();
+  const loggedIn = !!me.appLogin;
+  if (standalone && loggedIn)
+    return '<section class="panel pwa-card"><b>✅ إنت داخل تطبيق QBank بحسابك</b>' +
+      '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط.</p>' +
+      '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
+  let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>';
+  if (!standalone) {
+    html += '<p class="muted">ثبّت المنصة كتطبيق برّه تيليجرام بنفس الشكل والحساب والبيانات.</p>' +
+      '<button type="button" class="btn gold small" id="pwaInstallBtn"' + (deferredInstallPrompt ? '' : ' hidden') + '>تثبيت التطبيق</button>' +
+      '<p class="muted pwa-hint" id="pwaInstallHint">' + (inTelegram()
+        ? 'عشان تثبّت: افتح رابط المنصة في متصفح كروم برّه تيليجرام وبعدين دوس «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'
+        : 'لو زرار التثبيت ما ظهرش: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».') + '</p>';
+  }
+  if (!inTelegram() && !loggedIn) {
+    html += '<div class="pwa-login"><b>🔐 دخول بحسابك من البوت</b>' +
+      '<p class="muted">اكتب يوزر تيليجرام بتاعك، وهنبعتلك كود دخول في البوت. لازم تكون بدأت البوت قبل كده ودخلت المنصة منه مرة.</p>' +
+      '<input id="pwaIdentifier" class="pwa-input" dir="ltr" autocomplete="username" placeholder="@username" aria-label="يوزر تيليجرام">' +
+      '<button type="button" class="btn cyan small" id="pwaRequestBtn">ابعتلي الكود في البوت</button>' +
+      '<input id="pwaCode" class="pwa-input" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="الكود 6 أرقام" aria-label="كود الدخول">' +
+      '<button type="button" class="btn gold small" id="pwaVerifyBtn">دخول</button>' +
+      '<p class="muted" id="pwaLoginMsg" role="status"></p></div>';
+  } else if (loggedIn) {
+    html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
+      '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
+  }
+  return html + '</section>';
+}
+function wirePwaCard() {
+  const installBtn = $('#pwaInstallBtn');
+  if (installBtn) installBtn.onclick = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch {}
+    deferredInstallPrompt = null; installBtn.hidden = true;
+  };
+  const logoutBtn = $('#pwaLogoutBtn');
+  if (logoutBtn) logoutBtn.onclick = () => {
+    store.set('appLogin', null); store.set('sessionToken', '');
+    location.reload();
+  };
+  const msg = $('#pwaLoginMsg');
+  const identifier = () => ($('#pwaIdentifier') && $('#pwaIdentifier').value || '').trim();
+  const requestBtn = $('#pwaRequestBtn');
+  if (requestBtn) requestBtn.onclick = async () => {
+    if (!identifier()) { if (msg) msg.textContent = 'اكتب يوزر تيليجرام الأول'; return; }
+    requestBtn.disabled = true;
+    try { const d = await post('/api/app-login/request', { identifier: identifier() });
+      if (msg) msg.textContent = d.message || 'شوف البوت في تيليجرام، الكود هيوصلك هناك';
+      const codeEl = $('#pwaCode'); if (codeEl) codeEl.focus();
+    } catch (e) { if (msg) msg.textContent = e.message; }
+    requestBtn.disabled = false;
+  };
+  const verifyBtn = $('#pwaVerifyBtn');
+  if (verifyBtn) verifyBtn.onclick = async () => {
+    const code = ($('#pwaCode') && $('#pwaCode').value || '').trim();
+    if (!identifier() || !code) { if (msg) msg.textContent = 'اكتب اليوزر والكود اللي وصلك في البوت'; return; }
+    verifyBtn.disabled = true;
+    try { const d = await post('/api/app-login/verify', { identifier: identifier(), code });
+      if (d.session) store.set('sessionToken', d.session);
+      store.set('appLogin', { id: d.me.id, name: d.me.name, username: d.me.username, photo: d.me.photo || '' });
+      me = { id: String(d.me.id), username: d.me.username || '', photo: d.me.photo || '', name: d.me.name, appLogin: true };
+      store.set('name', d.me.name);
+      if (window.__sessionTick) window.__sessionTick(true);
+      viewHome();
+    } catch (e) { if (msg) msg.textContent = e.message; verifyBtn.disabled = false; }
+  };
+}
+
 /* session registration (developer panel sees name/username/id) */
-me.username = '';
+if (!me.appLogin) me.username = '';
 try { const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user; if (u) me.username = u.username || ''; } catch {}
 if (!me.id) { me.anon = store.get('anon', ''); if (!me.anon) { me.anon = 'anon-' + Math.random().toString(36).slice(2, 12); store.set('anon', me.anon); } }
 window.__sessionTick = function (heartbeat) {

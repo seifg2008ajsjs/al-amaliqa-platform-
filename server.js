@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214ab-dev-exam-preview';
+const VERSION = 'qbank-altare-20261214ac-pwa-app';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -545,7 +545,7 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], appLoginCodes: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
@@ -555,6 +555,7 @@ try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime 
   posts: Array.isArray(r.posts) ? r.posts : [],
   postReports: Array.isArray(r.postReports) ? r.postReports : [],
   pointTransactions: Array.isArray(r.pointTransactions) ? r.pointTransactions : [],
+  appLoginCodes: (r.appLoginCodes && typeof r.appLoginCodes === 'object' && !Array.isArray(r.appLoginCodes)) ? r.appLoginCodes : {},
   customExams: (r.customExams && typeof r.customExams === 'object' && !Array.isArray(r.customExams)) ? r.customExams : { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} },
   settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
 if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
@@ -857,7 +858,8 @@ async function telegramCall(method, payload) {
     return { ok: false, needsConnection: true,
       error: 'يحتاج ربط البوت: BOT_TOKEN مش متعين على سيرفر المنصة، فالإجراء ده ما اتنفذش.' };
   try {
-    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/' + method, {
+    const tgBase = /^https:\/\//.test(process.env.TELEGRAM_API_BASE || '') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.TELEGRAM_API_BASE || '') ? process.env.TELEGRAM_API_BASE.replace(/\/$/, '') : 'https://api.telegram.org';
+    const r = await fetch(tgBase + '/bot' + process.env.BOT_TOKEN + '/' + method, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload || {}), signal: AbortSignal.timeout(8000) });
     const d = await r.json().catch(() => null);
@@ -1014,7 +1016,8 @@ function saveRuntime() {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp' };
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp',
+  '.webmanifest': 'application/manifest+json; charset=utf-8', '.woff2': 'font/woff2' };
 function send(res, status, body, type, extraHeaders) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
   res.writeHead(status, Object.assign({
@@ -1319,6 +1322,27 @@ function sessionUser(req) {
   const a = Buffer.from(sig), b = Buffer.from(expect);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   return Object.values(runtime.users).find(u => u.pubId === pubId) || null;
+}
+
+/* ---------- PWA app login (outside Telegram, code sent by the bot) ----------
+   Student enters Telegram username (or numeric id); the platform sends a
+   one-time 6-digit code to that account through the bot (protect_content).
+   Only the code hash is stored; 10-minute expiry, 5 attempts, one use.
+   Verify issues the same signed session as Telegram entry, same account. */
+function appLoginUser(identifier) {
+  const raw = String(identifier || '').trim().replace(/^@/, '').slice(0, 64);
+  if (!raw) return null;
+  if (/^\d{5,15}$/.test(raw)) return runtime.users[raw] || null;
+  if (!/^[A-Za-z0-9_]{3,32}$/.test(raw)) return null;
+  const low = raw.toLowerCase();
+  return Object.values(runtime.users).find(u => String(u.username || '').toLowerCase() === low) || null;
+}
+const appCodeHash = (userId, code) => crypto.createHmac('sha256', SESSION_SECRET)
+  .update('app-login:' + userId + ':' + code).digest('hex');
+function pruneAppLoginCodes() {
+  const now = Date.now();
+  for (const [k, v] of Object.entries(runtime.appLoginCodes || {}))
+    if (!v || +v.expiresAt <= now) delete runtime.appLoginCodes[k];
 }
 const CH_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function newChallengeCode() {
@@ -3347,7 +3371,7 @@ async function api(req, res, url) {
   const q = url.searchParams;
   /* maintenance mode: students get a clear 503; admin + session + health stay up */
   const maint = maintenanceState();
-  if (maint.enabled && !['/api/health', '/api/maintenance', '/api/session', '/api/section-access', '/api/onboarding/seen'].includes(url.pathname) &&
+  if (maint.enabled && !['/api/health', '/api/maintenance', '/api/session', '/api/app-login/request', '/api/app-login/verify', '/api/section-access', '/api/onboarding/seen'].includes(url.pathname) &&
       !url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/panel-config' &&
       url.pathname !== '/api/fsub/check' && !url.pathname.startsWith('/api/avatar/') &&
       !url.pathname.startsWith('/api/cover/') &&
@@ -3388,7 +3412,7 @@ async function api(req, res, url) {
       challengeChannelLink: challengeChannelPublic().inviteLink,
       maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
       sectionAccess: sectionAccessForUser(sessionUser(req), req),
-      botNotify: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION,
+      botNotify: !!process.env.BOT_TOKEN, pwa: true, appLogin: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION,
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText() });
@@ -3702,6 +3726,59 @@ async function api(req, res, url) {
   }
 
 
+
+  /* PWA login outside Telegram: code delivered by the bot to the student */
+  if (req.method === 'POST' && url.pathname === '/api/app-login/request') {
+    if (rateLimited(req, res, 'app-login-request', 5)) return;
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    if (!process.env.BOT_TOKEN)
+      return json(res, 503, { error: 'تسجيل الدخول بالكود محتاج ربط البوت على السيرفر الأول' });
+    const u = appLoginUser(body.identifier);
+    const generic = { ok: true, message: 'لو الحساب موجود وبدأت البوت قبل كده، هيوصلك كود دخول في تيليجرام خلال ثواني' };
+    if (!u || runtime.bans[u.id] || !/^\d+$/.test(String(u.id))) return json(res, 200, generic);
+    pruneAppLoginCodes();
+    const prev = runtime.appLoginCodes[u.id];
+    if (prev && Date.now() - (+prev.sentAt || 0) < 60000) return json(res, 200, generic);
+    const code = String(crypto.randomInt(100000, 1000000));
+    runtime.appLoginCodes[u.id] = { hash: appCodeHash(u.id, code),
+      expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0, sentAt: Date.now() };
+    flushRuntime();
+    const sent = await telegramCall('sendMessage', { chat_id: Number(u.id),
+      text: '🔐 كود دخولك لتطبيق QBank هو: ' + code + '\nالكود صالح 10 دقايق ومرة واحدة بس. لو ما طلبتش الدخول، تجاهل الرسالة دي.',
+      protect_content: true });
+    if (!sent.ok) { delete runtime.appLoginCodes[u.id]; flushRuntime();
+      return json(res, 502, { error: 'ما قدرناش نبعت الكود — افتح البوت وابعت /start الأول وبعدين حاول تاني' }); }
+    return json(res, 200, generic);
+  }
+  if (req.method === 'POST' && url.pathname === '/api/app-login/verify') {
+    if (rateLimited(req, res, 'app-login-verify', 10)) return;
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const u = appLoginUser(body.identifier);
+    const code = String(body.code || '').replace(/\D/g, '').slice(0, 6);
+    pruneAppLoginCodes();
+    const rec = u && runtime.appLoginCodes[u.id];
+    if (!u || !rec || code.length !== 6)
+      return json(res, 401, { error: 'الكود غلط أو انتهى — اطلب كود جديد من البوت' });
+    if (runtime.bans[u.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    rec.attempts = (+rec.attempts || 0) + 1;
+    const a = Buffer.from(appCodeHash(u.id, code)), b = Buffer.from(String(rec.hash || ''));
+    const match = a.length === b.length && crypto.timingSafeEqual(a, b);
+    if (!match) {
+      if (rec.attempts >= 5) delete runtime.appLoginCodes[u.id];
+      flushRuntime();
+      return json(res, 401, { error: 'الكود غلط أو انتهى — اطلب كود جديد من البوت' });
+    }
+    delete runtime.appLoginCodes[u.id];
+    u.verified = true; u.lastSeen = Date.now(); u.logins = (u.logins || 0) + 1;
+    logEvent({ id: u.id, name: u.name, username: u.username, action: 'login:app' });
+    flushRuntime();
+    return json(res, 200, { ok: true, session: issueSession(u),
+      me: { id: u.id, name: u.displayName || u.name, username: u.username || '',
+        photo: publicPhoto(u), friendCode: ensureFriendFields(u).friendCode,
+        friendLink: friendLinkOf(u) },
+      sectionAccess: sectionAccessForUser(u, req), maintenance: maintenanceState(),
+      onboarding: onboardingView(u) });
+  }
   /* session / presence */
   if (req.method === 'POST' && url.pathname === '/api/session') {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
@@ -5787,6 +5864,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'غير مسموح' });
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/') rel = '/index.html';
+    /* PWA icons ship as base64 text (text-only deploy) and are served as PNG */
+    const iconMatch = rel.match(/^\/icons\/(icon-192|icon-512|maskable-512|apple-touch-icon)\.png$/);
+    if (iconMatch) {
+      try {
+        const buf = Buffer.from(fs.readFileSync(path.join(PUBLIC, 'icons', iconMatch[1] + '.png.b64.txt'), 'utf8').trim(), 'base64');
+        return send(res, 200, buf, 'image/png', { 'Cache-Control': 'public, max-age=2592000, immutable' });
+      } catch { return json(res, 404, { error: 'غير موجود' }); }
+    }
     const relSegs = rel.split('/').filter(Boolean);
     if (relSegs.some(seg => seg.startsWith('.')) ||
         ['.json', '.md', '.py', '.sh'].includes(path.extname(rel).toLowerCase()))
@@ -5806,9 +5891,9 @@ const server = http.createServer(async (req, res) => {
       if (['.js', '.css', '.html'].includes(ext) && /gzip/.test(req.headers['accept-encoding'] || '')) {
         const gz = zlib.gzipSync(buf, { level: 6 });
         return send(res, 200, gz, type, { 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding',
-          'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=86400, immutable' });
+          'Cache-Control': (ext === '.html' || rel === '/sw.js') ? 'no-cache' : 'public, max-age=86400, immutable' });
       }
-      send(res, 200, buf, type, ext === '.html' ? { 'Cache-Control': 'no-cache' }
+      send(res, 200, buf, type, (ext === '.html' || rel === '/sw.js' || rel === '/manifest.webmanifest') ? { 'Cache-Control': 'no-cache' }
         : ext === '.woff2' ? { 'Cache-Control': 'public, max-age=2592000, immutable' } : {});
     });
   } catch { try { json(res, 500, { error: 'خطأ في الخادم' }); } catch {} }
