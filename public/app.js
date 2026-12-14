@@ -8249,7 +8249,7 @@ function adminChannelHTML(d) {
       '<button class="btn gold" data-qm-plan="' + t.id + '">ابدأ خطة المقرر</button></div>';
     const planCard = (p) => '<div class="panel qm-plan"><h3 class="admin-h">' + esc(p.title) +
       (p.paused ? ' <span class="chip">متوقفة</span>' : '') + '</h3>' +
-      '<div class="goalbar"><i style="width:' + p.pct + '%"></i></div>' +
+      '<div class="goalbar"><i id="ceProgress" style="width:' + p.pct + '%"></i></div>' +
       '<div class="kv"><span>التقدم</span><b>' + fmt(p.done) + '/' + fmt(p.total) +
       ' آية — ' + fmt(p.pct) + '٪</b></div>' +
       '<div class="kv"><span>ورد النهارده</span><b>' + esc(refsLabel(p.today)) + '</b></div>' +
@@ -8536,7 +8536,7 @@ function adminChannelHTML(d) {
       main.innerHTML = head(title, sub) +
         '<div class="panel"><div class="kv"><span>' + esc(q.label || '') + '</span><b>سؤال ' +
         fmt(idx + 1) + '/' + fmt(questions.length) + '</b></div>' +
-        '<div class="goalbar"><i style="width:' + Math.round(idx / questions.length * 100) + '%"></i></div>' +
+        '<div class="goalbar"><i id="ceProgress" style="width:' + Math.round(idx / questions.length * 100) + '%"></i></div>' +
         '<h3 class="qm-question">' + esc(q.question) + '</h3>' +
         q.options.map((o, i) => '<button type="button" class="list-item qm-option' +
           (answers[idx] === i ? ' on' : '') + '" data-qm-opt="' + i + '"><b>' +
@@ -8933,7 +8933,7 @@ function adminChannelHTML(d) {
         const el = $('#ceMsg'); if (el) el.innerHTML = errBox(e);
       }
     }
-    function draw() {
+    function draw(toTop) {
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
@@ -8941,8 +8941,8 @@ function adminChannelHTML(d) {
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
-        ' — جاوبت ' + fmt(answered) + ' <span id="ceSaved"></span></p>' +
-        '<div class="goalbar"><i style="width:' + Math.round(answered / questions.length * 100) + '%"></i></div>' +
+        ' — جاوبت <span id="ceAnswered">' + fmt(answered) + '</span> <span id="ceSaved"></span></p>' +
+        '<div class="goalbar"><i id="ceProgress" style="width:' + Math.round(answered / questions.length * 100) + '%"></i></div>' +
         '<div class="panel">' +
         (q.passage ? '<div class="ce-passage">' + esc(q.passage) + '</div>' : '') +
         (q.image ? '<img draggable="false" class="ce-qimage" src="' + esc(q.image) + '" alt="صورة السؤال">' : '') +
@@ -8975,16 +8975,22 @@ function adminChannelHTML(d) {
       };
       tick();
       main.querySelectorAll('[data-ce-opt]').forEach(b => b.onclick = () => {
-        answers[q.id] = +b.dataset.ceOpt; autosave(); draw();
+        answers[q.id] = +b.dataset.ceOpt; autosave();
+        main.querySelectorAll('[data-ce-opt]').forEach(x => x.classList.toggle('on', x === b));
+        const done = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
+        const ca = $('#ceAnswered'); if (ca) ca.textContent = fmt(done);
+        const cp = $('#ceProgress'); if (cp) cp.style.width = Math.round(done / questions.length * 100) + '%';
+        const dot = main.querySelector('[data-ce-dot="' + idx + '"]'); if (dot) dot.classList.add('done');
       });
       const essay = $('#ceEssay');
       if (essay) essay.oninput = () => { answers[q.id] = essay.value; autosave(); };
-      const prev = $('#cePrev'); if (prev) prev.onclick = () => { idx--; draw(); };
-      const next = $('#ceNext'); if (next) next.onclick = () => { idx++; draw(); };
+      const prev = $('#cePrev'); if (prev) prev.onclick = () => { idx--; draw(true); };
+      const next = $('#ceNext'); if (next) next.onclick = () => { idx++; draw(true); };
       const sub = $('#ceSubmit'); if (sub) sub.onclick = () => submit(false);
+      if (toTop) window.scrollTo(0, 0);
       const subE = $('#ceSubmitEarly'); if (subE) subE.onclick = () => submit(false);
       main.querySelectorAll('[data-ce-dot]').forEach(b =>
-        b.onclick = () => { idx = +b.dataset.ceDot; draw(); });
+        b.onclick = () => { idx = +b.dataset.ceDot; draw(true); });
     }
     clearInterval(timer);
     timer = setInterval(() => {
