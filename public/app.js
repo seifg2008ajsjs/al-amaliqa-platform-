@@ -8499,7 +8499,8 @@ function adminChannelHTML(d) {
     '<span>📚 ' + esc(e.subject || 'عام') + '</span><span>🎓 ' + esc(e.trackLabel) + '</span>' +
     '<span>❓ ' + fmt(e.questionCount) + ' سؤال</span>' +
     '<span>⏱️ ' + fmt(e.durationMinutes) + ' دقيقة</span>' +
-    '<span>🔁 ' + fmt(e.attemptsAllowed) + ' محاولة</span></div>' +
+     '<span>🔁 ' + fmt(e.attemptsAllowed) + ' محاولة</span>' +
+    (e.reentryAllowed != null ? '<span>🚪 إعادة دخول ' + fmt(e.reentryAllowed) + ' مرة</span>' : '') + '</div>' +
     '<p class="muted">🗓️ ' + esc(fmtDateTime(e.startsAt)) + ' بتوقيت القاهرة</p>' +
     '<p class="ce-count" data-ce-count="' + esc(e.id) + '">' + esc(countdownText(e, e.serverNow)) + '</p>' +
     (e.myAttempts ? '<p class="muted">محاولاتك: ' + fmt(e.myAttempts) + '/' + fmt(e.attemptsAllowed) +
@@ -8575,7 +8576,8 @@ function adminChannelHTML(d) {
       '<span>❓ ' + fmt(e.questionCount) + ' سؤال (' + fmt(e.mcqCount) + ' اختياري' +
       (e.essayCount ? ' + ' + fmt(e.essayCount) + ' مقالي' : '') + ')</span>' +
       '<span>⏱️ مدة الحل ' + fmt(e.durationMinutes) + ' دقيقة</span>' +
-      '<span>🔁 المحاولات ' + fmt(e.attemptsAllowed) + '</span></div>' +
+       '<span>🔁 المحاولات ' + fmt(e.attemptsAllowed) + '</span>' +
+      (e.reentryAllowed != null ? '<span>🚪 لو خرجت ليك إعادة دخول مرة واحدة بس</span>' : '') + '</div>' +
       '<p>🗓️ البداية: <b>' + esc(fmtDateTime(e.startsAt)) + '</b> بتوقيت القاهرة</p>' +
       (e.endsAt ? '<p>🏁 القفل: <b>' + esc(fmtDateTime(e.endsAt)) + '</b></p>' : '') +
       '<p class="ce-count">' + esc(countdownText(e, e.serverNow)) + '</p>' +
@@ -8657,7 +8659,8 @@ function adminChannelHTML(d) {
               '<button type="button" class="list-item qm-option' + (answers[q.id] === j ? ' on' : '') +
               '" data-ce-opt="' + j + '"><b>' + ['أ','ب','ج','د','هـ','و'][j] + '</b><span>' +
               esc(o) + '</span></button>').join('')) +
-        '<div class="row" style="margin-top:14px">' +
+         '<div class="row" style="margin-top:14px">' +
+        '<button class="btn gold" id="ceSubmitEarly">سلّم دلوقتي</button>' +
         '<button class="btn ghost" id="cePrev"' + (idx === 0 ? ' disabled' : '') + '>السابق</button>' +
         (idx < questions.length - 1
           ? '<button class="btn cyan" id="ceNext">التالي</button>'
@@ -8684,6 +8687,7 @@ function adminChannelHTML(d) {
       const prev = $('#cePrev'); if (prev) prev.onclick = () => { idx--; draw(); };
       const next = $('#ceNext'); if (next) next.onclick = () => { idx++; draw(); };
       const sub = $('#ceSubmit'); if (sub) sub.onclick = () => submit(false);
+      const subE = $('#ceSubmitEarly'); if (subE) subE.onclick = () => submit(false);
       main.querySelectorAll('[data-ce-dot]').forEach(b =>
         b.onclick = () => { idx = +b.dataset.ceDot; draw(); });
     }
@@ -8726,9 +8730,9 @@ function adminChannelHTML(d) {
           ? '<p><b>إجابتك:</b> ' + esc(r.essayAnswer || '—') + '</p>' +
             (r.modelAnswer ? '<p class="muted"><b>الإجابة النموذجية:</b> ' + esc(r.modelAnswer) + '</p>' : '')
           : r.options.map((o, j) => '<div class="list-item qm-option' +
-              (j === r.correct ? ' qm-correct' : j === r.chosen ? ' qm-wrong' : '') +
+              ((j === r.correct || (r.correctAny || []).includes(j)) ? ' qm-correct' : j === r.chosen ? ' qm-wrong' : '') +
               '"><b>' + ['أ','ب','ج','د','هـ','و'][j] + '</b><span>' + esc(o) +
-              (j === r.correct ? ' — الصح' : j === r.chosen ? ' — إجابتك' : '') + '</span></div>').join('')) +
+              ((j === r.correct || (r.correctAny || []).includes(j)) ? ' — الصح' : j === r.chosen ? ' — إجابتك' : '') + '</span></div>').join('')) +
         (r.explanation && r.type !== 'essay' ? '<p class="muted">' + esc(r.explanation) + '</p>' : '') +
         '</div>').join('') : '') +
       leaderboardHTML(leaderboard) +

@@ -43,7 +43,7 @@ function normalizeQuestion(raw, index) {
   const errors = [];
   if (!text && !image.value) errors.push('سؤال ' + (index + 1) + ': نص السؤال أو صورته مطلوب');
   if (!image.ok) errors.push('سؤال ' + (index + 1) + ': ' + image.error);
-  let options = [], correct = -1;
+  let options = [], correct = -1, correctAny = [];
   if (type === 'mcq') {
     options = (Array.isArray(q.options) ? q.options : Array.isArray(q.o) ? q.o : [])
       .map(o => str(o, 1000)).filter(Boolean).slice(0, 6);
@@ -53,6 +53,9 @@ function normalizeQuestion(raw, index) {
     correct = Number.isInteger(q.correct) ? q.correct
       : Number.isInteger(q.c) ? q.c
       : Number.isInteger(q.answer) ? q.answer - 1 : -1;
+    correctAny = (Array.isArray(q.correctAny) ? q.correctAny : [])
+      .filter(n => Number.isInteger(n) && n >= 0 && n < options.length);
+    if (correctAny.length && (correct < 0 || correct >= options.length)) correct = correctAny[0];
     if (correct < 0 || correct >= options.length)
       errors.push('سؤال ' + (index + 1) + ': رقم الإجابة الصحيحة مش مظبوط');
   }
@@ -61,7 +64,7 @@ function normalizeQuestion(raw, index) {
     question: {
       id: idOk(q.id) ? String(q.id) : 'q' + (index + 1),
       type, text, passage, image: image.value || '',
-      options, correct,
+      options, correct, correctAny,
       explanation: str(q.explanation || q.e, 6000),
       modelAnswer: type === 'essay' ? str(q.modelAnswer || q.explanation || q.e, 6000) : '',
       points: int(q.points, 1, 1, 100),
@@ -109,6 +112,7 @@ function normalizeExam(raw, opts) {
     startsAt, endsAt,
     durationMinutes: int(e.durationMinutes, 30, 1, 600),
     attemptsAllowed: int(e.attemptsAllowed, 1, 1, 20),
+    reentryAllowed: e.reentryAllowed === undefined || e.reentryAllowed === null ? null : int(e.reentryAllowed, 0, 0, 20),
     shuffleQuestions: bool(e.shuffleQuestions, false),
     shuffleOptions: bool(e.shuffleOptions, false),
     answerTiming: ANSWER_TIMINGS.includes(e.answerTiming) ? e.answerTiming : 'after-submit',
@@ -201,10 +205,10 @@ function gradeAttempt(exam, attempt, answers) {
     const order = attempt.optionOrders[q.id] || q.options.map((_, i) => i);
     const chosenDisplay = Number.isInteger(answers[q.id]) ? answers[q.id] : -1;
     const chosen = chosenDisplay >= 0 && chosenDisplay < order.length ? order[chosenDisplay] : -1;
-    const ok = chosen === q.correct;
+    const ok = chosen === q.correct || (Array.isArray(q.correctAny) && q.correctAny.includes(chosen));
     if (ok) { score += q.points; correctCount++; }
     return { id: q.id, type: 'mcq', text: q.text, passage: q.passage, image: q.image,
-      points: q.points, options: q.options, chosen, correct: q.correct, ok,
+      points: q.points, options: q.options, chosen, correct: q.correct, correctAny: q.correctAny || [], ok,
       explanation: q.explanation };
   });
   return { score, maxScore, correctCount, mcqCount,

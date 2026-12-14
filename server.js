@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214v-custom-exams';
+const VERSION = 'qbank-altare-20261214w-support-hormones-exam';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -2488,7 +2488,7 @@ function examPublicView(exam, u, now) {
     id: exam.id, title: exam.title, subject: exam.subject, track: exam.track,
     trackLabel: trackLabel(exam.track), description: exam.description,
     phase: CE.phaseOf(exam, now), startsAt: exam.startsAt, endsAt: CE.windowEnd(exam),
-    durationMinutes: exam.durationMinutes, attemptsAllowed: exam.attemptsAllowed,
+    durationMinutes: exam.durationMinutes, attemptsAllowed: exam.attemptsAllowed, reentryAllowed: exam.reentryAllowed,
     questionCount: exam.questions.length,
     mcqCount: exam.questions.filter(q => q.type === 'mcq').length,
     essayCount: exam.questions.filter(q => q.type === 'essay').length,
@@ -2516,7 +2516,8 @@ function attemptView(exam, attempt, now) {
   const base = { id: attempt.id, examId: exam.id, startedAt: attempt.startedAt,
     deadlineAt: attempt.deadlineAt, submittedAt: attempt.submittedAt || 0,
     autoSubmitted: !!attempt.autoSubmitted, serverNow: now,
-    answers: attempt.answers || {} };
+    answers: attempt.answers || {}, resumeCount: attempt.resumeCount || 0,
+    reentriesLeft: exam.reentryAllowed == null ? null : Math.max(0, exam.reentryAllowed - (attempt.resumeCount || 0)) };
   if (attempt.submittedAt) {
     base.score = attempt.score; base.maxScore = attempt.maxScore;
     base.correctCount = attempt.correctCount; base.mcqCount = attempt.mcqCount;
@@ -2880,10 +2881,16 @@ async function customExamsApi(req, res, url) {
     for (const a of mine)
       if (!a.submittedAt && a.deadlineAt <= now) finalizeAttempt(exam, a, a.deadlineAt, true);
     const active = mine.find(a => !a.submittedAt && a.deadlineAt > now);
-    if (active)
+    if (active) {
+      if (exam.reentryAllowed != null && (active.resumeCount || 0) >= exam.reentryAllowed)
+        return json(res, 403, { error: 'خلصت فرصة إعادة الدخول الوحيدة للامتحان ده، وإجاباتك المحفوظة هتتسلم تلقائياً عند انتهاء الوقت' }), true;
+      active.resumeCount = (active.resumeCount || 0) + 1;
+      active.updatedAt = now;
+      saveRuntime();
       return json(res, 200, { exam: examPublicView(exam, u, now),
         attempt: attemptView(exam, active, now),
         questions: CE.studentQuestions(exam, active), resumed: true }), true;
+    }
     if (mine.filter(a => a.submittedAt).length >= exam.attemptsAllowed)
       return json(res, 403, { error: 'خلصت محاولاتك في الامتحان ده (' + exam.attemptsAllowed + ')' }), true;
     const id = 'cea-' + Date.now().toString(36) + crypto.randomBytes(6).toString('base64url');
@@ -2892,7 +2899,7 @@ async function customExamsApi(req, res, url) {
     const deadlineAt = Math.min(now + exam.durationMinutes * 60000,
       windowEnd && windowEnd > now ? windowEnd : Infinity);
     const attempt = { id, examId: exam.id, userId: u.id, startedAt: now,
-      deadlineAt, submittedAt: 0, answers: {}, ...order };
+      deadlineAt, submittedAt: 0, answers: {}, resumeCount: 0, ...order };
     st.attempts.push(attempt);
     saveRuntime();
     return json(res, 200, { exam: examPublicView(exam, u, now),
