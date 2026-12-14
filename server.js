@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214w-support-hormones-exam';
+const VERSION = 'qbank-altare-20261214x-exam-reminder10';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -2546,8 +2546,8 @@ function examLeaderboard(exam) {
     });
 }
 async function notifyCustomExam(exam, kind) {
-  /* kind: published | reminder | started. In-platform always; bot push only
-     when configured + exam allows it. Honest counts, never fake success. */
+  /* kind: published | reminder | reminder10 | started. In-platform always;
+     bot push only when configured + exam allows it. Honest counts. */
   const users = Object.values(runtime.users)
     .filter(u => !runtime.bans[u.id] && examMatchesUser(exam, u) &&
       (exam.track === 'all' || u.branch));
@@ -2558,6 +2558,7 @@ async function notifyCustomExam(exam, kind) {
   const titles = {
     published: '📝 امتحان خاص جديد: ' + exam.title,
     reminder: '⏰ فاضل ساعة على امتحان: ' + exam.title,
+    reminder10: '⏰ فاضل 10 دقايق على امتحان: ' + exam.title + ' — جهز نفسك يا بطل 💪',
     started: '🚀 الامتحان بدأ: ' + exam.title,
   };
   const body = [exam.subject, trackLabel(exam.track),
@@ -2611,6 +2612,11 @@ async function customExamsTick() {
           now < exam.startsAt && !exam.notifyMarks['reminder:' + key]) {
         exam.notifyMarks['reminder:' + key] = now; saveRuntime();
         await notifyCustomExam(exam, 'reminder');
+      }
+      if (exam.notifyReminder && exam.startsAt && now >= exam.startsAt - 600000 &&
+          now < exam.startsAt && !exam.notifyMarks['reminder10:' + key]) {
+        exam.notifyMarks['reminder10:' + key] = now; saveRuntime();
+        await notifyCustomExam(exam, 'reminder10');
       }
       if (exam.notifyReminder && exam.startsAt && now >= exam.startsAt &&
           now < exam.startsAt + 3600000 && !exam.notifyMarks['started:' + key] &&
