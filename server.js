@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214an-app-notifications';
+const VERSION = 'qbank-altare-20261214ao-live-monitor';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -2851,6 +2851,31 @@ async function customExamsApi(req, res, url) {
       return send(res, 200, '﻿' + rows.map(r => r.map(CE.csvEscape).join(',')).join('\n'),
         'text/csv; charset=utf-8',
         { 'Content-Disposition': 'attachment; filename="qbank-custom-exam-' + exam.id + '.csv"' }), true;
+    }
+    if (req.method === 'GET' && pathName === '/api/admin/custom-exams/live') {
+      if (!actor.owner) return json(res, 403, { error: 'المتابعة اللايف للمالك بس' }), true;
+      const exam = st.exams.find(e => e.id === url.searchParams.get('examId')) ||
+        st.trash.find(e => e.id === url.searchParams.get('examId'));
+      if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
+      const all = st.attempts.filter(a => a.examId === exam.id && !a.developerPreview);
+      const attempts = all.slice().sort((a, b) =>
+        (a.submittedAt ? 1 : 0) - (b.submittedAt ? 1 : 0) || b.startedAt - a.startedAt)
+        .slice(0, 500).map(a => {
+          const u = runtime.users[a.userId];
+          const answers = a.answers || {};
+          const answered = exam.questions.filter(q => q.type === 'essay'
+            ? String(answers[q.id] || '').trim() : Number.isInteger(answers[q.id]) && answers[q.id] >= 0).length;
+          return { id: a.id, userId: a.userId, name: u ? displayNameOf(u) : 'طالب',
+            username: u ? (u.username || '') : '', startedAt: a.startedAt,
+            updatedAt: a.updatedAt || a.startedAt, deadlineAt: a.deadlineAt || 0,
+            submittedAt: a.submittedAt || 0, answered, totalQuestions: exam.questions.length,
+            resumeCount: a.resumeCount || 0, score: a.score, maxScore: a.maxScore,
+            pct: a.pct, timeSec: a.timeSec, autoSubmitted: !!a.autoSubmitted };
+        });
+      return json(res, 200, { exam: adminExamView(exam), serverNow: now,
+        summary: { active: all.filter(a => !a.submittedAt).length,
+          submitted: all.filter(a => a.submittedAt).length, total: all.length },
+        attempts }), true;
     }
     if (req.method === 'GET' && pathName === '/api/admin/custom-exams/attempts') {
       const exam = st.exams.find(e => e.id === url.searchParams.get('examId')) ||

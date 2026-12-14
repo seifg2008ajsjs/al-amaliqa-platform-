@@ -9432,12 +9432,13 @@ function adminChannelHTML(d) {
           '<div class="panel-item"><b>📝 ' + esc(e.title) + '</b> — ' + statusLabel[e.status] +
           ' — ' + esc(e.subject || '') + ' — ' + (e.track === 'amma' ? 'عام' : e.track === 'azhar' ? 'أزهر' : 'الكل') +
           '<br><span class="muted">' + esc(fmtDateTime(e.startsAt)) + ' — ' + fmt(e.questions.length) +
-          ' سؤال — ' + fmt(e.durationMinutes) + ' دقيقة — محاولات مسلّمة ' + fmt(e.attempts) +
+          ' سؤال — ' + fmt(e.durationMinutes) + ' دقيقة — بيحلوا دلوقتي ' + fmt(e.activeAttempts || 0) + ' — محاولات مسلّمة ' + fmt(e.attempts) +
           (e.source === 'seed' ? ' — من ملف المنصة' : '') +
           (e.seedConflictVersion ? ' — ⚠️ فيه نسخة ملف أحدث من تعديلك' : '') + '</span>' +
           '<div class="row">' +
           '<button class="btn ghost small" data-ce-edit="' + esc(e.id) + '">تعديل</button>' +
           '<button class="btn ghost small" data-ce-dup="' + esc(e.id) + '">نسخ</button>' +
+          '<button class="btn small" data-ce-live="' + esc(e.id) + '">🔴 متابعة لايف</button>' +
           '<button class="btn ghost small" data-ce-attempts="' + esc(e.id) + '">المحاولات</button>' +
           '<button class="btn ghost small" data-ce-notify="' + esc(e.id) + '">ابعت تنبيه</button>' +
           '<button class="btn ghost small" data-ce-export="' + esc(e.id) + '">CSV</button>' +
@@ -9560,6 +9561,36 @@ function adminChannelHTML(d) {
       bodyEl.querySelectorAll('[data-ce-exportjson]').forEach(b => b.onclick = () =>
         download('/api/admin/custom-exams/export.json?examId=' + encodeURIComponent(b.dataset.ceExportjson),
           'qbank-custom-exam.json'));
+      bodyEl.querySelectorAll('[data-ce-live]').forEach(b => b.onclick = () => {
+        const box = $('#bpCeAttempts'); const examId = b.dataset.ceLive;
+        if (window.__ceLiveTimer) clearInterval(window.__ceLiveTimer);
+        const load = async () => {
+          if (!document.body.contains(box)) { clearInterval(window.__ceLiveTimer); return; }
+          try {
+            const r = await api('/api/admin/custom-exams/live?examId=' +
+              encodeURIComponent(examId), { headers: adminHeaders() });
+            const mins = (ms) => Math.max(0, Math.floor(ms / 60000));
+            box.innerHTML = '<h4 class="admin-sub">🔴 متابعة لايف: ' + esc(r.exam.title) + '</h4>' +
+              '<p><b>بيحلوا دلوقتي: ' + fmt(r.summary.active) + '</b> — سلّموا: ' +
+              fmt(r.summary.submitted) + ' — الكل: ' + fmt(r.summary.total) +
+              ' <span class="muted">(بيتحدث كل 10 ثواني)</span></p>' +
+              (r.attempts.length ? '<div class="panel-list">' + r.attempts.map(x =>
+                '<div class="panel-item"><b>' + esc(x.name) + '</b>' +
+                (x.username ? ' @' + esc(x.username) : '') +
+                '<br><span class="muted">' + (x.submittedAt
+                  ? '✅ سلّم — ' + fmt(x.score) + '/' + fmt(x.maxScore) + ' (' + fmt(x.pct) + '٪) — في ' +
+                    fmt(mins((x.timeSec || 0) * 1000)) + ' دقيقة' + (x.autoSubmitted ? ' — تسليم تلقائي' : '')
+                  : '✍️ بيحل — جاوب ' + fmt(x.answered) + '/' + fmt(x.totalQuestions) +
+                    ' — بدأ من ' + fmt(mins(r.serverNow - x.startedAt)) + ' دقيقة' +
+                    (x.deadlineAt ? ' — فاضله ' + fmt(mins(x.deadlineAt - r.serverNow)) + ' دقيقة' : '')) +
+                '</span></div>').join('') + '</div>'
+                : '<p class="muted">لسه محدش دخل الامتحان.</p>');
+          } catch (e) { box.innerHTML = errBox(e); clearInterval(window.__ceLiveTimer); }
+        };
+        box.innerHTML = '<p class="muted"><span class="spin"></span> بنحمّل المتابعة اللايف…</p>';
+        load(); box.scrollIntoView({ behavior: 'smooth' });
+        window.__ceLiveTimer = setInterval(load, 10000);
+      });
       bodyEl.querySelectorAll('[data-ce-attempts]').forEach(b => b.onclick = async () => {
         const box = $('#bpCeAttempts');
         box.innerHTML = '<p class="muted"><span class="spin"></span> بنحمّل المحاولات…</p>';
