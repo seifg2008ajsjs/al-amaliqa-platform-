@@ -23,7 +23,8 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261213p-final-pdf-bank-merge';
+const VERSION = 'qbank-altare-20261214r-bot-panel-no-ai';
+const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -98,7 +99,7 @@ function shard(code) {
   return val;
 }
 function pickQuestions(code, { path: p, difficulty, count }) {
-  let pool = shard(code);
+  let pool = bankPool(code);
   if (p) pool = pool.filter(q => String(q.p) === String(p) || String(q.p).startsWith(String(p) + '.'));
   if (difficulty) pool = pool.filter(q => q.d === difficulty);
   pool = pool.slice();
@@ -542,28 +543,65 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], chats: {}, chatReports: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
   broadcasts: Array.isArray(r.broadcasts) ? r.broadcasts : [],
   chats: (r.chats && typeof r.chats === 'object' && !Array.isArray(r.chats)) ? r.chats : {},
   chatReports: Array.isArray(r.chatReports) ? r.chatReports : [],
+  posts: Array.isArray(r.posts) ? r.posts : [],
+  postReports: Array.isArray(r.postReports) ? r.postReports : [],
+  pointTransactions: Array.isArray(r.pointTransactions) ? r.pointTransactions : [],
   settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
 if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
 if (!runtime.settings.maintenance || typeof runtime.settings.maintenance !== 'object')
   runtime.settings.maintenance = { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 };
 runtime.settings.maintenance.enabled = !!runtime.settings.maintenance.enabled;
 runtime.settings.maintenance.message = String(runtime.settings.maintenance.message || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500);
-/* section locks: models / past-year exams / lamm start LOCKED for students
-   (Seif 2026-12-13); only the developer panel can open them. A missing
-   setting means locked; an explicit stored false means Seif unlocked it. */
-if (!runtime.settings.sections || typeof runtime.settings.sections !== 'object') runtime.settings.sections = {};
+/* Section locks: models / past-year exams / lamm start LOCKED for
+   students (Seif 2026-12-13). The smart assistant was cancelled
+   completely on 2026-12-14: no assistant section, settings, chats,
+   provider code, or env requirement remains. */
+delete runtime.settings.aiAssistant;
+if (!runtime.settings.sections || typeof runtime.settings.sections !== 'object')
+  runtime.settings.sections = {};
+delete runtime.settings.sections.ai;
 for (const key of ['models', 'past', 'lamm']) {
   const cur = runtime.settings.sections[key];
   runtime.settings.sections[key] = (cur && typeof cur === 'object')
     ? { locked: cur.locked !== false, updatedAt: cur.updatedAt || 0 }
     : { locked: true, updatedAt: 0 };
+}
+/* per-student section grants (developer panel only): stored on the user
+   record inside the same runtime state; missing/invalid data migrates to
+   no grants, existing users/settings are otherwise untouched. */
+for (const u of Object.values(runtime.users || {})) {
+  const raw = (u && u.sectionGrants && typeof u.sectionGrants === 'object' && !Array.isArray(u.sectionGrants))
+    ? u.sectionGrants : {};
+  const clean = {};
+  for (const key of ['models', 'past', 'lamm']) {
+    const g = raw[key];
+    if (g && typeof g === 'object')
+      clean[key] = { grantedAt: +g.grantedAt || 0, updatedAt: +g.updatedAt || 0,
+        expiresAt: (+g.expiresAt > 0 ? +g.expiresAt : null) };
+  }
+  if (u && typeof u === 'object') u.sectionGrants = clean;
+}
+/* first-entry onboarding: server-persisted seen version per student.
+   Existing students start at 0, so they see the 5-card tour once after
+   this release; future cards use introducedIn > seenVersion. */
+for (const u of Object.values(runtime.users || {})) {
+  if (!u || typeof u !== 'object') continue;
+  const seen = parseInt(u.onboardingSeenVersion, 10);
+  u.onboardingSeenVersion = Number.isFinite(seen) && seen > 0 ? Math.min(seen, ONBOARDING_VERSION) : 0;
+  u.onboardingSeenAt = +u.onboardingSeenAt || 0;
+}
+function onboardingView(u) {
+  const seenVersion = u ? Math.min(ONBOARDING_VERSION, Math.max(0, parseInt(u.onboardingSeenVersion, 10) || 0)) : 0;
+  return { version: ONBOARDING_VERSION, seenVersion,
+    shouldShow: !!u && seenVersion < ONBOARDING_VERSION,
+    seenAt: u ? (+u.onboardingSeenAt || 0) : 0 };
 }
 /* challenge channel (developer-panel configurable, persisted here;
    env CHALLENGE_CHANNEL_ID is the fallback, then the @Vs_Ta1 default) */
@@ -578,6 +616,378 @@ if (!runtime.settings.challengeChannel || typeof runtime.settings.challengeChann
   cc.lastHonorsAt = +cc.lastHonorsAt || 0;
   cc.updatedAt = +cc.updatedAt || 0;
 }
+
+/* ---------- developer panel (bot-panel parity, platform equivalents) ----------
+   Structure/order/labels mirror get_admin_panel_markup in Seif's bot
+   app.py (2026-12-14), with two deliberate deviations:
+   - AI extraction/generation buttons are replaced by manual import
+     (smart assistant cancelled, no keys, no AI dependency).
+   - Legacy sync pull/push is NOT implemented (it could wipe the bank);
+     the panel shows sync status + manual backup export/import instead.
+   Bot-only actions run through the Telegram Bot API when BOT_TOKEN is
+   configured on this server; otherwise they return needsConnection
+   and never fake success. Permissions are enforced server-side:
+   owner = ADMIN_PIN (+ owner id when configured); delegated admins
+   authenticate with their signed platform session. */
+const PANEL_PERMISSIONS = {
+  add: '➕ إضافة يدوية', del: '🗑️ حذف / سلة',
+  broadcast: '📢 إذاعة شاملة', chats: '📡 إدارة الجروبات/القنوات',
+  users: '👥 إدارة الأعضاء والحظر', admins: '🛡️ إدارة الأدمنز',
+  buttons: '🎛️ إدارة الأزرار', pub: '📣 نظام النشر والتوزيع',
+};
+const QUIZ_STYLES = {
+  card_classic: '🃏 الكلاسيكي', gold: '🏆 الذهبي', cyan: '💎 السماوي',
+  glass: '🪟 الزجاجي', minimal: '⚪ البسيط', compact: '📏 المضغوط',
+  large: '🔠 الكبير', rounded: '🫧 الدائري', outline: '✏️ الإطار',
+  gradient: '🌈 المتدرج', night: '🌙 الليلي', exam: '📝 الامتحان',
+};
+const PANEL_MAIN_BUTTONS = [
+  ['main|quiz', 'quiz', '🧠 اختبر نفسك'], ['main|duel', 'duel', '⚔️ تحدي صديق أونلاين'],
+  ['main|models', 'models', '📘 النماذج الاسترشادية'], ['main|past', 'past', '🗂️ امتحانات السنوات السابقة'],
+  ['main|lamm', 'lamm', '📚 لمّ المتراكم'], ['main|summaries', 'summaries', '📑 الملخصات'],
+  ['main|books', 'books', '📚 مكتبة الكتب'], ['main|pomodoro', 'pomodoro', '⏱ البومودورو'],
+  ['main|chat', 'chat', '💬 المحادثات'], ['main|friends', 'friends', '👥 أصدقائي'],
+  ['main|leader', 'leaderboard', '🏆 ترتيب الأوائل'], ['main|mistakes', 'mistakes', '📓 أسئلة غلطت فيها'],
+  ['main|profile', 'profile', '📊 ملفك وإحصائياتك'], ['main|calc', 'calc', '🧮 الآلة الحاسبة'],
+  ['main|schedule', 'schedule', '📅 جدول مذاكرة'], ['main|guide', 'guide', '📖 دليل المنصة'],
+];
+function panelDefaults() {
+  return {
+    admins: [], audit: [], backups: [],
+    bank: { added: [], trash: [], purged: [], hiddenAll: false },
+    chats: [],
+    publish: {
+      auto: { enabled: false, intervalMin: 60, count: 1, subject: 'ALL', path: '',
+        difficulty: 'mix', target: 'all', targetIds: [], lastRunAt: 0, historyResetAt: 0 },
+      explanationReply: { enabled: false, delaySec: 60 },
+      scheduled: [], pendingReplies: [], publishedKeys: [],
+      vote: { subjectMinutes: 5, questionMinutes: 5, targetIds: [] },
+    },
+    buttons: { labels: {}, hidden: {}, custom: [] },
+    quizStyle: 'card_classic',
+    fsub: { enabled: false, chats: [], requiredCount: 0,
+      message: 'اشترك في القنوات والجروبات دي الأول عشان تكمل استخدام المنصة يا بطل.',
+      verifyLabel: '✅ اشتركت، تحقق دلوقتي' },
+    library: { enabled: true, telegramEnabled: true },
+    pomodoro: { enabled: true, focusMinutes: 25, breakMinutes: 5, groupsEnabled: true },
+    summaries: { enabled: true, hiddenSubjects: [] },
+    protection: { enabled: true },
+    platformLink: { url: 'https://al-amaliqa-platform.go.altare.global', updatedAt: 0 },
+  };
+}
+function panelState() {
+  if (!runtime.settings.panel || typeof runtime.settings.panel !== 'object' ||
+      Array.isArray(runtime.settings.panel)) runtime.settings.panel = panelDefaults();
+  const p = runtime.settings.panel, d = panelDefaults();
+  for (const k of Object.keys(d)) {
+    if (Array.isArray(d[k])) { if (!Array.isArray(p[k])) p[k] = d[k]; }
+    else if (d[k] && typeof d[k] === 'object') {
+      if (!p[k] || typeof p[k] !== 'object' || Array.isArray(p[k])) p[k] = d[k];
+      else for (const kk of Object.keys(d[k]))
+        if (p[k][kk] === undefined) p[k][kk] = d[k][kk];
+    } else if (p[k] === undefined) p[k] = d[k];
+  }
+  if (!Array.isArray(p.bank.added)) p.bank.added = [];
+  if (!Array.isArray(p.bank.trash)) p.bank.trash = [];
+  if (!Array.isArray(p.bank.purged)) p.bank.purged = [];
+  if (!QUIZ_STYLES[p.quizStyle]) p.quizStyle = 'card_classic';
+  p.admins = p.admins.filter(a => a && a.id).map(a => ({
+    id: String(a.id).slice(0, 64), name: String(a.name || 'أدمن').slice(0, 80),
+    username: String(a.username || '').slice(0, 64),
+    permissions: (Array.isArray(a.permissions) ? a.permissions : [])
+      .filter(x => PANEL_PERMISSIONS[x]),
+    addedAt: +a.addedAt || 0, addedBy: String(a.addedBy || '').slice(0, 64) }));
+  return p;
+}
+function panelActor(req) {
+  if (isAdminRequest(req))
+    return { owner: true, id: String(process.env.ADMIN_TELEGRAM_ID ||
+      req.headers['x-admin-tg'] || 'owner'), name: 'المطور (المالك)',
+      permissions: Object.keys(PANEL_PERMISSIONS) };
+  const u = sessionUser(req);
+  if (!u || runtime.bans[u.id]) return null;
+  const rec = panelState().admins.find(a => a.id === String(u.id));
+  if (!rec) return null;
+  return { owner: false, id: String(u.id), name: displayNameOf(u),
+    username: u.username || '', permissions: rec.permissions.slice() };
+}
+const panelCan = (actor, perm) => !!actor && (actor.owner || actor.permissions.includes(perm));
+function panelAudit(actor, action, detail) {
+  const p = panelState();
+  p.audit.push({ at: Date.now(), actorId: actor ? actor.id : '',
+    actorName: actor ? actor.name : '', owner: !!(actor && actor.owner),
+    action: String(action || '').slice(0, 80), detail: String(detail || '').slice(0, 300) });
+  if (p.audit.length > 500) p.audit = p.audit.slice(-500);
+  logEvent({ id: actor ? actor.id : '', name: actor ? actor.name : 'admin',
+    action: 'admin:panel', meta: { detail: (action + ' ' + (detail || '')).slice(0, 120) } });
+}
+function panelBackup(actor, reason) {
+  const p = panelState();
+  const snap = { id: 'bk' + Date.now().toString(36), at: Date.now(),
+    by: actor ? actor.id : '', reason: String(reason || '').slice(0, 120),
+    bank: JSON.parse(JSON.stringify(p.bank)),
+    settings: JSON.parse(JSON.stringify({ ...runtime.settings, panel: undefined })),
+    panelSettings: JSON.parse(JSON.stringify({ ...p, bank: undefined, audit: undefined, backups: undefined })),
+    bans: JSON.parse(JSON.stringify(runtime.bans)),
+    usersCount: Object.keys(runtime.users).length,
+    bankTotal: bankTotalEffective() };
+  p.backups.push(snap);
+  if (p.backups.length > 5) p.backups = p.backups.slice(-5);
+  saveRuntime();
+  return { id: snap.id, at: snap.at, reason: snap.reason, bankTotal: snap.bankTotal };
+}
+/* ---- bank overlay: added / trash / purged over read-only data files ---- */
+const bankKeyOf = (subject, index) => subject + ':' + index;
+function bankDeletedKeys() {
+  const p = panelState(), set = new Set(p.bank.purged);
+  for (const t of p.bank.trash) if (t && t.key) set.add(t.key);
+  return set;
+}
+function bankAddedFor(code) {
+  return panelState().bank.added.filter(q => q.subject === code)
+    .map(q => ({ p: q.p, d: q.d, t: q.t || 'mcq', q: q.q, o: q.o, c: q.c, e: q.e || '',
+      _addedId: q.id, _s: code }));
+}
+function bankPool(code) {
+  const p = panelState();
+  if (p.bank.hiddenAll) return [];
+  const deleted = bankDeletedKeys();
+  const base = shard(code).map((q, i) => ({ ...q, _idx: i, _s: code }))
+    .filter(q => !deleted.has(bankKeyOf(code, q._idx)));
+  return base.concat(bankAddedFor(code));
+}
+function bankTotalEffective() {
+  const p = panelState();
+  if (p.bank.hiddenAll) return 0;
+  const deletedExisting = [...bankDeletedKeys()].filter(k => !k.startsWith('adm_')).length;
+  return Math.max(0, (bankIndex().total || 0) - deletedExisting + p.bank.added.length);
+}
+function bankSubjectEffective(code) {
+  const idx = bankIndex(), s = (idx.subjects || {})[code] || {};
+  const p = panelState();
+  const paths = { ...(s.paths || {}) }, difficulties = { ...(s.difficulties || {}) };
+  let count = s.count || 0;
+  if (p.bank.hiddenAll) { count = 0; for (const k of Object.keys(paths)) paths[k] = 0;
+    for (const k of Object.keys(difficulties)) difficulties[k] = 0; }
+  else for (const t of p.bank.trash.concat(p.bank.purged.map(k => ({ key: k })))) {
+    const key = t.key || '';
+    if (!key.startsWith(code + ':')) continue;
+    count--;
+    const snap = t.question;
+    if (snap) {
+      if (paths[snap.p] !== undefined) paths[snap.p] = Math.max(0, paths[snap.p] - 1);
+      if (difficulties[snap.d] !== undefined)
+        difficulties[snap.d] = Math.max(0, difficulties[snap.d] - 1);
+    }
+  }
+  if (!p.bank.hiddenAll) for (const q of p.bank.added) if (q.subject === code) {
+    count++; paths[q.p] = (paths[q.p] || 0) + 1;
+    difficulties[q.d] = (difficulties[q.d] || 0) + 1;
+  }
+  return { count: Math.max(0, count), paths, difficulties };
+}
+const panelClean = (v, max) => String(v || '')
+  .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+function validatePanelQuestion(raw) {
+  const subject = safeCode(raw && raw.subject);
+  if (!subject || !SUBJECTS[subject]) return { error: 'كود المادة غير معروف' };
+  const p = String((raw && (raw.path ?? raw.p)) || '').trim();
+  if (!/^[\w.]{1,16}$/.test(p)) return { error: 'مسار الدرس غير صالح (مثال 1.1)' };
+  const d = ['easy', 'med', 'hard'].includes(raw.difficulty || raw.d) ? (raw.difficulty || raw.d) : null;
+  if (!d) return { error: 'الصعوبة لازم easy أو med أو hard' };
+  const q = panelClean(raw.question ?? raw.q, 2000);
+  const o = (Array.isArray(raw.options) ? raw.options : raw.o || [])
+    .map(x => panelClean(x, 500));
+  if (q.length < 3) return { error: 'نص السؤال قصير جداً' };
+  if (o.length !== 4 || o.some(x => !x)) return { error: 'لازم 4 اختيارات غير فاضية' };
+  if (new Set(o.map(x => x.toLowerCase())).size !== 4) return { error: 'الاختيارات فيها تكرار' };
+  let c = raw.correctIndex ?? raw.correct ?? raw.c;
+  c = parseInt(c, 10);
+  if (raw.correctOneBased || (raw.correct !== undefined && raw.correctIndex === undefined && c >= 1 && c <= 4 && raw.oneBased)) c -= 1;
+  if (!Number.isInteger(c) || c < 0 || c > 3) return { error: 'رقم الإجابة الصحيحة لازم من 1 إلى 4' };
+  const e = panelClean(raw.explanation ?? raw.e, 3000);
+  if (!e) return { error: 'التفسير مطلوب لكل سؤال' };
+  return { question: { subject, p, d, t: 'mcq', q, o, c, e } };
+}
+const normQKey = (q) => String(q.q || '').toLowerCase()
+  .replace(/[ً-ٰٟ]/g, '').replace(/\s+/g, ' ').trim() + '|' +
+  (q.o || []).map(x => String(x).trim().toLowerCase()).join('|');
+function panelQuestionView(subject, q) {
+  return { key: q._addedId || bankKeyOf(subject, q._idx), subject,
+    subjectName: SUBJECTS[subject][0], path: q.p,
+    lessonName: lessonNameFor(subject, q.p), difficulty: q.d,
+    question: q.q, options: q.o, correctIndex: q.c, explanation: q.e || '',
+    added: !!q._addedId, hasFigure: !!q.fig };
+}
+function findPanelQuestion(key) {
+  const p = panelState();
+  const added = p.bank.added.find(q => q.id === key);
+  if (added) return { subject: added.subject, question: { ...added, _addedId: added.id }, added: true };
+  const m = String(key || '').match(/^([a-z0-9_]+):(\d+)$/);
+  if (!m || !SUBJECTS[m[1]]) return null;
+  const arr = shard(m[1]), idx = parseInt(m[2], 10);
+  if (!arr[idx]) return null;
+  return { subject: m[1], index: idx, question: { ...arr[idx], _idx: idx, _s: m[1] } };
+}
+function trashPanelQuestion(actor, key, reason) {
+  const p = panelState(), found = findPanelQuestion(key);
+  if (!found) return { error: 'السؤال غير موجود' };
+  if (p.bank.trash.some(t => t.key === key) || p.bank.purged.includes(key))
+    return { error: 'السؤال في السلة أو محذوف نهائياً بالفعل' };
+  const view = panelQuestionView(found.subject, found.question);
+  p.bank.trash.push({ key, subject: found.subject, added: !!found.added,
+    question: { p: view.path, d: view.difficulty, t: 'mcq', q: view.question,
+      o: view.options, c: view.correctIndex, e: view.explanation,
+      ...(found.question.fig ? { fig: found.question.fig } : {}) },
+    deletedAt: Date.now(), deletedBy: actor.id, reason: panelClean(reason, 160) });
+  if (found.added) p.bank.added = p.bank.added.filter(q => q.id !== key);
+  saveRuntime();
+  return { ok: true, key };
+}
+/* ---- Telegram Bot API (bot-only actions; honest when unconfigured) ---- */
+async function telegramCall(method, payload) {
+  if (!process.env.BOT_TOKEN)
+    return { ok: false, needsConnection: true,
+      error: 'يحتاج ربط البوت: BOT_TOKEN مش متعين على سيرفر المنصة، فالإجراء ده ما اتنفذش.' };
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/' + method, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {}), signal: AbortSignal.timeout(8000) });
+    const d = await r.json().catch(() => null);
+    if (d && d.ok) return { ok: true, result: d.result };
+    return { ok: false, error: 'تيليجرام رفض الإجراء: ' +
+      String((d && d.description) || ('HTTP ' + r.status)).slice(0, 200) };
+  } catch { return { ok: false, error: 'تعذر الوصول لتيليجرام دلوقتي — الإجراء ما اتنفذش.' }; }
+}
+const chatIdValue = (v) => /^-?\d+$/.test(String(v || '').trim())
+  ? Number(String(v).trim()) : String(v || '').trim();
+function panelChatTargets(mode, targetId) {
+  const chats = panelState().chats;
+  if (mode === 'single') return chats.filter(c => String(c.id) === String(targetId));
+  if (mode === 'groups') return chats.filter(c => c.type === 'group');
+  if (mode === 'channels') return chats.filter(c => c.type === 'channel');
+  return chats.slice();
+}
+async function publishPolls(actor, { mode, targetId, targetIds, subject, path: qpath, difficulty, count }) {
+  const p = panelState();
+  let targets = Array.isArray(targetIds) && targetIds.length
+    ? p.chats.filter(c => targetIds.map(String).includes(String(c.id)))
+    : panelChatTargets(mode || 'all', targetId);
+  if (!targets.length)
+    return { ok: false, error: 'مفيش جروبات أو قنوات مربوطة للوجهة دي — اربط وجهة الأول من إدارة الجروبات والقنوات.' };
+  if (!process.env.BOT_TOKEN)
+    return { ok: false, needsConnection: true,
+      error: 'يحتاج ربط البوت: BOT_TOKEN مش متعين على سيرفر المنصة، فالنشر ما اتنفذش.' };
+  const codes = subject && subject !== 'ALL' && SUBJECTS[subject] ? [subject]
+    : Object.keys(SUBJECTS).filter(c => bankSubjectEffective(c).count > 0);
+  const n = Math.min(20, Math.max(1, parseInt(count, 10) || 1));
+  const sent = [], failed = [];
+  for (let i = 0; i < n; i++) {
+    const code = codes[crypto.randomInt(codes.length)];
+    const items = pickQuestions(code, { path: qpath || null,
+      difficulty: ['easy', 'med', 'hard'].includes(difficulty) ? difficulty : null, count: 1 });
+    if (!items.length) { failed.push({ subject: code, error: 'مفيش أسئلة مطابقة' }); continue; }
+    const q = items[0];
+    for (const chat of targets) {
+      const r = await telegramCall('sendPoll', { chat_id: chatIdValue(chat.id),
+        question: String(q.q).slice(0, 300),
+        options: q.o.map(x => String(x).slice(0, 100)), type: 'quiz',
+        correct_option_id: q.c, is_anonymous: false,
+        explanation: String(q.e || '').slice(0, 200) || undefined });
+      if (r.ok) {
+        sent.push({ chatId: chat.id, messageId: r.result.message_id, subject: code });
+        const reply = p.publish.explanationReply;
+        if (reply.enabled && q.e)
+          p.publish.pendingReplies.push({ chatId: chat.id,
+            messageId: r.result.message_id, text: '💬 تفسير السؤال:\n' + String(q.e).slice(0, 3000),
+            dueAt: Date.now() + Math.max(5, +reply.delaySec || 60) * 1000 });
+      } else failed.push({ chatId: chat.id, error: r.error });
+    }
+  }
+  saveRuntime();
+  panelAudit(actor, 'publish-poll', 'sent=' + sent.length + ' failed=' + failed.length);
+  return { ok: sent.length > 0, sent, failed,
+    error: sent.length ? undefined : 'النشر ما نجحش لأي وجهة — راجع صلاحيات البوت في الجروب/القناة.' };
+}
+async function panelSchedulerTick() {
+  try {
+    const p = panelState(), now = Date.now();
+    const dueReplies = p.publish.pendingReplies.filter(x => x.dueAt <= now);
+    if (dueReplies.length && process.env.BOT_TOKEN) {
+      p.publish.pendingReplies = p.publish.pendingReplies.filter(x => x.dueAt > now);
+      for (const x of dueReplies)
+        await telegramCall('sendMessage', { chat_id: chatIdValue(x.chatId),
+          text: x.text, reply_to_message_id: x.messageId });
+      saveRuntime();
+    }
+    for (const sp of p.publish.scheduled) {
+      if (sp.status === 'pending' && sp.runAt <= now) {
+        sp.status = 'running'; saveRuntime();
+        const r = await publishPolls({ owner: true, id: 'scheduler', name: 'النشر المجدول' },
+          { mode: sp.mode, targetId: sp.targetId, targetIds: sp.targetIds,
+            subject: sp.subject, path: sp.path, difficulty: sp.difficulty, count: sp.count });
+        sp.status = r.ok ? 'done' : 'failed'; sp.result = { sent: (r.sent || []).length,
+          failed: (r.failed || []).length, error: r.error || null }; sp.finishedAt = Date.now();
+        saveRuntime();
+      }
+    }
+    const auto = p.publish.auto;
+    if (auto.enabled && now - (auto.lastRunAt || 0) >= Math.max(5, +auto.intervalMin || 60) * 60000) {
+      auto.lastRunAt = now; saveRuntime();
+      await publishPolls({ owner: true, id: 'scheduler', name: 'النشر التلقائي' },
+        { mode: auto.target, targetIds: auto.targetIds, subject: auto.subject,
+          path: auto.path, difficulty: auto.difficulty, count: auto.count });
+    }
+  } catch {}
+}
+const panelTimer = setInterval(panelSchedulerTick, 30000);
+if (panelTimer.unref) panelTimer.unref();
+function panelPublicConfig() {
+  const p = panelState();
+  return { quizStyle: p.quizStyle, quizStyles: QUIZ_STYLES,
+    buttons: { labels: p.buttons.labels, hidden: p.buttons.hidden,
+      custom: p.buttons.custom.filter(b => !b.hidden) },
+    library: p.library, pomodoro: p.pomodoro,
+    summaries: { enabled: p.summaries.enabled, hiddenSubjects: p.summaries.hiddenSubjects },
+    protection: p.protection,
+    fsub: { enabled: p.fsub.enabled, message: p.fsub.message,
+      verifyLabel: p.fsub.verifyLabel, requiredCount: p.fsub.requiredCount,
+      chats: p.fsub.chats.map(c => ({ title: c.title, link: c.link,
+        buttonLabel: c.buttonLabel || c.title })) },
+    platformLink: p.platformLink.url };
+}
+function panelOverview(actor) {
+  const p = panelState();
+  return {
+    actor: { owner: actor.owner, id: actor.id, name: actor.name,
+      permissions: actor.permissions },
+    permissionsCatalog: PANEL_PERMISSIONS,
+    stats: { questions: bankTotalEffective(), trash: p.bank.trash.length,
+      added: p.bank.added.length, students: Object.keys(runtime.users).length,
+      groups: p.chats.filter(c => c.type === 'group').length,
+      channels: p.chats.filter(c => c.type === 'channel').length,
+      maintenance: maintenanceState().enabled },
+    panel: {
+      admins: p.admins, audit: p.audit.slice(-100).reverse(),
+      backups: p.backups.map(b => ({ id: b.id, at: b.at, reason: b.reason,
+        bankTotal: b.bankTotal, usersCount: b.usersCount })),
+      bank: { addedCount: p.bank.added.length, trashCount: p.bank.trash.length,
+        purgedCount: p.bank.purged.length, hiddenAll: p.bank.hiddenAll },
+      chats: p.chats, publish: { ...p.publish, pendingReplies: p.publish.pendingReplies.length },
+      buttons: p.buttons, mainButtons: PANEL_MAIN_BUTTONS,
+      quizStyle: p.quizStyle, quizStyles: QUIZ_STYLES,
+      fsub: p.fsub, library: p.library, pomodoro: p.pomodoro,
+      summaries: p.summaries, protection: p.protection,
+      platformLink: p.platformLink,
+      botConnected: !!process.env.BOT_TOKEN,
+      sync: { botConnected: !!process.env.BOT_TOKEN, bankTotal: bankTotalEffective(),
+        trash: p.bank.trash.length, added: p.bank.added.length,
+        lastBackupAt: p.backups.length ? p.backups[p.backups.length - 1].at : 0,
+        legacySync: 'disabled' },
+    },
+  };
+}
+
 let saveTimer = null;
 function saveRuntime() {
   clearTimeout(saveTimer);
@@ -588,8 +998,7 @@ function saveRuntime() {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp',
-  '.woff2': 'font/woff2' };
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp' };
 function send(res, status, body, type, extraHeaders) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
   res.writeHead(status, Object.assign({
@@ -601,7 +1010,7 @@ function send(res, status, body, type, extraHeaders) {
     'Cache-Control': 'no-store',
     'X-Permitted-Cross-Domain-Policies': 'none',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-DNS-Prefetch-Control': 'off',
@@ -663,8 +1072,7 @@ function duelView(d) {
       answered: Array.isArray(p.answers),
       photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '',
       score: finished ? p.score : null })),
-    questions: d.questions.map(q => { if (finished) return fullQ(q);
-      const f = figOf(q); return { p: q.p, d: q.d, q: q.q, o: q.o, ...(f ? { figure: f } : {}) }; }) };
+    questions: d.questions.map(q => finished ? fullQ(q) : { p: q.p, d: q.d, q: q.q, o: q.o }) };
   if (finished) view.answers = d.players.map(p => ({ name: (p.id && runtime.users[p.id] &&
     (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
     answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '' }));
@@ -702,7 +1110,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
     firstSeen:now, lastSeen:now, logins:0, exams:0, points:0, pomoPoints:0, studyMinutes:0, cycles:0,
     streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
     bio:'', branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
-    displayName:'', tgName:'', friendCode:'', friends:[], notifyBot:true, acceptMessages:false, blockedPubs:[],
+    displayName:'', tgName:'', friendCode:'', friends:[], following:[], missionClaims:{}, pomoDays:{}, notifyBot:true, acceptMessages:false, blockedPubs:[], sectionGrants:{}, onboardingSeenVersion:0, onboardingSeenAt:0,
     verified:!!verified, banned:false };
   if (u.bio === undefined) u.bio = '';
   if (u.branch === undefined) u.branch = '';
@@ -719,6 +1127,14 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (u.notifyBot === undefined) u.notifyBot = true;
   if (u.acceptMessages === undefined) u.acceptMessages = false; /* opt-in chat: OFF by default */
   if (!Array.isArray(u.blockedPubs)) u.blockedPubs = [];
+  if (!u.sectionGrants || typeof u.sectionGrants !== 'object' || Array.isArray(u.sectionGrants)) u.sectionGrants = {};
+  { const seen = parseInt(u.onboardingSeenVersion, 10);
+    u.onboardingSeenVersion = Number.isFinite(seen) && seen > 0 ? Math.min(seen, ONBOARDING_VERSION) : 0;
+    u.onboardingSeenAt = +u.onboardingSeenAt || 0; }
+  if (!Array.isArray(u.following)) u.following = [];
+  if (!u.missionClaims || typeof u.missionClaims !== 'object' || Array.isArray(u.missionClaims)) u.missionClaims = {};
+  if (!u.pomoDays || typeof u.pomoDays !== 'object' || Array.isArray(u.pomoDays)) u.pomoDays = {};
+  delete u.aiUsage;
   if (u.tgPhoto === undefined) u.tgPhoto = '';
   if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
   if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) u.tgPhoto = String(tgPhoto).slice(0, 300);
@@ -941,6 +1357,54 @@ function isAdminRequest(req) {
   }
   return true;
 }
+/* Per-student grants override a global lock for that student only.
+   Identity comes from the signed session token (Telegram-verified in
+   production), never from a claimed id in a request body. */
+function sectionGrantOf(u, section) {
+  const g = u && u.sectionGrants && u.sectionGrants[section];
+  return (g && typeof g === 'object') ? g : null;
+}
+function sectionGrantActive(u, section, now) {
+  const g = sectionGrantOf(u, section);
+  return !!g && (!g.expiresAt || +g.expiresAt > (now || Date.now()));
+}
+function sectionGrantView(u, section, now) {
+  const g = sectionGrantOf(u, section);
+  if (!g) return null;
+  const t = now || Date.now();
+  return { grantedAt: +g.grantedAt || 0, updatedAt: +g.updatedAt || 0,
+    expiresAt: (+g.expiresAt > 0 ? +g.expiresAt : null),
+    active: !g.expiresAt || +g.expiresAt > t,
+    expired: !!g.expiresAt && +g.expiresAt <= t };
+}
+function sectionAccessForUser(u, req) {
+  const now = Date.now();
+  const admin = req ? isAdminRequest(req) : false;
+  return Object.fromEntries(['models', 'past', 'lamm'].map(k => {
+    const locked = sectionLocked(k);
+    const grant = sectionGrantView(u, k, now);
+    return [k, { locked, granted: !!(grant && grant.active),
+      expiresAt: grant ? grant.expiresAt : null,
+      accessible: !locked || admin || !!(grant && grant.active) }];
+  }));
+}
+function canAccessSection(req, section, userOverride) {
+  if (!sectionLocked(section)) return true;
+  if (isAdminRequest(req)) return true;
+  const u = userOverride || sessionUser(req);
+  return sectionGrantActive(u, section);
+}
+function sectionGrantsList() {
+  const now = Date.now(), out = [];
+  for (const u of Object.values(runtime.users)) {
+    for (const section of ['models', 'past', 'lamm']) {
+      const g = sectionGrantView(u, section, now);
+      if (g) out.push({ id: u.id, name: u.displayName || u.name || 'طالب',
+        username: u.username || '', section, sectionName: SECTION_NAMES[section], ...g });
+    }
+  }
+  return out.sort((a, b) => (b.active - a.active) || (b.updatedAt - a.updatedAt));
+}
 const displayNameOf = (u) => (u && (u.displayName || u.name)) || 'طالب';
 function notificationView(n) {
   return { id: n.id, type: n.type, title: n.title, body: n.body || '', at: n.at,
@@ -1061,6 +1525,7 @@ function finalizeChallenge(room) {
     for (const p of room.players) {
       const u = runtime.users[p.id]; if (!u) continue;
       if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
+      updateStreak(u);
       const oc = CH.outcomeFor(entry, p.id, p.pubId);
       if (oc === 'win') u.challengeStats.wins++;
       else if (oc === 'loss') u.challengeStats.losses++;
@@ -1079,7 +1544,8 @@ function finalizeChallenge(room) {
       for (const p of room.players) {
         const u = runtime.users[p.id]; if (!u) continue;
         const opp = room.players.find(x => x.id !== p.id);
-        const oc = CH.outcomeFor(entry, p.id, p.pubId);
+        updateStreak(u);
+      const oc = CH.outcomeFor(entry, p.id, p.pubId);
         const verdict = oc === 'win' ? 'كسبت التحدي 🏆' : oc === 'loss' ? 'خسرت التحدي' : 'التحدي خلص تعادل';
         notifyUserLater(u, { type: 'challenge_finished', title: verdict,
           body: 'ضد ' + (opp ? opp.name : 'منافسك') + ' في ' + subjectName +
@@ -1300,6 +1766,184 @@ function canChatWith(meUser, other) {
   if (blockedBetween(meUser, other)) return false;
   return areFriends(meUser, other) || ensureChatFields(other).acceptMessages === true;
 }
+function levelOf(points) {
+  const p = Math.max(0, +points || 0);
+  const level = Math.floor(Math.sqrt(p / 100)) + 1;
+  const currentAt = Math.pow(level - 1, 2) * 100;
+  const nextAt = Math.pow(level, 2) * 100;
+  return { level, points: p, currentAt, nextAt,
+    progress: nextAt > currentAt ? Math.min(100, Math.round((p - currentAt) / (nextAt - currentAt) * 100)) : 100 };
+}
+function challengeHistoryForUser(u, limit) {
+  ensurePub(u);
+  return (runtime.challengeHistory || [])
+    .filter(e => e && Array.isArray(e.playerIds) && e.playerIds.includes(u.id) &&
+      e.status === 'finished')
+    .sort((a, b) => b.at - a.at).slice(0, limit || 10)
+    .map(e => {
+      const opp = (e.players || []).find(p => p.pubId !== u.pubId) || null;
+      const meP = (e.players || []).find(p => p.pubId === u.pubId) || null;
+      const cur = opp ? userByPub(opp.pubId) : null;
+      return { code: e.code, at: e.at,
+        subjectName: (SUBJECTS[e.settings && e.settings.subject] || [e.settings && e.settings.subject])[0],
+        outcome: CH.outcomeFor(e, u.id, u.pubId),
+        myScore: meP ? meP.score : null,
+        opponent: opp ? { pubId: opp.pubId,
+          name: cur ? (cur.displayName || cur.name || 'طالب') : (opp.name || 'طالب'),
+          photo: cur ? publicPhoto(cur) : (opp.photo || ''), score: opp.score } : null };
+    });
+}
+/* ---------- premium social layer: follow / gifts / posts / missions ----------
+   Public identity remains pubId + name + photo. Point gifts transfer an
+   existing balance only; mission rewards are bounded and once per day. */
+function ensureSocialFields(u) {
+  ensureChatFields(u);
+  if (!Array.isArray(u.following)) u.following = [];
+  u.following = [...new Set(u.following.map(x => String(x).slice(0, 32))
+    .filter(x => x && x !== u.pubId))].slice(0, 500);
+  if (!u.missionClaims || typeof u.missionClaims !== 'object' || Array.isArray(u.missionClaims))
+    u.missionClaims = {};
+  if (!u.pomoDays || typeof u.pomoDays !== 'object' || Array.isArray(u.pomoDays)) u.pomoDays = {};
+  return u;
+}
+const totalPointsOf = (u) => Math.max(0, (u.points || 0) + (u.pomoPoints || 0));
+function followersOf(u) {
+  ensurePub(u);
+  return Object.values(runtime.users)
+    .filter(x => x.id !== u.id && !runtime.bans[x.id] &&
+      ensureSocialFields(x).following.includes(u.pubId))
+    .sort((a, b) => b.lastSeen - a.lastSeen);
+}
+function socialPersonView(u, now) {
+  ensurePub(u);
+  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+    photo: publicPhoto(u), online: u.lastSeen > (now || Date.now()) - 75000,
+    title: u.activeTitle || '' };
+}
+function lammLessonCounts(u) {
+  let done = 0, stable = 0, doneToday = 0;
+  const today = cairoDay();
+  const plans = u.lammPlan && u.lammPlan.plans && typeof u.lammPlan.plans === 'object'
+    ? Object.values(u.lammPlan.plans) : [];
+  for (const plan of plans) for (const lesson of (plan && plan.lessons) || []) {
+    if (lesson.status === 'done') done++;
+    if (lesson.state === 'stable' || (+lesson.reviewStage || 0) >= 3) stable++;
+    if (lesson.doneDay === today || lesson.lastReviewDay === today) doneToday++;
+  }
+  return { done, stable, doneToday };
+}
+function achievementsOf(u) {
+  const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
+  const lamm = lammLessonCounts(u);
+  const defs = [
+    ['first-quiz','أول اختبار','خلّص أول اختبار',u.exams || 0,1,'📝'],
+    ['quiz-10','عشرة اختبارات','خلّص ١٠ اختبارات',u.exams || 0,10,'📚'],
+    ['quiz-50','خمسين اختبار','خلّص ٥٠ اختبار',u.exams || 0,50,'🏆'],
+    ['first-win','أول فوز','اكسب أول تحدي',cs.wins || 0,1,'⚔️'],
+    ['wins-5','خمس انتصارات','اكسب ٥ تحديات',cs.wins || 0,5,'🥇'],
+    ['wins-20','بطل التحديات','اكسب ٢٠ تحدي',cs.wins || 0,20,'👑'],
+    ['streak-3','استمرارية ٣ أيام','حافظ على ستريك ٣ أيام',u.longestStreak || u.streak || 0,3,'🔥'],
+    ['streak-7','أسبوع كامل','حافظ على ستريك ٧ أيام',u.longestStreak || u.streak || 0,7,'🌟'],
+    ['streak-30','شهر من الالتزام','حافظ على ستريك ٣٠ يوم',u.longestStreak || u.streak || 0,30,'💎'],
+    ['focus-10','تركيز ثابت','خلّص ١٠ جلسات بومودورو',u.cycles || 0,10,'⏱️'],
+    ['focus-50','وحش التركيز','خلّص ٥٠ جلسة بومودورو',u.cycles || 0,50,'🚀'],
+    ['lamm-stable-1','درس ثابت','ثبّت أول درس في لمّ المتراكم',lamm.stable,1,'📌'],
+    ['lamm-stable-5','خمس دروس ثابتة','ثبّت ٥ دروس في لمّ المتراكم',lamm.stable,5,'🧠'],
+    ['points-1000','ألف نقطة','اجمع ١٠٠٠ نقطة',totalPointsOf(u),1000,'⭐'],
+    ['points-5000','خمسة آلاف نقطة','اجمع ٥٠٠٠ نقطة',totalPointsOf(u),5000,'🌠'],
+    ['followers-10','عشرة متابعين','وصّل لعشرة متابعين',followersOf(u).length,10,'👥'],
+  ];
+  return defs.map(([id,name,desc,value,target,icon]) => ({ id, name, desc, icon,
+    value: Math.min(value, target), target, earned: value >= target }));
+}
+function ratingOf(u) {
+  const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
+  const total = (cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0);
+  const winRate = total ? (cs.wins || 0) / total * 100 : null;
+  const avg = u.scoreCount ? avgScoreOf(u) : null;
+  const consistency = Math.min(100, (u.longestStreak || u.streak || 0) / 30 * 100);
+  const parts = [];
+  if (winRate !== null) parts.push([winRate, 0.5]);
+  if (avg !== null) parts.push([avg, 0.3]);
+  if ((u.longestStreak || u.streak || 0) > 0) parts.push([consistency, 0.2]);
+  const weight = parts.reduce((a, x) => a + x[1], 0);
+  const score100 = weight ? parts.reduce((a, x) => a + x[0] * x[1], 0) / weight : null;
+  return { score: score100 === null ? null : Math.round(score100 / 20 * 10) / 10,
+    winRate: winRate === null ? 0 : Math.round(winRate), challengeTotal: total,
+    avgScore: avg === null ? 0 : avg, consistency: Math.round(consistency),
+    formula: 'نسبة الفوز ٥٠٪ + متوسط الدرجات ٣٠٪ + الاستمرارية ٢٠٪' };
+}
+const MISSION_DEFS = [
+  { id:'quiz', name:'خلّص اختبار النهارده', desc:'اختبار واحد على الأقل في بنك الأسئلة', reward:20, target:1 },
+  { id:'challenge', name:'العب تحدي النهارده', desc:'خلّص تحدي مباشر واحد', reward:30, target:1 },
+  { id:'focus', name:'جلسة تركيز', desc:'خلّص جلسة بومودورو واحدة', reward:20, target:1 },
+  { id:'lamm', name:'درس من لمّ المتراكم', desc:'خلّص أو راجع درس النهارده', reward:30, target:1 },
+];
+function missionProgressOf(u) {
+  const today = cairoDay();
+  const dayStart = Date.parse(today + 'T00:00:00Z') - 2 * 3600 * 1000;
+  const quiz = runtime.activity.filter(ev => String(ev.id) === String(u.id) &&
+    ev.at >= dayStart && /^(quiz|model|past):/.test(ev.action) && ev.score !== null).length;
+  const challenge = (runtime.challengeHistory || []).filter(e => e.at >= dayStart &&
+    e.status === 'finished' && Array.isArray(e.playerIds) && e.playerIds.includes(u.id)).length;
+  const focus = (ensureSocialFields(u).pomoDays[today] || {}).cycles || 0;
+  const lammActivity = runtime.activity.filter(ev => String(ev.id) === String(u.id) &&
+    ev.at >= dayStart && /^lamm:/.test(ev.action)).length;
+  const lamm = Math.min(lammActivity, lammLessonCounts(u).doneToday);
+  return { quiz, challenge, focus, lamm };
+}
+function missionsView(u) {
+  const today = cairoDay(), progress = missionProgressOf(u);
+  const claims = ensureSocialFields(u).missionClaims[today] || {};
+  return { day: today, streak: u.streak || 0, longestStreak: u.longestStreak || 0,
+    missions: MISSION_DEFS.map(m => Object.assign({}, m, {
+      progress: Math.min(progress[m.id] || 0, m.target),
+      complete: (progress[m.id] || 0) >= m.target,
+      claimed: !!claims[m.id] })) };
+}
+const cleanPostText = (v, max) => String(v || '')
+  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+  .replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
+function postVisibleTo(post, viewer) {
+  if (!post || post.deletedAt) return false;
+  const author = userByPub(post.authorPub);
+  if (!author || runtime.bans[author.id]) return false;
+  if (post.hiddenAt && !(viewer && viewer.id === author.id)) return false;
+  if (viewer && blockedBetween(viewer, author)) return false;
+  return true;
+}
+function postView(post, viewer, now) {
+  const author = userByPub(post.authorPub);
+  const reactions = post.reactions && typeof post.reactions === 'object' ? post.reactions : {};
+  const reactionCounts = {};
+  for (const type of Object.values(reactions)) reactionCounts[type] = (reactionCounts[type] || 0) + 1;
+  return { id: post.id, text: post.text, at: post.at, editedAt: post.editedAt || null,
+    author: socialPersonView(author, now), mine: !!(viewer && viewer.id === author.id),
+    hidden: !!post.hiddenAt,
+    reactions: reactionCounts,
+    myReaction: viewer ? (reactions[ensurePub(viewer).pubId] || '') : '',
+    comments: (post.comments || []).filter(c => !c.deletedAt && !c.hiddenAt)
+      .filter(c => { const ca = userByPub(c.authorPub);
+        return ca && !runtime.bans[ca.id] && !(viewer && blockedBetween(viewer, ca)); })
+      .slice(-100).map(c => ({ id: c.id, text: c.text, at: c.at,
+        author: socialPersonView(userByPub(c.authorPub), now),
+        mine: !!(viewer && viewer.id === userByPub(c.authorPub).id) })) };
+}
+function postsForAuthor(author, viewer, now, limit) {
+  return (runtime.posts || []).filter(p => p.authorPub === ensurePub(author).pubId &&
+      postVisibleTo(p, viewer))
+    .sort((a, b) => b.at - a.at).slice(0, limit || 30)
+    .map(p => postView(p, viewer, now));
+}
+function giftTransactionsFor(u, limit) {
+  ensurePub(u);
+  return (runtime.pointTransactions || [])
+    .filter(t => t.fromPub === u.pubId || t.toPub === u.pubId)
+    .sort((a, b) => b.at - a.at).slice(0, limit || 20)
+    .map(t => { const other = userByPub(t.fromPub === u.pubId ? t.toPub : t.fromPub);
+      return { id: t.id, amount: t.amount, at: t.at, sent: t.fromPub === u.pubId,
+        other: other ? socialPersonView(other, Date.now()) : null }; });
+}
 function publicProfileView(u, meUser, now) {
   ensureChatFields(u);
   const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
@@ -1313,9 +1957,23 @@ function publicProfileView(u, meUser, now) {
     blockedByMe: !!(meUser && !isMe &&
       ensureChatFields(meUser).blockedPubs.includes(u.pubId)),
     canChat: !isMe && canChatWith(meUser, u),
-    stats: { points: (u.points || 0) + (u.pomoPoints || 0),
-      quizzes: u.exams || 0, avgScore: avgScoreOf(u),
-      wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0 },
+    stats: (() => { const points = (u.points || 0) + (u.pomoPoints || 0);
+      const total = (cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0);
+      return { points, level: levelOf(points),
+        quizzes: u.exams || 0, avgScore: avgScoreOf(u),
+        wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0,
+        challengeTotal: total,
+        winRate: total ? Math.round((cs.wins || 0) / total * 100) : 0,
+        studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
+        streak: u.streak || 0 }; })(),
+    titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
+    followers: (() => { const list = followersOf(u); return { count: list.length,
+      people: list.slice(0, 12).map(x => socialPersonView(x, now || Date.now())) }; })(),
+    followingCount: ensureSocialFields(u).following.length,
+    isFollowing: !!(meUser && !isMe && ensureSocialFields(meUser).following.includes(u.pubId)),
+    achievements: achievementsOf(u), rating: ratingOf(u),
+    posts: postsForAuthor(u, meUser, now || Date.now(), 30),
+    recentChallenges: challengeHistoryForUser(u, 30),
     challengeStats: { wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0 } };
 }
 const chatKeyOf = (a, b) => [ensurePub(a).pubId, ensurePub(b).pubId].sort().join('|');
@@ -1600,15 +2258,17 @@ async function api(req, res, url) {
   const q = url.searchParams;
   /* maintenance mode: students get a clear 503; admin + session + health stay up */
   const maint = maintenanceState();
-  if (maint.enabled && !['/api/health', '/api/maintenance', '/api/session'].includes(url.pathname) &&
-      !url.pathname.startsWith('/api/admin/') && !url.pathname.startsWith('/api/avatar/') &&
-      !url.pathname.startsWith('/api/cover/') && !url.pathname.startsWith('/api/notifications'))
+  if (maint.enabled && !['/api/health', '/api/maintenance', '/api/session', '/api/section-access', '/api/onboarding/seen'].includes(url.pathname) &&
+      !url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/panel-config' &&
+      url.pathname !== '/api/fsub/check' && !url.pathname.startsWith('/api/avatar/') &&
+      !url.pathname.startsWith('/api/cover/') &&
+      !url.pathname.startsWith('/api/notifications'))
     return json(res, 503, { error: maint.message, maintenance: true, message: maint.message });
   /* section locks: no student data at all from locked sections (403),
      developer preview with PIN headers passes through */
   const lockedSection = url.pathname.startsWith('/api/models') ? 'models'
     : url.pathname.startsWith('/api/past-exams') ? 'past' : null;
-  if (lockedSection && sectionLocked(lockedSection) && !isAdminRequest(req))
+  if (lockedSection && !canAccessSection(req, lockedSection))
     return json(res, 403, { error: 'القسم ده مقفول حالياً', sectionLocked: true, section: lockedSection });
   if (url.pathname === '/api/questions' && rateLimited(req, res, 'questions', 60)) return;
   if (url.pathname.startsWith('/api/models') && rateLimited(req, res, 'models', 60)) return;
@@ -1626,7 +2286,7 @@ async function api(req, res, url) {
       rateLimited(req, res, 'profile-save', 20)) return;
 
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    return json(res, 200, { ok: true, bankTotal: bankIndex().total || 0,
+    return json(res, 200, { ok: true, bankTotal: bankTotalEffective(),
       books: booksIndex().total || 0, summaries: summariesIndex().total || 0,
       models: models().models.length,
       modelsLocked: models().models.filter(m => m.locked).length,
@@ -1634,20 +2294,53 @@ async function api(req, res, url) {
       challengeChannel: challengeChannelConfig().postingReady,
       challengeChannelLink: challengeChannelPublic().inviteLink,
       maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
-      botNotify: !!process.env.BOT_TOKEN });
+      sectionAccess: sectionAccessForUser(sessionUser(req), req),
+      botNotify: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/section-access') {
+    return json(res, 200, { sectionLocks: sectionLocksState(),
+      sectionAccess: sectionAccessForUser(sessionUser(req), req) });
   }
   if (req.method === 'GET' && url.pathname === '/api/maintenance') {
     return json(res, 200, { maintenance: maintenanceState() });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/panel-config') {
+    return json(res, 200, { config: panelPublicConfig() });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/fsub/check') {
+    const fsub = panelState().fsub;
+    if (!fsub.enabled) return json(res, 200, { ok: true, required: false, passed: true });
+    if (panelActor(req)) return json(res, 200, { ok: true, required: true, passed: true, admin: true });
+    const meUser = sessionUser(req);
+    if (!meUser || !/^\d{5,20}$/.test(String(meUser.id)))
+      return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان نتحقق من اشتراكك',
+        required: true, passed: false, fsub: panelPublicConfig().fsub });
+    if (!process.env.BOT_TOKEN)
+      return json(res, 503, { error: 'التحقق من الاشتراك محتاج ربط البوت على سيرفر المنصة',
+        needsConnection: true, required: true, passed: false, fsub: panelPublicConfig().fsub });
+    let joined = 0; const missing = [];
+    for (const chat of fsub.chats) {
+      const r = await telegramCall('getChatMember',
+        { chat_id: chatIdValue(chat.id), user_id: Number(meUser.id) });
+      const status = r.ok && r.result ? r.result.status : '';
+      if (['creator', 'administrator', 'member'].includes(status)) joined++;
+      else missing.push({ title: chat.title, link: chat.link,
+        buttonLabel: chat.buttonLabel || chat.title });
+    }
+    const required = fsub.requiredCount > 0 ? Math.min(fsub.requiredCount, fsub.chats.length)
+      : fsub.chats.length;
+    return json(res, 200, { ok: true, required: true, passed: joined >= required,
+      joined, requiredCount: required, missing, fsub: panelPublicConfig().fsub });
   }
   if (req.method === 'GET' && url.pathname === '/api/subjects') {
     const idx = bankIndex();
     const subjects = {};
     for (const [code, [name, group, branch]] of Object.entries(SUBJECTS)) {
-      const s = (idx.subjects || {})[code] || {};
-      subjects[code] = { code, name, group, branch, count: s.count || 0,
-        paths: s.paths || {}, difficulties: s.difficulties || {}, chapters: (lessonsData().subjects[code]||{}).chapters || [] };
+      const eff = bankSubjectEffective(code);
+      subjects[code] = { code, name, group, branch, count: eff.count,
+        paths: eff.paths, difficulties: eff.difficulties, chapters: (lessonsData().subjects[code]||{}).chapters || [] };
     }
-    return json(res, 200, { total: idx.total || 0, groups: GROUPS, subjects });
+    return json(res, 200, { total: bankTotalEffective(), groups: GROUPS, subjects });
   }
   if (req.method === 'GET' && url.pathname === '/api/questions') {
     const code = safeCode(q.get('subject'));
@@ -1659,6 +2352,8 @@ async function api(req, res, url) {
     return json(res, 200, { subject: code, count: items.length, questions: items });
   }
   if (req.method === 'GET' && url.pathname === '/api/books') {
+    if (!panelState().library.enabled && !panelActor(req))
+      return json(res, 403, { error: 'مكتبة الكتب مقفولة من الإدارة حالياً' });
     const idx = booksIndex();
     if (q.get('meta') === '1') return json(res, 200, idx);
     const page = clampInt(q.get('page'), 1, 1, 100000);
@@ -1679,7 +2374,7 @@ async function api(req, res, url) {
       size_mb: sizeMb || null, large, telegram_ok: telegramOk,
       file_name: bookFileName(b),
       proxy_url: '/api/books/' + encodeURIComponent(String(b.i)) + '/download',
-      telegram_url: telegramOk ? 'https://t.me/QuestionBank_1bot?start=book_' + b.i : null,
+      telegram_url: telegramOk && panelState().library.telegramEnabled ? 'https://t.me/QuestionBank_1bot?start=book_' + b.i : null,
       /* u is a relative /download/<token> path in the source catalog;
          absolutise server-side only (source host never shown in the UI text) */
       download_url: b.u ? (/^https?:\/\//.test(b.u) ? b.u
@@ -1729,10 +2424,21 @@ async function api(req, res, url) {
     }
     return json(res, 200, m);
   }
-  if (req.method === 'GET' && url.pathname === '/api/summaries') return json(res, 200, summariesIndex());
+  if (req.method === 'GET' && url.pathname === '/api/summaries') {
+    if (!panelState().summaries.enabled && !panelActor(req))
+      return json(res, 403, { error: 'الملخصات مقفولة من الإدارة حالياً' });
+    const idx = summariesIndex(), hidden = panelState().summaries.hiddenSubjects;
+    if (!hidden.length || panelActor(req)) return json(res, 200, idx);
+    const groups = (idx.groups || []).map(g => ({ ...g,
+      subjects: (g.subjects || []).filter(x => !hidden.includes(x.code)) }));
+    return json(res, 200, { ...idx, groups });
+  }
   if (req.method === 'GET' && parts[1] === 'summaries' && parts[2]) {
     const code = safeCode(decodeURIComponent(parts[2]));
     if (!code) return json(res, 400, { error: 'مادة غير معروفة' });
+    if ((!panelState().summaries.enabled ||
+        panelState().summaries.hiddenSubjects.includes(code)) && !panelActor(req))
+      return json(res, 403, { error: 'الملخصات مقفولة من الإدارة حالياً' });
     const dir = path.join(DATA, 'summaries');
     const d = readJSON(path.join(dir, code + '.json'));
     if (d && Array.isArray(d.pages)) return json(res, 200, d);
@@ -1924,12 +2630,30 @@ async function api(req, res, url) {
       session: canChallenge ? issueSession(u) : null,
       me: { name: u.displayName || u.name, photo: publicPhoto(u),
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
-      maintenance: maintenanceState(),
+      maintenance: maintenanceState(), sectionAccess: sectionAccessForUser(u, req),
       notificationsUnread: unreadNotifications(u),
       chatUnread: chatUnreadFor(u),
       acceptMessages: ensureChatFields(u).acceptMessages === true,
       notifyBot: u.notifyBot !== false,
-      pendingInvite: canChallenge ? pendingInviteFor(u, Date.now()) : null });
+      pendingInvite: canChallenge ? pendingInviteFor(u, Date.now()) : null,
+      onboarding: onboardingView(u) });
+  }
+  /* first-entry onboarding seen marker: signed session only, versioned */
+  if (req.method === 'POST' && url.pathname === '/api/onboarding/seen') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان نحفظ شرح أول دخول على حسابك' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    if (rateLimited(req, res, 'onboarding-seen', 30, meUser.id)) return;
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const version = parseInt(body.version, 10);
+    if (!Number.isFinite(version) || version < 1 || version > ONBOARDING_VERSION)
+      return json(res, 400, { error: 'نسخة شرح غير صالحة' });
+    if (version > (meUser.onboardingSeenVersion || 0)) {
+      meUser.onboardingSeenVersion = version;
+      meUser.onboardingSeenAt = Date.now();
+      saveRuntime();
+    }
+    return json(res, 200, { ok: true, onboarding: onboardingView(meUser) });
   }
   if (req.method === 'GET' && url.pathname === '/api/online')
     return json(res, 200, { online: onlineCount(), waiting: runtime.queue.filter(x=>x.expires>Date.now()).length });
@@ -1989,6 +2713,232 @@ async function api(req, res, url) {
 
 
 
+
+
+  /* ---------- premium social APIs (session token required) ---------- */
+  if (parts[1] === 'social') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام عشان تستخدم المتابعة والمنشورات بهويتك' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    meUser.lastSeen = Date.now(); ensureSocialFields(meUser);
+    const now = Date.now();
+    const rlS = (bucket, limit) => rateLimited(req, res, 'social-' + bucket, limit, meUser.id) ||
+      rateLimited(req, res, 'social-ip-' + bucket, limit * 4);
+    if (req.method === 'GET' && parts[2] === 'missions' && !parts[3]) {
+      if (rlS('missions', 30)) return;
+      return json(res, 200, { missions: missionsView(meUser),
+        points: totalPointsOf(meUser), achievements: achievementsOf(meUser) });
+    }
+    if (req.method === 'POST' && parts[2] === 'missions' && parts[3] === 'claim') {
+      if (rlS('mission-claim', 20)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const def = MISSION_DEFS.find(m => m.id === String(body.id || ''));
+      if (!def) return json(res, 400, { error: 'المهمة غير معروفة' });
+      const today = cairoDay();
+      if (!meUser.missionClaims[today]) meUser.missionClaims[today] = {};
+      if (meUser.missionClaims[today][def.id])
+        return json(res, 409, { error: 'استلمت مكافأة المهمة دي النهارده خلاص' });
+      if ((missionProgressOf(meUser)[def.id] || 0) < def.target)
+        return json(res, 400, { error: 'لسه مخلصتش المهمة دي النهارده' });
+      meUser.missionClaims[today][def.id] = now;
+      meUser.points = (meUser.points || 0) + def.reward;
+      updateStreak(meUser); saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'mission:claim', meta: { detail: def.id } });
+      return json(res, 200, { ok: true, reward: def.reward, points: totalPointsOf(meUser),
+        missions: missionsView(meUser), achievements: achievementsOf(meUser) });
+    }
+    if (req.method === 'POST' && parts[2] === 'follow' && !parts[3]) {
+      if (rlS('follow', 30)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const other = userByPub(body.pubId);
+      if (!other || runtime.bans[other.id]) return json(res, 404, { error: 'الطالب ده مش موجود' });
+      if (other.id === meUser.id) return json(res, 400, { error: 'متقدرش تتابع نفسك' });
+      ensureSocialFields(other);
+      if (blockedBetween(meUser, other)) return json(res, 403, { error: 'المتابعة مش متاحة بسبب الحظر' });
+      const following = body.following !== false;
+      const already = meUser.following.includes(other.pubId);
+      if (following && !already) {
+        if (meUser.following.length >= 500) return json(res, 409, { error: 'وصلت لحد المتابعة الأقصى' });
+        meUser.following.push(other.pubId); saveRuntime();
+        notifyUserLater(other, { type: 'follow',
+          title: displayNameOf(meUser) + ' بدأ يتابعك في QBank',
+          body: 'هيوصله جديد منشوراتك ونشاطك العام.', actorUser: meUser,
+          link: { view: 'pubprofile', pubId: meUser.pubId }, bot: false });
+      } else if (!following && already) {
+        meUser.following = meUser.following.filter(x => x !== other.pubId); saveRuntime();
+      }
+      const list = followersOf(other);
+      return json(res, 200, { ok: true, isFollowing: following,
+        followers: { count: list.length, people: list.slice(0, 12).map(x => socialPersonView(x, now)) } });
+    }
+    if (req.method === 'POST' && parts[2] === 'gift' && !parts[3]) {
+      if (rlS('gift', 10)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const other = userByPub(body.pubId);
+      if (!other || runtime.bans[other.id]) return json(res, 404, { error: 'الطالب ده مش موجود' });
+      if (other.id === meUser.id) return json(res, 400, { error: 'متقدرش تهدي نقاط لنفسك' });
+      ensureSocialFields(other);
+      if (blockedBetween(meUser, other)) return json(res, 403, { error: 'الإهداء مش متاح بسبب الحظر' });
+      const amount = Number(body.amount);
+      if (!Number.isInteger(amount) || amount < 1 || amount > 100)
+        return json(res, 400, { error: 'الإهداء لازم يكون من ١ ل١٠٠ نقطة في المرة' });
+      if (totalPointsOf(meUser) < amount)
+        return json(res, 400, { error: 'نقاطك مش كفاية للإهداء ده' });
+      const today = cairoDay();
+      const dayStart = Date.parse(today + 'T00:00:00Z') - 2 * 3600 * 1000;
+      const sentToday = (runtime.pointTransactions || [])
+        .filter(t => t.fromPub === meUser.pubId && t.at >= dayStart);
+      if (sentToday.length >= 5)
+        return json(res, 429, { error: 'وصلت لحد الإهداء اليومي — ٥ مرات في اليوم' });
+      if (sentToday.reduce((a, t) => a + t.amount, 0) + amount > 200)
+        return json(res, 429, { error: 'وصلت لحد الإهداء اليومي — ٢٠٠ نقطة في اليوم' });
+      const toSame = sentToday.filter(t => t.toPub === other.pubId);
+      if (toSame.reduce((a, t) => a + t.amount, 0) + amount > 100)
+        return json(res, 429, { error: 'الحد اليومي لنفس الطالب ١٠٠ نقطة' });
+      const lastToSame = toSame.sort((a, b) => b.at - a.at)[0];
+      if (lastToSame && now - lastToSame.at < 3600000)
+        return json(res, 429, { error: 'استنى ساعة قبل ما تهدي نفس الطالب تاني' });
+      let remaining = amount;
+      const fromPomo = Math.min(meUser.pomoPoints || 0, remaining);
+      meUser.pomoPoints = (meUser.pomoPoints || 0) - fromPomo; remaining -= fromPomo;
+      meUser.points = (meUser.points || 0) - remaining;
+      other.points = (other.points || 0) + amount;
+      const tx = { id: 'g' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
+        fromPub: meUser.pubId, toPub: other.pubId, amount, at: now };
+      runtime.pointTransactions.push(tx);
+      if (runtime.pointTransactions.length > 5000)
+        runtime.pointTransactions = runtime.pointTransactions.slice(-5000);
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'points:gift', meta: { detail: String(amount) } });
+      notifyUserLater(other, { type: 'points_gift',
+        title: displayNameOf(meUser) + ' أهداك ' + amount + ' نقطة 🎁',
+        body: 'النقاط اتخصمت من رصيده واتضافت لرصيدك.', actorUser: meUser,
+        link: { view: 'profile' }, bot: false });
+      return json(res, 200, { ok: true, amount, points: totalPointsOf(meUser),
+        recipientPoints: totalPointsOf(other), transaction: tx.id });
+    }
+    if (parts[2] === 'posts') {
+      if (req.method === 'POST' && !parts[3]) {
+        if (rlS('post-create', 10)) return;
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const text = cleanPostText(body.text, 500);
+        if (!text) return json(res, 400, { error: 'اكتب منشورك الأول' });
+        const today = cairoDay();
+        const dayStart = Date.parse(today + 'T00:00:00Z') - 2 * 3600 * 1000;
+        const mine = (runtime.posts || []).filter(p => p.authorPub === meUser.pubId && !p.deletedAt);
+        if (mine.filter(p => p.at >= dayStart).length >= 3)
+          return json(res, 429, { error: 'الحد اليومي ٣ منشورات' });
+        const last = mine.sort((a, b) => b.at - a.at)[0];
+        if (last && now - last.at < 10 * 60 * 1000)
+          return json(res, 429, { error: 'استنى ١٠ دقائق بين كل منشور والتاني' });
+        const post = { id: 'post' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
+          authorPub: meUser.pubId, text, at: now, reactions: {}, comments: [],
+          hiddenAt: 0, deletedAt: 0 };
+        runtime.posts.push(post);
+        if (runtime.posts.length > 5000) runtime.posts = runtime.posts.slice(-5000);
+        saveRuntime();
+        logEvent({ id: meUser.id, name: meUser.name, username: meUser.username, action: 'post:create' });
+        for (const follower of followersOf(meUser).slice(0, 100)) {
+          if (blockedBetween(meUser, follower)) continue;
+          notifyUserLater(follower, { type: 'post_new',
+            title: displayNameOf(meUser) + ' نشر منشور جديد',
+            body: text.slice(0, 140), actorUser: meUser,
+            link: { view: 'pubprofile', pubId: meUser.pubId }, bot: false });
+        }
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
+      const post = (runtime.posts || []).find(p => p.id === String(parts[3] || ''));
+      if (!post || post.deletedAt) return json(res, 404, { error: 'المنشور مش موجود' });
+      const author = userByPub(post.authorPub);
+      if (!author || runtime.bans[author.id]) return json(res, 404, { error: 'المنشور مش موجود' });
+      if (req.method === 'POST' && parts[4] === 'delete' && !parts[5]) {
+        if (author.id !== meUser.id) return json(res, 403, { error: 'تقدر تحذف منشوراتك بس' });
+        post.deletedAt = now; saveRuntime();
+        return json(res, 200, { ok: true });
+      }
+      if (!postVisibleTo(post, meUser) && author.id !== meUser.id)
+        return json(res, 404, { error: 'المنشور مش موجود' });
+      if (blockedBetween(meUser, author) && author.id !== meUser.id)
+        return json(res, 403, { error: 'التفاعل مش متاح بسبب الحظر' });
+      if (req.method === 'POST' && parts[4] === 'react' && !parts[5]) {
+        if (rlS('post-react', 60)) return;
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const type = String(body.type || '');
+        if (!['like','love','fire',''].includes(type))
+          return json(res, 400, { error: 'نوع التفاعل غير صالح' });
+        if (!post.reactions || typeof post.reactions !== 'object') post.reactions = {};
+        if (!type || post.reactions[meUser.pubId] === type) delete post.reactions[meUser.pubId];
+        else post.reactions[meUser.pubId] = type;
+        saveRuntime();
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
+      if (req.method === 'POST' && parts[4] === 'comments' && !parts[5]) {
+        if (rlS('post-comment', 30)) return;
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const text = cleanPostText(body.text, 280);
+        if (!text) return json(res, 400, { error: 'اكتب تعليقك الأول' });
+        const today = cairoDay();
+        const dayStart = Date.parse(today + 'T00:00:00Z') - 2 * 3600 * 1000;
+        const myComments = (runtime.posts || []).flatMap(p => p.comments || [])
+          .filter(c => c.authorPub === meUser.pubId && !c.deletedAt);
+        if (myComments.filter(c => c.at >= dayStart).length >= 20)
+          return json(res, 429, { error: 'الحد اليومي ٢٠ تعليق' });
+        const last = myComments.sort((a, b) => b.at - a.at)[0];
+        if (last && now - last.at < 30000)
+          return json(res, 429, { error: 'استنى ٣٠ ثانية بين التعليقات' });
+        const comment = { id: 'c' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
+          authorPub: meUser.pubId, text, at: now, hiddenAt: 0, deletedAt: 0 };
+        if (!Array.isArray(post.comments)) post.comments = [];
+        post.comments.push(comment);
+        if (post.comments.length > 300) post.comments = post.comments.slice(-300);
+        saveRuntime();
+        if (author.id !== meUser.id) notifyUserLater(author, { type: 'post_comment',
+          title: displayNameOf(meUser) + ' علّق على منشورك',
+          body: text.slice(0, 140), actorUser: meUser,
+          link: { view: 'pubprofile', pubId: author.pubId }, bot: false });
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
+      if (req.method === 'POST' && parts[4] === 'comments' && parts[6] === 'delete') {
+        const comment = (post.comments || []).find(c => c.id === String(parts[5] || ''));
+        if (!comment || comment.deletedAt) return json(res, 404, { error: 'التعليق مش موجود' });
+        if (comment.authorPub !== meUser.pubId)
+          return json(res, 403, { error: 'تقدر تحذف تعليقاتك بس' });
+        comment.deletedAt = now; saveRuntime();
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
+      if (req.method === 'POST' && parts[4] === 'report' && !parts[5]) {
+        if (rlS('post-report', 10)) return;
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const commentId = String(body.commentId || '');
+        const comment = commentId ? (post.comments || []).find(c => c.id === commentId) : null;
+        if (commentId && (!comment || comment.deletedAt))
+          return json(res, 404, { error: 'التعليق مش موجود' });
+        const targetPub = comment ? comment.authorPub : post.authorPub;
+        if (targetPub === meUser.pubId)
+          return json(res, 400, { error: 'متقدرش تبلّغ عن محتواك — احذفه لو مش عايزه' });
+        const dupe = (runtime.postReports || []).some(r => r.postId === post.id &&
+          r.commentId === commentId && r.reporterPub === meUser.pubId && !r.resolvedAt);
+        if (dupe) return json(res, 200, { ok: true, already: true });
+        runtime.postReports.push({ id: 'pr' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
+          postId: post.id, commentId, reporterPub: meUser.pubId,
+          reason: cleanPostText(body.reason, 300), at: now, resolvedAt: 0 });
+        if (runtime.postReports.length > 3000)
+          runtime.postReports = runtime.postReports.slice(-3000);
+        const distinct = new Set(runtime.postReports
+          .filter(r => r.postId === post.id && r.commentId === commentId && !r.resolvedAt)
+          .map(r => r.reporterPub)).size;
+        if (distinct >= 3) {
+          if (comment) comment.hiddenAt = now; else post.hiddenAt = now;
+        }
+        saveRuntime();
+        logEvent({ id: meUser.id, name: meUser.name, username: meUser.username, action: 'post:report' });
+        return json(res, 200, { ok: true, autoHidden: distinct >= 3 });
+      }
+    }
+    return json(res, 404, { error: 'غير موجود' });
+  }
 
   /* ---------- notifications centre (session token required) ---------- */
   if (parts[1] === 'notifications') {
@@ -2141,7 +3091,34 @@ async function api(req, res, url) {
         .filter(Boolean)
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, 100);
-      return json(res, 200, { conversations,
+      const conversationPubs = new Set(conversations.map(c => c.peer.pubId));
+      const friends = friendsPayload(meUser, now).friends
+        .filter(f => !conversationPubs.has(f.pubId))
+        .map(f => Object.assign({}, f, { canChat: true, isFriend: true }));
+      const suggested = Object.values(runtime.users)
+        .filter(u => u.id !== meUser.id && !runtime.bans[u.id] &&
+          ensureChatFields(u).acceptMessages === true &&
+          !areFriends(meUser, u) && !blockedBetween(meUser, u) &&
+          !conversationPubs.has(ensurePub(u).pubId))
+        .sort((a, b) => ((b.lastSeen > now - 75000) - (a.lastSeen > now - 75000)) ||
+          (((b.points || 0) + (b.pomoPoints || 0)) - ((a.points || 0) + (a.pomoPoints || 0))) ||
+          (b.lastSeen - a.lastSeen))
+        .slice(0, 12)
+        .map(u => Object.assign(chatPeerView(u, now), {
+          title: u.activeTitle || '', branch: u.branch || '', track: u.track || '',
+          canChat: true, isFriend: false }));
+      const announcementTypes = n => n.type === 'broadcast' ||
+        String(n.type || '').startsWith('content_') ||
+        n.type === 'section_locked' || n.type === 'section_unlocked';
+      const announcements = runtime.notifications
+        .filter(n => n.userId === meUser.id && announcementTypes(n))
+        .sort((a, b) => b.at - a.at);
+      const aiHistory = aiHistoryOf(meUser);
+      const aiLast = aiHistory.length ? aiHistory[aiHistory.length - 1] : null;
+      return json(res, 200, { conversations, friends, suggested,
+        announcements: { latest: announcements[0] ? notificationView(announcements[0]) : null,
+          unread: announcements.filter(n => !n.readAt).length,
+          total: announcements.length },
         acceptMessages: meUser.acceptMessages === true,
         unreadTotal: chatUnreadFor(meUser) });
     }
@@ -2514,6 +3491,8 @@ async function api(req, res, url) {
 
   /* pomodoro points / shop / top / group */
   if (parts[1] === 'pomo') {
+    if (!panelState().pomodoro.enabled && !panelActor(req))
+      return json(res, 403, { error: 'البومودورو مقفول من الإدارة حالياً' });
     const body = req.method === 'POST' ? await readBody(req) : null;
     if (req.method === 'POST' && !body) return json(res, 400, { error: 'طلب غير صالح' });
     const id = String((body && (body.tg_id || body.anon_id)) || q.get('id') || '').slice(0,64);
@@ -2541,6 +3520,11 @@ async function api(req, res, url) {
       u.pomoPoints = (u.pomoPoints||0) + gained + bet*2;
       u.studyMinutes = (u.studyMinutes||0) + minutes;
       u.cycles = (u.cycles||0) + 1;
+      ensureSocialFields(u);
+      const pomoDay = cairoDay();
+      if (!u.pomoDays[pomoDay]) u.pomoDays[pomoDay] = { cycles: 0, minutes: 0 };
+      u.pomoDays[pomoDay].cycles++;
+      u.pomoDays[pomoDay].minutes += minutes;
       updateStreak(u); saveRuntime();
       return json(res, 200, Object.assign(pub(), { gained, betWon: bet*2 }));
     }
@@ -2604,10 +3588,20 @@ async function api(req, res, url) {
       hasUploadedPhoto: !!u.photo,
       cover: (u.cover && u.cover.length <= 260000) ? u.cover : '',
       hasCover: !!u.cover,
-      lamm: (sectionLocked('lamm') && !isAdminRequest(req)) ? null : (u.lammPlan || null),
+      lamm: canAccessSection(req, 'lamm', u) ? (u.lammPlan || null) : null,
       acceptMessages: ensureChatFields(u).acceptMessages === true,
-      points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
-      avgScore: avgScoreOf(u), streak: u.streak || 0, title: u.activeTitle || '',
+      points: (u.points || 0) + (u.pomoPoints || 0),
+      level: levelOf((u.points || 0) + (u.pomoPoints || 0)),
+      exams: u.exams || 0, avgScore: avgScoreOf(u), streak: u.streak || 0,
+      title: u.activeTitle || '', titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
+      studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
+      recentChallenges: challengeHistoryForUser(u, 30),
+      followers: (() => { const list = followersOf(u); return { count: list.length,
+        people: list.slice(0, 12).map(x => socialPersonView(x, Date.now())) }; })(),
+      followingCount: ensureSocialFields(u).following.length,
+      achievements: achievementsOf(u), rating: ratingOf(u), missions: missionsView(u),
+      posts: postsForAuthor(u, u, Date.now(), 30),
+      giftTransactions: giftTransactionsFor(u, 20),
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
   }
   if (req.method === 'POST' && url.pathname === '/api/profile') {
@@ -2635,8 +3629,12 @@ async function api(req, res, url) {
       if (img.length > maxChars || decoded > maxBytes)
         return json(res, 400, { error: label + ' كبيرة جداً — جرّب صورة أصغر' });
     }
-    if (body.lamm !== undefined && sectionLocked('lamm') && !isAdminRequest(req))
-      return json(res, 403, { error: 'القسم ده مقفول حالياً', sectionLocked: true, section: 'lamm' });
+    if (body.lamm !== undefined && sectionLocked('lamm') && !isAdminRequest(req)) {
+      const sess = sessionUser(req);
+      const target = runtime.users[id];
+      if (!sess || sess.id !== id || !sectionGrantActive(target, 'lamm'))
+        return json(res, 403, { error: 'القسم ده مقفول حالياً', sectionLocked: true, section: 'lamm' });
+    }
     if (body.lamm !== undefined && body.lamm !== null) {
       if (typeof body.lamm !== 'object' || Array.isArray(body.lamm) ||
           JSON.stringify(body.lamm).length > 60000)
@@ -2706,7 +3704,7 @@ async function api(req, res, url) {
     const action = /^[a-z]+(:[\w.-]+)?$/.test(rawAction) ? rawAction : 'other';
     /* challenge/duel results are server-graded: client score never adds points.
        (quiz/model client scores remain until full server grading — documented) */
-    if (_u && /^(quiz|model|past|lamm):/.test(action)) { _u.exams = (_u.exams || 0) + 1;
+    if (_u && /^(quiz|model|past|lamm):/.test(action)) { _u.exams = (_u.exams || 0) + 1; updateStreak(_u);
       if (hasScore) _u.points = (_u.points || 0) + Math.max(0, Math.min(100, +body.score)) * 10; }
     if (_u && hasScore && /^(quiz|model|past|lamm)(:|$)/.test(action)) {
       _u.scoreSum = (_u.scoreSum || 0) + (+body.score);
@@ -2720,32 +3718,23 @@ async function api(req, res, url) {
     return json(res, 200, { ok: true, banned: false });
   }
   if (parts[1] === 'admin') {
-    if (!process.env.ADMIN_PIN) return json(res, 503, { error: 'لوحة الأدمن مقفلة: عيّن ADMIN_PIN في إعدادات الخادم لتفعيلها.' });
-    const ip = clientIp(req);
-    const failRec = adminFails.get(ip);
-    if (failRec && failRec.lockUntil > Date.now())
-      return json(res, 429, { error: 'محاولات كثيرة خاطئة — اللوحة مقفولة مؤقتاً 10 دقائق' });
-    const pin = String(req.headers['x-admin-pin'] || '');
-    const a = Buffer.from(pin), b = Buffer.from(process.env.ADMIN_PIN);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      const now = Date.now();
-      let rec = adminFails.get(ip);
-      if (!rec || now - rec.windowStart > 10 * 60 * 1000) rec = { fails: 0, windowStart: now, lockUntil: 0 };
-      rec.fails++;
-      if (rec.fails >= 5) { rec.lockUntil = now + 10 * 60 * 1000; adminFails.set(ip, rec);
-        return json(res, 429, { error: 'محاولات كثيرة خاطئة — اللوحة مقفولة مؤقتاً 10 دقائق' }); }
-      adminFails.set(ip, rec);
-      return json(res, 401, { error: 'رقم PIN غير صحيح' });
+    const actor = panelActor(req);
+    if (!actor) {
+      if (!process.env.ADMIN_PIN)
+        return json(res, 503, { error: 'لوحة الأدمن مقفلة: عيّن ADMIN_PIN في إعدادات الخادم لتفعيلها.' });
+      return json(res, 401, { error: req.headers['x-admin-pin']
+        ? 'رقم PIN غير صحيح أو الحساب مش صاحب المنصة'
+        : 'رقم PIN مطلوب — أو ادخل بحساب أدمن له صلاحيات' });
     }
-    adminFails.delete(ip);
-    if (process.env.ADMIN_TELEGRAM_ID) {
-      const claimed = String(req.headers['x-admin-tg'] || '');
-      const vUser = verifyInitData(String(req.headers['x-admin-init'] || ''));
-      const who = process.env.BOT_TOKEN ? (vUser && vUser.id) : ((vUser && vUser.id) || claimed);
-      if (who !== String(process.env.ADMIN_TELEGRAM_ID))
-        return json(res, 403, { error: 'لوحة المطور متاحة لصاحب المنصة فقط' });
-    }
+    const need = (perm, ownerOnly) => {
+      const ok = ownerOnly ? actor.owner : panelCan(actor, perm);
+      if (!ok) json(res, 403, { error: ownerOnly
+        ? 'الإجراء ده لصاحب المنصة بس' : 'معندكش صلاحية الإجراء ده في لوحة المطور' });
+      return ok;
+    };
     if (req.method === 'GET' && url.pathname === '/api/admin/export.csv') {
+      if (!need('users')) return;
+
       const esc = (v) => { let t = String(v === null || v === undefined ? '' : v);
         if (/^[=+\-@]/.test(t)) t = "'" + t;
         return '"' + t.replace(/"/g, '""') + '"'; };
@@ -2776,7 +3765,8 @@ async function api(req, res, url) {
         avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - 75000,
         challengeStats:u.challengeStats||{wins:0,losses:0,draws:0},
         displayName:u.displayName||'', tgName:u.tgName||'',
-        friendsCount:Array.isArray(u.friends)?u.friends.length:0 }))
+        friendsCount:Array.isArray(u.friends)?u.friends.length:0, package:u.package||null,
+        sectionGrants:Object.fromEntries(['models','past','lamm'].map(k=>[k,sectionGrantView(u,k,now)])) }))
         .sort((x,y)=>y.lastSeen-x.lastSeen);
       if (search) users = users.filter(u => (u.name+' '+u.username+' '+u.id).toLowerCase().includes(search));
       const isQuiz = (ev) => /^quiz(:|$)/.test(String(ev.action || ''));
@@ -2859,11 +3849,12 @@ async function api(req, res, url) {
         })(),
         challengeChannel: challengeChannelConfig(),
         note: 'مجموعات تيليجرام الخارجية مش ظاهرة للمنصة؛ اللي ظاهر هنا غرف التحدي وقائمة الانتظار وجلسات بومودورو داخل المنصة بس.' };
-      return json(res, 200, { users, totalUsers: stats.totalUsers, todayUsers: stats.todayUsers,
+      return json(res, 200, { ...panelOverview(actor),
+        users: (actor.owner || panelCan(actor, 'users') || panelCan(actor, 'admins') || panelCan(actor, 'broadcast')) ? users : [], totalUsers: stats.totalUsers, todayUsers: stats.todayUsers,
         online: stats.online, waiting: stats.waiting,
         signatureChecked: !!process.env.BOT_TOKEN, allowlist: !!process.env.ADMIN_TELEGRAM_ID,
         recent: runtime.activity.slice(-200).reverse(), bans: Object.keys(runtime.bans),
-        maintenance: maintenanceState(), sectionLocks: sectionLocksState(), botNotify: !!process.env.BOT_TOKEN,
+        maintenance: maintenanceState(), sectionLocks: sectionLocksState(), sectionGrants: sectionGrantsList(), botNotify: !!process.env.BOT_TOKEN,
         challengeChannel: challengeChannelConfig(),
         honors: (() => { const h = honorsToday(null);
           return { day: h.day, matches: h.matches, champion: h.champion, star: h.star }; })(),
@@ -2873,9 +3864,27 @@ async function api(req, res, url) {
           return { id: r.id, at: r.at, status: r.status, reason: r.reason || '',
             messageText: r.messageText || '', reporter: who(rep2), reported: who(repd) }; }),
         broadcasts: runtime.broadcasts.slice(-30).reverse(),
-        duels: Object.keys(runtime.duels).length, stats, charts, groups });
+        postReports: (runtime.postReports || []).filter(r => !r.resolvedAt)
+          .slice(-100).reverse().map(r => {
+            const post = (runtime.posts || []).find(x => x.id === r.postId);
+            const comment = post && r.commentId
+              ? (post.comments || []).find(c => c.id === r.commentId) : null;
+            const author = userByPub(comment ? comment.authorPub : (post && post.authorPub));
+            const reporter = userByPub(r.reporterPub);
+            const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
+            return { id: r.id, postId: r.postId, commentId: r.commentId || '', at: r.at,
+              reason: r.reason || '', text: comment ? comment.text : (post ? post.text : ''),
+              hidden: !!(comment ? comment.hiddenAt : (post && post.hiddenAt)),
+              author: who(author), reporter: who(reporter) }; }),
+        pointTransactions: (runtime.pointTransactions || []).slice(-50).reverse().map(t => {
+          const from = userByPub(t.fromPub), to = userByPub(t.toPub);
+          const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
+          return { id: t.id, amount: t.amount, at: t.at, from: who(from), to: who(to) }; }),
+        duels: Object.keys(runtime.duels).length, stats, panelStats: panelOverview(actor).stats, charts, groups });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/maintenance') {
+      if (!need(null, true)) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const msg = String(body.message || '').trim().slice(0, 500);
       runtime.settings.maintenance = { enabled: !!body.enabled,
@@ -2886,6 +3895,8 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, maintenance: maintenanceState() });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/section-locks') {
+      if (!need(null, true)) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const section = String(body.section || '');
       if (!SECTION_NAMES[section]) return json(res, 400, { error: 'قسم غير معروف' });
@@ -2905,7 +3916,51 @@ async function api(req, res, url) {
       }
       return json(res, 200, { ok: true, sectionLocks: sectionLocksState(), broadcast });
     }
+    if (req.method === 'POST' && url.pathname === '/api/admin/section-grants') {
+      if (!need(null, true)) return;
+
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const section = String(body.section || '');
+      if (!SECTION_NAMES[section]) return json(res, 400, { error: 'قسم غير معروف' });
+      const target = runtime.users[String(body.id || '').slice(0, 64)];
+      if (!target) return json(res, 404, { error: 'الطالب ده مش موجود في المنصة لسه' });
+      if (!target.sectionGrants || typeof target.sectionGrants !== 'object') target.sectionGrants = {};
+      const now = Date.now();
+      if (body.granted) {
+        let expiresAt = null;
+        if (body.expiresAt !== undefined && body.expiresAt !== null && body.expiresAt !== '') {
+          expiresAt = +body.expiresAt;
+          if (!Number.isFinite(expiresAt) || expiresAt <= now)
+            return json(res, 400, { error: 'تاريخ الانتهاء لازم يكون في المستقبل' });
+        } else if (+body.durationDays > 0) {
+          const days = Math.min(3650, Math.max(1, Math.round(+body.durationDays)));
+          expiresAt = now + days * 86400000;
+        }
+        const prev = target.sectionGrants[section];
+        target.sectionGrants[section] = { grantedAt: (prev && +prev.grantedAt) || now,
+          updatedAt: now, expiresAt };
+        createNotification(target, { type: 'section_grant',
+          title: '🔓 اتفتح لك قسم ' + SECTION_NAMES[section],
+          body: expiresAt ? 'الصلاحية شغالة لحد ' + new Date(expiresAt).toLocaleString('ar-EG') + '.'
+            : 'الصلاحية مفتوحة ليك من الإدارة.',
+          link: { view: section } });
+      } else {
+        delete target.sectionGrants[section];
+        createNotification(target, { type: 'section_grant_revoked',
+          title: '🔒 اتقفل قسم ' + SECTION_NAMES[section],
+          body: 'صلاحية الدخول الخاصة للقسم ده اتلغت من الإدارة.', link: { view: 'home' } });
+      }
+      saveRuntime();
+      logEvent({ id: target.id, name: target.name, username: target.username,
+        action: body.granted ? 'admin:section-grant' : 'admin:section-revoke',
+        meta: { detail: section } });
+      return json(res, 200, { ok: true, id: target.id, section,
+        grant: sectionGrantView(target, section), sectionGrants: sectionGrantsList() });
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/admin/broadcast') {
+      if (!need('broadcast')) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const title = String(body.title || '').trim().slice(0, 160);
       const text = String(body.body || '').trim().slice(0, 700);
@@ -2917,6 +3972,8 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, broadcast: rec, botNotify: !!process.env.BOT_TOKEN });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/announce-content') {
+      if (!need('broadcast')) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const KINDS = { questions: ['أسئلة جديدة في البنك 📚', 'quiz'],
         models: ['نماذج استرشادية جديدة 📝', 'models'],
@@ -2934,6 +3991,8 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, broadcast: rec, botNotify: !!process.env.BOT_TOKEN });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/delete-user') {
+      if (!need('users')) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const id = String(body.id || '').slice(0,64);
       const gone = runtime.users[id];
@@ -2941,18 +4000,28 @@ async function api(req, res, url) {
       if (gone && gone.pubId) for (const u of Object.values(runtime.users)) {
         if (Array.isArray(u.friends)) u.friends = u.friends.filter(x => x !== gone.pubId);
         if (Array.isArray(u.blockedPubs)) u.blockedPubs = u.blockedPubs.filter(x => x !== gone.pubId);
+        if (Array.isArray(u.following)) u.following = u.following.filter(x => x !== gone.pubId);
       }
       if (gone && gone.pubId) for (const k of Object.keys(runtime.chats))
         if (runtime.chats[k] && Array.isArray(runtime.chats[k].pubs) &&
             runtime.chats[k].pubs.includes(gone.pubId)) delete runtime.chats[k];
       runtime.activity = runtime.activity.filter(ev => ev.tg_id !== id && ev.id !== id);
       runtime.notifications = runtime.notifications.filter(n => n.userId !== id);
+      if (gone && gone.pubId) {
+        runtime.posts = (runtime.posts || []).filter(post => post.authorPub !== gone.pubId);
+        for (const post of runtime.posts) {
+          post.comments = (post.comments || []).filter(c => c.authorPub !== gone.pubId);
+          if (post.reactions) delete post.reactions[gone.pubId];
+        }
+      }
       saveRuntime();
       logEvent({ id: '', name: 'admin', action: 'admin:delete-user',
         meta: { detail: id + (gone ? ' ' + gone.name : '') } });
       return json(res, 200, { ok:true });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/challenge-cancel') {
+      if (!need('chats')) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const room = runtime.challenges[String(body.code || '').toUpperCase()];
       if (!room) return json(res, 404, { error: 'الغرفة غير موجودة' });
@@ -2966,6 +4035,8 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/chat-report-resolve') {
+      if (!need('users')) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const r = runtime.chatReports.find(x => x.id === String(body.id || ''));
       if (!r) return json(res, 404, { error: 'البلاغ غير موجود' });
@@ -2975,7 +4046,34 @@ async function api(req, res, url) {
         meta: { detail: r.id } });
       return json(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && url.pathname === '/api/admin/social-moderation') {
+      if (!need('users')) return;
+
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const report = (runtime.postReports || []).find(r => r.id === String(body.id || ''));
+      if (!report) return json(res, 404, { error: 'بلاغ المنشور مش موجود' });
+      const post = (runtime.posts || []).find(p => p.id === report.postId);
+      if (!post) return json(res, 404, { error: 'المنشور مش موجود' });
+      const comment = report.commentId
+        ? (post.comments || []).find(c => c.id === report.commentId) : null;
+      if (report.commentId && !comment) return json(res, 404, { error: 'التعليق مش موجود' });
+      const action = String(body.action || '');
+      const target = comment || post;
+      if (action === 'hide') target.hiddenAt = Date.now();
+      else if (action === 'restore') target.hiddenAt = 0;
+      else if (action === 'delete') target.deletedAt = Date.now();
+      else if (action !== 'dismiss') return json(res, 400, { error: 'إجراء إشراف غير صالح' });
+      for (const r of runtime.postReports)
+        if (r.postId === report.postId && r.commentId === report.commentId && !r.resolvedAt)
+          r.resolvedAt = Date.now();
+      saveRuntime();
+      logEvent({ id: '', name: 'admin', action: 'admin:social-moderation',
+        meta: { detail: action + ' ' + report.id } });
+      return json(res, 200, { ok: true, action });
+    }
     if (req.method === 'POST' && url.pathname === '/api/admin/challenge-channel') {
+      if (!need('chats')) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const id = validChannelId(body.id);
       if (id === null) return json(res, 400, { error: 'معرف القناة غير صالح — اكتبه @اسم_القناة أو الرقم اللي بيبدأ بـ -100' });
@@ -2990,6 +4088,8 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, challengeChannel: challengeChannelConfig() });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/honors-post') {
+      if (!need('pub')) return;
+
       const r = await postDailyHonors(true);
       const reasons = { 'no-matches-today': 'مفيش مباريات تحديات خلصت النهارده لسه — مفيش تكريم يتنشر',
         'no-bot-token': 'BOT_TOKEN مش متعين على السيرفر — المنشور مش هيتبعت',
@@ -3003,6 +4103,8 @@ async function api(req, res, url) {
         challengeChannel: challengeChannelConfig() });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/certificate') {
+      if (!need('users')) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const u = runtime.users[String(body.id || '').slice(0, 64)];
       if (!u) return json(res, 404, { error: 'الطالب ده مش موجود' });
@@ -3031,7 +4133,495 @@ async function api(req, res, url) {
         scoreText: cleanField(body.scoreText, 180),
         date: hon.day } });
     }
+    /* ---- bot-panel parity actions (permission-checked dispatch) ---- */
+    if (req.method === 'GET' && url.pathname === '/api/admin/panel/questions') {
+      if (!need('del') && !need('add')) return;
+      const subject = safeCode(q.get('subject') || 'arabic');
+      if (!subject || !SUBJECTS[subject]) return json(res, 400, { error: 'مادة غير معروفة' });
+      const needle = String(q.get('q') || '').toLowerCase().trim();
+      const qpath = String(q.get('path') || '').trim();
+      const page = clampInt(q.get('page'), 1, 1, 100000), per = 20;
+      let pool = bankPool(subject);
+      if (qpath) pool = pool.filter(x => String(x.p) === qpath || String(x.p).startsWith(qpath + '.'));
+      if (needle) pool = pool.filter(x => String(x.q).toLowerCase().includes(needle) ||
+        (x._addedId || bankKeyOf(subject, x._idx)).includes(needle));
+      const total = pool.length;
+      return json(res, 200, { subject, total, page,
+        pages: Math.max(1, Math.ceil(total / per)),
+        questions: pool.slice((page - 1) * per, page * per)
+          .map(x => panelQuestionView(subject, x)) });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/admin/panel/trash') {
+      if (!need('del')) return;
+      const page = clampInt(q.get('page'), 1, 1, 100000), per = 20;
+      const all = panelState().bank.trash.slice().reverse();
+      return json(res, 200, { total: all.length, page,
+        pages: Math.max(1, Math.ceil(all.length / per)),
+        trash: all.slice((page - 1) * per, page * per).map(t => ({
+          key: t.key, subject: t.subject, subjectName: (SUBJECTS[t.subject] || [t.subject])[0],
+          added: !!t.added, deletedAt: t.deletedAt, deletedBy: t.deletedBy,
+          reason: t.reason || '', question: t.question })) });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/admin/panel/backup.json') {
+      if (!need(null, true)) return;
+      const p = panelState();
+      const data = { exportedAt: new Date().toISOString(), version: VERSION,
+        bankTotal: bankTotalEffective(),
+        settings: { ...runtime.settings, panel: undefined },
+        panel: { ...p, audit: p.audit.slice(-100), backups: undefined },
+        bans: runtime.bans,
+        users: Object.values(runtime.users).map(u => ({ ...u, photo: undefined, cover: undefined })),
+        broadcasts: runtime.broadcasts, challengeHistory: runtime.challengeHistory.slice(-500) };
+      panelAudit(actor, 'backup-export', 'users=' + data.users.length);
+      return send(res, 200, JSON.stringify(data, null, 1), 'application/json; charset=utf-8',
+        { 'Content-Disposition': 'attachment; filename="qbank-backup.json"' });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/panel') {
+      const body = await readBody(req, 1048576);
+      if (!body) return json(res, 400, { error: 'طلب غير صالح أو كبير جداً' });
+      const action = String(body.action || '');
+      const p = panelState();
+      const done = (extra) => json(res, 200, { ok: true, ...(extra || {}),
+        panel: panelOverview(actor).panel, stats: panelOverview(actor).stats });
+      const fail = (status, error, extra) => json(res, status, { error, ...(extra || {}) });
+      const confirmNeeded = () => {
+        if (body.confirm === true) return null;
+        fail(400, 'لازم تأكيد صريح قبل تنفيذ الإجراء ده');
+        return true;
+      };
+      /* manual add / import (replaces AI extraction + generation) */
+      if (action === 'question-add' || action === 'question-import') {
+        if (!need('add')) return;
+        let raws = [];
+        if (action === 'question-add') raws = [body.question || body];
+        else if (Array.isArray(body.questions)) raws = body.questions;
+        else if (typeof body.text === 'string') {
+          const text = body.text.trim();
+          if (text.startsWith('[')) { try { raws = JSON.parse(text); } catch { return fail(400, 'JSON غير صالح'); } }
+          else raws = text.split(/\n+/).filter(Boolean).map(line => {
+            const parts = line.split('|').map(x => x.trim());
+            if (parts.length < 10) return { invalid: line };
+            return { subject: parts[0], path: parts[1], difficulty: parts[2],
+              question: parts[3], options: parts.slice(4, 8),
+              correct: parseInt(parts[8], 10) - 1, explanation: parts.slice(9).join(' | ') };
+          });
+        }
+        if (!Array.isArray(raws) || !raws.length || raws.length > 500)
+          return fail(400, 'ابعت من سؤال واحد لحد 500 سؤال في المرة');
+        const added = [], errors = [];
+        for (let i = 0; i < raws.length; i++) {
+          const v = validatePanelQuestion(raws[i] || {});
+          if (v.error) { errors.push({ index: i + 1, error: v.error }); continue; }
+          const key = normQKey(v.question);
+          const dup = bankPool(v.question.subject).some(x => normQKey(x) === key);
+          if (dup) { errors.push({ index: i + 1, error: 'مكرر موجود في نفس المادة' }); continue; }
+          const rec = { id: 'adm_' + Date.now().toString(36) + crypto.randomBytes(5).toString('base64url'),
+            ...v.question, addedAt: Date.now(), addedBy: actor.id };
+          p.bank.added.push(rec); added.push(rec.id);
+        }
+        saveRuntime();
+        panelAudit(actor, action, 'added=' + added.length + ' errors=' + errors.length);
+        return done({ added: added.length, addedIds: added, errors });
+      }
+      if (action === 'question-delete') {
+        if (!need('del')) return;
+        const c = confirmNeeded(); if (c) return c;
+        const backup = panelBackup(actor, 'قبل حذف سؤال ' + body.key);
+        const r = trashPanelQuestion(actor, String(body.key || ''), body.reason);
+        if (r.error) return fail(404, r.error);
+        panelAudit(actor, action, String(body.key));
+        return done({ backup, deleted: r.key });
+      }
+      if (action === 'question-delete-section') {
+        if (!need('del')) return;
+        const c = confirmNeeded(); if (c) return c;
+        const subject = safeCode(body.subject);
+        if (!subject || !SUBJECTS[subject]) return fail(400, 'مادة غير معروفة');
+        const qpath = String(body.path || '').trim();
+        const pool = bankPool(subject).filter(x => !qpath ||
+          String(x.p) === qpath || String(x.p).startsWith(qpath + '.'));
+        if (!pool.length) return fail(404, 'مفيش أسئلة مطابقة للقسم ده');
+        const backup = panelBackup(actor, 'قبل مسح قسم ' + subject + ' ' + qpath);
+        let moved = 0;
+        for (const x of pool) {
+          const key = x._addedId || bankKeyOf(subject, x._idx);
+          if (!trashPanelQuestion(actor, key, 'مسح قسم من لوحة المطور').error) moved++;
+        }
+        panelAudit(actor, action, subject + ' ' + qpath + ' moved=' + moved);
+        return done({ backup, moved });
+      }
+      if (action === 'trash-restore' || action === 'trash-purge' ||
+          action === 'trash-restore-all' || action === 'trash-empty') {
+        if (!need('del')) return;
+        if (action !== 'trash-restore') { const c = confirmNeeded(); if (c) return c; }
+        const backup = panelBackup(actor, 'قبل إجراء سلة ' + action);
+        let count = 0;
+        const restoreOne = (t) => {
+          if (t.added) p.bank.added.push({ id: t.key, subject: t.subject,
+            ...t.question, addedAt: Date.now(), addedBy: actor.id });
+          count++;
+        };
+        if (action === 'trash-restore') {
+          const i = p.bank.trash.findIndex(t => t.key === body.key);
+          if (i < 0) return fail(404, 'السؤال مش في السلة');
+          restoreOne(p.bank.trash[i]); p.bank.trash.splice(i, 1);
+        } else if (action === 'trash-restore-all') {
+          p.bank.trash.forEach(restoreOne); p.bank.trash = [];
+          p.bank.hiddenAll = false;
+        } else if (action === 'trash-purge') {
+          const i = p.bank.trash.findIndex(t => t.key === body.key);
+          if (i < 0) return fail(404, 'السؤال مش في السلة');
+          if (!p.bank.trash[i].added) p.bank.purged.push(body.key);
+          p.bank.trash.splice(i, 1); count = 1;
+        } else {
+          for (const t of p.bank.trash) if (!t.added) p.bank.purged.push(t.key);
+          count = p.bank.trash.length; p.bank.trash = [];
+        }
+        saveRuntime(); panelAudit(actor, action, 'count=' + count);
+        return done({ backup, count });
+      }
+      if (action === 'bank-hide-all' || action === 'bank-restore-all') {
+        if (!need(null, true)) return;
+        const c = confirmNeeded(); if (c) return c;
+        if (action === 'bank-hide-all' && String(body.confirmText || '') !== 'مسح الكل')
+          return fail(400, 'اكتب «مسح الكل» للتأكيد');
+        const backup = panelBackup(actor, action);
+        p.bank.hiddenAll = action === 'bank-hide-all';
+        saveRuntime(); panelAudit(actor, action, '');
+        return done({ backup, hiddenAll: p.bank.hiddenAll });
+      }
+      if (action === 'cleanup-duplicates') {
+        if (!need(null, true)) return;
+        const seen = new Map(), dups = [];
+        for (const code of Object.keys(SUBJECTS)) {
+          for (const x of bankPool(code)) {
+            const key = code + '|' + x.p + '|' + normQKey(x);
+            if (seen.has(key)) dups.push(x._addedId || bankKeyOf(code, x._idx));
+            else seen.set(key, true);
+          }
+        }
+        if (body.preview) return done({ duplicates: dups.length });
+        const c = confirmNeeded(); if (c) return c;
+        const backup = panelBackup(actor, 'قبل تنظيف المكرر');
+        let moved = 0;
+        for (const key of dups)
+          if (!trashPanelQuestion(actor, key, 'تنظيف مكرر').error) moved++;
+        panelAudit(actor, action, 'moved=' + moved);
+        return done({ backup, duplicates: dups.length, moved });
+      }
+      /* publishing / scheduling / vote / explanation reply */
+      if (action === 'publish-now') {
+        if (!need('pub')) return;
+        const r = await publishPolls(actor, body);
+        if (!r.ok) return fail(r.needsConnection ? 503 : 400, r.error, r);
+        return done({ sent: r.sent, failed: r.failed });
+      }
+      if (action === 'publish-settings') {
+        if (!need('pub')) return;
+        const a = p.publish.auto;
+        if (body.auto) {
+          a.enabled = !!body.auto.enabled;
+          a.intervalMin = Math.min(1440, Math.max(5, parseInt(body.auto.intervalMin, 10) || 60));
+          a.count = Math.min(20, Math.max(1, parseInt(body.auto.count, 10) || 1));
+          a.subject = body.auto.subject === 'ALL' || SUBJECTS[body.auto.subject] ? body.auto.subject : 'ALL';
+          a.path = panelClean(body.auto.path, 16);
+          a.difficulty = ['easy', 'med', 'hard', 'mix'].includes(body.auto.difficulty) ? body.auto.difficulty : 'mix';
+          a.target = ['all', 'groups', 'channels'].includes(body.auto.target) ? body.auto.target : 'all';
+          a.targetIds = Array.isArray(body.auto.targetIds) ? body.auto.targetIds.map(String).slice(0, 100) : [];
+          if (a.enabled && !a.lastRunAt) a.lastRunAt = Date.now();
+        }
+        if (body.explanationReply) {
+          p.publish.explanationReply.enabled = !!body.explanationReply.enabled;
+          p.publish.explanationReply.delaySec =
+            Math.min(86400, Math.max(5, parseInt(body.explanationReply.delaySec, 10) || 60));
+        }
+        if (body.vote) {
+          p.publish.vote.subjectMinutes = Math.min(120, Math.max(1, parseInt(body.vote.subjectMinutes, 10) || 5));
+          p.publish.vote.questionMinutes = Math.min(120, Math.max(1, parseInt(body.vote.questionMinutes, 10) || 5));
+          p.publish.vote.targetIds = Array.isArray(body.vote.targetIds)
+            ? body.vote.targetIds.map(String).slice(0, 100) : [];
+        }
+        if (body.resetHistory) { p.publish.publishedKeys = []; a.historyResetAt = Date.now(); }
+        saveRuntime(); panelAudit(actor, action, '');
+        return done({});
+      }
+      if (action === 'publish-schedule' || action === 'publish-schedule-cancel') {
+        if (!need('pub')) return;
+        if (action === 'publish-schedule-cancel') {
+          const sp = p.publish.scheduled.find(x => x.id === body.id);
+          if (!sp || sp.status !== 'pending') return fail(404, 'الجدولة مش موجودة أو اتنفذت');
+          sp.status = 'cancelled';
+        } else {
+          const runAt = Date.parse(body.runAt || '');
+          if (!Number.isFinite(runAt) || runAt < Date.now() - 60000)
+            return fail(400, 'ميعاد الجدولة غير صالح');
+          p.publish.scheduled.push({ id: 'sp' + Date.now().toString(36),
+            runAt, mode: body.mode || 'all', targetId: body.targetId || '',
+            targetIds: Array.isArray(body.targetIds) ? body.targetIds.map(String) : [],
+            subject: body.subject || 'ALL', path: panelClean(body.path, 16),
+            difficulty: body.difficulty || 'mix',
+            count: Math.min(20, Math.max(1, parseInt(body.count, 10) || 1)),
+            status: 'pending', createdAt: Date.now(), createdBy: actor.id });
+        }
+        saveRuntime(); panelAudit(actor, action, '');
+        return done({});
+      }
+      if (action === 'publish-vote-start') {
+        if (!need('pub')) return;
+        const targets = p.publish.vote.targetIds.length
+          ? p.chats.filter(c => p.publish.vote.targetIds.includes(String(c.id)))
+          : p.chats;
+        if (!targets.length) return fail(400, 'اربط جروب أو قناة الأول');
+        if (!process.env.BOT_TOKEN)
+          return fail(503, 'يحتاج ربط البوت: BOT_TOKEN مش متعين على سيرفر المنصة، فالتصويت ما اتبعتش.',
+            { needsConnection: true });
+        const options = Object.entries(SUBJECTS)
+          .filter(([code]) => bankSubjectEffective(code).count > 0)
+          .slice(0, 10).map(([, v]) => v[0].slice(0, 100));
+        const sent = [], failed = [];
+        for (const chat of targets) {
+          const r = await telegramCall('sendPoll', { chat_id: chatIdValue(chat.id),
+            question: '🗳️ تحبوا أسئلة في أي مادة؟ (التصويت ' +
+              p.publish.vote.subjectMinutes + ' دقيقة)',
+            options, is_anonymous: false });
+          if (r.ok) sent.push(chat.id); else failed.push({ chatId: chat.id, error: r.error });
+        }
+        panelAudit(actor, action, 'sent=' + sent.length);
+        return done({ sent, failed });
+      }
+      /* broadcast modes + delete previous */
+      if (action === 'broadcast-mode') {
+        if (!need('broadcast')) return;
+        const mode = ['users', 'groups', 'channels', 'all', 'single'].includes(body.mode)
+          ? body.mode : 'users';
+        const title = panelClean(body.title, 160), text = panelClean(body.body, 700);
+        if (!title) return fail(400, 'عنوان الإذاعة مطلوب');
+        const result = { mode, platform: null, telegramSent: [], telegramFailed: [] };
+        if (mode === 'users' || mode === 'all')
+          result.platform = await broadcastToAll({ type: 'broadcast', title,
+            body: text, bot: !!body.bot });
+        if (mode !== 'users') {
+          const targets = panelChatTargets(mode === 'all' ? 'all' : mode, body.targetId);
+          if (!targets.length && mode !== 'all')
+            return fail(400, 'مفيش وجهة مربوطة مطابقة — اربط الجروب/القناة الأول');
+          if (targets.length && !process.env.BOT_TOKEN)
+            return fail(503, 'يحتاج ربط البوت: BOT_TOKEN مش متعين على سيرفر المنصة، فإذاعة الجروبات/القنوات ما اتنفذتش.',
+              { needsConnection: true, platform: result.platform });
+          for (const chat of targets) {
+            const r = await telegramCall('sendMessage', { chat_id: chatIdValue(chat.id),
+              text: title + (text ? '\n' + text : '') });
+            if (r.ok) result.telegramSent.push({ chatId: chat.id, messageId: r.result.message_id });
+            else result.telegramFailed.push({ chatId: chat.id, error: r.error });
+          }
+          const rec = { id: 'bc' + Date.now().toString(36), type: 'broadcast-' + mode,
+            title, body: text, at: Date.now(), recipients: 0, bot: true,
+            telegramItems: result.telegramSent };
+          runtime.broadcasts.push(rec); result.broadcastId = rec.id;
+        }
+        saveRuntime(); panelAudit(actor, action, mode);
+        return done({ result });
+      }
+      if (action === 'broadcast-delete') {
+        if (!need('broadcast')) return;
+        const c = confirmNeeded(); if (c) return c;
+        const rec = runtime.broadcasts.find(b => b.id === body.id);
+        if (!rec) return fail(404, 'البث مش موجود');
+        let deleted = 0, failed = 0;
+        for (const item of rec.telegramItems || []) {
+          const r = await telegramCall('deleteMessage',
+            { chat_id: chatIdValue(item.chatId), message_id: item.messageId });
+          if (r.ok) deleted++; else failed++;
+        }
+        runtime.notifications = runtime.notifications.filter(n => n.dedupeKey !== rec.id);
+        runtime.broadcasts = runtime.broadcasts.filter(b => b.id !== rec.id);
+        saveRuntime(); panelAudit(actor, action, rec.id);
+        return done({ deleted, failed,
+          note: (rec.telegramItems || []).length && !process.env.BOT_TOKEN
+            ? 'اتحذف من المنصة؛ حذف رسائل تيليجرام يحتاج ربط البوت.' : undefined });
+      }
+      /* groups / channels registry + Telegram moderation */
+      if (action === 'chat-add' || action === 'chat-remove') {
+        if (!need('chats')) return;
+        if (action === 'chat-remove') {
+          const c = confirmNeeded(); if (c) return c;
+          p.chats = p.chats.filter(x => String(x.id) !== String(body.id));
+        } else {
+          const id = panelClean(body.id, 64), title = panelClean(body.title, 120);
+          const type = body.type === 'channel' ? 'channel' : 'group';
+          if (!id || !title) return fail(400, 'آيدي/يوزر واسم الجروب أو القناة مطلوبين');
+          if (!/^-?\d+$/.test(id) && !/^@[A-Za-z0-9_]{4,}$/.test(id))
+            return fail(400, 'الآيدي لازم رقم -100… أو يوزر @username');
+          if (p.chats.some(x => String(x.id) === id)) return fail(400, 'الوجهة مربوطة بالفعل');
+          p.chats.push({ id, title, type, link: panelClean(body.link, 200),
+            addedAt: Date.now(), addedBy: actor.id });
+        }
+        saveRuntime(); panelAudit(actor, action, String(body.id || ''));
+        return done({});
+      }
+      if (action === 'chat-moderate') {
+        if (!need('chats')) return;
+        const c = confirmNeeded(); if (c) return c;
+        const op = String(body.op || '');
+        const chatId = chatIdValue(body.chatId);
+        const userId = parseInt(body.userId, 10);
+        let r;
+        if (op === 'leave') r = await telegramCall('leaveChat', { chat_id: chatId });
+        else if (!Number.isInteger(userId)) return fail(400, 'آيدي العضو الرقمي مطلوب');
+        else if (op === 'kick') r = await telegramCall('banChatMember',
+          { chat_id: chatId, user_id: userId });
+        else if (op === 'promote') r = await telegramCall('promoteChatMember',
+          { chat_id: chatId, user_id: userId, can_delete_messages: true,
+            can_restrict_members: true, can_invite_users: true, can_pin_messages: true });
+        else if (op === 'demote') r = await telegramCall('promoteChatMember',
+          { chat_id: chatId, user_id: userId, can_delete_messages: false,
+            can_restrict_members: false, can_invite_users: false, can_pin_messages: false,
+            can_change_info: false, can_post_messages: false, can_edit_messages: false });
+        else return fail(400, 'إجراء غير معروف');
+        if (!r.ok) return fail(r.needsConnection ? 503 : 400, r.error, r);
+        if (op === 'leave') p.chats = p.chats.filter(x => String(x.id) !== String(body.chatId));
+        saveRuntime(); panelAudit(actor, action, op + ' ' + body.chatId);
+        return done({});
+      }
+      if (action === 'chat-test') {
+        if (!need('chats')) return;
+        const r = await telegramCall('getChat', { chat_id: chatIdValue(body.chatId) });
+        if (!r.ok) return fail(r.needsConnection ? 503 : 400, r.error, r);
+        return done({ chat: { id: r.result.id, title: r.result.title || '',
+          type: r.result.type, username: r.result.username || '' } });
+      }
+      /* members / packages / points */
+      if (action === 'user-package') {
+        if (!need('users')) return;
+        const u = runtime.users[String(body.id || '')];
+        if (!u) return fail(404, 'الطالب مش موجود');
+        const name = panelClean(body.packageName, 60);
+        const days = Math.min(3650, Math.max(0, parseInt(body.days, 10) || 0));
+        u.package = name ? { name, grantedAt: Date.now(),
+          expiresAt: days ? Date.now() + days * 86400000 : null, grantedBy: actor.id } : null;
+        const delta = Math.max(-100000, Math.min(100000, parseInt(body.pointsDelta, 10) || 0));
+        if (delta) u.points = Math.max(0, (u.points || 0) + delta);
+        saveRuntime(); panelAudit(actor, action, u.id + ' ' + name + ' delta=' + delta);
+        return done({ user: { id: u.id, package: u.package, points: u.points } });
+      }
+      /* admins + detailed permissions */
+      if (action === 'admin-upsert' || action === 'admin-remove') {
+        if (!need('admins')) return;
+        const id = String(body.id || '').slice(0, 64);
+        if (!id) return fail(400, 'آيدي الأدمن مطلوب');
+        if (process.env.ADMIN_TELEGRAM_ID && id === String(process.env.ADMIN_TELEGRAM_ID))
+          return fail(400, 'ده حساب المالك نفسه — صلاحياته كاملة أصلاً');
+        if (action === 'admin-remove') {
+          const c = confirmNeeded(); if (c) return c;
+          p.admins = p.admins.filter(a => a.id !== id);
+        } else {
+          const perms = (Array.isArray(body.permissions) ? body.permissions : [])
+            .filter(x => PANEL_PERMISSIONS[x]);
+          const existing = p.admins.find(a => a.id === id);
+          const target = runtime.users[id];
+          const rec = { id, name: panelClean(body.name, 80) ||
+              (target ? displayNameOf(target) : 'أدمن'),
+            username: panelClean(body.username, 64).replace(/^@/, '') ||
+              (target ? target.username || '' : ''),
+            permissions: perms, addedAt: existing ? existing.addedAt : Date.now(),
+            addedBy: actor.id };
+          p.admins = p.admins.filter(a => a.id !== id); p.admins.push(rec);
+        }
+        saveRuntime(); panelAudit(actor, action, id);
+        return done({});
+      }
+      /* buttons / sections visibility + custom buttons */
+      if (action === 'buttons-save') {
+        if (!need('buttons')) return;
+        const labels = {}, hidden = {};
+        for (const [k, v] of Object.entries(body.labels || {}))
+          if (/^(main|curr)\|[\w.-]+\|?$/.test(k)) labels[k] = panelClean(v, 80);
+        for (const [k, v] of Object.entries(body.hidden || {}))
+          if (/^(main|curr)\|[\w.-]+\|?$/.test(k)) hidden[k] = !!v;
+        p.buttons.labels = labels; p.buttons.hidden = hidden;
+        saveRuntime(); panelAudit(actor, action, '');
+        return done({});
+      }
+      if (action === 'button-custom-add' || action === 'button-custom-delete') {
+        if (!need('buttons')) return;
+        if (action === 'button-custom-delete') {
+          const c = confirmNeeded(); if (c) return c;
+          p.buttons.custom = p.buttons.custom.filter(b => b.key !== body.key);
+        } else {
+          const label = panelClean(body.label, 80);
+          const type = body.type === 'message' ? 'message' : 'url';
+          const payload = panelClean(body.payload, 500);
+          if (!label || !payload) return fail(400, 'اسم الزر ومحتواه مطلوبين');
+          if (type === 'url' && !/^https:\/\//.test(payload))
+            return fail(400, 'رابط الزر لازم يبدأ بـ https://');
+          p.buttons.custom.push({ key: 'custom_' + crypto.randomBytes(5).toString('base64url'),
+            label, type, payload, hidden: false, addedAt: Date.now() });
+        }
+        saveRuntime(); panelAudit(actor, action, '');
+        return done({});
+      }
+      /* owner-only settings */
+      const ownerActions = ['quiz-style', 'fsub-save', 'library-save', 'pomodoro-save',
+        'summaries-save', 'protection-toggle', 'platform-link', 'backup-create',
+        'backup-restore'];
+      if (ownerActions.includes(action)) {
+        if (!need(null, true)) return;
+        if (action === 'quiz-style') {
+          if (!QUIZ_STYLES[body.style]) return fail(400, 'شكل غير معروف');
+          p.quizStyle = body.style;
+        } else if (action === 'fsub-save') {
+          p.fsub.enabled = !!body.enabled;
+          p.fsub.requiredCount = Math.min(20, Math.max(0, parseInt(body.requiredCount, 10) || 0));
+          p.fsub.message = panelClean(body.message, 500) || p.fsub.message;
+          p.fsub.verifyLabel = panelClean(body.verifyLabel, 80) || p.fsub.verifyLabel;
+          p.fsub.chats = (Array.isArray(body.chats) ? body.chats : []).slice(0, 20)
+            .map(c => ({ id: panelClean(c.id, 64), title: panelClean(c.title, 120),
+              link: panelClean(c.link, 200), buttonLabel: panelClean(c.buttonLabel, 80) }))
+            .filter(c => c.id && c.title);
+          if (p.fsub.enabled && !p.fsub.chats.length)
+            return fail(400, 'ضيف قناة أو جروب واحد على الأقل قبل تفعيل الاشتراك الإجباري');
+          if (p.fsub.enabled && !process.env.BOT_TOKEN)
+            return fail(503, 'يحتاج ربط البوت: التحقق من الاشتراك محتاج BOT_TOKEN على سيرفر المنصة، فما اتفعّلش.',
+              { needsConnection: true });
+        } else if (action === 'library-save') {
+          p.library.enabled = body.enabled !== false;
+          p.library.telegramEnabled = body.telegramEnabled !== false;
+        } else if (action === 'pomodoro-save') {
+          p.pomodoro.enabled = body.enabled !== false;
+          p.pomodoro.groupsEnabled = body.groupsEnabled !== false;
+          p.pomodoro.focusMinutes = Math.min(180, Math.max(1, parseInt(body.focusMinutes, 10) || 25));
+          p.pomodoro.breakMinutes = Math.min(60, Math.max(0, parseInt(body.breakMinutes, 10) || 5));
+        } else if (action === 'summaries-save') {
+          p.summaries.enabled = body.enabled !== false;
+          p.summaries.hiddenSubjects = (Array.isArray(body.hiddenSubjects) ? body.hiddenSubjects : [])
+            .map(x => safeCode(x)).filter(Boolean).slice(0, 40);
+        } else if (action === 'protection-toggle') {
+          p.protection.enabled = !!body.enabled;
+        } else if (action === 'platform-link') {
+          const link = panelClean(body.url, 300);
+          if (!/^https:\/\/[^\s]+$/.test(link)) return fail(400, 'رابط المنصة لازم https صحيح');
+          p.platformLink = { url: link, updatedAt: Date.now() };
+        } else if (action === 'backup-create') {
+          const backup = panelBackup(actor, 'نسخة يدوية من لوحة المطور');
+          panelAudit(actor, action, backup.id);
+          return done({ backup });
+        } else if (action === 'backup-restore') {
+          const c = confirmNeeded(); if (c) return c;
+          const snap = p.backups.find(b => b.id === body.id);
+          if (!snap) return fail(404, 'النسخة مش موجودة');
+          panelBackup(actor, 'قبل استرجاع نسخة ' + snap.id);
+          p.bank = JSON.parse(JSON.stringify(snap.bank));
+          runtime.bans = JSON.parse(JSON.stringify(snap.bans || {}));
+          saveRuntime(); panelAudit(actor, action, snap.id);
+          return done({ restored: snap.id });
+        }
+        saveRuntime(); panelAudit(actor, action, '');
+        return done({});
+      }
+      return fail(400, 'إجراء لوحة غير معروف');
+    }
     if (req.method === 'POST' && url.pathname === '/api/admin/ban') {
+      if (!need('users')) return;
+
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const tgId = String(body.tg_id || '').slice(0, 64);
       if (!tgId) return json(res, 400, { error: 'tg_id مطلوب' });
