@@ -1057,8 +1057,8 @@ async function viewBooks() {
         (d.items.length ? d.items.map(b => '<div class="panel book"><b>' + esc(b.t) + '</b>' +
           '<div class="meta">' + [b.s, b.c, b.y, b.z].filter(Boolean).map(esc).join(' • ') + '</div>' +
           '<div class="acts">' +
-          (b.download_url ? '<a class="dl" href="' + esc(b.proxy_url || b.download_url) + '" download="' + esc(b.file_name || '') +
-            '" data-proxy-url="' + esc(b.proxy_url || '') + '" data-dl-url="' + esc(b.download_url) +
+          ((b.proxy_url || b.download_url) ? '<a class="dl" href="' + esc(b.proxy_url || b.download_url) + '" download="' + esc(b.file_name || '') +
+            '" data-proxy-url="' + esc(b.proxy_url || '') + '" data-dl-url="' + esc(b.download_url || '') +
             '" data-dl-name="' + esc(b.file_name || '') + '" data-dl-size="' + esc(b.size_mb || '') + '">تحميل</a>' : '') +
           '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">على تليجرام</a></div>' +
           '<div class="dl-status" hidden></div></div>').join('')
@@ -3324,9 +3324,9 @@ async function viewBooks2() {
   function bookCard(b) {
     const size = formatSizeAr(b.size_mb ?? b.z);
     const meta = [b.s, b.c, b.y, size].filter(Boolean).map(esc).join(' • ');
-    const dl = b.download_url
+    const dl = (b.proxy_url || b.download_url)
       ? '<a class="dl" href="' + esc(b.proxy_url || b.download_url) + '" download="' + esc(b.file_name || '') + '"' +
-        ' data-proxy-url="' + esc(b.proxy_url || '') + '" data-dl-url="' + esc(b.download_url) + '"' +
+        ' data-proxy-url="' + esc(b.proxy_url || '') + '" data-dl-url="' + esc(b.download_url || '') + '"' +
         ' data-dl-name="' + esc(b.file_name || '') + '" data-dl-size="' + esc(b.size_mb || '') + '">' +
         (b.large ? 'تحميل الكتاب كامل' + (size ? ' (' + esc(size) + ')' : '') : 'تحميل') + '</a>' : '';
     const tgBtn = (b.telegram_ok && b.telegram_url)
