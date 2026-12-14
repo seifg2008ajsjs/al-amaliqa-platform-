@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215aw-reveal-results';
+const VERSION = 'qbank-altare-20261215ax-first-cert-photo';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -2296,6 +2296,315 @@ async function sendChannelMessage(text, buttons) {
     return { sent: false, reason: 'telegram-unreachable' };
   }
 }
+/* ---------- first-place certificate photo for the channel ----------
+   Seif 2026-12-15: with every exam results reveal/close, the
+   first-place student's certificate IMAGE is auto-posted to the
+   challenge channel with a promo caption (not just text names).
+   The image is rendered server-side with the same navy/gold/cyan
+   design as the student certificate (public/app.js renderCertificate)
+   via @napi-rs/canvas, loaded lazily and optionally: if the native
+   module or fonts are unavailable the platform keeps running and the
+   reveal falls back to the text announcement, leaving the photo
+   pending for a throttled retry / manual re-press. Fonts ship as
+   base64 text (text-only deploy): Cairo (variable, OFL) + Amiri Bold
+   (OFL, same subset the client inlines). Dedupe: exam.firstCertAnnouncedAt
+   is set only after Telegram accepts the photo. */
+let certCanvasLib; /* undefined = untried, null = unavailable */
+function loadCertCanvas() {
+  if (certCanvasLib !== undefined) return certCanvasLib;
+  try {
+    const lib = require('@napi-rs/canvas');
+    for (const [file, family] of [['cairo.b64.txt', 'Cairo'], ['amiri.b64.txt', 'Amiri']]) {
+      const b64 = fs.readFileSync(path.join(DATA, 'cert-fonts', file), 'utf8').trim();
+      lib.GlobalFonts.register(Buffer.from(b64, 'base64'), family);
+    }
+    certCanvasLib = lib;
+  } catch (e) {
+    certCanvasLib = null;
+    console.log('[qbank] certificate photo rendering unavailable: ' +
+      String(e && e.message || e).slice(0, 200));
+  }
+  return certCanvasLib;
+}
+const CERT_MONTHS_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو',
+  'أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function certDateTextAr(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? (+m[3]) + ' ' + CERT_MONTHS_AR[(+m[2]) - 1] + ' ' + m[1] : String(iso || '');
+}
+function certCleanTextAr(v, max) {
+  return String(v || '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}]/gu, '')
+    .replace(/\s+/g, ' ').trim().slice(0, max || 120);
+}
+/* Same layout/identity as the client certificate; returns a JPEG
+   Buffer, or null when rendering is unavailable. Never throws. */
+function renderCertificateJpeg(cert) {
+  const lib = loadCertCanvas();
+  if (!lib) return null;
+  try {
+    cert = cert || {};
+    const W = 1600, H = 1131;
+    const canvas = lib.createCanvas(W, H);
+    const ctx = canvas.getContext('2d');
+    const AR = '"Cairo",sans-serif', AM = '"Amiri","Cairo",serif';
+    const GOLD = '#f0b23e', GOLD_L = '#f7cf7d', CYAN = '#2dd4ee',
+      CREAM = '#f7e7bd', INK = '#f2f5ff';
+    const title = certCleanTextAr(cert.title || 'المركز الأول', 60) || 'المركز الأول';
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0a1734'); bg.addColorStop(0.55, '#071026');
+    bg.addColorStop(1, '#0a1430');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const rr = (x, y, w, h, r) => { ctx.beginPath();
+      ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
+    ctx.save(); rr(36, 36, W - 72, H - 72, 26); ctx.clip();
+    const glow = (x, y, r, stops) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      for (const [at, color] of stops) g.addColorStop(at, color);
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    glow(228, 192, 565, [[0, 'rgba(45,212,238,.72)'], [0.35, 'rgba(23,150,190,.50)'],
+      [0.7, 'rgba(14,90,140,.20)'], [1, 'rgba(0,0,0,0)']]);
+    glow(1435, 985, 520, [[0, 'rgba(240,178,62,.82)'], [0.35, 'rgba(205,140,35,.50)'],
+      [0.7, 'rgba(150,100,25,.20)'], [1, 'rgba(0,0,0,0)']]);
+    ctx.restore();
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
+    rr(36, 36, W - 72, H - 72, 26); ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(240,178,62,.75)';
+    rr(52, 52, W - 104, H - 104, 19); ctx.stroke();
+    for (const [cx, cy] of [[92, 92], [W - 92, 92], [92, H - 92], [W - 92, H - 92]]) {
+      ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = GOLD; ctx.fill();
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const fit = (text, weight, family, startPx, maxW) => {
+      let px = startPx;
+      while (px > 18) {
+        ctx.font = weight + ' ' + px + 'px ' + family;
+        if (ctx.measureText(text).width <= maxW) break;
+        px -= 3;
+      }
+      return px;
+    };
+    const wrapFit = (text, weight, family, startPx, maxW, maxLines) => {
+      let px = startPx, lines = [text];
+      while (px > 18) {
+        ctx.font = weight + ' ' + px + 'px ' + family;
+        lines = []; let line = '';
+        for (const word of String(text).split(/\s+/)) {
+          const trial = line ? line + ' ' + word : word;
+          if (ctx.measureText(trial).width > maxW && line) { lines.push(line); line = word; }
+          else line = trial;
+        }
+        if (line) lines.push(line);
+        if (lines.length <= maxLines) break;
+        px -= 3;
+      }
+      return lines.slice(0, maxLines);
+    };
+    ctx.direction = 'ltr';
+    ctx.font = '800 64px ' + AR; ctx.fillStyle = CYAN;
+    ctx.fillText('QBank', W / 2, 122);
+    ctx.direction = 'rtl';
+    ctx.font = '600 34px ' + AR; ctx.fillStyle = '#35c4e8';
+    ctx.fillText('تالتة ثانوي 2027 - عام وأزهر', W / 2, 184);
+    const heading = certCleanTextAr(cert.heading, 60) || 'شهادة تقدير وتفوق';
+    fit(heading, '700', AM, 92, W * 0.72);
+    const headG = ctx.createLinearGradient(W * 0.25, 0, W * 0.75, 0);
+    headG.addColorStop(0, '#e8a51f'); headG.addColorStop(0.5, '#ffe9a8');
+    headG.addColorStop(1, '#e8a51f');
+    ctx.fillStyle = headG;
+    ctx.shadowColor = 'rgba(240,178,62,.45)'; ctx.shadowBlur = 18;
+    ctx.fillText(heading, W / 2, 272);
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(W * 0.315, 328); ctx.lineTo(W * 0.685, 328); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, 328, 8, 0, Math.PI * 2);
+    ctx.fillStyle = GOLD; ctx.fill();
+    fit(title, '800', AR, 42, W * 0.50);
+    const pillW = Math.min(W * 0.62,
+      Math.max(510, ctx.measureText(title).width + 130));
+    const pillG = ctx.createLinearGradient(W / 2 - pillW / 2, 0, W / 2 + pillW / 2, 0);
+    pillG.addColorStop(0, '#e8a51f'); pillG.addColorStop(0.5, '#f7c65c');
+    pillG.addColorStop(1, '#e8a51f');
+    ctx.fillStyle = pillG;
+    rr(W / 2 - pillW / 2, 352, pillW, 66, 33); ctx.fill();
+    fit(title, '800', AR, 42, pillW - 80);
+    ctx.fillStyle = '#2a1e04';
+    ctx.fillText(title, W / 2, 389);
+    const name = certCleanTextAr(cert.name || 'طالب', 60) || 'طالب';
+    fit(name, '700', AM, 74, W * 0.62);
+    const nameW = ctx.measureText(name).width;
+    ctx.fillStyle = CREAM;
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    ctx.fillText(name, W / 2, 532);
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    const ornament = (cx, cy) => {
+      ctx.strokeStyle = GOLD_L; ctx.lineWidth = 2.5;
+      for (const rot of [0, Math.PI / 4]) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+        ctx.strokeRect(-19, -19, 38, 38); ctx.restore();
+      }
+      ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.strokeStyle = GOLD_L; ctx.stroke();
+    };
+    ornament(Math.max(120, W / 2 - nameW / 2 - 74), 532);
+    ornament(Math.min(W - 120, W / 2 + nameW / 2 + 74), 532);
+    const grantLine = certCleanTextAr(cert.grantText, 140) ||
+      'تُمنح هذه الشهادة بكل فخر واعتزاز لتفوق الطالب في:';
+    const subject = certCleanTextAr(cert.subject, 80);
+    const highlightLine = certCleanTextAr(cert.highlightText, 160) || (subject
+      ? (subject.includes('تحديات') ? subject : 'المادة: ' + subject)
+      : 'تحديات QBank المباشرة');
+    const cheerLine = certCleanTextAr(cert.cheerText || cert.scoreText || cert.statsText, 180);
+    fit(grantLine, '600', AR, 38, W * 0.86);
+    ctx.fillStyle = INK;
+    ctx.fillText(grantLine, W / 2, 648);
+    fit(highlightLine, '800', AR, 44, W * 0.86);
+    ctx.fillStyle = '#7dd7f5';
+    ctx.fillText(highlightLine, W / 2, 724);
+    if (cheerLine) {
+      const lines = wrapFit(cheerLine, '800', AR, 40, W * 0.84, 2);
+      ctx.fillStyle = GOLD;
+      lines.forEach((line, i) =>
+        ctx.fillText(line, W / 2, lines.length > 1 ? 782 + i * 52 : 794));
+    }
+    const laurel = (cx, cy, dir) => {
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(dir, 1);
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 118, Math.PI * 0.62, Math.PI * 1.38); ctx.stroke();
+      for (let i = 0; i < 7; i++) {
+        const a = Math.PI * (0.66 + i * 0.115);
+        const x = Math.cos(a) * 118, y = Math.sin(a) * 118;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2.6);
+        const lg = ctx.createLinearGradient(0, 0, 0, -34);
+        lg.addColorStop(0, '#c98a1d'); lg.addColorStop(1, GOLD_L);
+        ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(13, -16, 0, -38);
+        ctx.quadraticCurveTo(-13, -16, 0, 0); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+    laurel(196, 560, 1); laurel(W - 196, 560, -1);
+    const sparkle = (x, y, r, color) => {
+      ctx.save(); ctx.translate(x, y); ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.quadraticCurveTo(r * 0.16, -r * 0.16, r, 0);
+      ctx.quadraticCurveTo(r * 0.16, r * 0.16, 0, r);
+      ctx.quadraticCurveTo(-r * 0.16, r * 0.16, -r, 0);
+      ctx.quadraticCurveTo(-r * 0.16, -r * 0.16, 0, -r);
+      ctx.fill(); ctx.restore();
+    };
+    sparkle(330, 150, 17, 'rgba(125,215,245,.9)');
+    sparkle(1275, 205, 13, 'rgba(247,207,125,.95)');
+    sparkle(1180, 880, 15, 'rgba(247,207,125,.8)');
+    sparkle(420, 905, 11, 'rgba(125,215,245,.75)');
+    sparkle(800, 128, 10, 'rgba(255,233,168,.9)');
+    ctx.save(); ctx.translate(W / 2, 968);
+    const sealG = ctx.createRadialGradient(-16, -18, 8, 0, 0, 62);
+    sealG.addColorStop(0, '#ffe9a8'); sealG.addColorStop(0.55, '#f0b23e');
+    sealG.addColorStop(1, '#b97c14');
+    ctx.fillStyle = sealG;
+    ctx.beginPath(); ctx.arc(0, 0, 58, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(122,82,10,.85)'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, 47, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath(); ctx.arc(0, 0, 53, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#2a1e04'; ctx.direction = 'ltr';
+    ctx.font = '800 27px ' + AR;
+    ctx.fillText('QBank', 0, -8);
+    ctx.direction = 'rtl';
+    ctx.font = '700 21px ' + AR;
+    ctx.fillText('تكريم', 0, 24);
+    ctx.restore();
+    const dateText = 'التاريخ: ' + certCleanTextAr(certDateTextAr(cert.date), 40);
+    fit(dateText, '600', AR, 34, 340);
+    ctx.fillStyle = INK;
+    ctx.fillText(dateText, 292, 966);
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(122, 1002); ctx.lineTo(462, 1002); ctx.stroke();
+    ctx.font = '700 64px ' + AM; ctx.fillStyle = GOLD_L;
+    ctx.fillText('سيف', 1312, 950);
+    ctx.beginPath(); ctx.moveTo(1122, 1002); ctx.lineTo(1502, 1002); ctx.stroke();
+    ctx.font = '600 30px ' + AR; ctx.fillStyle = CREAM;
+    ctx.fillText('إدارة المنصة', 1312, 1042);
+    const buf = canvas.toBuffer('image/jpeg', 92);
+    return buf && buf.length > 1000 ? buf : null;
+  } catch (e) {
+    console.log('[qbank] certificate photo render failed: ' +
+      String(e && e.message || e).slice(0, 200));
+    return null;
+  }
+}
+async function sendChannelPhoto(buffer, caption, buttons) {
+  const cfg = challengeChannelConfig();
+  if (!cfg.enabled) { console.log('[qbank] channel photo skipped: channel disabled in developer panel'); return { sent: false, reason: 'channel-disabled' }; }
+  if (!process.env.BOT_TOKEN) { console.log('[qbank] channel photo skipped: BOT_TOKEN missing (channel ' + cfg.id + ')'); return { sent: false, reason: 'no-bot-token' }; }
+  const chatId = /^-?\d+$/.test(cfg.id) ? cfg.id : cfg.id;
+  try {
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    form.append('photo', new Blob([buffer], { type: 'image/jpeg' }), 'qbank-first-place-certificate.jpg');
+    form.append('caption', String(caption || '').slice(0, 1024));
+    if (buttons && buttons.length)
+      form.append('reply_markup', JSON.stringify({ inline_keyboard: [buttons] }));
+    const r = await fetch('https://api.telegram.org/bot' + process.env.BOT_TOKEN + '/sendPhoto', {
+      method: 'POST', body: form, signal: AbortSignal.timeout(20000),
+    });
+    const d = await r.json().catch(() => null);
+    if (d && d.ok) return { sent: true, messageId: d.result && d.result.message_id };
+    console.log('[qbank] channel photo refused by Telegram for ' + cfg.id + ': ' +
+      String((d && d.description) || ('HTTP ' + r.status)).slice(0, 200) +
+      ' (is @QuestionBank_1bot an admin of the channel?)');
+    return { sent: false, reason: 'telegram-refused' };
+  } catch (e) {
+    console.log('[qbank] channel photo failed for ' + cfg.id + ': ' + String(e && e.message || e).slice(0, 200));
+    return { sent: false, reason: 'telegram-unreachable' };
+  }
+}
+/* Render + post the first-place certificate image with a promo
+   caption. Name/score only, never username/Telegram ID. */
+async function postFirstPlaceCertificate(exam, board, certificates) {
+  const top = board && board[0];
+  if (!top) return { sent: false, reason: 'no-first-place' };
+  const rec = (certificates || []).find(c =>
+    c.reasonKey === 'exam:' + exam.id + ':rank1') ||
+    certificatesState().find(c => c.reasonKey === 'exam:' + exam.id + ':rank1');
+  const cert = rec || { name: top.name, title: 'المركز الأول 🥇',
+    heading: 'شهادة تقدير وتفوق',
+    grantText: 'تُمنح هذه الشهادة بكل فخر واعتزاز لتفوق الطالب في:',
+    subject: exam.title,
+    scoreText: 'الدرجة: ' + top.score + ' من ' + top.maxScore +
+      ' (' + Math.round(top.pct || 0) + '٪)',
+    date: cairoDayOfTs(CE.windowEnd(exam) || Date.now()) };
+  const buffer = renderCertificateJpeg(cert);
+  if (!buffer) return { sent: false, reason: 'render-unavailable' };
+  const medals = ['🥇', '🥈', '🥉'];
+  const rest = (board || []).slice(1, 3).map((r, i) =>
+    medals[i + 1] + ' المركز ' + ['الثاني', 'الثالث'][i] + ': ' +
+    String(r.name || 'طالب').slice(0, 60) + ' — ' + r.score + '/' + r.maxScore +
+    ' (' + Math.round(r.pct || 0) + '٪)').join('\n');
+  const caption = ('🏆 المركز الأول 🏆\n\n' +
+    'ألف مبروك للبطل ' + String(top.name || 'طالب').slice(0, 60) + ' 🎉\n' +
+    'حقق المركز الأول في «' + String(exam.title || '').slice(0, 120) +
+    '» بدرجة ' + top.score + ' من ' + top.maxScore +
+    ' (' + Math.round(top.pct || 0) + '٪) 👏\n' +
+    (rest ? '\n' + rest + '\n' : '') +
+    '\n🏅 شهادات التكريم اتبعتت لأول 3 على البوت والمنصة وهتنزل على أجهزتهم تلقائياً.\n' +
+    'عاش يا بطل، وكمل كده 💪\n' +
+    'اللي جاي دورك أنت.. ادخل تحديات وامتحانات QBank وورّينا مستواك 🔥').slice(0, 1024);
+  return sendChannelPhoto(buffer, caption,
+    [{ text: 'شوف النتيجة والترتيب 🏆',
+      url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=ce_' + exam.id }]);
+}
 const spectateButton = (room) => [{ text: 'خش اتفرج',
   url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=s_' + room.code }];
 const challengeSubjectLine = (room) => {
@@ -2817,7 +3126,10 @@ function mergeCustomExamsSeed() {
         notifyMarks: cur.notifyMarks || {},
         resultsRevealedAt: cur.resultsRevealedAt || se.resultsRevealedAt || 0,
         certificatesIssuedAt: cur.certificatesIssuedAt || se.certificatesIssuedAt || 0,
-        resultsAnnouncedAt: cur.resultsAnnouncedAt || se.resultsAnnouncedAt || 0 });
+        resultsAnnouncedAt: cur.resultsAnnouncedAt || se.resultsAnnouncedAt || 0,
+        firstCertAnnouncedAt: cur.firstCertAnnouncedAt || se.firstCertAnnouncedAt || 0,
+        firstCertPending: !!cur.firstCertPending,
+        firstCertRetryAt: cur.firstCertRetryAt || 0 });
     } else {
       st.trash = st.trash.filter(e => e.id !== se.id);
       st.exams.push({ ...se, createdAt: se.createdAt || Date.now(), updatedAt: Date.now() });
@@ -2975,7 +3287,19 @@ async function notifyCustomExam(exam, kind) {
     botAttempted, botSent };
 }
 
+/* One reveal at a time per exam: a manual press racing the close
+   tick must not double-post the channel announcement/photo. The
+   second caller waits, then re-runs and sees the dedupe markers. */
+const revealInFlight = new Map();
 async function revealExamResults(exam, opts) {
+  const prev = revealInFlight.get(exam.id);
+  if (prev) { try { await prev; } catch {} }
+  const run = revealExamResultsInner(exam, opts);
+  revealInFlight.set(exam.id, run);
+  try { return await run; }
+  finally { if (revealInFlight.get(exam.id) === run) revealInFlight.delete(exam.id); }
+}
+async function revealExamResultsInner(exam, opts) {
   opts = opts || {};
   const st = customExamsState(), now = Date.now();
   for (const a of st.attempts)
@@ -3027,8 +3351,40 @@ async function revealExamResults(exam, opts) {
       else if (r.reason === 'telegram-refused' || r.reason === 'telegram-unreachable') botAttempted++;
     }
   }
-  /* public announcement in the challenge channel (once; retry if it failed) */
+  /* First-place certificate PHOTO in the challenge channel with a
+     promo caption (Seif 2026-12-15), once per exam: the marker is
+     set only after Telegram accepts the photo. It replaces the text
+     announcement when it lands; if rendering/Telegram fails, the
+     text announcement below still goes out and the photo stays
+     pending (throttled auto-retry at close tick, or manual re-press
+     of «إظهار النتايج»). Exams announced before this feature are not
+     auto-posted retroactively: only a reveal under this code (which
+     sets firstCertPending) or a manual press posts their photo. */
   let channel = { sent: false, reason: 'already-announced' };
+  let firstCert = { sent: false,
+    reason: exam.firstCertAnnouncedAt ? 'already-announced' : 'no-first-place' };
+  const wantPhoto = !!board[0] && !exam.firstCertAnnouncedAt &&
+    (!exam.resultsAnnouncedAt || exam.firstCertPending || opts.manual);
+  if (wantPhoto) {
+    exam.firstCertPending = true;
+    const throttled = !opts.manual && exam.resultsAnnouncedAt &&
+      exam.firstCertRetryAt && now - exam.firstCertRetryAt < 10 * 60 * 1000;
+    if (throttled) {
+      firstCert = { sent: false, reason: 'retry-throttled' };
+    } else {
+      exam.firstCertRetryAt = now; saveRuntime();
+      firstCert = await postFirstPlaceCertificate(exam, board, certificates);
+      if (firstCert.sent) {
+        exam.firstCertAnnouncedAt = Date.now();
+        exam.firstCertPending = false;
+        if (!exam.resultsAnnouncedAt) exam.resultsAnnouncedAt = Date.now();
+        channel = { sent: true, reason: '', messageId: firstCert.messageId, photo: true };
+        logEvent({ id: '', name: 'admin', action: 'admin:exam-first-cert-photo',
+          meta: { detail: exam.id + ' ' + board[0].name } });
+      }
+    }
+  }
+  /* public announcement in the challenge channel (once; retry if it failed) */
   if (!exam.resultsAnnouncedAt) {
     const medals = ['🥇', '🥈', '🥉'];
     const topText = board.slice(0, 3).map((r, i) =>
@@ -3048,7 +3404,10 @@ async function revealExamResults(exam, opts) {
   return { alreadyRevealed, active: active.length, submitted: best.size,
     recipients: created, botConnected: !!process.env.BOT_TOKEN,
     botAttempted, botSent, certificates: certificates.length,
-    channelSent: !!channel.sent, channelReason: channel.reason || '',
+    channelSent: !!exam.resultsAnnouncedAt,
+    channelReason: channel.sent ? '' : (channel.reason || ''),
+    firstCertSent: !!exam.firstCertAnnouncedAt,
+    firstCertReason: firstCert.sent ? '' : (firstCert.reason || ''),
     leaderboard: board.slice(0, 10) };
 }
 
@@ -3066,14 +3425,17 @@ async function customExamsTick() {
       /* exam just closed: top-3 certificates go out automatically once.
          Exams that closed long before this feature only get marked. */
       if (exam.status !== 'draft' && CE.phaseOf(exam, now) === 'finished' &&
-          !exam.resultsAnnouncedAt) {
-        if (now - (CE.windowEnd(exam) || now) < 24 * 3600 * 1000) {
+          (!exam.resultsAnnouncedAt || exam.firstCertPending)) {
+        if (now - (CE.windowEnd(exam) || now) < 24 * 3600 * 1000 ||
+            exam.firstCertPending) {
           const r = await revealExamResults(exam, { force: true });
           console.log('[qbank] exam results revealed ' + exam.id +
             ': submitted=' + r.submitted + ' certs=' + r.certificates +
-            ' channel=' + r.channelSent);
+            ' channel=' + r.channelSent + ' firstCert=' + r.firstCertSent);
         } else if (!exam.certificatesIssuedAt) {
-          exam.certificatesIssuedAt = now; exam.resultsAnnouncedAt = now; saveRuntime();
+          exam.certificatesIssuedAt = now; exam.resultsAnnouncedAt = now;
+          exam.firstCertAnnouncedAt = now; exam.firstCertPending = false;
+          saveRuntime();
         }
       }
       if (exam.status === 'draft' || exam.status === 'closed') continue;
@@ -3255,6 +3617,9 @@ async function customExamsApi(req, res, url) {
       exam.resultsRevealedAt = existing ? (existing.resultsRevealedAt || 0) : 0;
       exam.certificatesIssuedAt = existing ? (existing.certificatesIssuedAt || 0) : 0;
       exam.resultsAnnouncedAt = existing ? (existing.resultsAnnouncedAt || 0) : 0;
+      exam.firstCertAnnouncedAt = existing ? (existing.firstCertAnnouncedAt || 0) : 0;
+      exam.firstCertPending = existing ? !!existing.firstCertPending : false;
+      exam.firstCertRetryAt = existing ? (existing.firstCertRetryAt || 0) : 0;
       exam.publishedAt = exam.status === 'draft' ? (existing ? existing.publishedAt : 0)
         : ((existing && existing.publishedAt) || now);
       exam.closedAt = exam.status === 'closed' ? now : 0;
@@ -3283,6 +3648,7 @@ async function customExamsApi(req, res, url) {
       copy.status = 'draft'; copy.source = 'panel'; copy.seedVersion = 0;
       copy.localEditedAt = 0; copy.notifyMarks = {}; copy.publishedAt = 0; copy.closedAt = 0;
       copy.resultsRevealedAt = 0; copy.certificatesIssuedAt = 0; copy.resultsAnnouncedAt = 0;
+      copy.firstCertAnnouncedAt = 0; copy.firstCertPending = false; copy.firstCertRetryAt = 0;
       copy.createdAt = now; copy.updatedAt = now;
       st.exams.push(copy);
       panelAudit(actor, 'custom-exam-duplicate', src.id + ' -> ' + copy.id);
@@ -3345,14 +3711,14 @@ async function customExamsApi(req, res, url) {
       if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
       if (exam.status === 'draft')
         return json(res, 400, { error: 'الامتحان لسه مسودة' }), true;
-      const reveal = await revealExamResults(exam, { force: body.force === true });
+      const reveal = await revealExamResults(exam, { force: body.force === true, manual: true });
       if (reveal.conflict)
         return json(res, 409, { error: 'لسه فيه ' + reveal.active +
           ' طالب بيحل — استنى يخلصوا أو أكد الإظهار رغم كده',
           active: reveal.active, submitted: reveal.submitted }), true;
       panelAudit(actor, 'custom-exam-reveal-results', exam.id +
         ' submitted=' + reveal.submitted + ' certs=' + reveal.certificates +
-        ' channel=' + reveal.channelSent);
+        ' channel=' + reveal.channelSent + ' firstCert=' + reveal.firstCertSent);
       return done({ exam: adminExamView(exam), reveal });
     }
     if (action === 'notify') {
@@ -3886,7 +4252,8 @@ async function api(req, res, url) {
       botNotify: !!process.env.BOT_TOKEN, pwa: false, appLogin: !!process.env.BOT_TOKEN, onboardingVersion: ONBOARDING_VERSION,
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
-      quranTextBundled: !!bundledQuranText() });
+      quranTextBundled: !!bundledQuranText(),
+      certPhoto: !!loadCertCanvas() });
   }
   if (req.method === 'GET' && url.pathname === '/api/section-access') {
     return json(res, 200, { sectionLocks: sectionLocksState(),

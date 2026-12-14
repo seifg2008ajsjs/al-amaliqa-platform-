@@ -9549,7 +9549,10 @@ function adminChannelHTML(d) {
           '<button class="btn ghost small" data-ce-dup="' + esc(e.id) + '">نسخ</button>' +
           '<button class="btn small" data-ce-live="' + esc(e.id) + '">🔴 متابعة لايف</button>' +
           (e.resultsRevealedAt
-            ? '<button class="btn ghost small" data-ce-reveal="' + esc(e.id) + '">🏆 النتايج ظاهرة — إعادة إرسال الإعلان</button>'
+            ? '<button class="btn ghost small" data-ce-reveal="' + esc(e.id) + '">' +
+              (e.firstCertAnnouncedAt
+                ? '🏆 النتايج ظاهرة وشهادة الأول اتنشرت في القناة'
+                : '🏆 النتايج ظاهرة — انشر شهادة الأول في القناة') + '</button>'
             : '<button class="btn gold small" data-ce-reveal="' + esc(e.id) + '">🏆 إظهار النتايج دلوقتي</button>') +
           '<button class="btn ghost small" data-ce-attempts="' + esc(e.id) + '">المحاولات</button>' +
           '<button class="btn ghost small" data-ce-notify="' + esc(e.id) + '">ابعت تنبيه</button>' +
@@ -9653,7 +9656,7 @@ function adminChannelHTML(d) {
         catch (e) { msg(errBox(e)); }
       });
       bodyEl.querySelectorAll('[data-ce-reveal]').forEach(b => b.onclick = async () => {
-        if (!confirm('تظهر النتيجة والمراجعة والترتيب للطلاب دلوقتي، وتبعت إشعار خاص لكل اللي سلّم، وشهادات أول 3، وإعلان في قناة التحديات؟')) return;
+        if (!confirm('تظهر النتيجة والمراجعة والترتيب للطلاب دلوقتي، وتبعت إشعار خاص لكل اللي سلّم، وشهادات أول 3، وصورة شهادة المركز الأول في قناة التحديات؟')) return;
         try {
           let r;
           try { r = await act({ action: 'reveal-results', id: b.dataset.ceReveal }); }
@@ -9666,6 +9669,8 @@ function adminChannelHTML(d) {
             ' — إشعارات منصة ' + fmt(r.reveal.recipients) +
             ' — بوت ' + fmt(r.reveal.botSent) + '/' + fmt(r.reveal.botAttempted) +
             ' — شهادات أول 3: ' + fmt(r.reveal.certificates) +
+            (r.reveal.firstCertSent ? ' — صورة شهادة الأول اتنشرت في قناة التحديات ✓'
+              : ' — صورة شهادة الأول لسه ما اتنشرتش (' + (r.reveal.firstCertReason || '؟') + ')') +
             (r.reveal.channelSent ? ' — إعلان القناة اتنشر ✓' : ' — إعلان القناة ما اتنشرش (' + (r.reveal.channelReason || '؟') + ')'));
         } catch (e) { msg(errBox(e)); }
       });

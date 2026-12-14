@@ -130,6 +130,9 @@ function normalizeExam(raw, opts) {
     resultsRevealedAt: +e.resultsRevealedAt || 0,
     certificatesIssuedAt: +e.certificatesIssuedAt || 0,
     resultsAnnouncedAt: +e.resultsAnnouncedAt || 0,
+    firstCertAnnouncedAt: +e.firstCertAnnouncedAt || 0,
+    firstCertPending: !!e.firstCertPending,
+    firstCertRetryAt: +e.firstCertRetryAt || 0,
     notifyMarks: (e.notifyMarks && typeof e.notifyMarks === 'object' && !Array.isArray(e.notifyMarks))
       ? e.notifyMarks : {},
   };
