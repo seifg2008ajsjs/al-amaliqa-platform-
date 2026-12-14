@@ -1749,12 +1749,36 @@ function safePhoto(p) {
   return (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ||
     /^https:\/\/t\.me\//.test(p) || /^\/api\/(avatar|cover)\/p[\w-]+(\?v=\d+)?$/.test(p)) ? p : '';
 }
+/* durable on-device backup of the student's own uploaded photo/cover.
+   Server runtime storage can reset on redeploy; if the server copy is
+   gone on reload we re-upload from here automatically (self-heal),
+   so the picture never just disappears. */
+function profileImgBackup() {
+  const b = store.get('profileImgBackup', null);
+  return (b && typeof b === 'object') ? b : {};
+}
+function setProfileImgBackup(field, dataUrl) {
+  const b = profileImgBackup();
+  if (dataUrl) b[field] = dataUrl; else delete b[field];
+  b.at = Date.now();
+  store.set('profileImgBackup', b);
+}
+window.__avatarFallback = function (img) {
+  const b = profileImgBackup();
+  if (b.photo && img.src.indexOf('data:') !== 0) { img.src = b.photo; return; }
+  img.remove();
+};
+window.__coverFallback = function (img) {
+  const b = profileImgBackup();
+  if (b.cover && img.src.indexOf('data:') !== 0) { img.src = b.cover; return; }
+  img.outerHTML = '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
+};
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
   const initial = esc(String(name || 'ط').trim().charAt(0) || 'ط');
   return '<span class="avatar ' + (cls || '') + '" aria-hidden="true">' +
     '<span class="avatar-initial">' + initial + '</span>' +
-    (p ? '<img alt="" src="' + esc(p) + '" onerror="this.remove()">' : '') + '</span>';
+    (p ? '<img alt="" src="' + esc(p) + '" onerror="window.__avatarFallback(this)">' : '') + '</span>';
 }
 function fmtDate(v) {
   if (!v) return '—';
@@ -1932,13 +1956,30 @@ VIEWS.quiz = async function (arg) {
   injectHeroAvatar(); /* cached copy first, server copy refreshes it below */
   const id = myId();
   if (!id) return;
-  api('/api/profile?id=' + encodeURIComponent(id)).then(d => {
-    if (d && (d.name || d.photo)) {
-      profileCache = Object.assign({}, profileCache || {}, d);
-      store.set('profile', profileCache);
-      if (current === 'home') injectHeroAvatar();
-    }
-  }).catch(() => { injectHeroAvatar(); });
+  (async () => {
+    try {
+      if (window.__sessionTick) await window.__sessionTick(true);
+      let d = await api('/api/profile?id=' + encodeURIComponent(id));
+      const b = profileImgBackup();
+      const needPhoto = b.photo && d && !d.hasUploadedPhoto;
+      const needCover = b.cover && d && !d.hasCover;
+      if (needPhoto || needCover) {
+        const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '',
+          name: (d && d.name) || me.name, username: me.username || '',
+          photo: needPhoto ? b.photo : undefined,
+          cover: needCover ? b.cover : undefined,
+          initData: (tg && tg.initData) || '' });
+        if (saved && saved.profile) d = Object.assign({}, d, saved.profile);
+      }
+      if (d && typeof d === 'object') {
+        profileCache = Object.assign({}, profileCache || {});
+        Object.keys(d).forEach(k => {
+          if (d[k] !== '' && d[k] !== null && d[k] !== undefined) profileCache[k] = d[k]; });
+        store.set('profile', profileCache);
+        if (current === 'home') injectHeroAvatar();
+      }
+    } catch { injectHeroAvatar(); }
+  })();
 })();
 
 /* ---- profile with photo upload (client-side resize/compress) ---- */
@@ -1948,7 +1989,7 @@ function compressPhoto(file) {
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const LIMIT = 110 * 1024;
+      const LIMIT = 90 * 1024;
       const sizes = [256, 224, 192, 160, 128];
       const qualities = [0.8, 0.65, 0.5, 0.35];
       let best = '';
@@ -2046,6 +2087,9 @@ async function viewProfile2() {
     const btn = $('#pSave'); btn.disabled = true;
     try {
       await post('/api/profile', payload);
+      if ((payload.photo && !(saved && saved.profile && saved.profile.hasUploadedPhoto)) ||
+          (payload.cover && !(saved && saved.profile && saved.profile.hasCover)))
+        throw new Error('السيرفر ما أكدش حفظ الصورة — الصورة محفوظة على جهازك وهتترفع تلقائياً أول ما تفتح المنصة تاني.');
       msg('<div class="okbox">اتحفظ ملفك على المنصة بنجاح.</div>');
       logActivity('profile:update', null, { detail: photo ? 'with-photo' : 'no-photo' });
     } catch (err) {
@@ -5395,6 +5439,31 @@ async function viewProfile4() {
       Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
   } catch {}
   if (!prof.name) prof.name = me.name;
+  /* self-heal: server lost the uploaded image (runtime reset) but the
+     device backup still has it -> re-upload now, display either way */
+  {
+    const b = profileImgBackup();
+    const needPhoto = b.photo && !prof.hasUploadedPhoto;
+    const needCover = b.cover && !prof.hasCover;
+    if (needPhoto || needCover) {
+      try {
+        const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '',
+          name: prof.name, username: me.username || '',
+          photo: needPhoto ? b.photo : undefined,
+          cover: needCover ? b.cover : undefined,
+          initData: (tg && tg.initData) || '' });
+        if (saved && saved.profile) {
+          if (saved.profile.photo) prof.photo = saved.profile.photo;
+          if (saved.profile.cover) prof.cover = saved.profile.cover;
+          prof.hasUploadedPhoto = saved.profile.hasUploadedPhoto;
+          prof.hasCover = saved.profile.hasCover;
+        }
+      } catch {
+        if (needPhoto) { prof.photo = b.photo; prof.hasUploadedPhoto = true; }
+        if (needCover) { prof.cover = b.cover; prof.hasCover = true; }
+      }
+    }
+  }
   let photo = safePhoto(prof.photo) || safePhoto(me.photo);
   let uploadedPhoto = prof.hasUploadedPhoto ? photo : '';
   let cover = safePhoto(prof.cover);
@@ -5410,7 +5479,7 @@ async function viewProfile4() {
     ? Math.round(lammPlan.lessons.filter(l => l.status === 'done').length /
         lammPlan.lessons.length * 100) : null;
   const coverHTML = () => cover
-    ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="this.outerHTML=\'<div class=&quot;profile-cover-empty&quot;><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>\'">'
+    ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
     : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
   main.innerHTML = head('ملفي وإحصائياتي') +
     '<div class="panel profile-premium">' +
@@ -5573,7 +5642,7 @@ async function viewProfile4() {
   const pickPhoto = async (source) => {
     const cropped = await openCropEditor(source, 'photo');
     if (!cropped) return;
-    photo = cropped; uploadedPhoto = cropped; photoChanged = true; photoClear = false; drawAvatar();
+    photo = cropped; uploadedPhoto = cropped; photoChanged = true; photoClear = false; setProfileImgBackup('photo', cropped); drawAvatar();
     msg('<div class="okbox">الصورة مضبوطة زي المعاينة — دوس «حفظ الملف» عشان تتثبت.</div>');
   };
   $('#pPhoto').addEventListener('change', async e => {
@@ -5586,7 +5655,7 @@ async function viewProfile4() {
   const pickCover = async (source) => {
     const cropped = await openCropEditor(source, 'cover');
     if (!cropped) return;
-    cover = cropped; uploadedCover = cropped; coverChanged = true; coverClear = false; drawCover();
+    cover = cropped; uploadedCover = cropped; coverChanged = true; coverClear = false; setProfileImgBackup('cover', cropped); drawCover();
     msg('<div class="okbox">الغلاف مضبوط زي المعاينة — دوس «حفظ الملف» عشان يتثبت.</div>');
   };
   $('#pCover').addEventListener('change', async e => {
@@ -5598,7 +5667,7 @@ async function viewProfile4() {
   if (adjCover) adjCover.onclick = () => { if (uploadedCover) pickCover(uploadedCover); };
   const rm = $('#pPhotoRemove');
   if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = '';
-    photoChanged = false; photoClear = true; drawAvatar();
+    photoChanged = false; photoClear = true; setProfileImgBackup('photo', ''); drawAvatar();
     msg('<p class="muted">اتشالت الصورة المرفوعة من المعاينة — دوس حفظ للتثبيت.</p>'); };
   const acceptMsgEl = $('#pAcceptMsg');
   if (acceptMsgEl) acceptMsgEl.onchange = async () => {
@@ -5612,7 +5681,7 @@ async function viewProfile4() {
   };
   const rmCover = $('#pCoverRemove');
   if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = '';
-    coverChanged = false; coverClear = true; drawCover();
+    coverChanged = false; coverClear = true; setProfileImgBackup('cover', ''); drawCover();
     msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>'); };
   $('#pSave').onclick = async () => {
     const name = $('#pName').value.trim();
@@ -5789,7 +5858,7 @@ function openCropEditor(source, kind) {
   return new Promise((resolve) => {
     const isCover = kind === 'cover';
     const outW0 = isCover ? 1200 : 384, outH0 = isCover ? 504 : 384;
-    const LIMIT = isCover ? 180 * 1024 : 110 * 1024;
+    const LIMIT = isCover ? 150 * 1024 : 90 * 1024;
     const overlay = document.createElement('div');
     overlay.className = 'crop-overlay';
     overlay.innerHTML = '<div class="crop-sheet" role="dialog" aria-label="ضبط الصورة">' +
@@ -5886,7 +5955,7 @@ function openCropEditor(source, kind) {
           if (out.length * 0.75 <= LIMIT) return cleanup(out);
         }
       }
-      if (best && best.length * 0.75 <= LIMIT * 1.15) return cleanup(best);
+      if (best && best.length * 0.75 <= LIMIT) return cleanup(best);
       overlay.querySelector('#cropErr').innerHTML =
         errBox('الصورة كبيرة أوي حتى بعد الضغط، جرّب صورة أصغر.');
     };
@@ -6083,7 +6152,7 @@ async function viewPublicProfile(pubId) {
       '<button class="back" id="ppBack">→ رجوع</button><div class="view">' +
       '<div class="panel profile-premium">' +
       '<div class="profile-cover">' + (cover
-        ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="this.outerHTML=\'<div class=&quot;profile-cover-empty&quot;><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>\'">'
+        ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
         : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
       '</div><div class="profile-premium-body">' +
       '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +

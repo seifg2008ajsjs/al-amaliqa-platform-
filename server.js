@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261214y-beba-banner';
+const VERSION = 'qbank-altare-20261214z-avatar-persist';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -542,7 +542,7 @@ function fillPastFigs(m) {
 }
 
 /* ---------- runtime state (duels / activity / bans) ---------- */
-const RUNTIME_FILE = path.join(ROOT, 'data-runtime.json');
+const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
   notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
@@ -999,7 +999,9 @@ let saveTimer = null;
 function flushRuntime() {
   clearTimeout(saveTimer); saveTimer = null;
   try { const tmp = RUNTIME_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(runtime));
+    const fd = fs.openSync(tmp, 'w');
+    try { fs.writeFileSync(fd, JSON.stringify(runtime)); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
     fs.renameSync(tmp, RUNTIME_FILE); return true;
   } catch { try { fs.writeFileSync(RUNTIME_FILE, JSON.stringify(runtime)); return true; } catch { return false; } }
 }
@@ -4304,7 +4306,7 @@ async function api(req, res, url) {
       (req.method === 'GET' || req.method === 'HEAD')) {
     const u = Object.values(runtime.users).find(x => x.pubId === decodeURIComponent(parts[2]));
     const raw = u && (parts[1] === 'cover' ? u.cover : u.photo);
-    const m = raw && String(raw).match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    const m = raw && String(raw).match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
     if (!m) return json(res, 404, { error: 'لا توجد صورة' });
     const buf = Buffer.from(m[2], 'base64');
     const etag = '"' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"';
@@ -4742,9 +4744,9 @@ async function api(req, res, url) {
     if (body.lamm !== undefined) u.lammPlan = body.lamm;
     if (body.acceptMessages !== undefined)
       ensureChatFields(u).acceptMessages = body.acceptMessages === true;
-    flushRuntime(); /* photo/cover must survive an immediate reload/restart */
+    const persisted = flushRuntime(); /* photo/cover must survive an immediate reload/restart */
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
-    return json(res, 200, { ok: true, profile: { name: u.displayName || u.name,
+    return json(res, 200, { ok: true, persisted, profile: { name: u.displayName || u.name,
       displayName: u.displayName || '',
       friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       bio: u.bio || '', branch: u.branch || '', track: u.track || '',
