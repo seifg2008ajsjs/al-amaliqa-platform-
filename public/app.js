@@ -234,7 +234,6 @@ function viewSectionLocked(section) {
 let sectionAccessCache = null;
 async function fetchSectionAccess() {
   if (adminPinSession) return null;
-  wirePwaCard();
   try {
     if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
     const d = await api('/api/section-access');
@@ -366,6 +365,7 @@ async function viewHome() {
         '<span class="tile-ic">' + icon(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
       '</div></section>').join('');
   updatePointsPill();
+  wirePwaCard();
   const tickerX = $('#examTickerX');
   if (tickerX) tickerX.onclick = () => {
     const now = new Date();
@@ -1310,10 +1310,11 @@ function pwaCardHTML() {
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>';
   if (!standalone) {
     html += '<p class="muted">ثبّت المنصة كتطبيق برّه تيليجرام بنفس الشكل والحساب والبيانات.</p>' +
-      '<button type="button" class="btn gold small" id="pwaInstallBtn"' + (deferredInstallPrompt ? '' : ' hidden') + '>تثبيت التطبيق</button>' +
+      '<button type="button" class="btn gold small" id="pwaInstallBtn">' +
+        (inTelegram() ? 'افتح في كروم وثبّت التطبيق' : 'تثبيت التطبيق') + '</button>' +
       '<p class="muted pwa-hint" id="pwaInstallHint">' + (inTelegram()
-        ? 'عشان تثبّت: افتح رابط المنصة في متصفح كروم برّه تيليجرام وبعدين دوس «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'
-        : 'لو زرار التثبيت ما ظهرش: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».') + '</p>';
+        ? 'دوس الزرار وهيفتح المنصة في كروم برّه تيليجرام، وبعدين دوس «تثبيت التطبيق» هناك.'
+        : 'دوس الزرار للتثبيت، ولو المتصفح ما عرضش التثبيت هنوريك الخطوات.') + '</p>';
   }
   if (!inTelegram() && !loggedIn) {
     html += '<div class="pwa-login"><b>🔐 دخول بحسابك من البوت</b>' +
@@ -1329,13 +1330,72 @@ function pwaCardHTML() {
   }
   return html + '</section>';
 }
+function showInstallSteps() {
+  const old = document.getElementById('pwaInstallOverlay'); if (old) old.remove();
+  const ua = navigator.userAgent || '';
+  const ios = /iphone|ipad|ipod/i.test(ua);
+  const steps = inTelegram()
+    ? '<li>دوس «افتح في كروم» تحت، أو انسخ الرابط والصقه في كروم.</li>' +
+      '<li>في كروم دوس «تثبيت التطبيق» في المنصة.</li>' +
+      '<li>لو ما ظهرش، دوس قائمة كروم <b>⋮</b> واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li>'
+    : ios
+      ? '<li>دوس زرار المشاركة في سفاري.</li><li>اختار «إضافة إلى الشاشة الرئيسية».</li><li>دوس «إضافة» وهيظهر تطبيق QBank على موبايلك.</li>'
+      : '<li>دوس قائمة المتصفح <b>⋮</b> فوق.</li>' +
+        '<li>اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li>' +
+        '<li>أكّد التثبيت وهيظهر تطبيق QBank على موبايلك.</li>';
+  const el = document.createElement('div');
+  el.id = 'pwaInstallOverlay'; el.className = 'exam-guard-overlay';
+  el.innerHTML = '<div class="exam-guard-sheet pwa-install-sheet" role="dialog" aria-modal="true" aria-label="تثبيت تطبيق QBank">' +
+    '<h3 class="exam-guard-title">📱 تثبيت تطبيق QBank</h3>' +
+    '<ol class="pwa-install-steps">' + steps + '</ol>' +
+    (inTelegram() ? '<button type="button" class="btn gold" id="pwaOpenChromeBtn">افتح في كروم</button>' : '') +
+    '<button type="button" class="btn cyan" id="pwaCopyLinkBtn">انسخ رابط المنصة</button>' +
+    '<p class="muted" id="pwaInstallMsg" role="status"></p>' +
+    '<button type="button" class="btn ghost" id="pwaInstallCloseBtn">تمام، فهمت</button></div>';
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.querySelector('#pwaInstallCloseBtn').onclick = close;
+  el.addEventListener('click', (e) => { if (e.target === el) close(); });
+  const openBtn = el.querySelector('#pwaOpenChromeBtn');
+  if (openBtn) openBtn.onclick = () => {
+    const url = location.origin + '/';
+    try { if (tg && tg.openLink) { tg.openLink(url, { try_instant_view: false }); return; } } catch {}
+    window.open(url, '_blank');
+  };
+  el.querySelector('#pwaCopyLinkBtn').onclick = async () => {
+    const url = location.origin + '/';
+    const msg = el.querySelector('#pwaInstallMsg');
+    try { await navigator.clipboard.writeText(url); msg.textContent = '✅ اتنسخ الرابط، الصقه في كروم'; }
+    catch {
+      const ta = document.createElement('textarea'); ta.value = url;
+      ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta);
+      ta.select(); try { document.execCommand('copy'); msg.textContent = '✅ اتنسخ الرابط، الصقه في كروم'; }
+      catch { msg.textContent = url; }
+      ta.remove();
+    }
+  };
+  try { el.querySelector('#pwaInstallCloseBtn').focus({ preventScroll: true }); } catch {}
+}
 function wirePwaCard() {
   const installBtn = $('#pwaInstallBtn');
   if (installBtn) installBtn.onclick = async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    try { await deferredInstallPrompt.userChoice; } catch {}
-    deferredInstallPrompt = null; installBtn.hidden = true;
+    if (inTelegram()) {
+      showInstallSteps();
+      try { if (tg && tg.openLink) tg.openLink(location.origin + '/', { try_instant_view: false }); } catch {}
+      return;
+    }
+    if (deferredInstallPrompt) {
+      const promptEvent = deferredInstallPrompt; deferredInstallPrompt = null;
+      try {
+        promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          installBtn.textContent = '✅ بيتم التثبيت…'; installBtn.disabled = true; return;
+        }
+      } catch {}
+      showInstallSteps(); return;
+    }
+    showInstallSteps();
   };
   const logoutBtn = $('#pwaLogoutBtn');
   if (logoutBtn) logoutBtn.onclick = () => {
