@@ -1711,3 +1711,5 @@ body.chess-immersive .game-players{margin-top:2px}
 }
 .teacher-limit{white-space:nowrap}
 .teacher-limits{margin-top:7px;margin-inline-start:0}
+
+.teacher-mode-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:11px 2px 2px}.teacher-mode-actions button{border-radius:14px;padding:11px 8px;font:inherit;font-size:13px;font-weight:900;cursor:pointer;color:#fff;border:1px solid rgba(255,255,255,.18)}.tma-new{background:linear-gradient(135deg,#2563EB,#7C3AED)}.tma-switch{background:linear-gradient(135deg,#059669,#10B981)}.tma-home{grid-column:1/-1;background:linear-gradient(135deg,#DC2626,#F43F5E)}

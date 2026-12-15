@@ -11355,7 +11355,7 @@ function teacherReplyHTML(text, isModel) {
     if (!line) { flushPara(); flushQuote(); continue; }
     if (/^[━─—_=\-*]{3,}$/.test(line)) {
       flushPara(); flushQuote();
-      parts.push('<strong class="teacher-sep" aria-hidden="true">━━━</strong>');
+      parts.push('<strong class="teacher-sep" aria-hidden="true">━━━━━━━━━━━━━━━</strong>');
       continue;
     }
     if (/^>+\s?/.test(line)) { flushPara(); quote.push(teacherInlineHTML(line.replace(/^>+\s?/, ''))); continue; }
@@ -11392,10 +11392,12 @@ async function viewTeacher() {
         String(m.thumb).length < 90000 ? m.thumb : '',
       error: !!m.error })).slice(-40);
   for (const k of Object.keys(chats)) {
-    if (!subjects.includes(k)) { delete chats[k]; continue; }
+    if (!subjects.includes(k) && k !== 'فضفضة') { delete chats[k]; continue; }
     chats[k] = cleanMsgs(chats[k]);
   }
-  const msgs = () => chats[subject] || (chats[subject] = []);
+  let mode = store.get('teacherMode', 'solve') === 'vent' ? 'vent' : 'solve';
+  const bucket = () => mode === 'vent' ? 'فضفضة' : subject;
+  const msgs = () => chats[bucket()] || (chats[bucket()] = []);
   let pendingImage = null, sending = false, configured = null;
   let limits = { text: 20, image: 10 }, remaining = { text: null, image: null };
   let lastRequest = null; /* in-memory only: regenerate/retry with image */
@@ -11412,7 +11414,7 @@ async function viewTeacher() {
     { hour: 'numeric', minute: '2-digit' }) : '';
   function save() {
     for (const k of Object.keys(chats)) chats[k] = chats[k].slice(-40);
-    store.set('teacherChatsV2', chats); store.set('teacherSubject', subject);
+    store.set('teacherChatsV2', chats); store.set('teacherSubject', subject); store.set('teacherMode', mode);
   }
   function remainingHTML() {
     const t = remaining.text === null ? limits.text : remaining.text;
@@ -11423,7 +11425,7 @@ async function viewTeacher() {
   function msgHTML(m, tp, isLastModel) {
     const acts = m.role === 'model' && !m.error
       ? '<div class="teacher-acts"><button type="button" data-teacher-copy="' + m.id + '">نسخ الرد</button>' +
-        (isLastModel && lastRequest && lastRequest.subject === subject
+        (isLastModel && lastRequest && lastRequest.bucket === bucket()
           ? '<button type="button" data-teacher-regen="1">رد تاني</button>' : '') + '</div>'
       : m.error
         ? '<div class="teacher-acts"><button type="button" data-teacher-retry="' + m.id + '">حاول تاني</button></div>' : '';
@@ -11448,26 +11450,32 @@ async function viewTeacher() {
       '<section class="exact-glass teacher-hero">' +
         '<div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
         '<div class="teacher-hero-text"><b>أهلًا يا بطل، أنا ' + esc(tp.name) + '</b>' +
-        '<small>اسألني في المنهج أو ابعت صورة سؤال/رسمة، وهشرح لك خطوة خطوة لحد ما توصل.</small>' +
+        '<small>' + (mode === 'vent' ? 'أنا هنا عشان أسمعك من غير أي أحكام، احكي براحتك يا بطل.' : 'اسألني في المنهج أو ابعت صورة سؤال/رسمة، وهشرح لك خطوة خطوة لحد ما توصل.') + '</small>' +
         '<span class="teacher-status" id="teacherStatus">' + (configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span>' +
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></div>' +
-        '<button type="button" class="teacher-clear" id="teacherClear">محادثة جديدة</button></section>' +
-      '<div class="teacher-subjects" role="tablist" aria-label="تخصص المدرس">' + subjects.map(x =>
+        '<button type="button" class="teacher-clear" id="teacherClear">🆕 محادثة جديدة</button></section>' +
+      (mode === 'vent' ? '' : '<div class="teacher-subjects" role="tablist" aria-label="تخصص المدرس">' + subjects.map(x =>
         '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) +
-        ((chats[x] || []).length ? '<i>' + chats[x].length + '</i>' : '') + '</button>').join('') + '</div>' +
+        ((chats[x] || []).length ? '<i>' + chats[x].length + '</i>' : '') + '</button>').join('') + '</div>') +
       '<section class="teacher-chat exact-glass" id="teacherChat" aria-live="polite">' +
         (list.length ? list.map(m => msgHTML(m, tp, m.id === lastModelId)).join('')
-          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>ابدأ بسؤالك في ' + esc(subject) + '</b><small>اكتب سؤالك أو صوّر السؤال وابعه، ومحادثة كل مادة محفوظة لوحدها.</small></div>') +
+          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? 'أهلاً بيك في ركن الفضفضة 🤍' : 'ابدأ بسؤالك في ' + esc(subject)) + '</b><small>' + (mode === 'vent' ? 'لو مخنوق من المذاكرة أو بس عايز تحكي، اكتب اللي حاسس بيه وأنا معاك.' : 'اكتب سؤالك أو صوّر السؤال وابعه، ومحادثة كل مادة محفوظة لوحدها.') + '</small></div>') +
         (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span><em>بيفكر وبيكتب…</em></div></div>' : '') +
       '</section>' +
-      '<div class="teacher-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
+      '<div class="teacher-mode-actions">' +
+        '<button type="button" class="tma-new" id="teacherNew">🆕 محادثة جديدة</button>' +
+        (mode === 'vent'
+          ? '<button type="button" class="tma-switch" id="teacherSwitch">🧮 حوّل لحل المسائل</button>'
+          : '<button type="button" class="tma-switch" id="teacherSwitch">💬 حوّل للفضفضة</button>') +
+        '<button type="button" class="tma-home" id="teacherHome">🏠 القائمة الرئيسية (خروج)</button></div>' +
+      (mode === 'vent' ? '' : '<div class="teacher-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') +
       '<div id="teacherPreview"></div><div id="teacherErr"></div>' +
       '<form class="teacher-composer exact-glass" id="teacherForm">' +
         '<label class="teacher-attach" title="إرفاق صورة سؤال">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
-        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…"></textarea>' +
+        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…') + '"></textarea>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form>' +
-      '<p class="teacher-note">الحد اليومي ' + limits.text + ' سؤال كتابة و' + limits.image + ' صور، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.</p>' +
+      '<p class="teacher-note">' + (mode === 'vent' ? 'الفضفضة مفتوحة من غير حد، وكلامك هنا بينك وبين المدرس.' : 'الحد اليومي ' + limits.text + ' سؤال كتابة و' + limits.image + ' صور، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.') + '</p>' +
       '</div>' + exactDock('quiz');
     wire();
     const chat = $('#teacherChat');
@@ -11538,7 +11546,7 @@ async function viewTeacher() {
       .map(m => ({ role: m.role, text: m.text }));
     try {
       if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
-      const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, history,
+      const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, mode: req.mode, history,
         image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null });
       configured = true;
       if (d.limits) limits = d.limits;
@@ -11546,14 +11554,14 @@ async function viewTeacher() {
       if (d.remainingImage !== undefined) remaining.image = d.remainingImage;
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
         text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.', ts: Date.now() };
-      const list = chats[req.subject] || (chats[req.subject] = []);
+      const list = chats[req.bucket] || (chats[req.bucket] = []);
       if (replaceModelId) {
         const ix = list.findIndex(m => m.id === replaceModelId);
         if (ix >= 0) list.splice(ix, 1);
       }
       list.push(reply);
       sending = false; save();
-      if (subject === req.subject) streamIn(reply); else draw();
+      if (bucket() === req.bucket) streamIn(reply); else draw();
     } catch (e) {
       if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
       if (e && e.data) {
@@ -11561,7 +11569,7 @@ async function viewTeacher() {
         if (e.data.remainingText !== undefined) remaining.text = e.data.remainingText;
         if (e.data.remainingImage !== undefined) remaining.image = e.data.remainingImage;
       }
-      const list = chats[req.subject] || (chats[req.subject] = []);
+      const list = chats[req.bucket] || (chats[req.bucket] = []);
       list.push({ id: 'e' + Date.now().toString(36), role: 'model', error: true, ts: Date.now(),
         text: (e && e.message) || 'حصلت مشكلة، حاول تاني' });
       sending = false; save(); draw();
@@ -11599,16 +11607,26 @@ async function viewTeacher() {
       const list = msgs();
       const ix = list.findIndex(m => m.id === b.dataset.teacherRetry);
       if (ix >= 0) list.splice(ix, 1);
-      if (lastRequest && lastRequest.subject === subject) { save(); ask(lastRequest); }
+      if (lastRequest && lastRequest.bucket === bucket()) { save(); ask(lastRequest); }
       else { save(); draw(); const i = $('#teacherInput'); if (i) i.focus(); }
     });
     const clear = $('#teacherClear');
     if (clear) clear.onclick = () => {
       if (sending) return;
-      chats[subject] = []; pendingImage = null;
-      if (lastRequest && lastRequest.subject === subject) lastRequest = null;
+      chats[bucket()] = []; pendingImage = null;
+      if (lastRequest && lastRequest.bucket === bucket()) lastRequest = null;
       save(); draw();
     };
+    const newBtn = $('#teacherNew');
+    if (newBtn) newBtn.onclick = () => { const c = $('#teacherClear'); if (c) c.click(); };
+    const switchBtn = $('#teacherSwitch');
+    if (switchBtn) switchBtn.onclick = () => {
+      if (sending) return;
+      mode = mode === 'vent' ? 'solve' : 'vent';
+      pendingImage = null; save(); draw();
+    };
+    const homeBtn = $('#teacherHome');
+    if (homeBtn) homeBtn.onclick = () => go('home');
     const file = $('#teacherImage');
     if (file) file.onchange = async () => {
       try { pendingImage = file.files[0] ? await compressImage(file.files[0]) : null; showPreview(); }
@@ -11626,7 +11644,7 @@ async function viewTeacher() {
       msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
         text: text || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.',
         imageName: image ? image.name : '', thumb: image ? image.thumb : '' });
-      lastRequest = { text, subject, image };
+      lastRequest = { text, subject, mode, bucket: bucket(), image };
       pendingImage = null; save();
       ask(lastRequest);
     };
