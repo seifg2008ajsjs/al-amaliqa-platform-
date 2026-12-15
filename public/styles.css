@@ -1675,3 +1675,26 @@ body.chess-immersive .game-players{margin-top:2px}
 .teacher-attach svg,.teacher-send svg{width:23px;height:23px}.teacher-send svg{transform:scaleX(-1)}
 .teacher-note{text-align:center;color:#94A3B8;font-size:11.5px;line-height:1.8;margin:10px 8px 0}
 @media(max-width:460px){.teacher-hero{align-items:flex-start}.teacher-avatar-wrap,.teacher-avatar{width:74px;height:74px}.teacher-clear{padding:7px 9px}.teacher-bubble{max-width:88%}}
+
+/* ===== Quiz•ly rename + lightweight static aurora (2026-12-15) =====
+   No image/video, no blur/filter, no animation, no background-attachment:fixed
+   (fixed attachment repaints on mobile scroll). One fixed pseudo-element with
+   plain radial gradients only, painted once by the compositor. */
+body{background:#070b18;background-attachment:scroll}
+body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;animation:none;
+  background:
+    radial-gradient(560px 340px at 88% -70px,rgba(56,189,248,.22),transparent 65%),
+    radial-gradient(620px 380px at 6% 10%,rgba(139,92,246,.22),transparent 65%),
+    radial-gradient(520px 360px at 94% 60%,rgba(236,72,153,.14),transparent 65%),
+    radial-gradient(480px 320px at 10% 98%,rgba(56,189,248,.11),transparent 65%),
+    linear-gradient(165deg,#0b1230,#120a2e 45%,#070714)}
+html[data-theme="light"] body{background:#eef2fb}
+html[data-theme="light"] body::before{animation:none;background:
+    radial-gradient(560px 340px at 88% -70px,rgba(56,189,248,.18),transparent 65%),
+    radial-gradient(620px 380px at 6% 10%,rgba(139,92,246,.16),transparent 65%),
+    radial-gradient(520px 360px at 94% 60%,rgba(236,72,153,.11),transparent 65%),
+    linear-gradient(165deg,#f4f7ff,#eef2fb 55%,#e9eef9)}
+body.exact45{background:#070714;background-attachment:scroll}
+.brand-sep{color:#f472b6;-webkit-text-fill-color:#f472b6;font-weight:900}
+.brand-ly{background:linear-gradient(90deg,#38bdf8,#c084fc);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+@media (prefers-reduced-motion:reduce){body::before{animation:none!important}}

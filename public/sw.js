@@ -1,6 +1,6 @@
 'use strict';
 /* Cleanup worker for old PWA installs: clear shell caches and unregister.
-   QBank is distributed as an APK file only; no browser install flow. */
+   Quiz•ly is distributed as an APK file only; no browser install flow. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {

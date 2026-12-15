@@ -1,5 +1,5 @@
 'use strict';
-/* QBank frontend — Arabic RTL SPA. Lazy: nothing heavy loads until its section opens. */
+/* Quiz•ly frontend — Arabic RTL SPA. Lazy: nothing heavy loads until its section opens. */
 const $ = (s, el) => (el || document).querySelector(s);
 const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-ai-teacher-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215be-ai-teacher';
+const ASSET_V = '20261215-quizly-aurora-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bi-quizly-aurora';
 (function selfUpdate() {
   try {
     fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
@@ -65,7 +65,7 @@ const deviceId = (() => { let d = store.get('deviceId', '');
    and an already logged-in app account skip it. */
 const needsAppLogin = () => !inTelegram() && !me.appLogin;
 const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
-/* light/dark like Muse QBank (default dark, saved choice) */
+/* light/dark like Muse Quiz•ly (default dark, saved choice) */
 (function theme() {
   const apply = (t) => { document.documentElement.dataset.theme = t; store.set('theme', t); };
   apply(store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
@@ -79,9 +79,9 @@ fetch('/logo.b64.txt?v=' + ASSET_V).then(r => r.ok ? r.text() : '').then(t => {
   t = (t || '').trim();
   if (t.startsWith('data:image')) {
     window.__logoURI = t;
-    $('#logoSlot').innerHTML = '<img class="logo" alt="QBank" src="' + esc(t) + '">';
-    const hl = $('#heroLogo'); if (hl) hl.innerHTML = '<img alt="QBank" src="' + esc(t) + '">';
-    const al = $('#appLoginLogo'); if (al) al.innerHTML = '<img alt="QBank" src="' + esc(t) + '">';
+    $('#logoSlot').innerHTML = '<img class="logo" alt="Quiz•ly" src="' + esc(t) + '">';
+    const hl = $('#heroLogo'); if (hl) hl.innerHTML = '<img alt="Quiz•ly" src="' + esc(t) + '">';
+    const al = $('#appLoginLogo'); if (al) al.innerHTML = '<img alt="Quiz•ly" src="' + esc(t) + '">';
   }
 }).catch(() => {});
 
@@ -313,7 +313,7 @@ function swapEmoji(root) {
     }, 0);
   }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 })();
-/* Same groups/tiles/order/colors as the Muse QBank home, plus newest sections. */
+/* Same groups/tiles/order/colors as the Muse Quiz•ly home, plus newest sections. */
 const GROUPS = [
   ['الاختبار والتحدي', [
     ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
@@ -342,7 +342,7 @@ const GROUPS = [
   ['حسابي والمجتمع', [
     ['profile','profilebadge','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
     ['friends','friends','أصدقائي','ضيف صاحبك بكوده الشخصي واتحداه مباشرة — الاسم والصورة بس','#34d3be',''],
-    ['chat','chat','المحادثات','إعلانات QBank وأصدقائك في مكان واحد','#5cc8ff',''],
+    ['chat','chat','المحادثات','إعلانات Quiz•ly وأصدقائك في مكان واحد','#5cc8ff',''],
     ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
     ['addbot','addbot','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
     ['guide','guide','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
@@ -493,7 +493,7 @@ const backBtn = () => '<button class="back" data-go="home">→ الرئيسية<
 const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' + title + '</h2>' +
   (sub ? '<p class="sub">' + sub + '</p>' : '');
 
-/* ---------------- home (same layout as Muse QBank) ---------------- */
+/* ---------------- home (same layout as Muse Quiz•ly) ---------------- */
 function examDaysLeft() {
   const target = new Date('2027-06-26T09:00:00+03:00').getTime();
   return Math.max(0, Math.ceil((target - Date.now()) / 86400000));
@@ -546,9 +546,9 @@ async function viewHome() {
   main.innerHTML = examBanner +
     '<section class="hero">' +
       '<div class="hero-top"><span class="hero-track">' + icon3d('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
-      '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
-      '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">العمالقة</span>؟</h2>' +
-      '<p class="hero-brand"><span dir="ltr">QBank</span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
+      '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="Quiz•ly" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
+      '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">الأبطال</span>؟</h2>' +
+      '<p class="hero-brand"><span dir="ltr">Quiz<span class="brand-sep">•</span><span class="brand-ly">ly</span></span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
       '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">٢٠٥٬٥١٦</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
       '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon3d('play') + 'ابدأ اختبار دلوقتي</button>' +
       '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
@@ -1544,7 +1544,7 @@ function viewInvite() {
     '<p class="muted" style="direction:ltr;word-break:break-all">' + esc(link) + '</p>' +
     '<button class="btn cyan" id="copyInvite">نسخ رابط الدعوة</button>' +
     '<a class="btn ghost" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://t.me/share/url?url=' +
-    encodeURIComponent(link) + '&text=' + encodeURIComponent('منصة QBank لتالتة ثانوي 2027 — بنك أسئلة وملخصات وكتب، جرّبها!') + '">مشاركة على تليجرام</a></div></div>';
+    encodeURIComponent(link) + '&text=' + encodeURIComponent('منصة Quiz•ly لتالتة ثانوي 2027 — بنك أسئلة وملخصات وكتب، جرّبها!') + '">مشاركة على تليجرام</a></div></div>';
   $('#copyInvite').onclick = (e) => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
     .then(() => { e.target.textContent = 'اتنسخ'; }).catch(() => prompt('انسخ الرابط:', link)); };
 }
@@ -1582,7 +1582,7 @@ function viewProfile() {
     '<button class="btn cyan" id="pSave">حفظ الاسم</button></div></div>';
   $('#pSave').onclick = () => { me.name = $('#pName').value.trim() || me.name; store.set('name', me.name);
     const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
-/* light/dark like Muse QBank (default dark, saved choice) */
+/* light/dark like Muse Quiz•ly (default dark, saved choice) */
 (function theme() {
   const apply = (t) => { document.documentElement.dataset.theme = t; store.set('theme', t); };
   apply(store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
@@ -1653,7 +1653,7 @@ window.go = go;
 (function protect() {
   const shield = document.createElement('div');
   shield.id = 'protectShield';
-  shield.innerHTML = '<div><b>المحتوى محمي</b><p>منصة QBank — ارجع للمنصة للمتابعة</p></div>';
+  shield.innerHTML = '<div><b>المحتوى محمي</b><p>منصة Quiz•ly — ارجع للمنصة للمتابعة</p></div>';
   document.body.appendChild(shield);
   let hideTimer = null;
   const showShield = (ms) => { shield.classList.add('on'); clearTimeout(hideTimer);
@@ -1691,7 +1691,7 @@ function accountPanelHTML() {
       '<button type="button" class="btn ghost small" id="profileLogoutBtn">تسجيل الخروج</button></div>';
   if (inTelegram())
     return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
-      '<p class="muted">✅ داخل من تيليجرام بحسابك. في تطبيق QBank سجل مرة واحدة بس بكود من البوت الرسمي (من غير باسورد) وهيتحفظ دخولك على الجهاز، ومش هتحتاج الكود تاني.</p></div>';
+      '<p class="muted">✅ داخل من تيليجرام بحسابك. في تطبيق Quiz•ly سجل مرة واحدة بس بكود من البوت الرسمي (من غير باسورد) وهيتحفظ دخولك على الجهاز، ومش هتحتاج الكود تاني.</p></div>';
   return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
     '<p class="muted">مش مسجل دخولك في التطبيق.</p>' +
     '<button type="button" class="btn gold small" id="profileLoginBtn">تسجيل الدخول</button></div>';
@@ -1705,12 +1705,12 @@ function pwaCardHTML() {
   const standalone = isStandaloneApp();
   const loggedIn = !!me.appLogin;
   if (standalone && loggedIn)
-    return '<section class="panel pwa-card"><b>✅ إنت داخل تطبيق QBank بحسابك</b>' +
+    return '<section class="panel pwa-card"><b>✅ إنت داخل تطبيق Quiz•ly بحسابك</b>' +
       '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط، ودخولك محفوظ على الجهاز.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
-  let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>' +
+  let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق Quiz•ly على موبايلك</b>' +
     '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
-    '<a class="btn cyan small" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>';
+    '<a class="btn cyan small" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">⬇️ نزّل تطبيق Quiz•ly APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
@@ -1724,9 +1724,9 @@ function viewAppLogin() {
   main.innerHTML =
     '<section class="app-login-screen" aria-label="تسجيل الدخول">' +
       '<div class="app-login-logo" id="appLoginLogo">' +
-        (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') +
+        (window.__logoURI ? '<img alt="Quiz•ly" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') +
       '</div>' +
-      '<h2 class="app-login-title">أهلاً بيك في QBank</h2>' +
+      '<h2 class="app-login-title">أهلاً بيك في Quiz•ly</h2>' +
       '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
       '<div class="app-login-trust">' +
         '<img class="app-login-trust-icon" alt="" src="/icons3d/shield.webp?v=20261215-login-trust-1">' +
@@ -1754,7 +1754,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span> قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">نزّل تطبيق QBank APK</a>') +
+        '<a class="btn cyan app-login-btn" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">نزّل تطبيق Quiz•ly APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -2358,9 +2358,9 @@ async function viewQuran() {
 VIEWS.quiz = viewQuiz2; VIEWS.duel = viewDuel2; VIEWS.pomodoro = viewPomodoro2; VIEWS.admin = viewAdmin2;
 VIEWS.countdown = viewCountdown; VIEWS.azkar = viewAzkar; VIEWS.quran = viewQuran;
 VIEWS.addbot = function () {
-  main.innerHTML = head('أضف البوت لجروبك', 'شغّل بوت QBank في جروبك أو قناتك على تليجرام.') +
+  main.innerHTML = head('أضف البوت لجروبك', 'شغّل بوت Quiz•ly في جروبك أو قناتك على تليجرام.') +
     '<div class="panel"><p class="sub">افتح البوت واختار إضافته لمجموعة أو قناة، وبعدها الطلاب يقدروا يفتحوا المنصة والكتب من نفس البوت.</p>' +
-    '<a class="btn gold" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">فتح بوت QBank</a></div></div>';
+    '<a class="btn gold" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">فتح بوت Quiz•ly</a></div></div>';
 };
 if (current === 'home') go('home');
 
@@ -2395,7 +2395,7 @@ window.__avatarFallback = function (img) {
 window.__coverFallback = function (img) {
   const b = profileImgBackup();
   if (b.cover && img.src.indexOf('data:') !== 0) { img.src = b.cover; return; }
-  img.outerHTML = '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
+  img.outerHTML = '<div class="profile-cover-empty"><b>Quiz•ly</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
 };
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
@@ -4078,7 +4078,7 @@ async function chRoom(code, initialRoom) {
     });
     const invite = room.inviteLink;
     const share = 'https://t.me/share/url?url=' + encodeURIComponent(invite) +
-      '&text=' + encodeURIComponent('تعالى اتحداني في QBank — ' + chSettingsSummary(room));
+      '&text=' + encodeURIComponent('تعالى اتحداني في Quiz•ly — ' + chSettingsSummary(room));
     main.innerHTML = head('غرفة التحدي', chSettingsSummary(room)) + chVsHead(room) +
       (window.__chNotifyMsg ? '<div class="panel"><div class="okbox">' +
         esc(window.__chNotifyMsg) + '</div></div>' : '') +
@@ -6190,7 +6190,7 @@ function profileAnalyticsHTML(prof, s, localPct, extra) {
   const lv = prof.level && typeof prof.level === 'object' ? prof.level : { level: 1, progress: 0, nextAt: 100 };
   const points = prof.points !== undefined && prof.points !== null ? prof.points : s.points;
   const photo = safePhoto(prof.photo) || safePhoto(me.photo);
-  const trackLine = [prof.title || 'نجم العمالقة', prof.track || prof.branch || 'تالتة ثانوي 2027',
+  const trackLine = [prof.title || 'نجم Quiz•ly', prof.track || prof.branch || 'تالتة ثانوي 2027',
     prof.rank ? 'ترتيبك #' + numW(prof.rank) : ''].filter(Boolean).join(' · ');
   const subjects = [
     ['الأحياء','dna','#4ADE80'],['الكيمياء','tubes','#38BDF8'],['الفيزياء','bolt','#FACC15'],
@@ -6311,7 +6311,7 @@ async function viewProfile4() {
         lammPlan.lessons.length * 100) : null;
   const coverHTML = () => cover
     ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
-    : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
+    : '<div class="profile-cover-empty"><b>Quiz•ly</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
   let myCertificates = [];
   try { const cd = await api('/api/certificates/mine'); myCertificates = cd.certificates || []; } catch {}
   const lv = prof.level && typeof prof.level === 'object' ? prof.level : { level: 1, progress: 0, nextAt: 100 };
@@ -6331,7 +6331,7 @@ async function viewProfile4() {
         '<div class="exact-profile-id">' +
           '<div class="exact-name-row"><h1 id="pHeadName">' + esc(prof.name) + '</h1>' +
             '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
-          '<p>' + esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي</p>' +
+          '<p>' + esc(prof.title || 'نجم Quiz•ly') + ' · تالتة ثانوي</p>' +
           '<div class="exact-follow-line"><span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span>' +
             '<span><b>' + numW(prof.followingCount || 0) + '</b> بيتابع</span>' +
             '<span class="online">متصل الآن</span></div></div></div>' +
@@ -6449,9 +6449,9 @@ async function viewProfile4() {
   const shareBtn = $('#pShareProfile');
   if (shareBtn) shareBtn.onclick = async () => {
     const link = prof.friendLink || 'https://t.me/QuestionBank_1bot/Quiz';
-    const text = 'ضيفني صديق في QBank واتحداني — ' + prof.name;
+    const text = 'ضيفني صديق في Quiz•ly واتحداني — ' + prof.name;
     try {
-      if (navigator.share) await navigator.share({ title: 'QBank', text, url: link });
+      if (navigator.share) await navigator.share({ title: 'Quiz•ly', text, url: link });
       else if (navigator.clipboard) { await navigator.clipboard.writeText(link); shareBtn.textContent = 'اتنسخ الرابط'; }
     } catch {}
   };
@@ -6638,7 +6638,7 @@ async function viewFriends(argCode) {
   const draw = () => {
     const meF = data.me;
     const share = 'https://t.me/share/url?url=' + encodeURIComponent(meF.friendLink) +
-      '&text=' + encodeURIComponent('ضيفني صديق في QBank واتحداني — ' + meF.name);
+      '&text=' + encodeURIComponent('ضيفني صديق في Quiz•ly واتحداني — ' + meF.name);
     main.innerHTML = head('أصدقائي',
       'ضيف صاحبك بكوده الشخصي أو رابطه، واتحداه مباشرة. اللي بيظهر لصحابك: اسمك وصورتك بس — اليوزرنيم والـ ID مش بيظهروا لحد.') +
       chTabs('friends') +
@@ -6936,7 +6936,7 @@ async function viewNotifications() {
         if (window.QBankAndroid && QBankAndroid.requestNotifications) QBankAndroid.requestNotifications();
         else if ('Notification' in window) await Notification.requestPermission();
         enableBtn.textContent = ('Notification' in window && Notification.permission === 'granted') ? '✅ إشعارات الجهاز مفعّلة' : '🔔 فعّل إشعارات الجهاز';
-        showDeviceNotification('QBank', 'الإشعارات شغالة يا بطل 💪');
+        showDeviceNotification('Quiz•ly', 'الإشعارات شغالة يا بطل 💪');
       } catch {}
     };
     const readAll = $('#notifReadAll');
@@ -6979,9 +6979,9 @@ VIEWS.notifications = viewNotifications;
    bot push remains the closed-app channel. */
 function showDeviceNotification(title, body, id) {
   try {
-    if (window.QBankAndroid && QBankAndroid.notify) { QBankAndroid.notify(String(title||'QBank'), String(body||'')); return true; }
+    if (window.QBankAndroid && QBankAndroid.notify) { QBankAndroid.notify(String(title||'Quiz•ly'), String(body||'')); return true; }
     if ('Notification' in window && Notification.permission === 'granted') {
-      const n = new Notification(String(title||'QBank'), { body: String(body||''),
+      const n = new Notification(String(title||'Quiz•ly'), { body: String(body||''),
         tag: 'qbank-' + (id || Date.now()), renotify: true, vibrate: [120, 60, 120] });
       n.onclick = () => { window.focus(); go('notifications'); n.close(); };
       return true;
@@ -7068,7 +7068,7 @@ async function viewPublicProfile(pubId) {
       '<div class="panel profile-premium">' +
       '<div class="profile-cover">' + (cover
         ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
-        : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
+        : '<div class="profile-cover-empty"><b>Quiz•ly</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
       '</div><div class="profile-premium-body">' +
       '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
       '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
@@ -7263,7 +7263,7 @@ async function viewChat(peerPub) {
     if (!box) return;
     const ann = data.announcements || {};
     const latest = ann.latest || null;
-    const showAnnouncements = matches('إعلانات QBank', latest && latest.title, latest && latest.body);
+    const showAnnouncements = matches('إعلانات Quiz•ly', latest && latest.title, latest && latest.body);
     const conversations = data.conversations.filter(c =>
       matches(c.peer.name, c.lastMessage && c.lastMessage.text));
     const friends = data.friends.filter(f => matches(f.name, f.title));
@@ -7273,7 +7273,7 @@ async function viewChat(peerPub) {
       (showAnnouncements
         ? '<div class="conversation-row"><span class="conversation-official">Q</span>' +
           '<button class="conversation-main" type="button" data-go="notifications">' +
-          '<span class="conversation-title"><b>إعلانات QBank <span class="official-verified">✓</span></b>' +
+          '<span class="conversation-title"><b>إعلانات Quiz•ly <span class="official-verified">✓</span></b>' +
           (latest ? '<span class="notif-time">' + esc(notifTime(latest.at)) + '</span>' : '') + '</span>' +
           '<span class="muted conversation-sub">' + esc(latest
             ? latest.title + (latest.body ? ' — ' + latest.body : '')
@@ -7325,7 +7325,7 @@ async function viewChat(peerPub) {
   };
   const draw = () => {
     main.innerHTML = head('المحادثات',
-      'إعلانات QBank وأصدقائك في مكان واحد. اللي بيظهر: الاسم والصورة بس — اليوزرنيم والـ ID مش بيظهروا لحد.') +
+      'إعلانات Quiz•ly وأصدقائك في مكان واحد. اللي بيظهر: الاسم والصورة بس — اليوزرنيم والـ ID مش بيظهروا لحد.') +
       '<div class="panel conversation-tools">' +
       '<label class="f" for="chatSearch">ابحث في المحادثات والطلاب</label>' +
       '<input class="in" id="chatSearch" type="search" placeholder="اكتب اسم طالب أو كلمة من رسالة…" value="' + esc(query) + '">' +
@@ -7608,7 +7608,7 @@ function certCleanText(v, max) {
 async function renderCertificate(cert) {
   /* Approved honors design (certificate-honors.jpg, 1600x1131), drawn
      fully on canvas: navy + strong cyan glow top-left / gold glow
-     bottom-right, double gold frame + corner dots, QBank header,
+     bottom-right, double gold frame + corner dots, Quiz•ly header,
      «شهادة تكريم اليوم» in Amiri, wide gold title pill, decorated
      student name, grant line, cyan achievement line, gold cheer line,
      date on a line bottom-left, سيف signature bottom-right.
@@ -7709,7 +7709,7 @@ async function renderCertificate(cert) {
   /* header */
   ctx.direction = 'ltr';
   ctx.font = '800 64px ' + AR; ctx.fillStyle = CYAN;
-  ctx.fillText('QBank', W / 2, 122);
+  ctx.fillText('Quiz•ly', W / 2, 122);
   ctx.direction = 'rtl';
   ctx.font = '600 34px ' + AR; ctx.fillStyle = '#35c4e8';
   ctx.fillText('تالتة ثانوي 2027 - عام وأزهر', W / 2, 184);
@@ -7777,7 +7777,7 @@ async function renderCertificate(cert) {
     highlightLine = certCleanText(cert.highlightText, 160) || (subject
       ? (subject.includes('تحديات') ? subject : 'المادة: ' + subject) +
         (lesson ? ' - الدرس: ' + lesson : '')
-      : 'تحديات QBank المباشرة');
+      : 'تحديات Quiz•ly المباشرة');
     cheerLine = certCleanText(cert.cheerText || cert.scoreText || cert.statsText, 180);
   }
   fit(grantLine, '600', AR, 38, W * 0.86);
@@ -7794,7 +7794,7 @@ async function renderCertificate(cert) {
       ctx.fillText(line, W / 2, lines.length > 1 ? 782 + i * 52 : 794));
   }
   /* premium coordinated ornaments: gold laurel branches flanking the
-     name, sparkle stars in the glows, and a QBank wax-seal medallion
+     name, sparkle stars in the glows, and a Quiz•ly wax-seal medallion
      bottom-centre — same navy/gold/cyan identity throughout */
   const laurel = (cx, cy, dir) => {
     ctx.save(); ctx.translate(cx, cy); ctx.scale(dir, 1);
@@ -7843,7 +7843,7 @@ async function renderCertificate(cert) {
   ctx.setLineDash([]);
   ctx.fillStyle = '#2a1e04'; ctx.direction = 'ltr';
   ctx.font = '800 27px ' + AR;
-  ctx.fillText('QBank', 0, -8);
+  ctx.fillText('Quiz•ly', 0, -8);
   ctx.direction = 'rtl';
   ctx.font = '700 21px ' + AR;
   ctx.fillText('تكريم', 0, 24);
@@ -7901,8 +7901,8 @@ async function showCertificateModal(cert, opts) {
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file],
-          title: 'شهادة تكريم QBank',
-          text: '🏅 ' + (cert.title || 'شهادة تكريم') + ' — ' + (cert.name || '') + ' في منصة QBank' });
+          title: 'شهادة تكريم Quiz•ly',
+          text: '🏅 ' + (cert.title || 'شهادة تكريم') + ' — ' + (cert.name || '') + ' في منصة Quiz•ly' });
         return;
       }
       throw new Error('no-file-share');
@@ -7916,7 +7916,7 @@ async function showCertificateModal(cert, opts) {
       const shareUrl = 'https://t.me/share/url?url=' +
         encodeURIComponent(store.get('challengeChannelLink', '') || DEFAULT_CHANNEL_LINK) +
         '&text=' + encodeURIComponent('🏅 ' + (cert.title || 'شهادة تكريم') + ' — ' +
-          (cert.name || '') + ' في منصة QBank ⚔️');
+          (cert.name || '') + ' في منصة Quiz•ly ⚔️');
       try { if (tg && tg.openTelegramLink) tg.openTelegramLink(shareUrl);
         else window.open(shareUrl, '_blank', 'noopener'); } catch {}
     }
@@ -7927,8 +7927,8 @@ async function makeMyCertificate(honors) {
   let d = honors;
   if (!d) { try { d = await api('/api/honors/today'); } catch {} }
   const name = (profileCache && profileCache.name) || me.name || 'طالب';
-  let cert = { name, title: 'طالب متفوق في QBank', subject: 'تحديات QBank المباشرة',
-    statsText: 'من أبطال منصة العمالقة التعليمية — تالتة ثانوي 2027، عام وأزهر',
+  let cert = { name, title: 'طالب متفوق في Quiz•ly', subject: 'تحديات Quiz•ly المباشرة',
+    statsText: 'من أبطال Quiz•ly — تالتة ثانوي 2027، عام وأزهر',
     date: (d && d.day) || new Date().toISOString().slice(0, 10) };
   /* honors variants use the real /api/honors/today numbers: champion
      shows points (today's correct x10, server-computed), star shows
@@ -8003,7 +8003,7 @@ function adminChannelHTML(d) {
     { introducedIn: 1, icon: 'duel', title: 'التحديات والأصدقاء',
       body: 'اتحدى صاحبك أو طالب متصل دلوقتي، أو ادخل تحدي مفتوح للكل وتفرج على المباريات. ملف أي طالب بيظهر بالاسم والصورة بس، من غير يوزر أو ID.' },
     { introducedIn: 1, icon: 'chat', title: 'المحادثات والأصدقاء',
-      body: 'من «المحادثات» هتلاقي إعلانات QBank الرسمية وأصدقائك. استقبال الرسائل اختياري ومقفول افتراضياً، واللي بيظهر للطلاب الاسم والصورة بس.' },
+      body: 'من «المحادثات» هتلاقي إعلانات Quiz•ly الرسمية وأصدقائك. استقبال الرسائل اختياري ومقفول افتراضياً، واللي بيظهر للطلاب الاسم والصورة بس.' },
     { introducedIn: 1, icon: 'profile', title: 'ملفي والإشعارات',
       body: 'من «ملفي» تابع نقاطك ومستواك ومتابعينك وإنجازاتك، ومن الجرس توصلك دعوات التحدي والنتايج والمحتوى الجديد. جاهز تبدأ أول اختبار؟' },
   ];
@@ -8087,7 +8087,7 @@ function adminChannelHTML(d) {
       const last = index === cards.length - 1;
       el.innerHTML =
         '<div class="onboarding-sheet">' +
-          '<div class="onboarding-top"><span class="onboarding-brand">QBank</span>' +
+          '<div class="onboarding-top"><span class="onboarding-brand" dir="ltr">Quiz<span class="brand-sep">•</span><span class="brand-ly">ly</span></span>' +
           '<button type="button" class="onboarding-skip">تخطي</button></div>' +
           '<div class="onboarding-progress" aria-hidden="true"><i style="width:' +
             Math.round((index + 1) / cards.length * 100) + '%"></i></div>' +
@@ -8298,7 +8298,7 @@ function adminChannelHTML(d) {
 
   window.__botPanelMenuHTML = function (d) {
     const st = d.panelStats || d.stats || {}, p = d.panel || {};
-    let h = '<div class="panel"><h3 class="admin-h">⚙️ لوحة تحكم المطور — QBank</h3>' +
+    let h = '<div class="panel"><h3 class="admin-h">⚙️ لوحة تحكم المطور — Quiz•ly</h3>' +
       '<div class="kv"><span>📚 إجمالي الأسئلة (السلة: ' + fmt(st.trash) + ')</span><b>' + fmt(st.questions) + '</b></div>' +
       '<div class="kv"><span>👥 إجمالي الطلاب</span><b>' + fmt(st.students) + '</b></div>' +
       '<div class="kv"><span>💬 الجروبات المربوطة | 📢 القنوات المربوطة</span><b>' +
@@ -10822,9 +10822,9 @@ function gameRoom(code, room) {
         { from: promoPending.from, to: promoPending.to, promo: b.dataset.promo }));
     const share = $('#gameShare');
     if (share) share.onclick = async () => {
-      const text = 'تعالى العب معايا ' + GAME_LABEL[room.game] + ' في QBank — كود المباراة ' + room.code;
+      const text = 'تعالى العب معايا ' + GAME_LABEL[room.game] + ' في Quiz•ly — كود المباراة ' + room.code;
       try {
-        if (navigator.share) await navigator.share({ title: 'QBank', text, url: room.inviteLink });
+        if (navigator.share) await navigator.share({ title: 'Quiz•ly', text, url: room.inviteLink });
         else if (navigator.clipboard) { await navigator.clipboard.writeText(room.inviteLink);
           share.textContent = 'اتنسخ رابط الدعوة'; }
       } catch {}
@@ -11163,7 +11163,7 @@ async function viewLeaderboardExact() {
   let d;
   try { d = await api('/api/leaderboard'); }
   catch (e) {
-    main.innerHTML = '<div class="exact-screen">' + exactTop('لوحة الشرف', 'أوائل QBank') +
+    main.innerHTML = '<div class="exact-screen">' + exactTop('لوحة الشرف', 'أوائل Quiz•ly') +
       errBox(e) + '</div>' + exactDock('leaderboard'); return;
   }
   const tabs = [['today', 'النهاردة', d.correctToday || [], 'إجابة صح'],
@@ -11186,7 +11186,7 @@ async function viewLeaderboardExact() {
     const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
     const rankOf = (u) => rows.indexOf(u) + 1;
     main.innerHTML = '<div class="exact-screen lb-screen">' +
-      exactTop('لوحة الشرف', 'أوائل QBank ' + (active === 'today' ? 'النهاردة' : active === 'month' ? 'في الشهر' : 'بالنقاط')) +
+      exactTop('لوحة الشرف', 'أوائل Quiz•ly ' + (active === 'today' ? 'النهاردة' : active === 'month' ? 'في الشهر' : 'بالنقاط')) +
       '<div class="lb-tabs">' + tabs.map(([k, label]) =>
         '<button type="button" class="lb-tab' + (k === active ? ' on' : '') +
         '" data-lb-tab="' + k + '">' + label + '</button>').join('') + '</div>' +
