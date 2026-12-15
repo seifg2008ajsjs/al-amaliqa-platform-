@@ -1781,3 +1781,10 @@ body.teacher-expanded-open{overflow:hidden}
 .reaction-pad{width:100%;min-height:260px;border:0;border-radius:24px;font-size:28px;font-weight:900;color:#fff;background:linear-gradient(135deg,#dc2626,#991b1b);cursor:pointer;margin:14px 0}
 .reaction-pad.ready{background:linear-gradient(135deg,#22c55e,#15803d)}.reaction-pad.done{background:linear-gradient(135deg,#7c3aed,#2563eb)}
 @media(max-width:520px){.online-card{align-items:flex-start;flex-direction:column}.online-actions{justify-content:flex-start}}
+.teacher-mic{flex:none;width:48px;height:48px;border-radius:16px;display:grid;place-items:center;cursor:pointer;background:rgba(219,39,119,.14);border:1px solid rgba(219,39,119,.45);color:#F9A8D4}
+.teacher-mic svg{width:23px;height:23px}
+.teacher-mic:disabled{opacity:.55}
+.teacher-mic.recording{background:linear-gradient(135deg,#DC2626,#DB2777);color:#fff;animation:teacherMicPulse 1s ease-in-out infinite}
+@keyframes teacherMicPulse{50%{box-shadow:0 0 0 7px rgba(220,38,38,.25)}}
+.teacher-voice-status{margin-top:9px;padding:9px 13px;border-radius:14px;background:rgba(220,38,38,.14);border:1px solid rgba(220,38,38,.45);color:#FECACA;font-size:13px}
+@media(max-width:480px){.teacher-mic{width:44px;height:44px;border-radius:14px}}

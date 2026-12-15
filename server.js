@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215ce-teacher-input-clear';
+const VERSION = 'qbank-altare-20261215cf-teacher-voice';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -1749,17 +1749,15 @@ async function maCreateConversation() {
   if (!cid) { const e = new Error('AI_CONVERSATION_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e; }
   return String(cid);
 }
-async function maUploadImage(cid, image) {
-  const bytes = Buffer.from(image.data, 'base64');
-  const ext = image.mimeType === 'image/png' ? 'png' : (image.mimeType === 'image/webp' ? 'webp' : 'jpg');
-  const name = 'question.' + ext;
+async function maUploadFile(cid, file, name) {
+  const bytes = Buffer.from(file.data, 'base64');
   const r1 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/upload-url',
-    body: { conversationId: cid, filename: name, mimeType: image.mimeType, sizeBytes: bytes.length } }, 60000);
+    body: { conversationId: cid, filename: name, mimeType: file.mimeType, sizeBytes: bytes.length } }, 60000);
   const d1 = (r1.data && r1.data.data) || {};
   if (!d1.uploadUrl || !d1.artifactId) {
     const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
-  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: image.mimeType, auth: false, timeout: 120000 });
+  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: file.mimeType, auth: false, timeout: 120000 });
   if (up.status < 200 || up.status >= 300)
     up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: 'application/octet-stream', auth: false, timeout: 120000 });
   if (up.status < 200 || up.status >= 300) {
@@ -1768,7 +1766,7 @@ async function maUploadImage(cid, image) {
   const sha = crypto.createHash('sha256').update(bytes).digest('hex');
   const r3 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/commit',
     body: { conversationId: cid, artifactId: d1.artifactId, storagePath: d1.storagePath || '',
-      filename: name, mimeType: image.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, 60000);
+      filename: name, mimeType: file.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, 60000);
   const d3 = (r3.data && r3.data.data) || {};
   const aid = d3.artifactId || d1.artifactId;
   if (r3.status < 200 || r3.status >= 300 || !aid) {
@@ -1801,15 +1799,23 @@ function maParseStream(text) {
   }
   return full.trim();
 }
-async function modeAgentGenerate({ system, prompt, image }) {
+async function modeAgentGenerate({ system, prompt, image, audio }) {
   const cid = await maCreateConversation();
   const parts = [];
   let manifest = '';
   if (image) {
-    const up = await maUploadImage(cid, image);
+    const ext = image.mimeType === 'image/png' ? 'png' : (image.mimeType === 'image/webp' ? 'webp' : 'jpg');
+    const up = await maUploadFile(cid, image, 'question.' + ext);
     parts.push({ type: 'file', artifactId: up.artifactId, mediaType: image.mimeType, filename: up.name });
     manifest = '\n\nالملفات المرفقة في /scratch/input/ — افتحها بالأدوات:\n• ' + up.name +
       ' — صورة → استخدم view_image\nاقرا محتوى الصورة فعليًا قبل ما ترد.';
+  }
+  if (audio) {
+    const ext = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav' }[audio.mimeType] || 'webm';
+    const up = await maUploadFile(cid, audio, 'voice.' + ext);
+    parts.push({ type: 'file', artifactId: up.artifactId, mediaType: audio.mimeType, filename: up.name });
+    manifest += '\n\nالملفات المرفقة في /scratch/input/ — افتحها بالأدوات:\n• ' + up.name +
+      ' — تسجيل صوتي من الطالب → اسمعه وفرّغ كلامه فعليًا، ورد على مضمون سؤاله. لو معرفتش تسمعه قول كده صراحة ومتخمنش.';
   }
   parts.push({ type: 'text', text: system + '\n\n' + prompt + manifest });
   const payload = { service: 'chat', method: 'POST', path: '/v1/responses',
@@ -1831,7 +1837,7 @@ async function modeAgentGenerate({ system, prompt, image }) {
   const e = new Error('AI_UNAVAILABLE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
 }
 
-async function aiTeacherGenerate({ message, subject, history, image, mode }) {
+async function aiTeacherGenerate({ message, subject, history, image, audio, mode }) {
   if (!modeAgentConfigured()) {
     const e = new Error('المدرس الذكي لسه محتاج تفعيل من الإدارة');
     e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
@@ -1843,8 +1849,8 @@ async function aiTeacherGenerate({ message, subject, history, image, mode }) {
       return text ? ((h && h.role === 'model' ? 'المدرس: ' : 'الطالب: ') + text) : '';
     }).filter(Boolean).join('\n');
   const prompt = (hist ? 'سياق المحادثة اللي فاتت:\n' + hist + '\n\n' : '') +
-    'رسالة الطالب:\n' + (message || 'اقرأ الصورة واذكر المعطيات اللي شفتها، وحل السؤال اللي فيها باختصار.');
-  try { return await modeAgentGenerate({ system, prompt, image }); }
+    'رسالة الطالب:\n' + (message || (audio ? 'دي رسالة صوتية من الطالب، اسمعها ورد على سؤاله.' : 'اقرأ الصورة واذكر المعطيات اللي شفتها، وحل السؤال اللي فيها باختصار.'));
+  try { return await modeAgentGenerate({ system, prompt, image, audio }); }
   catch (e) {
     if (e && e.name === 'AbortError') {
       const t = new Error('المدرس أخد وقت طويل، حاول تاني');
@@ -1904,8 +1910,17 @@ async function aiTeacherApi(req, res, url) {
       return json(res, 400, { error: 'الصورة غير صالحة أو أكبر من الحد المسموح' }), true;
     image = { mimeType, data };
   }
-  if (!message && !image)
-    return json(res, 400, { error: 'اكتب سؤالك أو ابعت صورة الأول' }), true;
+  let audio = null;
+  if (body.audio) {
+    const mimeType = String(body.audio.mimeType || '').split(';')[0].trim();
+    const data = String(body.audio.data || '').replace(/\s/g, '');
+    if (!['audio/webm','audio/mp4','audio/ogg','audio/mpeg','audio/wav','audio/x-wav'].includes(mimeType) ||
+        !/^[A-Za-z0-9+/=]+$/.test(data) || data.length < 100 || data.length > 3_600_000)
+      return json(res, 400, { error: 'التسجيل الصوتي غير صالح أو أكبر من الحد المسموح' }), true;
+    audio = { mimeType, data };
+  }
+  if (!message && !image && !audio)
+    return json(res, 400, { error: 'اكتب سؤالك أو ابعت صورة أو سجّل صوتك الأول' }), true;
   const mode = body.mode === 'vent' ? 'vent' : 'solve';
   const eff = aiEffectiveLimits(actor);
   if (eff.blocked)
@@ -1935,7 +1950,7 @@ async function aiTeacherApi(req, res, url) {
       limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
   try {
     const out = await aiTeacherGenerate({ message, subject: body.subject,
-      history: body.history, image, mode });
+      history: body.history, image, audio, mode });
     return json(res, 200, { ok: true, reply: out.reply, model: out.model, mode,
       provider: aiTeacherProvider(),
       remainingToday: daily.remaining,

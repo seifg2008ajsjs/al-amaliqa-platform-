@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-teacher-input-clear-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215ce-teacher-input-clear';
+const ASSET_V = '20261215-teacher-voice-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cf-teacher-voice';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -11967,6 +11967,7 @@ async function viewTeacher() {
         '<label class="teacher-attach" title="إرفاق صورة سؤال">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
         '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…') + '">' + esc(draft) + '</textarea>' +
+        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="تسجيل صوتي" title="سجّل صوتك"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form>' +
       '<p class="teacher-note">' + (aiBlocked ? 'المدرس الذكي مش متاح لحسابك دلوقتي، جرّب بعدين يا بطل.' : mode === 'vent' ? 'الفضفضة مفتوحة من غير حد ومش بتستهلك أسئلة الحل، وكلامك هنا بينك وبين المدرس.' : aiUnlimited || (limits.text === null && limits.image === null) ? 'أسئلة المدرس مفتوحة ليك النهارده من غير حد يومي. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.' : 'الحد اليومي ' + (limits.text === null ? 'مفتوح' : limits.text + ' سؤال كتابة') + ' و' + (limits.image === null ? 'صور مفتوحة' : limits.image + ' صور') + '، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.') + '</p>' +
       '</div>' + (expanded ? '' : exactDock('quiz'));
@@ -12042,7 +12043,8 @@ async function viewTeacher() {
     try {
       if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
       const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, mode: req.mode, history,
-        image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null });
+        image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null,
+        audio: req.audio ? { mimeType: req.audio.mimeType, data: req.audio.data } : null });
       configured = true;
       applyLimitState(d);
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
@@ -12128,6 +12130,80 @@ async function viewTeacher() {
     };
     const input = $('#teacherInput');
     if (input) input.oninput = () => { draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
+    /* voice: speech-to-text when the browser supports it (transcript lands
+       in the box for review), otherwise record and send the audio itself */
+    const mic = $('#teacherMic');
+    if (mic) mic.onclick = async () => {
+      if (sending) return;
+      const err = $('#teacherErr');
+      const setRec = (on, label) => {
+        mic.classList.toggle('recording', on);
+        mic.setAttribute('aria-label', on ? 'إيقاف التسجيل' : 'تسجيل صوتي');
+        if (err) err.innerHTML = on ? '<div class="teacher-voice-status">' + label + '</div>' : '';
+      };
+      if (window.__teacherRecStop) { window.__teacherRecStop(); return; }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        try {
+          const rec = new SR();
+          rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = true;
+          let base = input.value ? input.value.replace(/\s+$/, '') + ' ' : '';
+          let finalText = '';
+          rec.onresult = (ev) => {
+            let interim = '';
+            for (let i = ev.resultIndex; i < ev.results.length; i++) {
+              const t = ev.results[i][0].transcript;
+              if (ev.results[i].isFinal) finalText += t; else interim += t;
+            }
+            input.value = (base + finalText + interim).slice(0, 4000);
+            draft = input.value;
+            input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px';
+          };
+          rec.onerror = (ev) => {
+            if (ev.error !== 'aborted' && err)
+              err.innerHTML = errBox(new Error(ev.error === 'not-allowed'
+                ? 'اسمح باستخدام المايك من إعدادات المتصفح عشان تسجّل صوتك'
+                : 'التسجيل الصوتي وقف، حاول تاني'));
+          };
+          rec.onend = () => { window.__teacherRecStop = null; setRec(false); if (input) input.focus(); };
+          window.__teacherRecStop = () => { try { rec.stop(); } catch {} };
+          rec.start(); setRec(true, 'بيسجّل صوتك… دوس المايك تاني للإيقاف، وكلامك هيتكتب في الخانة');
+          setTimeout(() => { if (window.__teacherRecStop) window.__teacherRecStop(); }, 60000);
+        } catch { if (err) err.innerHTML = errBox(new Error('التسجيل الصوتي مش متاح هنا، اكتب سؤالك')); }
+        return;
+      }
+      if (!navigator.mediaDevices || !window.MediaRecorder) {
+        if (err) err.innerHTML = errBox(new Error('التسجيل الصوتي مش متاح في المتصفح ده، اكتب سؤالك'));
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg']
+          .find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || '';
+        const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        const chunks = []; const t0 = Date.now();
+        mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+        mr.onstop = async () => {
+          window.__teacherRecStop = null; setRec(false);
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(chunks, { type: (mr.mimeType || mime || 'audio/webm').split(';')[0] });
+          if (blob.size < 1000) { if (err) err.innerHTML = errBox(new Error('التسجيل قصير جدًا، سجّل تاني')); return; }
+          if (blob.size > 2600000) { if (err) err.innerHTML = errBox(new Error('التسجيل طويل، خليه أقل من دقيقة')); return; }
+          const dataUrl = await new Promise((res2, rej) => { const r = new FileReader(); r.onload = () => res2(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+          const secs = Math.max(1, Math.round((Date.now() - t0) / 1000));
+          msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
+            text: 'رسالة صوتية (' + secs + ' ثانية)', imageName: '', thumb: '' });
+          lastRequest = { text: '', subject, mode, bucket: bucket(), image: null,
+            audio: { mimeType: blob.type, data: String(dataUrl).split(',')[1] } };
+          save(); ask(lastRequest);
+        };
+        window.__teacherRecStop = () => { try { mr.stop(); } catch {} };
+        mr.start(); setRec(true, 'بيسجّل صوتك… دوس المايك تاني للإيقاف والإرسال للمدرس');
+        setTimeout(() => { if (window.__teacherRecStop) window.__teacherRecStop(); }, 60000);
+      } catch {
+        if (err) err.innerHTML = errBox(new Error('اسمح باستخدام المايك من إعدادات المتصفح عشان تسجّل صوتك'));
+      }
+    };
     const form = $('#teacherForm');
     if (form) form.onsubmit = async (ev) => {
       ev.preventDefault(); if (sending) return;
