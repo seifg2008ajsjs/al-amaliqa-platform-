@@ -1067,13 +1067,6 @@ body.app-login-gate #bottomNav{display:none!important}
 .app-login-btn{width:100%;margin-top:12px;padding:15px;font-size:18px;font-weight:900}
 .app-login-msg{min-height:26px;margin:12px 0 0;font-weight:700;line-height:1.8}
 .app-login-note{line-height:1.9;margin:14px 0}
-.google-login-box{margin:0 0 20px;padding:16px;border-radius:18px;background:var(--surface);border:1px solid var(--border)}
-.login-divider{display:flex;align-items:center;gap:12px;margin:0 0 14px;color:var(--dim);font-weight:800}
-.login-divider:before,.login-divider:after{content:"";flex:1;height:1px;background:var(--border)}
-.google-btn-wrap{display:flex;justify-content:center;min-height:44px}
-.google-login-note{line-height:1.8;margin:12px 0 0}
-.google-needs-link{margin-top:14px;padding:14px;border-radius:14px;border:1px dashed rgba(125,211,252,.45);text-align:right}
-.google-needs-link p{line-height:1.8}
 body.app-login-gate #channelBanner,body.app-login-gate .invite-banner{display:none!important}
 
 /* ===== Approved aurora design (mockups 43-47): cyan x violet x pink,

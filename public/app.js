@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-google-login-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215ca-google-login';
+const ASSET_V = '20261215-bot-code-only-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cb-bot-code-only';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -56,8 +56,7 @@ try {
 } catch {}
 if (!me.id) { const savedLogin = store.get('appLogin', null);
   if (savedLogin && savedLogin.id) me = { id: String(savedLogin.id), username: savedLogin.username || '',
-    photo: savedLogin.photo || '', name: savedLogin.name || 'طالب', appLogin: true,
-    googleLinked: !!savedLogin.googleLinked, googleEmail: savedLogin.googleEmail || '' }; }
+    photo: savedLogin.photo || '', name: savedLogin.name || 'طالب', appLogin: true }; }
 if (!me.name) me.name = 'طالب';
 /* APK file only: remove any old PWA service worker/cache from earlier versions. */
 if ('serviceWorker' in navigator) {
@@ -1783,27 +1782,15 @@ async function appLogout(btn) {
   store.set('appLogin', null); store.set('sessionToken', '');
   location.reload();
 }
-function googleAccountHTML() {
-  if (me.googleLinked)
-    return '<p class="muted">✅ جوجل مربوط بحسابك' +
-      (me.googleEmail ? ' (<span dir="ltr">' + esc(me.googleEmail) + '</span>)' : '') +
-      ' — تقدر تدخل بيه اختياريًا بدل كود البوت.</p>' +
-      '<button type="button" class="btn ghost small" id="googleUnlinkBtn">افصل ربط جوجل</button>' +
-      '<p class="app-login-msg" id="googleLinkMsg" role="status"></p>';
-  return '<div id="googleLinkBox" hidden><p class="muted">اختياري: اربط جوجل بحسابك عشان تدخل بيه بعد كده بدل كود البوت، بنفس نقاطك وتقدمك.</p>' +
-    '<div class="google-btn-wrap" id="googleLinkBtn"></div>' +
-    '<p class="app-login-msg" id="googleLinkMsg" role="status"></p></div>';
-}
 function accountPanelHTML() {
   if (me.appLogin)
     return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
       '<p class="muted">✅ مسجل دخولك يا ' + esc(me.name) + ' — حسابك محفوظ على الجهاز ده — سجلت مرة واحدة بس ومش هيطلب كود تاني كل ما تفتح التطبيق.</p>' +
-      googleAccountHTML() +
       '<button type="button" class="btn ghost small" id="profileLogoutBtn">تسجيل الخروج</button></div>';
   if (inTelegram())
     return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
       '<p class="muted">✅ داخل من تيليجرام بحسابك. في تطبيق QBank سجل مرة واحدة بس بكود من البوت الرسمي (من غير باسورد) وهيتحفظ دخولك على الجهاز، ومش هتحتاج الكود تاني.</p>' +
-      googleAccountHTML() + '</div>';
+      '</div>';
   return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
     '<p class="muted">مش مسجل دخولك في التطبيق.</p>' +
     '<button type="button" class="btn gold small" id="profileLoginBtn">تسجيل الدخول</button></div>';
@@ -1811,105 +1798,17 @@ function accountPanelHTML() {
 function wireAccountPanel() {
   const out = $('#profileLogoutBtn'); if (out) out.onclick = () => appLogout(out);
   const inn = $('#profileLoginBtn'); if (inn) inn.onclick = () => viewAppLogin();
-  const un = $('#googleUnlinkBtn');
-  if (un) un.onclick = async () => {
-    un.disabled = true;
-    try { await post('/api/google-login/unlink', {});
-      me.googleLinked = false; me.googleEmail = '';
-      const msg = $('#googleLinkMsg'); if (msg) msg.textContent = 'اتفصل ربط جوجل، وكود البوت شغال زي ما هو.';
-      setTimeout(() => go('profile'), 700);
-    } catch (e) { const msg = $('#googleLinkMsg');
-      if (msg) msg.textContent = e.message; un.disabled = false; }
-  };
-  const linkBox = $('#googleLinkBox'), linkBtn = $('#googleLinkBtn');
-  if (linkBox && linkBtn) loadGoogleConfig().then(cfg => {
-    if (!cfg || !cfg.enabled) return;
-    linkBox.hidden = false;
-    renderGoogleButton(linkBtn, 'link');
-  }).catch(() => {});
-}
-/* ---- optional Google sign-in (GIS), alongside the bot code ---- */
-let googleConfigPromise = null, googleNonce = '', googleLinkToken = '';
-function loadGoogleConfig() {
-  if (!googleConfigPromise)
-    googleConfigPromise = api('/api/google-login/config').catch(() => null);
-  return googleConfigPromise;
-}
-function loadGoogleScript() {
-  return new Promise((resolve, reject) => {
-    if (window.google && google.accounts && google.accounts.id) return resolve();
-    const old = document.querySelector('script[src^="https://accounts.google.com/gsi/client"]');
-    if (old) { old.addEventListener('load', resolve); old.addEventListener('error', reject); return; }
-    const sc = document.createElement('script');
-    sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.defer = true;
-    sc.onload = resolve; sc.onerror = reject;
-    document.head.appendChild(sc);
-  });
 }
 function applyAppLogin(d) {
   if (d.session) store.set('sessionToken', d.session);
   store.set('appLogin', { id: d.me.id, name: d.me.name, username: d.me.username,
-    photo: d.me.photo || '', googleLinked: !!d.me.googleLinked,
-    googleEmail: d.me.googleEmail || '', savedAt: Date.now() });
+    photo: d.me.photo || '', savedAt: Date.now() });
   me = { id: String(d.me.id), username: d.me.username || '', photo: d.me.photo || '',
-    name: d.me.name, appLogin: true, googleLinked: !!d.me.googleLinked,
-    googleEmail: d.me.googleEmail || '' };
+    name: d.me.name, appLogin: true };
   store.set('name', d.me.name);
   if (window.__sessionTick) window.__sessionTick(true);
   const pending = window.__pendingGo; window.__pendingGo = null;
   if (pending) go(pending[0], pending[1]); else go('home');
-}
-async function onGoogleCredential(resp, mode) {
-  const msg = $(mode === 'link' ? '#googleLinkMsg' : '#googleLoginMsg');
-  try {
-    if (mode === 'link') {
-      const d = await post('/api/google-login/link',
-        { credential: resp.credential, nonce: googleNonce });
-      me.googleLinked = true; me.googleEmail = d.googleEmail || '';
-      if (msg) msg.textContent = '✅ اتربط جوجل بحسابك، تقدر تدخل بيه بعد كده بدل كود البوت.';
-      setTimeout(() => go('profile'), 900);
-      return;
-    }
-    const d = await post('/api/google-login',
-      { credential: resp.credential, nonce: googleNonce, deviceId });
-    applyAppLogin(d);
-  } catch (e) {
-    if (mode === 'login' && e.data && e.data.needsLink) {
-      googleLinkToken = e.data.linkToken || '';
-      const box = $('#googleNeedsLink');
-      if (box) {
-        box.hidden = false;
-        const em = $('#googleNeedsLinkEmail');
-        if (em) em.textContent = e.data.email || '';
-        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      if (msg) msg.textContent = 'حساب جوجل ده لسه مش مربوط. اربطه بحسابك اللي في البوت عشان نقاطك وتقدمك ما يضيعوش، أو اعمل حساب جديد.';
-      return;
-    }
-    if (msg) msg.textContent = e.message;
-  }
-}
-async function renderGoogleButton(el, mode) {
-  const cfg = await loadGoogleConfig();
-  if (!cfg || !cfg.enabled || !cfg.clientId || !el) return false;
-  try {
-    await loadGoogleScript();
-    googleNonce = (window.crypto && crypto.randomUUID)
-      ? crypto.randomUUID().replace(/-/g, '')
-      : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-    google.accounts.id.initialize({ client_id: cfg.clientId, nonce: googleNonce,
-      callback: (resp) => onGoogleCredential(resp, mode),
-      ux_mode: 'popup', auto_select: false, cancel_on_tap_outside: true });
-    el.innerHTML = '';
-    google.accounts.id.renderButton(el, { type: 'standard', theme: 'filled_blue',
-      size: 'large', text: mode === 'link' ? 'continue_with' : 'signin_with',
-      shape: 'pill', logo_alignment: 'center', width: Math.min(360, el.clientWidth || 320) });
-    return true;
-  } catch {
-    const msg = $(mode === 'link' ? '#googleLinkMsg' : '#googleLoginMsg');
-    if (msg) msg.textContent = 'الدخول بجوجل مش متاح هنا دلوقتي، ادخل بكود البوت عادي.';
-    return false;
-  }
 }
 /* ---- APK download + bot-code login card (home) ---- */
 function pwaCardHTML() {
@@ -1948,19 +1847,6 @@ function viewAppLogin() {
         '<p><b>تسجيل الدخول مرة واحدة بس:</b> بعد ما تدخل، حسابك بيتحفظ على جهازك ومش هنطلب الكود تاني كل مرة تفتح التطبيق.</p>' +
         '<p class="app-login-why">ليه الكود؟ عشان نتأكد إنك صاحب الحساب فعلاً، ونفتحلك نفس نقاطك وتقدمك اللي في البوت.</p></div>' +
       '</div>' +
-      '<div class="google-login-box" id="googleLoginBox" hidden>' +
-        '<div class="login-divider"><span>أو اختياريًا</span></div>' +
-        '<div class="google-btn-wrap" id="googleLoginBtn"></div>' +
-        '<p class="muted google-login-note">الدخول بجوجل اختياري، وكود البوت شغال زي ما هو. لو جوجل مربوط بحسابك هتدخل بنفس نقاطك وتقدمك.</p>' +
-        '<p class="app-login-msg" id="googleLoginMsg" role="status"></p>' +
-        '<div class="google-needs-link" id="googleNeedsLink" hidden>' +
-          '<b>اربط جوجل بحسابك الأول</b>' +
-          '<p class="muted">الحساب <span dir="ltr" id="googleNeedsLinkEmail"></span> لسه مش مربوط بـQBank.</p>' +
-          '<p class="muted">عندك حساب في البوت؟ اكتب يوزر تيليجرام تحت واطلب الكود، وبعدين دوس «اربط جوجل وادخل».</p>' +
-          '<button type="button" class="btn cyan app-login-btn" id="googleLinkWithCodeBtn">اربط جوجل بحساب البوت وادخل</button>' +
-          '<button type="button" class="btn ghost app-login-btn" id="googleCreateBtn">لا، اعمل حساب QBank جديد بجوجل</button>' +
-        '</div>' +
-      '</div>' +
       '<ol class="app-login-steps">' +
         '<li><b>١</b><span>اكتب يوزر تيليجرام بتاعك بس — من غير أي باسورد</span></li>' +
         '<li><b>٢</b><span>دوس «ابعتلي الكود» وهيوصلك في البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span></span></li>' +
@@ -1993,36 +1879,6 @@ function wirePwaCard() {
   if (logoutBtn) logoutBtn.onclick = () => appLogout(logoutBtn);
   const msg = $('#pwaLoginMsg');
   const identifier = () => ($('#pwaIdentifier') && $('#pwaIdentifier').value || '').trim();
-  const gBox = $('#googleLoginBox'), gBtn = $('#googleLoginBtn');
-  if (gBox && gBtn) loadGoogleConfig().then(cfg => {
-    if (!cfg || !cfg.enabled) return;
-    gBox.hidden = false;
-    renderGoogleButton(gBtn, 'login');
-  }).catch(() => {});
-  const gCreate = $('#googleCreateBtn');
-  if (gCreate) gCreate.onclick = async () => {
-    gCreate.disabled = true;
-    try { applyAppLogin(await post('/api/google-login/create',
-      { linkToken: googleLinkToken, deviceId })); }
-    catch (e) { const gm = $('#googleLoginMsg');
-      if (gm) gm.textContent = e.message; gCreate.disabled = false; }
-  };
-  const gLinkCode = $('#googleLinkWithCodeBtn');
-  if (gLinkCode) gLinkCode.onclick = async () => {
-    const code = ($('#pwaCode') && $('#pwaCode').value || '').trim();
-    if (!identifier() || !code) {
-      const gm = $('#googleLoginMsg');
-      if (gm) gm.textContent = 'اكتب يوزر تيليجرام تحت واطلب الكود من البوت الأول، وبعدين اكتب الكود ودوس اربط.';
-      const idEl2 = $('#pwaIdentifier'); if (idEl2) idEl2.focus();
-      return;
-    }
-    gLinkCode.disabled = true;
-    store.set('appLoginIdentifier', identifier());
-    try { applyAppLogin(await post('/api/google-login/link-with-code',
-      { linkToken: googleLinkToken, identifier: identifier(), code, deviceId })); }
-    catch (e) { const gm = $('#googleLoginMsg');
-      if (gm) gm.textContent = e.message; gLinkCode.disabled = false; }
-  };
   const requestBtn = $('#pwaRequestBtn');
   if (requestBtn) requestBtn.onclick = async () => {
     if (!identifier()) { if (msg) msg.textContent = 'اكتب يوزر تيليجرام الأول'; return; }
@@ -2060,11 +1916,8 @@ window.__sessionTick = function (heartbeat) {
     .then(d => {
       if (d && d.banned) showBanned();
       if (d && d.session) store.set('sessionToken', d.session);
-      if (d && d.me && d.me.googleLinked !== undefined) {
-        me.googleLinked = !!d.me.googleLinked; me.googleEmail = d.me.googleEmail || ''; }
       if (me.appLogin && d && d.me) store.set('appLogin', { id: me.id, name: d.me.name || me.name,
         username: me.username || '', photo: d.me.photo || me.photo || '',
-        googleLinked: !!me.googleLinked, googleEmail: me.googleEmail || '',
         savedAt: Date.now() });
       if (d && d.me && d.me.photo) me.photo = d.me.photo;
       if (d && d.me && d.me.name) { me.name = d.me.name; store.set('name', d.me.name);

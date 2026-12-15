@@ -8,8 +8,7 @@
    Env: PORT, ADMIN_PIN (owner panel PIN, sent once at unlock),
         ADMIN_TELEGRAM_ID (required owner ID for panel unlock),
         ADMIN_PANEL_SESSION_MINUTES (optional 5-60, default 15),
-        GOOGLE_CLIENT_ID (optional Google sign-in; public web client id,
-        no secret needed for ID-token flow), MODEAGENT_SERVER (smart teacher, server-side only;
+        MODEAGENT_SERVER (smart teacher, server-side only;
         optional MODEAGENT_DEVICE_ID/PASSWORD/JWT seeds), BOT_TOKEN (optional: verifies Telegram initData +
         sends challenge-invite DMs; absent => in-platform banner only).
         CHALLENGE_CHANNEL_ID / CHALLENGE_CHANNEL_LINK optional overrides
@@ -27,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215ca-google-login';
+const VERSION = 'qbank-altare-20261215cb-bot-code-only';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -1152,7 +1151,7 @@ function send(res, status, body, type, extraHeaders) {
     'Cache-Control': 'no-store',
     'X-Permitted-Cross-Domain-Policies': 'none',
     'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net https://cdn.islamic.network; connect-src 'self' https://accounts.google.com/gsi/ https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-src https://accounts.google.com/gsi/; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net https://cdn.islamic.network; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-DNS-Prefetch-Control': 'off',
@@ -2281,89 +2280,6 @@ const appLoginLocked = (userId) => {
   return !!(g && +g.lockedUntil > Date.now());
 };
 
-/* ---------- optional Google sign-in (alongside bot code) ----------
-   Enabled only when GOOGLE_CLIENT_ID is set in the host env. The web
-   client id is public; no client secret is needed because the browser
-   sends a Google ID token and the server verifies it with Google
-   (aud/iss/exp/sub/email_verified + nonce when supplied).
-   Linking rules (no silent duplicates):
-   - a linked Google account logs straight into its QBank account;
-   - an unlinked Google account must either link to an existing QBank
-     account with the bot code, or explicitly create a new account;
-   - a signed-in student can link/unlink Google from the profile. */
-function googleClientId() {
-  const id = String(process.env.GOOGLE_CLIENT_ID || '').trim();
-  return /^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(id) ? id : '';
-}
-const googleLoginConfigured = () => !!googleClientId();
-async function verifyGoogleCredential(credential, nonce) {
-  const clientId = googleClientId();
-  const token = String(credential || '');
-  if (!clientId || token.length < 100 || token.length > 4096) return null;
-  try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 8000);
-    const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' +
-      encodeURIComponent(token), { signal: ctl.signal });
-    clearTimeout(timer);
-    if (!r.ok) return null;
-    const d = await r.json();
-    if (!d || d.aud !== clientId) return null;
-    if (!['accounts.google.com', 'https://accounts.google.com'].includes(d.iss)) return null;
-    if (!(+d.exp > Date.now() / 1000)) return null;
-    if (!/^\d{5,30}$/.test(String(d.sub || ''))) return null;
-    if (String(d.email_verified) !== 'true' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(d.email || '')))
-      return null;
-    if (nonce && d.nonce !== String(nonce)) return null;
-    return { sub: String(d.sub), email: String(d.email).toLowerCase().slice(0, 160),
-      name: cleanName(d.name || String(d.email).split('@')[0]) };
-  } catch { return null; }
-}
-const googleUserBySub = (sub) =>
-  Object.values(runtime.users).find(u => u.googleSub && u.googleSub === sub) || null;
-function googleLinkToken(g) {
-  const exp = Date.now() + 10 * 60 * 1000;
-  const payload = Buffer.from(JSON.stringify({ sub: g.sub, email: g.email,
-    name: g.name, exp })).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET)
-    .update('google-link:' + payload).digest('base64url');
-  return payload + '.' + sig;
-}
-function readGoogleLinkToken(token) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 2) return null;
-  const expect = crypto.createHmac('sha256', SESSION_SECRET)
-    .update('google-link:' + parts[0]).digest('base64url');
-  const a = Buffer.from(parts[1]), b = Buffer.from(expect);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  try {
-    const d = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    if (!d || !(+d.exp > Date.now()) || !/^\d{5,30}$/.test(String(d.sub || ''))) return null;
-    return { sub: String(d.sub), email: String(d.email || '').slice(0, 160),
-      name: cleanName(d.name || 'طالب') };
-  } catch { return null; }
-}
-/* returns an error string, or '' after linking */
-function linkGoogleToUser(u, g) {
-  const other = googleUserBySub(g.sub);
-  if (other && other.id !== u.id)
-    return 'حساب جوجل ده مربوط بحساب QBank تاني';
-  if (u.googleSub && u.googleSub !== g.sub)
-    return 'حسابك مربوط بجوجل تاني، افصل الربط الأول من حسابك';
-  u.googleSub = g.sub; u.googleEmail = g.email; u.googleLinkedAt = Date.now();
-  return '';
-}
-function googleLoginReply(req, res, u, deviceId, action) {
-  u.verified = true; u.lastSeen = Date.now(); u.logins = (u.logins || 0) + 1;
-  logEvent({ id: u.id, name: u.name, username: u.username, action: action || 'login:google' });
-  flushRuntime();
-  return json(res, 200, { ok: true, session: issueAppSession(u, deviceId),
-    me: { id: u.id, name: u.displayName || u.name, username: u.username || '',
-      photo: publicPhoto(u), googleLinked: true, googleEmail: u.googleEmail || '',
-      friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
-    sectionAccess: sectionAccessForUser(u, req),
-    maintenance: maintenanceState(), onboarding: onboardingView(u) });
-}
 const CH_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function newChallengeCode() {
   let code;
@@ -5354,7 +5270,7 @@ async function api(req, res, url) {
   const q = url.searchParams;
   /* maintenance mode: students get a clear 503; admin + session + health stay up */
   const maint = maintenanceState();
-  if (maint.enabled && !['/api/health', '/api/maintenance', '/api/session', '/api/app-login/request', '/api/app-login/verify', '/api/google-login/config', '/api/google-login', '/api/google-login/create', '/api/google-login/link', '/api/google-login/link-with-code', '/api/google-login/unlink', '/api/section-access', '/api/onboarding/seen'].includes(url.pathname) &&
+  if (maint.enabled && !['/api/health', '/api/maintenance', '/api/session', '/api/app-login/request', '/api/app-login/verify', '/api/section-access', '/api/onboarding/seen'].includes(url.pathname) &&
       !url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/panel-config' &&
       url.pathname !== '/api/fsub/check' && !url.pathname.startsWith('/api/avatar/') &&
       !url.pathname.startsWith('/api/cover/') &&
@@ -5493,7 +5409,7 @@ async function api(req, res, url) {
       maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
       sectionAccess: sectionAccessForUser(sessionUser(req), req),
       botNotify: !!process.env.BOT_TOKEN, pwa: false, appLogin: !!process.env.BOT_TOKEN,
-      googleLogin: googleLoginConfigured(), onboardingVersion: ONBOARDING_VERSION,
+      onboardingVersion: ONBOARDING_VERSION,
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
@@ -5909,102 +5825,6 @@ async function api(req, res, url) {
       sectionAccess: sectionAccessForUser(u, req), maintenance: maintenanceState(),
       onboarding: onboardingView(u) });
   }
-  /* optional Google sign-in: config + login + link/create choices */
-  if (req.method === 'GET' && url.pathname === '/api/google-login/config') {
-    return json(res, 200, { ok: true, enabled: googleLoginConfigured(),
-      clientId: googleClientId() || null });
-  }
-  if (req.method === 'POST' && url.pathname === '/api/google-login') {
-    if (rateLimited(req, res, 'google-login', 10)) return;
-    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-    if (!googleLoginConfigured())
-      return json(res, 503, { error: 'الدخول بجوجل لسه مش متفعل، ادخل بكود البوت' });
-    const deviceId = String(body.deviceId || '');
-    if (!/^[A-Za-z0-9_-]{16,64}$/.test(deviceId))
-      return json(res, 400, { error: 'طلب غير صالح' });
-    const g = await verifyGoogleCredential(body.credential, body.nonce);
-    if (!g) return json(res, 401, { error: 'ما قدرناش نتأكد من حساب جوجل، حاول تاني أو ادخل بكود البوت' });
-    const u = googleUserBySub(g.sub);
-    if (u && runtime.bans[u.id]) return json(res, 403, { error: 'الحساب موقوف' });
-    if (u) return googleLoginReply(req, res, u, deviceId);
-    /* unlinked: never create a silent duplicate of a Telegram account */
-    return json(res, 409, { ok: false, needsLink: true,
-      linkToken: googleLinkToken(g), email: g.email, name: g.name,
-      error: 'حساب جوجل ده لسه مش مربوط بـQBank' });
-  }
-  if (req.method === 'POST' && url.pathname === '/api/google-login/create') {
-    if (rateLimited(req, res, 'google-create', 5)) return;
-    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-    const deviceId = String(body.deviceId || '');
-    const g = readGoogleLinkToken(body.linkToken);
-    if (!g || !/^[A-Za-z0-9_-]{16,64}$/.test(deviceId))
-      return json(res, 401, { error: 'انتهت محاولة الدخول، دوس دخول بجوجل تاني' });
-    let u = googleUserBySub(g.sub);
-    if (u && runtime.bans[u.id]) return json(res, 403, { error: 'الحساب موقوف' });
-    if (!u) {
-      u = touchUser('google-' + g.sub, g.name, '', true);
-      const err = linkGoogleToUser(u, g);
-      if (err) return json(res, 409, { error: err });
-    }
-    return googleLoginReply(req, res, u, deviceId, 'login:google-new');
-  }
-  if (req.method === 'POST' && url.pathname === '/api/google-login/link-with-code') {
-    if (rateLimited(req, res, 'google-link-code', 10)) return;
-    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-    const g = readGoogleLinkToken(body.linkToken);
-    const u = appLoginUser(body.identifier);
-    const code = String(body.code || '').replace(/\D/g, '').slice(0, 6);
-    const deviceId = String(body.deviceId || '');
-    pruneAppLoginCodes();
-    const rec = u && runtime.appLoginCodes[u.id];
-    const fail = () => json(res, 401, { error: 'الكود غلط أو انتهى — اطلب كود جديد من البوت' });
-    if (!g) return json(res, 401, { error: 'انتهت محاولة الدخول، دوس دخول بجوجل تاني' });
-    if (!u || !rec || code.length !== 6 || runtime.bans[u.id] ||
-        appLoginLocked(u.id) || !/^[A-Za-z0-9_-]{16,64}$/.test(deviceId)) return fail();
-    if (rateLimited(req, res, 'google-link-code-acct', 10, 'acct:' + u.id)) return;
-    rec.attempts = (+rec.attempts || 0) + 1;
-    const a = Buffer.from(appCodeHash(u.id, code)), b = Buffer.from(String(rec.hash || ''));
-    if (!(a.length === b.length && crypto.timingSafeEqual(a, b))) {
-      const guard = appLoginGuardFor(u.id);
-      guard.fails += 1;
-      if (guard.fails >= 10) { guard.lockedUntil = Date.now() + 30 * 60 * 1000; guard.fails = 0; }
-      if (rec.attempts >= 5) delete runtime.appLoginCodes[u.id];
-      flushRuntime();
-      return fail();
-    }
-    const linkErr = linkGoogleToUser(u, g);
-    if (linkErr) return json(res, 409, { error: linkErr });
-    delete runtime.appLoginCodes[u.id];
-    const guard = appLoginGuardFor(u.id);
-    guard.fails = 0; guard.lockedUntil = 0;
-    return googleLoginReply(req, res, u, deviceId, 'login:google-linked');
-  }
-  if (req.method === 'POST' && url.pathname === '/api/google-login/link') {
-    if (rateLimited(req, res, 'google-link', 10)) return;
-    const meUser = sessionUser(req);
-    if (!meUser) return json(res, 401, { error: 'سجل دخولك الأول عشان تربط جوجل بحسابك' });
-    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
-    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-    if (!googleLoginConfigured())
-      return json(res, 503, { error: 'الدخول بجوجل لسه مش متفعل' });
-    const g = await verifyGoogleCredential(body.credential, body.nonce);
-    if (!g) return json(res, 401, { error: 'ما قدرناش نتأكد من حساب جوجل، حاول تاني' });
-    const err = linkGoogleToUser(meUser, g);
-    if (err) return json(res, 409, { error: err });
-    logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
-      action: 'google:link' });
-    flushRuntime();
-    return json(res, 200, { ok: true, googleLinked: true, googleEmail: meUser.googleEmail });
-  }
-  if (req.method === 'POST' && url.pathname === '/api/google-login/unlink') {
-    const meUser = sessionUser(req);
-    if (!meUser) return json(res, 401, { error: 'سجل دخولك الأول' });
-    delete meUser.googleSub; delete meUser.googleEmail; delete meUser.googleLinkedAt;
-    logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
-      action: 'google:unlink' });
-    flushRuntime();
-    return json(res, 200, { ok: true, googleLinked: false });
-  }
   if (req.method === 'POST' && url.pathname === '/api/app-login/logout') {
     const meUser = sessionUser(req);
     if (meUser) {
@@ -6047,7 +5867,6 @@ async function api(req, res, url) {
         ? issueAppSession(u, String(req.headers['x-qbank-device'] || '')) : issueSession(u)),
       appLogin: isAppSession,
       me: { name: u.displayName || u.name, photo: publicPhoto(u),
-        googleLinked: !!u.googleSub, googleEmail: u.googleEmail || '',
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
       maintenance: maintenanceState(), sectionAccess: sectionAccessForUser(u, req),
       notificationsUnread: unreadNotifications(u),
