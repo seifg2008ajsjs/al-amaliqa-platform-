@@ -1866,3 +1866,31 @@ body.teacher-keyboard-open .teacher-composer{position:sticky;z-index:80;bottom:c
  .teacher-fullchat .teacher-attach,.teacher-fullchat .teacher-mic,.teacher-fullchat .teacher-send{width:42px;height:42px}
 }
 @media(min-width:760px){.teacher-screen.teacher-fullchat{padding-inline:0}.teacher-chat-head,.teacher-chat-tools{padding-inline:max(16px,calc((100vw - 860px)/2))}}
+
+/* more games + hourly per-game cap (2026-12-15) */
+.game-card small{display:block;margin-top:4px}
+.game-card button:disabled{opacity:.45;cursor:not-allowed}
+.mines-grid,.sliding-grid{grid-template-columns:repeat(5,1fr)}
+.sliding-grid{grid-template-columns:repeat(3,1fr)}
+.g2048-grid{grid-template-columns:repeat(4,1fr)}
+.g2048-cell{display:grid;place-items:center;background:rgba(255,255,255,.08)}
+.g2048-cell.v2{background:#334155}.g2048-cell.v4{background:#475569}
+.g2048-cell.v8{background:#b45309}.g2048-cell.v16{background:#c2410c}
+.g2048-cell.v32{background:#be123c}.g2048-cell.v64{background:#a21caf}
+.g2048-cell.v128,.g2048-cell.v256,.g2048-cell.v512,.g2048-cell.v1024,.g2048-cell.v2048{background:linear-gradient(135deg,#7c3aed,#db2777);color:#fff}
+.game-pad{display:grid;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin:14px 0}
+.game-pad button{min-height:54px;border-radius:16px;border:1px solid rgba(167,139,250,.45);background:rgba(255,255,255,.07);color:inherit;font-size:24px;font-weight:900;cursor:pointer}
+.snake-board{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;padding:10px;border-radius:20px;background:rgba(15,23,42,.65);margin:14px 0}
+.snake-board i{aspect-ratio:1;border-radius:4px;background:rgba(255,255,255,.06)}
+.snake-board i.body{background:#22c55e}.snake-board i.head{background:#a3e635}
+.snake-board i.food{background:#ef4444;border-radius:50%}
+.simon-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.simon-btn{min-height:120px;border:0;border-radius:24px;background:var(--simon);opacity:.45;color:#fff;font:inherit;font-size:20px;font-weight:900;cursor:pointer;transition:.15s}
+.simon-btn.on{opacity:1;transform:scale(1.03);box-shadow:0 0 34px var(--simon)}
+.hangman-word b{font-size:34px;letter-spacing:4px}
+.letter-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin:14px 0}
+.letter-grid .mini-card{font-size:19px}.letter-grid .mini-card:disabled{opacity:.3}
+.stroop-word{font-size:48px}.big-card{font-size:56px}
+.whack-grid{grid-template-columns:repeat(3,1fr)}
+.dice-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0;text-align:center}
+.dice-row b{display:block;font-size:44px;margin-top:6px}

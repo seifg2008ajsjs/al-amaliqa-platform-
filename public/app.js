@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-no-repeat-questions-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cj-no-repeat-questions';
+const ASSET_V = '20261215-games-hourly-many-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cl-games-hourly-many';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -10832,6 +10832,52 @@ document.addEventListener('visibilitychange', () => {
 /* ================= games: XO + chess ================= */
 let gamesPoll = null, gamesSeq = 0;
 function stopGamesPoll() { if (gamesPoll) { clearInterval(gamesPoll); gamesPoll = null; } }
+let gameUsageTimer = null, gameUsageSession = null, gameUsageKind = null;
+function stopGameUsage() {
+  if (gameUsageTimer) { clearInterval(gameUsageTimer); gameUsageTimer = null; }
+  const sid = gameUsageSession; gameUsageSession = null; gameUsageKind = null;
+  if (sid) post('/api/games/usage', { action: 'stop', sessionId: sid }).catch(() => {});
+}
+async function trackGameUsage(kind) {
+  stopGameUsage();
+  const d = await post('/api/games/usage', { action: 'start', game: kind });
+  gameUsageSession = d.sessionId; gameUsageKind = kind;
+  gameUsageTimer = setInterval(async () => {
+    if (current !== 'games' || !gameUsageSession) { stopGameUsage(); return; }
+    try {
+      await post('/api/games/usage', { action: 'heartbeat', sessionId: gameUsageSession });
+    } catch (e) {
+      const sid = gameUsageSession; gameUsageSession = null;
+      if (gameUsageTimer) clearInterval(gameUsageTimer); gameUsageTimer = null;
+      if (e && e.data && e.data.code === 'GAME_DAILY_LIMIT') {
+        alert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
+        viewGames();
+      }
+    }
+  }, 10000);
+  return d;
+}
+async function beginTrackedGame(kind, launch) {
+  try { await trackGameUsage(kind); launch(); }
+  catch (e) {
+    if (e && e.data && e.data.code === 'GAME_DAILY_LIMIT')
+      alert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
+    else alert((e && e.message) || 'مش قادر أبدأ اللعبة دلوقتي.');
+    viewGames();
+  }
+}
+function gameRemainingText(access, kind) {
+  const u = access && access.usage && access.usage.games && access.usage.games[kind];
+  if (!u) return 'حد اللعبة: ساعة في اليوم';
+  if (u.remainingSec === null) return 'وقت اللعب مفتوح ليك';
+  if (u.exhausted) return 'خلصت ساعة اللعبة دي النهارده';
+  const mins = Math.ceil(u.remainingSec / 60);
+  return 'باقي ' + numW(mins) + ' دقيقة النهارده';
+}
+function gameExhausted(access, kind) {
+  const u = access && access.usage && access.usage.games && access.usage.games[kind];
+  return !!(u && u.exhausted);
+}
 const GAME_LABEL = { xo: 'إكس أوه', chess: 'الشطرنج' };
 const CHESS_GLYPH = { K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟' };
 
@@ -10890,7 +10936,7 @@ function gameStatsLine(stats) {
   return one('xo') + ' &nbsp;|&nbsp; ' + one('chess');
 }
 async function viewGames(arg) {
-  stopGamesPoll();
+  stopGamesPoll(); stopGameUsage();
   document.body.classList.add('exact45');
   const seq = ++gamesSeq;
   if (arg && /^g_/i.test(String(arg))) {
@@ -10926,7 +10972,7 @@ async function viewGames(arg) {
           ? 'فتحت الألعاب النهارده ووقتها خلص — ارجع بكرة بعد مهام جديدة.'
           : 'خلّص مهام النهارده وافتح الألعاب 30 دقيقة.') +
         '</small></div></div>' +
-      '<div class="exact-section-head"><b>مهام النهارده</b><small>خلّص التلاتة عشان تفتح الألعاب</small></div>' +
+      '<div class="exact-section-head"><b>مهام النهارده</b><small>خلّص الاتنين عشان تفتح الألعاب</small></div>' +
       '<div class="exact-glass games-missions">' + (access.missions || []).map(m =>
         '<div class="games-mission' + (m.complete ? ' done' : '') + '">' +
         '<span><b>' + esc(m.name) + '</b><small>' + esc(m.desc) + '</small>' +
@@ -10937,8 +10983,7 @@ async function viewGames(arg) {
       (access.canClaim
         ? '<button type="button" class="exact-btn grad games-unlock-btn" id="gamesUnlockBtn">افتح الألعاب 30 دقيقة</button>'
         : '<div class="games-lock-actions">' +
-          '<button type="button" class="exact-btn grad" data-go="quiz">روح اختبر نفسك</button>' +
-          '<button type="button" class="exact-btn glass" data-go="pomodoro">جلسة بومودورو</button></div>') +
+          '<button type="button" class="exact-btn grad" data-go="quiz">روح اختبر نفسك</button></div>') +
       '<div id="gameErr"></div></div>' + exactDock('quiz');
     const ub = $('#gamesUnlockBtn');
     if (ub) ub.onclick = async () => {
@@ -10974,10 +11019,14 @@ async function viewGames(arg) {
      ['chess','chess','الشطرنج','لعبة الملوك كاملة بالقوانين: تبييت وترقية وكش مات']]
     .map(([game, ic, name, desc]) =>
       '<div class="exact-glass game-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
-      '<b>' + name + '</b><small>' + desc + '</small>' +
-      '<button type="button" class="exact-btn grad" data-game-cpu="' + game + '">ضد الكمبيوتر</button>' +
-      '<button type="button" class="exact-btn glass" data-game-open-room="' + game + '">غرفة مفتوحة لأي طالب</button>' +
-      '<button type="button" class="exact-btn glass" data-game-invite="' + game + '">اتحدى صاحبك</button></div>').join('') +
+      '<b>' + name + '</b><small>' + desc + '</small><small>' +
+      gameRemainingText(access, game) + '</small>' +
+      '<button type="button" class="exact-btn grad" data-game-cpu="' + game + '"' +
+      (gameExhausted(access, game) ? ' disabled' : '') + '>ضد الكمبيوتر</button>' +
+      '<button type="button" class="exact-btn glass" data-game-open-room="' + game + '"' +
+      (gameExhausted(access, game) ? ' disabled' : '') + '>غرفة مفتوحة لأي طالب</button>' +
+      '<button type="button" class="exact-btn glass" data-game-invite="' + game + '"' +
+      (gameExhausted(access, game) ? ' disabled' : '') + '>اتحدى صاحبك</button></div>').join('') +
     '</div>' +
     '<div class="exact-glass chess-tc-box"><b>وقت الشطرنج</b><small>اختار نظام الوقت قبل ما تلعب — أو العب براحتك من غير وقت</small>' +
       '<div class="chess-tc-row">' + CHESS_TCS.map(([k, label]) =>
@@ -10990,14 +11039,18 @@ async function viewGames(arg) {
      ['flags','flags','خمّن العلم','شوف العلم واختار الدولة الصح']]
     .map(([kind, ic, name, desc]) =>
       '<div class="exact-glass game-card trivia-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
-      '<b>' + name + '</b><small>' + desc + '</small>' +
-      '<button type="button" class="exact-btn grad" data-trivia="' + kind + '">العب دلوقتي</button></div>').join('') +
+      '<b>' + name + '</b><small>' + desc + '</small><small>' +
+      gameRemainingText(access, kind) + '</small>' +
+      '<button type="button" class="exact-btn grad" data-trivia="' + kind + '"' +
+      (gameExhausted(access, kind) ? ' disabled' : '') + '>العب دلوقتي</button></div>').join('') +
     '</div>' +
     '<div class="exact-section-head"><b>ألعاب سريعة جديدة</b><small>كلها جوه وقت الألعاب بعد المهام — من غير نقاط رهان</small></div>' +
     '<div class="games-grid trivia-grid">' + MINI_GAMES.map(([kind, ic, name, desc]) =>
       '<div class="exact-glass game-card trivia-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
-      '<b>' + name + '</b><small>' + desc + '</small>' +
-      '<button type="button" class="exact-btn grad" data-mini-game="' + kind + '">العب دلوقتي</button></div>').join('') + '</div>' +
+      '<b>' + name + '</b><small>' + desc + '</small><small>' +
+      gameRemainingText(access, kind) + '</small>' +
+      '<button type="button" class="exact-btn grad" data-mini-game="' + kind + '"' +
+      (gameExhausted(access, kind) ? ' disabled' : '') + '>العب دلوقتي</button></div>').join('') + '</div>' +
     '<div class="exact-glass game-join"><b>عندك كود مباراة؟</b>' +
       '<div class="row"><input class="in" id="gameCode" dir="ltr" placeholder="CODE1234" maxlength="8">' +
       '<button type="button" class="exact-btn grad" id="gameJoinBtn">انضم</button></div>' +
@@ -11035,13 +11088,13 @@ async function viewGames(arg) {
     } catch (e) { err(e); window.scrollTo(0, 0); }
   };
   main.querySelectorAll('[data-game-cpu]').forEach(b =>
-    b.onclick = () => gameVsComputer(b.dataset.gameCpu, chessTC()));
+    b.onclick = () => beginTrackedGame(b.dataset.gameCpu, () => gameVsComputer(b.dataset.gameCpu, chessTC())));
   main.querySelectorAll('[data-chess-tc]').forEach(b => b.onclick = () => {
     store.set('chessTimeControl', b.dataset.chessTc); viewGames(); });
   main.querySelectorAll('[data-trivia]').forEach(b =>
-    b.onclick = () => gameTrivia(b.dataset.trivia));
+    b.onclick = () => beginTrackedGame(b.dataset.trivia, () => gameTrivia(b.dataset.trivia)));
   main.querySelectorAll('[data-mini-game]').forEach(b =>
-    b.onclick = () => gameMini(b.dataset.miniGame));
+    b.onclick = () => beginTrackedGame(b.dataset.miniGame, () => gameMini(b.dataset.miniGame)));
   main.querySelectorAll('[data-game-open-room]').forEach(b =>
     b.onclick = () => create(b.dataset.gameOpenRoom, null, true));
   main.querySelectorAll('[data-game-invite]').forEach(b =>
@@ -11121,6 +11174,14 @@ function gameRoom(code, room) {
   let immersive = document.body.classList.contains('chess-immersive');
   let zoom = 1, flipped = false, roomAt = Date.now();
   const seq = ++gamesSeq;
+  if (room.players.some(p => p.isMe) && ['open','playing'].includes(room.status)) {
+    trackGameUsage(room.game).catch(e => {
+      if (e && e.data && e.data.code === 'GAME_DAILY_LIMIT') {
+        alert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
+        viewGames();
+      }
+    });
+  }
   function draw() {
     if (seq !== gamesSeq || current !== 'games') { stopGamesPoll(); return; }
     const meP = room.players.find(p => p.isMe);
@@ -11355,7 +11416,7 @@ function gameVsComputer(game, tcKey) {
       if (m) cpuChessMove(m);
     });
     const again = $('#cpuAgain');
-    if (again) again.onclick = () => gameVsComputer(game, tcKey);
+    if (again) again.onclick = () => beginTrackedGame(game, () => gameVsComputer(game, tcKey));
     const zi = $('#chessZoomIn'), zo = $('#chessZoomOut'), fl = $('#chessFlip'), fu = $('#chessFull');
     if (zi) zi.onclick = () => { zoom = Math.min(1.6, +(zoom + 0.15).toFixed(2)); draw(); };
     if (zo) zo.onclick = () => { zoom = Math.max(0.75, +(zoom - 0.15).toFixed(2)); draw(); };
@@ -11515,7 +11576,7 @@ function gameTrivia(kind) {
         (score >= 8 ? 'مستوى بطل! معلوماتك قوية.' : score >= 5 ? 'كويس جدًا، كمّل وهتبقى أقوى.' : 'بداية حلوة، العب تاني وهتتحسن.') +
         '</small><button type="button" class="exact-btn grad" id="triviaAgain">العب تاني</button>' +
         '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button></div></div>' + exactDock('quiz');
-      $('#triviaAgain').onclick = () => gameTrivia(kind); return;
+      $('#triviaAgain').onclick = () => beginTrackedGame(kind, () => gameTrivia(kind)); return;
     }
     const q = qs[i];
     main.innerHTML = '<div class="exact-screen games-screen">' +
@@ -11626,6 +11687,19 @@ const MINI_GAMES = [
   ['rps','bolt','حجر ورقة مقص','الأفضل من 5 جولات ضد الكمبيوتر'],
   ['reaction','trivia','سرعة رد الفعل','دوس أول ما اللون يبقى أخضر'],
   ['sequence','tubes','كمّل النمط','اكتشف الرقم اللي جاي في التسلسل'],
+  ['mines','shield','حقل الألغام','افتح الخانات الآمنة ومتدوسش على لغم'],
+  ['game2048','calculator','2048','ادمج الأرقام ووصل لأعلى رقم'],
+  ['snake','steps','الثعبان','كل واكبر من غير ما تخبط'],
+  ['simon','speech','سايمون','احفظ تسلسل الألوان وكرره'],
+  ['hangman','summaries','خمّن الكلمة','اختار الحروف قبل ما تخلص المحاولات'],
+  ['stroop','mistakes','لون ولا كلمة','اختار لون الحبر مش الكلمة'],
+  ['typing','phone','سباق الكتابة','اكتب الجملة صح وبسرعة'],
+  ['whack','swords','صيد الهدف','دوس على الهدف قبل ما يتحرك'],
+  ['dice','invite','نرد الحظ','ارمي النرد واكسب الكمبيوتر'],
+  ['higherlower','friends','أعلى ولا أقل','خمّن الرقم الجاي أعلى ولا أقل'],
+  ['sliding','schedule','البازل المنزلق','رتّب الأرقام من 1 لـ8'],
+  ['numbermemory','beads','ذاكرة الأرقام','احفظ الرقم واكتبه من ذاكرتك'],
+  ['truefalse','addbot','صح ولا غلط','10 معلومات سريعة ضد الوقت'],
 ];
 function miniShell(title, sub, body) {
   main.innerHTML = '<div class="exact-screen games-screen">' + exactTop(title, sub) + body +
@@ -11640,7 +11714,7 @@ function gameMini(kind) {
       '<div class="mini-grid memory-grid">'+syms.map((s,i)=>'<button type="button" class="mini-card'+(done.has(i)?' done':open.includes(i)?' open':'')+'" data-mem="'+i+'">'+(done.has(i)||open.includes(i)?esc(s):'؟')+'</button>').join('')+'</div>'+
       (done.size===16?'<div class="exact-glass trivia-result"><b>كسبت في '+numW(tries)+' محاولة</b><button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button></div>':''));
       main.querySelectorAll('[data-mem]').forEach(b=>b.onclick=()=>{const i=+b.dataset.mem;if(lock||done.has(i)||open.includes(i))return;open.push(i);if(open.length===2){tries++;if(syms[open[0]]===syms[open[1]]){done.add(open[0]);done.add(open[1]);open=[];}else{lock=true;setTimeout(()=>{open=[];lock=false;draw();},650);}}draw();});
-      const ag=$('#miniAgain'); if(ag)ag.onclick=()=>gameMini('memory'); };
+      const ag=$('#miniAgain'); if(ag)ag.onclick=()=>beginTrackedGame('memory',()=>gameMini('memory')); };
     return draw();
   }
   if (kind === 'connect4') {
@@ -11654,7 +11728,7 @@ function gameMini(kind) {
       (over?'<button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button>':''));
       main.querySelectorAll('[data-c4]').forEach(b=>b.onclick=()=>{if(over)return;if(!drop(board,+b.dataset.c4,'X'))return;
         if(win(board,'X'))over='كسبت يا بطل!';else if(board.every(Boolean))over='تعادل!';else{cpu();if(win(board,'O'))over='الكمبيوتر كسب — الجاية بتاعتك';else if(board.every(Boolean))over='تعادل!';}draw();});
-      const ag=$('#miniAgain');if(ag)ag.onclick=()=>gameMini('connect4');};
+      const ag=$('#miniAgain');if(ag)ag.onclick=()=>beginTrackedGame('connect4',()=>gameMini('connect4'));};
     return draw();
   }
   if (kind === 'math' || kind === 'sequence' || kind === 'words') {
@@ -11668,7 +11742,7 @@ function gameMini(kind) {
         const opts=shuffleArr([w,...shuffleArr(words.filter(x=>x!==w)).slice(0,3)]);return{q:'رتّب الحروف: '+sh,o:opts,c:opts.indexOf(w)};});}
     const titles={math:'سباق الحساب',sequence:'كمّل النمط',words:'رتّب الكلمة'};
     const draw=()=>{if(i>=qs.length){clearInterval(timer);miniShell(titles[kind],'خلصت','<div class="exact-glass trivia-result"><b>'+numW(score)+' من '+numW(qs.length)+'</b><button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button></div>');
-        $('#miniAgain').onclick=()=>gameMini(kind);return;}
+        $('#miniAgain').onclick=()=>beginTrackedGame(kind,()=>gameMini(kind));return;}
       const q=qs[i];miniShell(titles[kind],'سؤال '+numW(i+1)+' من '+numW(qs.length)+' • نتيجتك '+numW(score)+' • باقي '+numW(left)+' ثانية',
         '<div class="exact-glass trivia-q"><b>'+esc(q.q)+'</b></div><div class="trivia-opts">'+q.o.map((o,oi)=>'<button type="button" class="trivia-opt'+(picked!==null&&oi===q.c?' right':picked===oi?' wrong':'')+'" data-mini-opt="'+oi+'"'+(picked!==null?' disabled':'')+'>'+esc(o)+'</button>').join('')+'</div>'+
         (picked!==null?'<button type="button" class="exact-btn grad trivia-next" id="miniNext">'+(i+1>=qs.length?'شوف النتيجة':'اللي بعده')+'</button>':''));
@@ -11684,7 +11758,7 @@ function gameMini(kind) {
       const goGuess=()=>{const v=+($('#guessIn').value||0);if(!v)return;tries++;if(v===target){msg='صح! الرقم '+target+' في '+tries+' محاولات';over=true;}
         else if(tries>=7){msg='خلصت المحاولات — الرقم كان '+target;over=true;}else msg=(v<target?'أكبر من كده':'أصغر من كده')+' — باقي '+(7-tries)+' محاولات';draw();};
       $('#guessBtn').onclick=goGuess;$('#guessIn').addEventListener('keydown',e=>{if(e.key==='Enter')goGuess();});
-      const ag=$('#miniAgain');if(ag)ag.onclick=()=>gameMini('guess');};
+      const ag=$('#miniAgain');if(ag)ag.onclick=()=>beginTrackedGame('guess',()=>gameMini('guess'));};
     return draw();
   }
   if (kind === 'rps') {
@@ -11697,7 +11771,7 @@ function gameMini(kind) {
         if(mine===cpu)msg='تعادل — انتوا الاتنين '+names[mine];
         else if((mine==='rock'&&cpu==='scissors')||(mine==='paper'&&cpu==='rock')||(mine==='scissors'&&cpu==='paper')){meS++;msg='كسبت الجولة: '+names[mine]+' يكسب '+names[cpu];}
         else{cpuS++;msg='خسرت الجولة: '+names[cpu]+' يكسب '+names[mine];}draw();});
-      const ag=$('#miniAgain');if(ag)ag.onclick=()=>gameMini('rps');};
+      const ag=$('#miniAgain');if(ag)ag.onclick=()=>beginTrackedGame('rps',()=>gameMini('rps'));};
     return draw();
   }
   if (kind === 'reaction') {
@@ -11705,8 +11779,260 @@ function gameMini(kind) {
     const draw=()=>{miniShell('سرعة رد الفعل',msg,'<button type="button" class="reaction-pad '+state+'" id="reactPad">'+(state==='ready'?'دوس دلوقتي!':state==='done'?'العب تاني':'استنى…')+'</button>');
       $('#reactPad').onclick=()=>{if(state==='wait'){clearTimeout(timer);msg='بدري أوي! استنى الأخضر';state='done';draw();}
         else if(state==='ready'){msg='رد فعلك '+Math.round(performance.now()-t0)+' مللي ثانية';state='done';draw();}
-        else gameMini('reaction');};};
+        else beginTrackedGame('reaction',()=>gameMini('reaction'));};};
     draw();timer=setTimeout(()=>{if(current!=='games')return;state='ready';t0=performance.now();msg='دلوقتي!';draw();},1200+Math.random()*2800);return;
+  }
+  const againHTML = '<button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button>';
+  const wireAgain = () => { const ag=$('#miniAgain');
+    if (ag) ag.onclick=()=>beginTrackedGame(kind,()=>gameMini(kind)); };
+  if (kind === 'mines') {
+    const mines=new Set(shuffleArr([...Array(25).keys()]).slice(0,5));
+    let open=new Set(), over='';
+    const near=i=>{let n=0;for(let r=-1;r<2;r++)for(let c=-1;c<2;c++){
+      const x=Math.floor(i/5)+r,y=i%5+c;if(x>=0&&x<5&&y>=0&&y<5&&mines.has(x*5+y))n++;}return n;};
+    const draw=()=>{miniShell('حقل الألغام',over||('فتحت '+numW(open.size)+' من 20 خانة آمنة'),
+      '<div class="mini-grid mines-grid">'+[...Array(25).keys()].map(i=>
+        '<button type="button" class="mini-card'+(open.has(i)?' done':'')+'" data-mine="'+i+'">'+
+        (over&&mines.has(i)?'×':open.has(i)?numW(near(i)):'؟')+'</button>').join('')+'</div>'+
+      (over?againHTML:''));wireAgain();
+      main.querySelectorAll('[data-mine]').forEach(b=>b.onclick=()=>{const i=+b.dataset.mine;
+        if(over||open.has(i))return;
+        if(mines.has(i))over='دست على لغم! وصلت لـ'+numW(open.size)+' خانة';
+        else{open.add(i);if(open.size===20)over='كسبت يا بطل! فتحت كل الخانات الآمنة';}
+        draw();});};
+    return draw();
+  }
+  if (kind === 'game2048') {
+    let board=Array(16).fill(0),score=0,over='';
+    const add=()=>{const e=board.map((v,i)=>v?null:i).filter(v=>v!==null);
+      if(e.length)board[e[Math.floor(Math.random()*e.length)]]=Math.random()<.9?2:4;};
+    add();add();
+    const slide=row=>{const a=row.filter(Boolean);let gained=0;
+      for(let i=0;i<a.length-1;i++)if(a[i]===a[i+1]){a[i]*=2;gained+=a[i];a.splice(i+1,1);}
+      while(a.length<4)a.push(0);return{row:a,gained};};
+    const move=dir=>{if(over)return;const old=board.slice();let gained=0;
+      for(let k=0;k<4;k++){let idx=[];
+        if(dir==='left')idx=[k*4,k*4+1,k*4+2,k*4+3];
+        if(dir==='right')idx=[k*4+3,k*4+2,k*4+1,k*4];
+        if(dir==='up')idx=[k,k+4,k+8,k+12];
+        if(dir==='down')idx=[k+12,k+8,k+4,k];
+        const r=slide(idx.map(i=>board[i]));gained+=r.gained;
+        idx.forEach((pos,i)=>board[pos]=r.row[i]);}
+      if(board.join()!==old.join()){score+=gained;add();
+        if(board.includes(2048))over='وصلت 2048 يا بطل!';
+        else if(!board.includes(0))over='خلصت الحركات — نتيجتك '+numW(score);}
+      draw();};
+    const draw=()=>{miniShell('2048',over||('نتيجتك '+numW(score)+' — ادمج الأرقام المتشابهة'),
+      '<div class="mini-grid g2048-grid">'+board.map(v=>
+        '<div class="mini-card g2048-cell v'+v+'">'+(v?numW(v):'')+'</div>').join('')+'</div>'+
+      '<div class="game-pad"><span></span><button data-dir="up">↑</button><span></span>'+
+      '<button data-dir="left">→</button><button data-dir="down">↓</button><button data-dir="right">←</button></div>'+
+      (over?againHTML:''));wireAgain();
+      main.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>move(b.dataset.dir));};
+    return draw();
+  }
+  if (kind === 'snake') {
+    let snake=[44,45,46],dir=1,nextDir=1,food=55,score=0,over='',timer=null;
+    const place=()=>{do{food=Math.floor(Math.random()*100);}while(snake.includes(food));};
+    const draw=()=>{miniShell('الثعبان',over||('نتيجتك '+numW(score)+' — كل النقطة الحمرا'),
+      '<div class="snake-board">'+[...Array(100).keys()].map(i=>
+        '<i class="'+(snake[0]===i?'head':snake.includes(i)?'body':food===i?'food':'')+'"></i>').join('')+'</div>'+
+      '<div class="game-pad"><span></span><button data-sdir="-10">↑</button><span></span>'+
+      '<button data-sdir="1">→</button><button data-sdir="10">↓</button><button data-sdir="-1">←</button></div>'+
+      (over?againHTML:''));wireAgain();
+      main.querySelectorAll('[data-sdir]').forEach(b=>b.onclick=()=>{const d=+b.dataset.sdir;
+        if(d!==-dir)nextDir=d;});};
+    timer=setInterval(()=>{if(current!=='games'||over){clearInterval(timer);return;}
+      dir=nextDir;const head=snake[0],row=Math.floor(head/10),col=head%10;
+      let nh=head+dir;
+      if((dir===1&&col===9)||(dir===-1&&col===0)||nh<0||nh>99||snake.includes(nh)){
+        over='خبطت! نتيجتك '+numW(score);clearInterval(timer);draw();return;}
+      snake.unshift(nh);
+      if(nh===food){score+=10;place();}else snake.pop();
+      draw();},240);
+    draw();return;
+  }
+  if (kind === 'simon') {
+    const colors=[['أحمر','#ef4444'],['أزرق','#3b82f6'],['أخضر','#22c55e'],['أصفر','#eab308']];
+    let seq=[],input=[],level=0,playing=false,over='',active=-1;
+    const draw=()=>{miniShell('سايمون',over||(playing?'ركّز في التسلسل…':'كرر التسلسل — المستوى '+numW(level)),
+      '<div class="simon-grid">'+colors.map((c,i)=>
+        '<button type="button" class="simon-btn'+(active===i?' on':'')+'" data-simon="'+i+
+        '" style="--simon:'+c[1]+'">'+c[0]+'</button>').join('')+'</div>'+
+      (over?againHTML:'<button type="button" class="exact-btn grad" id="simonStart">'+
+        (level?'المستوى اللي بعده':'ابدأ')+'</button>'));wireAgain();
+      const st=$('#simonStart');if(st)st.onclick=next;
+      main.querySelectorAll('[data-simon]').forEach(b=>b.onclick=()=>press(+b.dataset.simon));};
+    const next=()=>{level++;seq.push(Math.floor(Math.random()*4));input=[];playing=true;draw();
+      seq.forEach((v,i)=>{setTimeout(()=>{active=v;draw();
+        setTimeout(()=>{active=-1;draw();if(i===seq.length-1)playing=false;},360);},550*(i+1));});};
+    const press=i=>{if(playing||over||!seq.length)return;input.push(i);
+      if(seq[input.length-1]!==i){over='غلط! وصلت للمستوى '+numW(level);draw();return;}
+      if(input.length===seq.length){seq=[];draw();}};
+    draw();return;
+  }
+  if (kind === 'hangman') {
+    const words=['مدرسة','فيزياء','كيمياء','هندسة','تاريخ','جغرافيا','أحياء','رياضيات','نجاح','تفوق'];
+    const word=words[Math.floor(Math.random()*words.length)];
+    const letters='ابتثجحخدذرزسشصضطظعغفقكلمنهوية'.split('');
+    let guessed=new Set(),wrong=0,over='';
+    const draw=()=>{const shown=word.split('').map(ch=>guessed.has(ch)?ch:'_').join(' ');
+      miniShell('خمّن الكلمة',over||('غلطاتك '+numW(wrong)+' من 6'),
+      '<div class="exact-glass trivia-q hangman-word"><b>'+esc(shown)+'</b></div>'+
+      '<div class="letter-grid">'+letters.map(ch=>
+        '<button type="button" class="mini-card" data-letter="'+ch+'"'+
+        (guessed.has(ch)||over?' disabled':'')+'>'+ch+'</button>').join('')+'</div>'+
+      (over?againHTML:''));wireAgain();
+      main.querySelectorAll('[data-letter]').forEach(b=>b.onclick=()=>{const ch=b.dataset.letter;
+        guessed.add(ch);if(!word.includes(ch))wrong++;
+        if(word.split('').every(x=>guessed.has(x)))over='كسبت! الكلمة '+word;
+        else if(wrong>=6)over='خلصت المحاولات — الكلمة كانت '+word;
+        draw();});};
+    return draw();
+  }
+  if (kind === 'stroop') {
+    const colors=[['أحمر','#ef4444'],['أزرق','#3b82f6'],['أخضر','#22c55e'],['أصفر','#eab308'],['بنفسجي','#a855f7']];
+    let round=0,score=0,word,ink,over='';
+    const next=()=>{word=Math.floor(Math.random()*colors.length);
+      do{ink=Math.floor(Math.random()*colors.length);}while(ink===word);};
+    next();
+    const draw=()=>{miniShell('لون ولا كلمة',over||('اختار لون الحبر — جولة '+numW(round+1)+' من 10 • نتيجتك '+numW(score)),
+      '<div class="exact-glass trivia-q"><b class="stroop-word" style="color:'+colors[ink][1]+'">'+colors[word][0]+'</b></div>'+
+      '<div class="trivia-opts">'+colors.map((c,i)=>
+        '<button type="button" class="trivia-opt" data-stroop="'+i+'"'+(over?' disabled':'')+'>'+c[0]+'</button>').join('')+'</div>'+
+      (over?againHTML:''));wireAgain();
+      main.querySelectorAll('[data-stroop]').forEach(b=>b.onclick=()=>{
+        if(+b.dataset.stroop===ink)score++;round++;
+        if(round>=10)over='خلصت — نتيجتك '+numW(score)+' من 10';else next();
+        draw();});};
+    return draw();
+  }
+  if (kind === 'typing') {
+    const phrases=['المذاكرة اليومية تصنع التفوق','النجاح يحتاج صبرا وتنظيما','راجع أخطاءك وتعلم منها دائما','التركيز مفتاح الحل الصحيح'];
+    const phrase=phrases[Math.floor(Math.random()*phrases.length)];
+    let left=30,over='',timer=null,result='';
+    const draw=()=>{miniShell('سباق الكتابة',over||('اكتب الجملة زي ما هي — باقي '+numW(left)+' ثانية'),
+      '<div class="exact-glass trivia-q"><b>'+esc(phrase)+'</b></div>'+
+      '<div class="exact-glass game-join"><input class="in" id="typingIn" placeholder="اكتب هنا" '+(over?'disabled':'')+'>'+
+      '<button type="button" class="exact-btn grad" id="typingBtn"'+(over?' disabled':'')+'>خلصت</button></div>'+
+      (result?'<p class="game-status">'+esc(result)+'</p>':'')+(over?againHTML:''));wireAgain();
+      const inp=$('#typingIn');if(inp&&!over)inp.focus();
+      const finish=()=>{if(over)return;clearInterval(timer);
+        const typed=(inp.value||'').trim();
+        const ok=typed===phrase;
+        over=ok?'كتبتها صح يا بطل!':'مش مطابقة للجملة';
+        result='الوقت المستخدم: '+numW(30-left)+' ثانية';draw();};
+      const btn=$('#typingBtn');if(btn)btn.onclick=finish;
+      if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter')finish();});};
+    timer=setInterval(()=>{if(current!=='games'||over){clearInterval(timer);return;}
+      left--;if(left<=0){over='خلص الوقت';clearInterval(timer);}draw();},1000);
+    draw();return;
+  }
+  if (kind === 'whack') {
+    let target=Math.floor(Math.random()*9),score=0,left=30,over='',timer=null;
+    const draw=()=>{miniShell('صيد الهدف',over||('دوس على الهدف — نتيجتك '+numW(score)+' • باقي '+numW(left)+' ثانية'),
+      '<div class="mini-grid whack-grid">'+[...Array(9).keys()].map(i=>
+        '<button type="button" class="mini-card'+(i===target&&!over?' open':'')+'" data-whack="'+i+'">'+
+        (i===target&&!over?'◎':'')+'</button>').join('')+'</div>'+(over?againHTML:''));wireAgain();
+      main.querySelectorAll('[data-whack]').forEach(b=>b.onclick=()=>{
+        if(over||+b.dataset.whack!==target)return;score++;
+        let n;do{n=Math.floor(Math.random()*9);}while(n===target);target=n;draw();});};
+    timer=setInterval(()=>{if(current!=='games'||over){clearInterval(timer);return;}
+      left--;target=Math.floor(Math.random()*9);
+      if(left<=0){over='خلص الوقت — نتيجتك '+numW(score);clearInterval(timer);}
+      draw();},1000);
+    draw();return;
+  }
+  if (kind === 'dice') {
+    let me=0,cpu=0,msg='أول واحد يوصل 5 نقط يكسب',over='';
+    const draw=()=>{miniShell('نرد الحظ',over||msg,
+      '<div class="dice-row"><div class="exact-glass"><small>أنت</small><b>'+numW(me)+'</b></div>'+
+      '<div class="exact-glass"><small>الكمبيوتر</small><b>'+numW(cpu)+'</b></div></div>'+
+      (over?againHTML:'<button type="button" class="exact-btn grad" id="diceBtn">ارمي النرد</button>'));wireAgain();
+      const btn=$('#diceBtn');if(btn)btn.onclick=()=>{
+        const a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6);
+        if(a>b){me++;msg='رميت '+numW(a)+' والكمبيوتر '+numW(b)+' — نقطة ليك';}
+        else if(b>a){cpu++;msg='رميت '+numW(a)+' والكمبيوتر '+numW(b)+' — نقطة للكمبيوتر';}
+        else msg='تعادل '+numW(a)+' و'+numW(b);
+        if(me>=5)over='كسبت يا بطل!';
+        else if(cpu>=5)over='الكمبيوتر كسب — الجاية بتاعتك';
+        draw();};};
+    return draw();
+  }
+  if (kind === 'higherlower') {
+    let card=2+Math.floor(Math.random()*11),streak=0,over='',msg='الرقم الجاي أعلى ولا أقل؟';
+    const draw=()=>{miniShell('أعلى ولا أقل',over||(msg+' • سلسلتك '+numW(streak)),
+      '<div class="exact-glass trivia-q"><b class="big-card">'+numW(card)+'</b></div>'+
+      (over?againHTML:'<div class="row"><button type="button" class="exact-btn grad" data-hl="higher">أعلى</button>'+
+      '<button type="button" class="exact-btn glass" data-hl="lower">أقل</button></div>'));wireAgain();
+      main.querySelectorAll('[data-hl]').forEach(b=>b.onclick=()=>{
+        let next;do{next=1+Math.floor(Math.random()*13);}while(next===card);
+        const ok=(b.dataset.hl==='higher')===(next>card);
+        msg='طلع '+numW(next);
+        if(ok){streak++;card=next;if(streak>=10)over='10 صح ورا بعض يا بطل!';}
+        else over='غلط — طلع '+numW(next)+' وسلسلتك '+numW(streak);
+        draw();});};
+    return draw();
+  }
+  if (kind === 'sliding') {
+    let board=[1,2,3,4,5,6,7,8,0],moves=0,over='';
+    const swap=(a,b)=>{[board[a],board[b]]=[board[b],board[a]];};
+    for(let n=0;n<80;n++){const z=board.indexOf(0),opts=[];
+      if(z%3>0)opts.push(z-1);if(z%3<2)opts.push(z+1);
+      if(z>2)opts.push(z-3);if(z<6)opts.push(z+3);
+      swap(z,opts[Math.floor(Math.random()*opts.length)]);}
+    const draw=()=>{miniShell('البازل المنزلق',over||('رتّب 1 لـ8 — حركاتك '+numW(moves)),
+      '<div class="mini-grid sliding-grid">'+board.map((v,i)=>
+        '<button type="button" class="mini-card'+(v?' open':'')+'" data-slide="'+i+'">'+
+        (v?numW(v):'')+'</button>').join('')+'</div>'+(over?againHTML:''));wireAgain();
+      main.querySelectorAll('[data-slide]').forEach(b=>b.onclick=()=>{const i=+b.dataset.slide,z=board.indexOf(0);
+        if(over||![z-1,z+1,z-3,z+3].includes(i))return;
+        if(Math.abs(i-z)===1&&Math.floor(i/3)!==Math.floor(z/3))return;
+        swap(i,z);moves++;
+        if(board.join()=== '1,2,3,4,5,6,7,8,0')over='حلتها في '+numW(moves)+' حركة يا بطل!';
+        draw();});};
+    return draw();
+  }
+  if (kind === 'numbermemory') {
+    let level=3,seq='',phase='show',over='',msg='';
+    const make=()=>{seq=Array.from({length:level},()=>Math.floor(Math.random()*10)).join('');phase='show';};
+    make();
+    const draw=()=>{miniShell('ذاكرة الأرقام',over||msg||(phase==='show'?'احفظ الرقم ده':'اكتب الرقم اللي شفته'),
+      phase==='show'
+        ? '<div class="exact-glass trivia-q"><b class="big-card" dir="ltr">'+seq+'</b></div>'+
+          '<button type="button" class="exact-btn grad" id="numHide">حفظته</button>'
+        : '<div class="exact-glass game-join"><input class="in" id="numIn" inputmode="numeric" dir="ltr" placeholder="اكتب الرقم" '+(over?'disabled':'')+'>'+
+          '<button type="button" class="exact-btn grad" id="numBtn"'+(over?' disabled':'')+'>تأكيد</button></div>'+
+          (over?againHTML:''));
+      wireAgain();
+      const hide=$('#numHide');if(hide)hide.onclick=()=>{phase='input';msg='';draw();
+        const inp=$('#numIn');if(inp)inp.focus();};
+      const btn=$('#numBtn');if(btn)btn.onclick=()=>{
+        const v=($('#numIn').value||'').trim();
+        if(v===seq){level++;msg='صح! المستوى اللي بعده '+numW(level)+' أرقام';make();}
+        else over='غلط — الرقم كان '+seq+' ووصلت لـ'+numW(level-1)+' أرقام';
+        draw();};};
+    return draw();
+  }
+  if (kind === 'truefalse') {
+    const facts=[['الشمس نجم',true],['القمر أكبر من الأرض',false],
+      ['الماء يغلي عند 100 درجة مئوية عند سطح البحر',true],
+      ['العنكبوت له 6 أرجل',false],['مصر تقع في أفريقيا وآسيا',true],
+      ['الصوت أسرع من الضوء',false],['قلب الإنسان يضخ الدم',true],
+      ['الخفاش طائر',false],['الأكسجين ضروري للتنفس',true],
+      ['الحديد معدن سائل في درجة حرارة الغرفة',false],
+      ['النيل يمر بمصر',true],['المثلث له 4 أضلاع',false]];
+    let qs=shuffleArr(facts).slice(0,10),i=0,score=0,over='';
+    const draw=()=>{miniShell('صح ولا غلط',over||('سؤال '+numW(i+1)+' من 10 • نتيجتك '+numW(score)),
+      i<qs.length?'<div class="exact-glass trivia-q"><b>'+esc(qs[i][0])+'</b></div>'+
+      '<div class="row"><button type="button" class="exact-btn grad" data-tf="1">صح</button>'+
+      '<button type="button" class="exact-btn glass" data-tf="0">غلط</button></div>':againHTML);
+      wireAgain();
+      main.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{
+        if((b.dataset.tf==='1')===qs[i][1])score++;i++;
+        if(i>=qs.length)over='خلصت — نتيجتك '+numW(score)+' من 10';
+        draw();});};
+    return draw();
   }
 }
 

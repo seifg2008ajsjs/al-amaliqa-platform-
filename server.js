@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215cj-no-repeat-questions';
+const VERSION = 'qbank-altare-20261215cl-games-hourly-many';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -2523,6 +2523,49 @@ function tickGame(g, now) {
    30-minute unlock per Cairo day. Enforced server-side on create/join;
    a match already playing may finish after the window ends. */
 const GAMES_UNLOCK_MS = 30 * 60 * 1000;
+const GAME_DAILY_LIMIT_SEC = 60 * 60;
+const GAME_IDS = ['xo','chess','general','religion','flags','memory','connect4',
+  'math','words','guess','rps','reaction','sequence','mines','game2048','snake',
+  'simon','hangman','stroop','typing','whack','dice','higherlower','sliding',
+  'numbermemory','truefalse'];
+function gameUsageDay(u, day) {
+  if (!u.gameUsageDays || typeof u.gameUsageDays !== 'object' || Array.isArray(u.gameUsageDays))
+    u.gameUsageDays = {};
+  if (!u.gameUsageDays[day] || typeof u.gameUsageDays[day] !== 'object')
+    u.gameUsageDays[day] = {};
+  const days = Object.keys(u.gameUsageDays).sort();
+  while (days.length > 14) delete u.gameUsageDays[days.shift()];
+  return u.gameUsageDays[day];
+}
+function gameUsedSec(u, game, day) {
+  const rec = gameUsageDay(u, day || cairoDay());
+  return Math.max(0, Math.min(GAME_DAILY_LIMIT_SEC, Math.floor(+rec[game] || 0)));
+}
+function gameUsageView(u, ownerBypass) {
+  const day = cairoDay(), games = {};
+  for (const game of GAME_IDS) {
+    const usedSec = gameUsedSec(u, game, day);
+    games[game] = { usedSec,
+      remainingSec: ownerBypass ? null : Math.max(0, GAME_DAILY_LIMIT_SEC - usedSec),
+      exhausted: !ownerBypass && usedSec >= GAME_DAILY_LIMIT_SEC };
+  }
+  return { day, limitSec: GAME_DAILY_LIMIT_SEC, games };
+}
+function settleGameUsage(u, now) {
+  const active = u.activeGameUsage;
+  if (!active || !GAME_IDS.includes(active.game)) return null;
+  const elapsed = Math.max(0, Math.min(20000, now - (+active.lastAt || now)));
+  const day = active.day || cairoDay();
+  const rec = gameUsageDay(u, day);
+  rec[active.game] = Math.min(GAME_DAILY_LIMIT_SEC,
+    Math.floor(+rec[active.game] || 0) + Math.floor(elapsed / 1000));
+  active.lastAt = now;
+  return active;
+}
+function gameDailyLimitReply(res, u, game) {
+  return json(res, 403, { error: 'خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة',
+    code: 'GAME_DAILY_LIMIT', game, gamesAccess: gamesAccessOf(u) });
+}
 function gamesAccessOf(u, now) {
   now = now || Date.now();
   const today = cairoDay();
@@ -2533,8 +2576,6 @@ function gamesAccessOf(u, now) {
       progress: Math.min(prog.quiz || 0, 1), target: 1 },
     { id:'correct', name:'جاوب 10 صح النهارده', desc:'إجابات صحيحة في اختباراتك',
       progress: Math.min(correct, 10), target: 10 },
-    { id:'focus', name:'جلسة بومودورو', desc:'خلّص جلسة تركيز واحدة',
-      progress: Math.min(prog.focus || 0, 1), target: 1 },
   ].map(m => ({ ...m, complete: m.progress >= m.target }));
   const allDone = missions.every(m => m.complete);
   const rec = (u.gamesUnlock && typeof u.gamesUnlock === 'object') ? u.gamesUnlock : {};
@@ -2544,6 +2585,7 @@ function gamesAccessOf(u, now) {
     String(u.id) === String(process.env.ADMIN_TELEGRAM_ID);
   const unlocked = ownerBypass || unlockedUntil > now;
   return { locked: !unlocked, unlocked, ownerBypass, missions, allDone,
+    usage: gameUsageView(u, ownerBypass),
     canClaim: allDone && !claimedToday && !ownerBypass,
     claimedToday, unlockMinutes: 30,
     unlockedUntil: unlocked && !ownerBypass ? unlockedUntil : null,
@@ -6692,6 +6734,42 @@ async function api(req, res, url) {
         action: 'games:unlock', meta: { detail: '30m' } });
       return json(res, 200, { ok: true, access: gamesAccessOf(meUser) });
     }
+    if (req.method === 'POST' && parts[2] === 'usage') {
+      if (rl('usage', 40)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const action = String(body.action || '');
+      const access0 = gamesAccessOf(meUser, now);
+      if (action === 'start') {
+        const game = String(body.game || '');
+        if (!GAME_IDS.includes(game)) return json(res, 400, { error: 'لعبة غير معروفة' });
+        if (!access0.unlocked) return gamesLockedReply(res, meUser);
+        if (!access0.ownerBypass && gameUsedSec(meUser, game) >= GAME_DAILY_LIMIT_SEC)
+          return gameDailyLimitReply(res, meUser, game);
+        settleGameUsage(meUser, now);
+        meUser.activeGameUsage = { id: crypto.randomBytes(12).toString('base64url'),
+          game, day: cairoDay(), startedAt: now, lastAt: now };
+        saveRuntime();
+        return json(res, 200, { ok: true, sessionId: meUser.activeGameUsage.id,
+          usage: gamesAccessOf(meUser, now).usage });
+      }
+      const active = meUser.activeGameUsage;
+      if (!active || String(body.sessionId || '') !== active.id)
+        return json(res, 409, { error: 'جلسة اللعب انتهت', code: 'GAME_USAGE_SESSION',
+          usage: access0.usage });
+      settleGameUsage(meUser, now);
+      const exhausted = !access0.ownerBypass &&
+        gameUsedSec(meUser, active.game, active.day) >= GAME_DAILY_LIMIT_SEC;
+      if (action === 'stop' || exhausted) meUser.activeGameUsage = null;
+      else if (action !== 'heartbeat')
+        return json(res, 400, { error: 'طلب غير صالح' });
+      saveRuntime();
+      const usage = gamesAccessOf(meUser, now).usage;
+      if (exhausted) return json(res, 403, {
+        error: 'خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة',
+        code: 'GAME_DAILY_LIMIT', game: active.game, usage,
+        gamesAccess: gamesAccessOf(meUser, now) });
+      return json(res, 200, { ok: true, usage });
+    }
     if (req.method === 'POST' && (parts[2] === 'create' || parts[2] === 'rematch')) {
       if (!gamesAccessOf(meUser, now).unlocked) return gamesLockedReply(res, meUser);
       if (rl('create', 10)) return;
@@ -6713,6 +6791,9 @@ async function api(req, res, url) {
         timeControl = normalizeTimeControl(game, body);
       }
       if (!GAME_NAMES[game]) return json(res, 400, { error: 'لعبة غير معروفة' });
+      if (!gamesAccessOf(meUser, now).ownerBypass &&
+          gameUsedSec(meUser, game) >= GAME_DAILY_LIMIT_SEC)
+        return gameDailyLimitReply(res, meUser, game);
       let targetUser = null;
       if (targetPubId) {
         targetUser = userByPub(targetPubId);
@@ -6769,6 +6850,9 @@ async function api(req, res, url) {
       await readBody(req).catch(() => null);
       if (meP) return json(res, 200, { room: gameView(g, meUser.id) });
       if (!gamesAccessOf(meUser).unlocked) return gamesLockedReply(res, meUser);
+      if (!gamesAccessOf(meUser).ownerBypass &&
+          gameUsedSec(meUser, g.game) >= GAME_DAILY_LIMIT_SEC)
+        return gameDailyLimitReply(res, meUser, g.game);
       if (g.status !== 'open') return json(res, 409, { error: 'المباراة بدأت خلاص' });
       if (g.targetPubId && !isTarget) return json(res, 403, { error: 'الدعوة دي لطالب تاني' });
       if (g.players.length >= 2) return json(res, 409, { error: 'المباراة اكتملت' });
@@ -6798,6 +6882,12 @@ async function api(req, res, url) {
       if (rl('move', 120)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       if (g.status !== 'playing') return json(res, 409, { error: 'المباراة مش شغالة' });
+      settleGameUsage(meUser, Date.now());
+      if (!gamesAccessOf(meUser).ownerBypass &&
+          gameUsedSec(meUser, g.game) >= GAME_DAILY_LIMIT_SEC) {
+        meUser.activeGameUsage = null; saveRuntime();
+        return gameDailyLimitReply(res, meUser, g.game);
+      }
       if (g.turn !== meP.side) return json(res, 409, { error: 'مش دورك دلوقتي' });
       g.drawOfferBy = null;
       if (g.game === 'xo') {
