@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-teacher-custom-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bn-teacher-custom';
+const ASSET_V = '20261215-challenge-free-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bo-challenge-free';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);

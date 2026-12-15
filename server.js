@@ -27,7 +27,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bn-teacher-custom';
+const VERSION = 'qbank-altare-20261215bo-challenge-free';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -6286,23 +6286,7 @@ async function api(req, res, url) {
       return json(res, 200, { history: mine,
         stats: meUser.challengeStats || { wins: 0, losses: 0, draws: 0 } });
     }
-    if (req.method === 'POST' && parts[2] === 'unlock') {
-      if (rl('unlock', 10)) return;
-      await readBody(req).catch(() => null);
-      const access = gamesAccessOf(meUser, now);
-      if (!access.canClaim)
-        return json(res, 409, { error: access.claimedToday
-          ? 'فتحت الألعاب النهارده خلاص — ارجع بكرة بعد مهام جديدة'
-          : 'لسه مخلصتش مهام النهارده', gamesAccess: access });
-      meUser.gamesUnlock = { day: cairoDay(), claimedAt: now,
-        until: now + GAMES_UNLOCK_MS };
-      saveRuntime();
-      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
-        action: 'games:unlock', meta: { detail: '30m' } });
-      return json(res, 200, { ok: true, access: gamesAccessOf(meUser) });
-    }
     if (req.method === 'POST' && (parts[2] === 'create' || parts[2] === 'rematch')) {
-      if (!gamesAccessOf(meUser, now).unlocked) return gamesLockedReply(res, meUser);
       if (rl('create', 6)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const { conflict: existing } = clearMyBlockingRooms(meUser, now, null,
