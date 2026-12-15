@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-modeagent-only-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bp-modeagent-only';
+const ASSET_V = '20261215-ai-style-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bq-ai-style-safe-render';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -11323,8 +11323,53 @@ VIEWS.leaderboard = viewLeaderboardExact;
 
 
 /* ================= smart teacher (ModeAgent, image + specialist chat) ================= */
-function teacherReplyHTML(text) {
-  return esc(text).replace(/\n/g, '<br>');
+/* Student text is always shown literally (escaped, line breaks only).
+   Teacher replies use the server's structured plain text: everything is
+   escaped first, then only **bold**, ━━━ separator lines, whole-line
+   **headings** and > blockquote lines (final answer / trick) become
+   markup — strong/blockquote/br with fixed classes, nothing else, so
+   no raw Markdown or HTML can ever reach the page. */
+function teacherInlineHTML(line) {
+  return esc(line)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*\*/g, '');
+}
+function teacherReplyHTML(text, isModel) {
+  let t = String(text ?? '').replace(/\r\n?/g, '\n');
+  if (!isModel) return esc(t).replace(/\n/g, '<br>');
+  /* legacy/tampered stored replies: neutralise any HTML first */
+  t = t.replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\s*(b|strong)(?=[\s>])[^>]*>/gi, '**')
+    .replace(/<\s*\/\s*(b|strong)\s*>/gi, '**')
+    .replace(/<\s*blockquote(?=[\s>])[^>]*>/gi, '\n> ')
+    .replace(/<\s*\/\s*blockquote\s*>/gi, '\n')
+    .replace(/<\/?[a-zA-Z][^>]*>/g, '');
+  const parts = [];
+  let para = [], quote = [];
+  const flushPara = () => { if (para.length) { parts.push(para.join('<br>')); para = []; } };
+  const flushQuote = () => {
+    if (quote.length) { parts.push('<blockquote>' + quote.join('<br>') + '</blockquote>'); quote = []; }
+  };
+  for (const raw of t.split('\n')) {
+    const line = raw.trim();
+    if (!line) { flushPara(); flushQuote(); continue; }
+    if (/^[━─—_=\-*]{3,}$/.test(line)) {
+      flushPara(); flushQuote();
+      parts.push('<strong class="teacher-sep" aria-hidden="true">━━━</strong>');
+      continue;
+    }
+    if (/^>+\s?/.test(line)) { flushPara(); quote.push(teacherInlineHTML(line.replace(/^>+\s?/, ''))); continue; }
+    flushQuote();
+    const head = line.match(/^\*\*([^*]+)\*\*:?$/);
+    if (head) {
+      flushPara();
+      parts.push('<strong class="teacher-h">' + esc(head[1].trim()) + '</strong>');
+      continue;
+    }
+    para.push(teacherInlineHTML(line));
+  }
+  flushPara(); flushQuote();
+  return parts.join('');
 }
 async function viewTeacher() {
   document.body.classList.add('exact45');
@@ -11350,8 +11395,8 @@ async function viewTeacher() {
         '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
       '<section class="teacher-chat exact-glass" id="teacherChat" aria-live="polite">' +
         (messages.length ? messages.map(m => m.role === 'user'
-          ? '<div class="teacher-row user"><div class="teacher-bubble user">' + (m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') + teacherReplyHTML(m.text) + '</div></div>'
-          : '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model">' + teacherReplyHTML(m.text) + '</div></div>').join('')
+          ? '<div class="teacher-row user"><div class="teacher-bubble user">' + (m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') + teacherReplyHTML(m.text, false) + '</div></div>'
+          : '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model">' + teacherReplyHTML(m.text, true) + '</div></div>').join('')
           : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>ابدأ بسؤالك</b><small>اختار المادة من فوق، واكتب سؤالك أو صوّر السؤال وابعه.</small></div>') +
         (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span></div></div>' : '') +
       '</section>' +

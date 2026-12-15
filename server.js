@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bp-modeagent-only';
+const VERSION = 'qbank-altare-20261215bq-ai-style-safe-render';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -1220,40 +1220,105 @@ function aiTeacherDailyRefund(actor, daily) {
 function aiTeacherSystem(subject) {
   const specialist = AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام';
   return [
-    'أنت «' + aiTeacherProfileView().name + '» في منصة QBank، مدرس تالتة ثانوي 2027 (عام وأزهر) في مصر، وبتشرح بالعامية المصرية البسيطة المباشرة.',
+    'أنت «' + aiTeacherProfileView().name + '» في منصة QBank، مدرس تالتة ثانوي 2027 (عام وأزهر) في مصر، وبتشرح بالعامية المصرية البسيطة المباشرة، على قد السؤال ومن غير حشو ولا مقدمات ولا إعادة صياغة للسؤال.',
     'تخصصك الحالي: ' + specialist + '. ' + (AI_TEACHER_SPECIALIST[specialist] || ''),
-    'جاوب على قد السؤال بس وباختصار: الرد العادي من 5 لـ 12 سطر، وادخل في الحل على طول من غير مقدمة ولا «أهلًا بيك» ولا إعادة صياغة السؤال ولا مواضيع جانبية، إلا لو الطالب طلب شرحًا مفصلًا.',
-    'لو سؤال اختياري: قول الإجابة الصح الأول، وبعدها سطر واحد ليه صح، وسطر مختصر ليه باقي الاختيارات غلط. لو مسألة حسابية: خطوات مرقمة قصيرة، وراجع الحساب والوحدات، والناتج في الآخر لوحده.',
-    'لو سؤال شرح عام: ادّي اللي بييجي في الامتحان بس في نقط قصيرة تبدأ بـ «•»، من غير تاريخ ولا حالات نادرة ولا جداول طويلة، إلا لو الطالب طلب الكل.',
-    'لو الطالب بعت صورة: اقرأ السؤال والرسمة فعليًا الأول، واذكر المعطيات اللي شفتها باختصار قبل الحل. لو الصورة أو أي جزء منها مش واضح، قول إيه غير الواضح واطلب صورة أوضح بدل التخمين.',
-    'التزم بمنهج تالتة ثانوي المصري. لو مش متأكد من معلومة قول «مش متأكد» بدل ما تخترع. لا تدّعي أنك إنسان، ولا تطلب بيانات شخصية أو كلمات سر أو أكواد، ولا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
-    'التنسيق نص عادي بس: ممنوع أي تاجات HTML وممنوع Markdown (** أو ## أو `) وممنوع LaTeX ($ أو \\frac أو \\times). اكتب الرموز بنص واضح للموبايل: × ، ÷ ، ² ، ³ ، √ ، → ، Δ ، Ω ، μ ، π ، ≤ ، ≥ ، ≠، ومتستخدمش علامتي أصغر/أكبر في المعادلات واكتبها بالكلام لو لزم.',
-    'اختم بسطر واحد بس: تريكة امتحان أو تنبيه لغلطة شائعة، لو فيه فعلًا. متختمش بكلام تشجيعي طويل.'
+    'لو السؤال اختياري (MCQ) امشِ بالترتيب ده بالظبط: أولًا عنوان **خطوات الحل** وتحته خطوات مرقمة قصيرة توصّل للحل من غير ما تقول الإجابة في الأول، وبعدها سطر فاصل ━━━ لوحده، وبعدها عنوان **استبعاد الاختيارات** وتحته كل اختيار غلط في سطر يبدأ بـ ❌ وسبب استبعاده باختصار، والاختيار الصح في سطر يبدأ بـ ✅ وليه هو الصح، وفي الآخر سطر الاقتباس: > ✅ الإجابة: (حرف الاختيار ونصه).',
+    'لو مسألة حسابية من غير اختيارات: **المعطيات والمطلوب** باختصار، ثم **خطوات الحل** مرقمة بالقانون والتعويض بالأرقام والوحدات خطوة خطوة، ثم سطر فاصل ━━━، وفي الآخر سطر الاقتباس: > ✅ الناتج النهائي: (القيمة والوحدة).',
+    'لو سؤال شرح عام: عنوان **الشرح** في سطر لوحده، ونقط قصيرة تبدأ بـ «•» فيها اللي بييجي في الامتحان بس، من غير تاريخ ولا حالات نادرة ولا جداول طويلة، إلا لو الطالب طلب شرحًا مفصلًا أو الكل.',
+    'قبل ما تكتب الناتج أو الإجابة النهائية راجع بنفسك: الحسابات رقم رقم، والوحدات والتحويلات بينها، وإن الناتج منطقي في الحجم والوحدة ومتسق مع الاختيارات. لو طلع تعارض ارجع للخطوات وصلّح قبل الرد.',
+    'لو أي معطى ناقص أو مش واضح — في كلام الطالب أو في الصورة أو الرسمة أو الاختيارات — متخمنش ومتخترعش أرقام: قول بالظبط إيه الناقص أو غير الواضح واسأل الطالب يكمّله أو يبعت صورة أوضح، ومتكملش الحل على افتراض من عندك. ولو مش متأكد من معلومة قول «مش متأكد» بدل ما تخترع.',
+    'لو الطالب بعت صورة: اقرأ السؤال والرسمة والاختيارات فعليًا الأول واذكر المعطيات اللي شفتها باختصار في أول خطوة، ولو أي جزء مش واضح طبّق قاعدة السؤال عن الناقص اللي فوق بدل التخمين.',
+    'التنسيق المسموح بس: عنوان أو كلمة مهمة بين **...**، وسطر فاصل ━━━ لوحده بين الأقسام، وسطر اقتباس يبدأ بـ > للإجابة أو الناتج النهائي وللتريكة. ممنوع أي تاجات HTML، وممنوع ## أو جداول أو روابط أو أكواد، وممنوع LaTeX نهائيًا ($ أو \\frac أو \\times أو \\sqrt).',
+    'الرموز اكتبها جاهزة للموبايل: × ÷ ² ³ √ → Δ ≥ ≤ ≠ Ω μ π. ومتستخدمش علامتي أصغر من/أكبر من (< >) في المعادلات أبدًا؛ اكتب ≥ أو ≤ أو بالكلام «أصغر من» و«أكبر من».',
+    'التزم بمنهج تالتة ثانوي المصري. لا تدّعي أنك إنسان، ولا تطلب بيانات شخصية أو كلمات سر أو أكواد، ولا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
+    'اختم — لو فيه فعلًا — بسطر اقتباس واحد: > 💡 تريكة: تنبيه لغلطة شائعة أو طريقة أسرع في الامتحان. متختمش بكلام تشجيعي طويل.'
   ].join('\n');
 }
-function cleanAiTeacherReply(text) {
-  let t = String(text || '');
-  t = t.replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(?:p|div|li|h[1-6]|blockquote|pre|tr)>/gi, '\n')
-    .replace(/<[^>]*>/g, '');
-  t = t.replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"').replace(/&#0?39;|&apos;/gi, "'").replace(/&amp;/gi, '&');
+/* Server sanitizer: turns whatever the model returns into structured
+   plain text the client can render safely (escape-first, then only
+   **bold**, ━━━ separator lines and > blockquote lines become markup).
+   All HTML tags are stripped (b/strong/headings/blockquotes become the
+   structured markers above), stray < > & never survive as markup,
+   LaTeX/Markdown leftovers are normalised to plain symbols, and **
+   markers are balanced per line so no raw Markdown is ever shown. */
+function sanitizeAiTeacherReply(text) {
+  let t = String(text || '').replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(/\t/g, ' ');
+  const stripTags = (s) => s
+    .replace(/<!--[^]*?-->/g, '')
+    .replace(/<\s*(script|style|iframe|object|embed|form|textarea|title)(?=[\s>])[^>]*>[^]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\s*li(?=[\s>])[^>]*>/gi, '\n• ')
+    .replace(/<\s*h[1-6][^>]*>/gi, '\n**')
+    .replace(/<\s*\/\s*h[1-6]\s*>/gi, '**\n')
+    .replace(/<\s*(b|strong)(?=[\s>])[^>]*>/gi, '**')
+    .replace(/<\s*\/\s*(b|strong)\s*>/gi, '**')
+    .replace(/<\s*blockquote(?=[\s>])[^>]*>/gi, '\n> ')
+    .replace(/<\s*\/\s*blockquote\s*>/gi, '\n')
+    .replace(/<\s*\/\s*(p|div|li|pre|tr|section|article)\s*>/gi, '\n')
+    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+    .replace(/<![^>]*>/g, '');
+  t = stripTags(t);
+  /* decode entities only after real tags are gone, then strip again so
+     entity-encoded tags can never come back as markup */
+  t = t.replace(/&nbsp;/gi, ' ')
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => { const c = parseInt(h, 16); return c > 31 && c < 0x110000 ? String.fromCodePoint(c) : ''; })
+    .replace(/&#(\d+);/g, (m, d) => { const c = +d; return c > 31 && c < 0x110000 ? String.fromCodePoint(c) : ''; })
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&apos;/gi, "'")
+    .replace(/&amp;/gi, '&');
+  t = stripTags(t);
+  /* LaTeX / symbol normalisation: plain mobile symbols only */
+  t = t.replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1 ÷ $2)')
+    .replace(/\\(?:text|mathrm|mathbf|textbf)\s*\{([^{}]*)\}/g, '$1')
+    .replace(/\\times/g, '×').replace(/\\div/g, '÷')
+    .replace(/\\sqrt\s*/g, '√').replace(/\\Delta/g, 'Δ')
+    .replace(/\\leq?/g, '≤').replace(/\\geq?/g, '≥')
+    .replace(/\\neq/g, '≠').replace(/\\(?:rightarrow|to)/g, '→')
+    .replace(/\\Omega/g, 'Ω').replace(/\\mu/g, 'μ').replace(/\\pi/g, 'π')
+    .replace(/\^\{?2\}?/g, '²').replace(/\^\{?3\}?/g, '³')
+    .replace(/\$\$?([^$]+)\$\$?/g, '$1').replace(/\$/g, '')
+    .replace(/\\[()\[\]]/g, '')
+    .replace(/\\[a-zA-Z]+/g, '');
+  /* Markdown leftovers -> structured markers or plain text */
   t = t.replace(/```[A-Za-z0-9_-]*\n?/g, '')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
-    .replace(/^\s*>\s?/gm, '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/~~([^~]+)~~/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\$\$?([^$]+)\$\$?/g, '$1')
-    .replace(/\\[()\[\]]/g, '')
-    .replace(/\*\*/g, '').replace(/##/g, '');
-  return t.split('\n').map(line => line.replace(/[ \t]+$/g, '')).join('\n')
-    .replace(/\n{3,}/g, '\n\n').trim();
+    .replace(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/gm, '**$1**')
+    .replace(/__([^_\n]+)__/g, '**$1**')
+    .replace(/~~([^~\n]+)~~/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/(^|[\s(])\*([^\s*][^*\n]*?)\*(?=[\s).,،:؛!?؟]|$)/gm, '$1$2');
+  /* comparisons: never raw < > in equations */
+  t = t.replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/!=/g, '≠')
+    .replace(/->/g, '→');
+  const lines = t.split('\n').map((raw) => {
+    let line = raw.replace(/[ \t]+$/g, '').replace(/^[ \t]+/g, '');
+    if (/^[━─—_=\-*]{3,}$/.test(line)) return '━━━';
+    const quote = /^>+\s?/.test(line);
+    if (quote) line = line.replace(/^>+\s?/, '');
+    line = line.replace(/</g, 'أصغر من ').replace(/>/g, 'أكبر من ')
+      .replace(/\s{2,}/g, ' ').trim();
+    if (!line) return '';
+    /* final-answer / trick lines always get blockquote styling */
+    const isFinal = /^(✅|🎯)\s*(الإجابة|الناتج)/.test(line) ||
+      /^(💡|⚠️)\s*(تريكة|تنبيه)/.test(line);
+    return (quote || isFinal) ? '> ' + line : line;
+  });
+  t = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 12000);
+  /* balance ** per line: drop a trailing unmatched marker, drop empties */
+  t = t.split('\n').map((line) => {
+    let out = line.replace(/\*\*\s*\*\*/g, '');
+    const marks = (out.match(/\*\*/g) || []).length;
+    if (marks % 2 === 1) {
+      const at = out.lastIndexOf('**');
+      out = out.slice(0, at) + out.slice(at + 2);
+    }
+    return out;
+  }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return t;
 }
-
 /* ----- ModeAgent client (same protocol as the QBank bot) ----- */
 let maAuthPromise = null;
 function maState() {
@@ -1398,8 +1463,8 @@ async function modeAgentGenerate({ system, prompt, image }) {
       e.status = r.status === 429 ? 429 : 502; throw e;
     }
     const reply = maParseStream(r.text);
-    const cleaned = cleanAiTeacherReply(reply);
-    if (cleaned) return { reply: cleaned.slice(0, 12000), model: 'modeagent' };
+    const cleaned = sanitizeAiTeacherReply(reply);
+    if (cleaned) return { reply: cleaned, model: 'modeagent' };
     const e = new Error('EMPTY_AI_RESPONSE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
   const e = new Error('AI_UNAVAILABLE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;

@@ -1661,6 +1661,12 @@ body.chess-immersive .game-players{margin-top:2px}
 .teacher-bubble.user{background:linear-gradient(135deg,#0284C7,#7C3AED);color:#fff;border-bottom-right-radius:7px}
 .teacher-bubble.model{background:rgba(255,255,255,.07);border:1px solid rgba(167,139,250,.25);color:#F5F3FF;border-bottom-left-radius:7px}
 .teacher-bubble code{direction:ltr;unicode-bidi:embed;background:rgba(0,0,0,.3);padding:1px 6px;border-radius:7px}
+.teacher-bubble strong{color:#fff;font-weight:900}
+.teacher-bubble .teacher-h{display:block;font-size:16.5px;line-height:1.7;margin:8px 0 2px;color:#67E8F9}
+.teacher-bubble .teacher-h:first-child{margin-top:0}
+.teacher-bubble .teacher-sep{display:block;text-align:center;letter-spacing:3px;font-size:12px;line-height:1.4;margin:9px 0;color:rgba(167,139,250,.7)}
+.teacher-bubble blockquote{margin:9px 0 2px;padding:9px 13px;border-inline-start:3px solid #22D3EE;background:rgba(34,211,238,.13);border-radius:12px;font-weight:800;color:#ECFEFF}
+.teacher-bubble blockquote strong{color:#A5F3FC}
 .teacher-img-tag{display:block;width:max-content;margin-bottom:6px;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.18);font-size:11px;font-weight:900}
 .teacher-empty{margin:auto;text-align:center;color:#C4B5FD}.teacher-empty img{width:104px;height:104px;border-radius:30px;object-fit:cover}
 .teacher-empty b{display:block;color:#fff;font-size:19px;margin-top:9px}.teacher-empty small{display:block;margin-top:4px;line-height:1.8}
