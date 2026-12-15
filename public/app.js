@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-abqarino-fullchat-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215ci-abqarino-fullchat';
+const ASSET_V = '20261215-no-repeat-questions-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cj-no-repeat-questions';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1114,6 +1114,22 @@ function bumpStats(score, total, subjectName) {
   }
 }
 
+function markSolvedQuestions(code, path, questions, answers) {
+  const qids = questions.filter((q, qi) => answers[qi] !== null && q.qid).map(q => q.qid);
+  if (!qids.length) return;
+  post('/api/questions/solved', { subject: code, path: path || null, qids }).catch(() => {});
+}
+function noRepeatNote(d, requested) {
+  const n = d && d.noRepeat;
+  if (!n) return '';
+  if (n.reset) return 'خلصت كل أسئلة الاختيار ده قبل كده، فبدأنا دورة جديدة. الأسئلة مش هتتكرر لحد ما تخلصها تاني.';
+  if (d.questions.length < requested)
+    return 'دي آخر ' + fmt(d.questions.length) + ' أسئلة جديدة في الاختيار ده. بعد ما تخلصهم، الدورة هتتصفر وتبدأ من الأول.';
+  if (n.remainingNew > 0)
+    return 'الأسئلة اللي حلتها قبل كده مش هتتكرر. لسه باقي ' + fmt(n.remainingNew) + ' سؤال جديد بعد الاختبار ده.';
+  return 'دي آخر أسئلة جديدة في الاختيار ده. بعد ما تخلصهم، الدورة هتتصفر وتبدأ من الأول.';
+}
+
 /* ---------------- quiz setup ---------------- */
 async function viewQuiz() {
   loading('بنجهّز المواد…');
@@ -1159,11 +1175,14 @@ async function viewQuiz() {
       const qs = new URLSearchParams({ subject: code, count });
       if (pathSel.value) qs.set('path', pathSel.value);
       if (diff) qs.set('difficulty', diff);
+      const selectedPath = pathSel.value || null;
       const d = await api('/api/questions?' + qs);
       if (!d.questions.length) { $('#quizErr').innerHTML = errBox('لا توجد أسئلة مطابقة لاختيارك بعد، جرّب درس أو صعوبة تانية.'); return; }
       const sName = data.subjects[code].name;
       runExam({ title: 'اختبار ' + sName, questions: d.questions, minutes: minutes || null, roundNumbers: true,
+        note: noRepeatNote(d, +count),
         onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length, sName);
+          markSolvedQuestions(code, selectedPath, d.questions, answers);
           logActivity('quiz:' + code, score); } });
     } catch (e) { $('#quizErr').innerHTML = errBox(e); }
   };
@@ -2033,8 +2052,10 @@ async function viewQuiz2() {
     const timer = readTimerPicker('quizTimer');
     $('#quizErr').innerHTML = '<p class="muted"><span class="spin"></span> بنجيب الأسئلة…</p>';
     try {
-      const qs = new URLSearchParams({ subject: code, count: $('#qCount').value });
-      if (getPath()) qs.set('path', getPath());
+      const requested = +$('#qCount').value;
+      const selectedPath = getPath() || null;
+      const qs = new URLSearchParams({ subject: code, count: requested });
+      if (selectedPath) qs.set('path', selectedPath);
       if (diff) qs.set('difficulty', diff);
       const d = await api('/api/questions?' + qs);
       if (!d.questions.length) { startBtn.disabled = false;
@@ -2042,7 +2063,9 @@ async function viewQuiz2() {
       const sName = data.subjects[code].name;
       runExam({ title: 'اختبار ' + sName, questions: d.questions, roundNumbers: true,
         totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
+        note: noRepeatNote(d, requested),
         onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length, sName);
+          markSolvedQuestions(code, selectedPath, d.questions, answers);
           post('/api/activity', { tg_id: me.id, anon_id: me.anon||'', name: me.name, username: me.username, action:'quiz:'+code, score }).catch(()=>{}); } });
     } catch (e) { startBtn.disabled = false; $('#quizErr').innerHTML = errBox(e); }
   };

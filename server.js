@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215ci-abqarino-fullchat';
+const VERSION = 'qbank-altare-20261215cj-no-repeat-questions';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -105,13 +105,113 @@ function shard(code) {
   while (shards.size > 2) shards.delete(shards.keys().next().value);
   return val;
 }
-function pickQuestions(code, { path: p, difficulty, count }) {
+function questionPool(code, { path: p, difficulty } = {}) {
   let pool = bankPool(code);
   if (p) pool = pool.filter(q => String(q.p) === String(p) || String(q.p).startsWith(String(p) + '.'));
   if (difficulty) pool = pool.filter(q => q.d === difficulty);
-  pool = pool.slice();
-  for (let i = pool.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  return pool.slice(0, count).map(q => (q.fig && q._s !== code) ? { ...q, _s: code } : q);
+  return pool.map(q => (q.fig && q._s !== code) ? { ...q, _s: code } : q);
+}
+function shuffledQuestions(pool) {
+  const out = pool.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1); [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+function pickQuestions(code, { path: p, difficulty, count }) {
+  return shuffledQuestions(questionPool(code, { path: p, difficulty })).slice(0, count);
+}
+const questionKeyOf = (q) => q && q._addedId ? String(q._addedId)
+  : (q && q._s && Number.isInteger(q._idx) ? q._s + ':' + q._idx : null);
+const SOLVED_QID_RE = /^(?:[a-z0-9_]+:\d+|adm_[A-Za-z0-9_-]+)$/;
+/* No-repeat solved questions (Seif 2026-12-15): per student and per
+   selected lesson scope. A question is marked only after the student
+   answers it and finishes the quiz. Selection returns only unseen
+   questions; when the current pool is exhausted, its solved ids are
+   cleared (a new cycle) and questions may repeat again. If fewer unseen
+   questions remain than requested, only those are returned so a repeat
+   never slips into the same cycle. */
+function solvedQuestionsState(u) {
+  if (!u || typeof u !== 'object') return null;
+  if (!u.solvedQuestions || typeof u.solvedQuestions !== 'object' ||
+      Array.isArray(u.solvedQuestions)) u.solvedQuestions = {};
+  return u.solvedQuestions;
+}
+function solvedScope(u, code, p, create) {
+  const state = solvedQuestionsState(u);
+  if (!state) return null;
+  const key = code + ':' + (p || 'all');
+  let scope = state[key];
+  if (!scope || typeof scope !== 'object' || Array.isArray(scope)) {
+    if (!create) return { ids: [], cycle: 1, updatedAt: 0 };
+    scope = state[key] = { ids: [], cycle: 1, updatedAt: 0 };
+  }
+  const seen = new Set();
+  scope.ids = (Array.isArray(scope.ids) ? scope.ids : [])
+    .map(id => String(id || ''))
+    .filter(id => {
+      if (!SOLVED_QID_RE.test(id) || seen.has(id)) return false;
+      seen.add(id); return true;
+    }).slice(-250000);
+  scope.cycle = Math.max(1, parseInt(scope.cycle, 10) || 1);
+  scope.updatedAt = +scope.updatedAt || 0;
+  return scope;
+}
+function pickNoRepeatQuestions(u, code, { path: p, difficulty, count }) {
+  const pool = questionPool(code, { path: p, difficulty });
+  if (!u || u.dev || !u.id) {
+    const items = shuffledQuestions(pool).slice(0, count);
+    return { items, commit: () => {}, noRepeat: { poolTotal: pool.length,
+      remainingNew: Math.max(0, pool.length - items.length), reset: false, cycle: 1 } };
+  }
+  const scope = solvedScope(u, code, p, true);
+  const solved = new Set(scope.ids);
+  let unseen = pool.filter(q => !solved.has(questionKeyOf(q)));
+  const solvedInPool = pool.length - unseen.length;
+  let reset = false;
+  if (pool.length && unseen.length === 0) {
+    reset = true;
+    unseen = pool;
+  }
+  const items = shuffledQuestions(unseen).slice(0, count);
+  return { items,
+    commit: () => {
+      if (!reset) return;
+      const poolIds = new Set(pool.map(questionKeyOf));
+      scope.ids = scope.ids.filter(id => !poolIds.has(id));
+      scope.cycle++;
+      scope.updatedAt = Date.now();
+      saveRuntime();
+    },
+    noRepeat: { poolTotal: pool.length, solvedInPool,
+      remainingNew: Math.max(0, unseen.length - items.length),
+      reset, cycle: scope.cycle + (reset ? 1 : 0) } };
+}
+function markSolvedQuestions(u, code, p, qids) {
+  if (!u || u.dev || !u.id) return { marked: 0 };
+  const wanted = [...new Set((Array.isArray(qids) ? qids : [])
+    .map(x => String(x || '')).filter(x => SOLVED_QID_RE.test(x)))].slice(0, 50);
+  if (!wanted.length) return { marked: 0 };
+  const byId = new Map(questionPool(code, {}).map(q => [questionKeyOf(q), q]));
+  let marked = 0;
+  for (const qid of wanted) {
+    const q = byId.get(qid);
+    if (!q) continue;
+    if (p && !(String(q.p) === String(p) || String(q.p).startsWith(String(p) + '.'))) continue;
+    const scopes = new Set(['all']);
+    const parts = String(q.p || '').split('.').filter(Boolean);
+    for (let i = 1; i <= parts.length; i++) scopes.add(parts.slice(0, i).join('.'));
+    if (p) scopes.add(String(p));
+    for (const scopePath of scopes) {
+      const scope = solvedScope(u, code, scopePath === 'all' ? null : scopePath, true);
+      if (!scope.ids.includes(qid)) scope.ids.push(qid);
+      scope.updatedAt = Date.now();
+    }
+    marked++;
+  }
+  if (marked) saveRuntime();
+  const selected = solvedScope(u, code, p, false);
+  return { marked, cycle: selected.cycle, solvedInScope: selected.ids.length };
 }
 /* bank question figures: separate per-subject shards data/bank-figs/<code>.json.gz.b64
    mapping fig id -> WebP data URI; bank questions carry only the id (q.fig).
@@ -131,8 +231,8 @@ function bankFigs(code) {
   return val;
 }
 const figOf = (q) => (q && q.fig) ? (bankFigs(q._s)[q.fig] || null) : null;
-const fullQ = (q) => { const f = figOf(q);
-  return { p: q.p, d: q.d, t: q.t || 'mcq', q: q.q, o: q.o, c: q.c, e: q.e || '',
+const fullQ = (q) => { const f = figOf(q); const qid = questionKeyOf(q);
+  return { ...(qid ? { qid } : {}), p: q.p, d: q.d, t: q.t || 'mcq', q: q.q, o: q.o, c: q.c, e: q.e || '',
     ...(f ? { figure: f } : {}) }; };
 
 /* books catalog: decoded once, lazily */
@@ -5489,6 +5589,17 @@ async function api(req, res, url) {
     }
     return json(res, 200, { total: bankTotalEffective(), groups: GROUPS, subjects });
   }
+  if (req.method === 'POST' && url.pathname === '/api/questions/solved') {
+    const actorS = requireContent(req, res); if (!actorS) return;
+    if (actorS.id && rateLimited(req, res, 'questions-solved', 60, actorS.id)) return;
+    const body = await readBody(req);
+    if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const code = safeCode(body.subject);
+    if (!code || !SUBJECTS[code]) return json(res, 400, { error: 'مادة غير معروفة' });
+    const p = body.path && /^[\w.]{1,16}$/.test(String(body.path)) ? String(body.path) : null;
+    const result = markSolvedQuestions(actorS, code, p, body.qids);
+    return json(res, 200, { ok: true, ...result });
+  }
   if (req.method === 'GET' && url.pathname === '/api/questions') {
     const actorQ = requireContent(req, res); if (!actorQ) return;
     if (actorQ.id && rateLimited(req, res, 'questions-student', 30, actorQ.id)) return;
@@ -5497,9 +5608,12 @@ async function api(req, res, url) {
     const count = clampInt(q.get('count'), 10, 1, 50); /* capped: bulk bank scraping costs more */
     const diff = ['easy', 'med', 'hard'].includes(q.get('difficulty')) ? q.get('difficulty') : null;
     const p = q.get('path') && /^[\w.]{1,16}$/.test(q.get('path')) ? q.get('path') : null;
-    const items = pickQuestions(code, { path: p, difficulty: diff, count }).map(fullQ);
+    const picked = pickNoRepeatQuestions(actorQ, code, { path: p, difficulty: diff, count });
+    const items = picked.items.map(fullQ);
     if (!contentPullAllowed(req, res, actorQ, items.length)) return;
-    return json(res, 200, { subject: code, count: items.length, questions: items });
+    picked.commit();
+    return json(res, 200, { subject: code, count: items.length, questions: items,
+      noRepeat: picked.noRepeat });
   }
   if (req.method === 'GET' && url.pathname === '/api/books') {
     const actorB = requireContent(req, res); if (!actorB) return;
