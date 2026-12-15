@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215be-ai-teacher';
+const VERSION = 'qbank-altare-20261215bf-seo';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -187,7 +187,7 @@ const BOOK_DL_MAX_PER_IP = 3, BOOK_DL_MAX_GLOBAL = 40;
 const bookDlActiveByIp = new Map();
 let bookDlActiveGlobal = 0;
 const BOOK_EXT_TYPES = { '.pdf': 'application/pdf', '.epub': 'application/epub+zip',
-  '.zip': 'application/zip', '.rar': 'application/vnd.rar', '.txt': 'text/plain; charset=utf-8',
+  '.zip': 'application/zip', '.rar': 'application/vnd.rar', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
   '.doc': 'application/msword', '.xls': 'application/vnd.ms-excel',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -1020,7 +1020,7 @@ function saveRuntime() {
 /* ---------- http plumbing ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp',
   '.webmanifest': 'application/manifest+json; charset=utf-8', '.woff2': 'font/woff2' };
 function send(res, status, body, type, extraHeaders) {

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /download/
+
+Sitemap: https://al-amaliqa-platform.go.altare.global/sitemap.xml
