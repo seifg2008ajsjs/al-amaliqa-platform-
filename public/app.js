@@ -12,7 +12,7 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-teacher-chat-1';
+const ASSET_V = '20261215-ai-verify-1';
 const EXPECTED_VERSION = 'qbank-altare-20261215br-teacher-chat-polish';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
