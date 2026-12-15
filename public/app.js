@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-noemoji-quiz3';
-const EXPECTED_VERSION = 'qbank-altare-20261215az-noemoji-quiz';
+const ASSET_V = '20261215-exact45-47-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215ba-exact45-47';
 (function selfUpdate() {
   try {
     fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
@@ -413,7 +413,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-noemoji-quiz3">' +
+    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-exact45-47-1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -454,6 +454,7 @@ function go(view, arg) {
     return;
   }
   document.body.classList.remove('app-login-gate');
+  document.body.classList.remove('exact45');
   current = view;
   if (view === 'teacher' || view === 'support' || view === 'ai') view = 'home'; /* removed sections */
   const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
@@ -783,6 +784,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
     window._examSession = (window._examSession || 0) + 1;
   });
   let i = 0, left = totalSec ? totalSec : (minutes ? minutes * 60 : null), timerId = null;
+  const marked = new Set(); const startedAt = Date.now();
   let qLeft = null, qTimerId = null, finished = false;
   const fmtClock = (sec) => String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   const passageAt = {};
@@ -794,8 +796,9 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
   };
   function tick() {
     if (session !== window._examSession) { clearInterval(timerId); clearInterval(qTimerId); return; }
-    const el = $('#examTimer'); if (el && left !== null)
-      el.textContent = fmtClock(Math.max(0, left));
+    const el = $('#examTimer');
+    if (el) el.textContent = 'الوقت ' + fmtClock(left !== null ? Math.max(0, left)
+      : Math.floor((Date.now() - startedAt) / 1000));
     if (left !== null && --left < 0) { clearInterval(timerId); finish(); }
   }
   function qTick() {
@@ -824,35 +827,52 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
     const q = questions[i];
     const here = passageAt[i] || [];
     const answeredCount = answers.filter(a => a !== null).length;
-    main.innerHTML = backBtn() + '<div class="view exam-view">' +
-      '<div class="exam-top"><img class="exam-top-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-noemoji-quiz3">' +
-      '<h2 class="title">' + esc(title) + '</h2>' +
-      (left !== null ? '<span class="ce-timer exam-timer" id="examTimer"></span>' : '') + '</div>' +
+    document.body.classList.add('exact45');
+    const lessonLabel = q.lessonName || q.lesson || q.path || title.replace(/^اختبار\s+/, '');
+    const subjectLabel = title.replace(/^اختبار\s+/, '');
+    main.innerHTML = '<div class="exact-screen exact-quiz-screen">' +
+      exactTop('اختبر نفسك', subjectLabel + (lessonLabel && lessonLabel !== subjectLabel ? ' · ' + lessonLabel : '')) +
+      '<div class="exact-quiz-chips">' +
+        '<span class="exact-chip gold" id="examTimer">الوقت 00:00</span>' +
+        '<span class="exact-chip">السؤال ' + numW(i + 1) + ' من ' + numW(questions.length) + '</span>' +
+        (perQuestionSec ? '<span class="exact-chip" id="qTimer"></span>' : '') +
+        '<span class="exact-chip green" id="examAnswered">جاوبت ' + numW(answeredCount) + ' / ' + numW(questions.length) + '</span></div>' +
+      '<div class="exact-segments" aria-hidden="true">' + questions.map((x, di) =>
+        '<i data-segment="' + di + '" class="' + (answers[di] !== null || di <= i ? 'done' : '') +
+        (di === i ? ' current' : '') + '"></i>').join('') + '</div>' +
       (note ? '<div class="q-note">' + esc(note) + '</div>' : '') +
-      '<div class="exam-meta"><span class="exam-qnum">سؤال ' + fmt(i + 1) + ' من ' + fmt(questions.length) + '</span>' +
-      (perQuestionSec ? '<span class="timer" id="qTimer"></span>' : '') +
-      (expired[i] ? '<span class="verdict bad">انتهى وقت السؤال ده</span>' : '') +
-      '<span id="examAnswered">جاوبت ' + fmt(answeredCount) + ' من ' + fmt(questions.length) + '</span>' +
-      '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
-      '<div class="goalbar exam-progress"><i id="examProgress" style="width:' + Math.round(answeredCount / questions.length * 100) + '%"></i></div>' +
       here.map(p => '<div class="passage"><h4>' + esc(p.title || 'القطعة') + (p.kind ? ' — ' + esc(p.kind) : '') + (p.range ? ' (أسئلة ' + p.range[0] + '–' + p.range[1] + ')' : '') + '</h4>' + esc(p.text) + '</div>').join('') +
       (showPassageBtn && passageFor(i) && !here.length
         ? '<button class="chip" id="showPassage" style="margin-bottom:12px">القطعة</button><div id="passageSlot"></div>' : '') +
-      '<div class="panel exam-qcard"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
-      (roundNumbers ? quizDisplay(q).o : q.o).map((o, oi) => '<button class="opt exam-opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
-        (expired[i] ? ' disabled' : '') + '><b class="opt-letter">' + ['أ','ب','ج','د','هـ','و'][oi] + '</b><span>' + esc(o) + '</span></button>').join('') +
-      '<div class="row exam-nav">' +
-      '<button class="btn ghost small" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
-      (i < questions.length - 1
-        ? '<button class="btn cyan small" id="nextQ">التالي</button>'
-        : '<button class="btn gold small" id="finishQ">إنهاء وتصحيح</button>') +
+      '<div class="exact-glass exact-question-card">' +
+        '<div class="exact-question-meta">' +
+          '<span class="exact-question-ic">' + exactIcon(exactSubjectIcon(subjectLabel + ' ' + lessonLabel)) + '</span>' +
+          '<span class="exact-chip">' + esc(lessonLabel) + '</span>' +
+          '<span class="exact-chip gold">درجة واحدة</span>' +
+          '<button type="button" class="exact-mark-btn' + (marked.has(i) ? ' on' : '') + '" id="markQ">' +
+            (marked.has(i) ? 'معلّم للمراجعة' : 'علّم للمراجعة') + '</button>' +
+          '<button type="button" class="exact-calc-btn" data-calc-open aria-label="الآلة الحاسبة">' + icon('calc') + '</button></div>' +
+        (expired[i] ? '<div class="verdict bad">انتهى وقت السؤال ده</div>' : '') +
+        '<div class="qtext exact-qtext">' + esc(q.q) + '</div>' +
+        (q.figure ? '<div class="exact-figure"><img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال"></div>' +
+          '<small class="exact-figure-hint">دوس على الرسمة عشان تكبرها</small>' : '') +
       '</div>' +
-      (i < questions.length - 1 ? '<button class="btn gold" id="finishQ2">سلّم دلوقتي وصحّح</button>' : '') +
-      '<div class="ce-dots exam-dots">' + questions.map((x, di) =>
+      '<div class="exact-options">' +
+      (roundNumbers ? quizDisplay(q).o : q.o).map((o, oi) =>
+        '<button class="opt exam-opt exact-opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
+        (expired[i] ? ' disabled' : '') + '><b class="opt-letter">' + ['أ','ب','ج','د','هـ','و'][oi] +
+        '</b><span>' + esc(o) + '</span></button>').join('') + '</div>' +
+      '<div class="exact-quiz-nav">' +
+        '<button class="exact-btn glass" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
+        (i < questions.length - 1
+          ? '<button class="exact-btn grad" id="nextQ">التالي</button>'
+          : '<button class="exact-btn grad" id="finishQ">إنهاء وتصحيح</button>') + '</div>' +
+      (i < questions.length - 1 ? '<button class="btn gold exact-submit" id="finishQ2">سلّم دلوقتي وصحّح</button>' : '') +
+      '<div class="ce-dots exam-dots exact-dots">' + questions.map((x, di) =>
         '<button type="button" class="ce-dot' + (di === i ? ' on' : '') + (answers[di] !== null ? ' done' : '') +
-        '" data-exam-dot="' + di + '">' + fmt(di + 1) + '</button>').join('') + '</div>' +
-      '</div></div>';
-    if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = fmtClock(Math.max(0, left)); }
+        (marked.has(di) ? ' marked' : '') + '" data-exam-dot="' + di + '">' + fmt(di + 1) + '</button>').join('') + '</div>' +
+      '</div>' + exactDock('quiz');
+    { const el = $('#examTimer'); if (el) el.textContent = 'الوقت ' + fmtClock(left !== null ? Math.max(0, left) : Math.floor((Date.now() - startedAt) / 1000)); }
     armQuestionTimer();
     const optBtns = main.querySelectorAll('[data-opt]');
     const answeredEl = main.querySelector('#examAnswered');
@@ -867,14 +887,21 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       const qt = $('#qTimer'); if (qt) qt.textContent = '';
       optBtns.forEach(x => x.classList.toggle('sel', x === b));
       const doneN = answers.filter(a => a !== null).length;
-      if (answeredEl) answeredEl.textContent = 'جاوبت ' + fmt(doneN) + ' من ' + fmt(questions.length);
-      const ep = main.querySelector('#examProgress');
-      if (ep) ep.style.width = Math.round(doneN / questions.length * 100) + '%';
+      if (answeredEl) answeredEl.textContent = 'جاوبت ' + numW(doneN) + ' / ' + numW(questions.length);
+      const seg = main.querySelector('[data-segment="' + i + '"]'); if (seg) seg.classList.add('done');
       const dot = main.querySelector('[data-exam-dot="' + i + '"]'); if (dot) dot.classList.add('done');
     }));
+    const markBtn = $('#markQ');
+    if (markBtn) markBtn.onclick = () => {
+      if (marked.has(i)) marked.delete(i); else marked.add(i);
+      markBtn.classList.toggle('on', marked.has(i));
+      markBtn.textContent = marked.has(i) ? 'معلّم للمراجعة' : 'علّم للمراجعة';
+      const dot = main.querySelector('[data-exam-dot="' + i + '"]');
+      if (dot) dot.classList.toggle('marked', marked.has(i));
+    };
     const prev = $('#prevQ'), next = $('#nextQ');
-    if (prev) prev.onclick = () => { i--; draw(); };
-    if (next) next.onclick = () => { i++; draw(); };
+    if (prev) prev.onclick = () => { i--; draw(); window.scrollTo(0, 0); };
+    if (next) next.onclick = () => { i++; draw(); window.scrollTo(0, 0); };
     const f1 = $('#finishQ'), f2 = $('#finishQ2');
     if (f1) f1.onclick = () => confirmFinish();
     if (f2) f2.onclick = () => confirmFinish();
@@ -893,7 +920,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
     clearInterval(timerId); clearInterval(qTimerId);
     const score = questions.reduce((s, q, qi) => s + (answers[qi] === q.c ? 1 : 0), 0);
     if (onFinish) onFinish(score, answers);
-    main.innerHTML = backBtn() + '<div class="view"><h2 class="title">نتيجتك في ' + esc(title) + '</h2>' +
+    main.innerHTML = '<div class="exact-screen">' + exactTop('نتيجتك', title) + '<div class="view"><h2 class="title">نتيجتك في ' + esc(title) + '</h2>' +
       '<div class="panel center"><div class="big-score">' + score + ' / ' + questions.length + '</div>' +
       '<p class="muted">' + (score / questions.length >= 0.85 ? 'ممتاز يا بطل!' : score / questions.length >= 0.6 ? 'كويس، كمّل وراجع أخطاءك' : 'راجع الشرح تحت وحاول تاني، هتتحسن') + '</p></div>' +
       (note ? '<div class="q-note">' + esc(note) + '</div>' : '') +
@@ -902,10 +929,10 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
         { label: 'سؤال ' + (qi + 1), expired: expired[qi], roundNumbers })).join('') +
       ((essays && essays.length) ? '<h3 style="margin:14px 0 10px">الأسئلة المقالية وحلولها</h3>' + essays.map(es => '<div class="panel review"><div class="qhead"><span>سؤال مقالي ' + esc(es.n) + '</span></div><div class="qtext">' + esc(es.question) + '</div>' + (es.figure ? '<img class="qfig" src="' + es.figure + '" alt="رسمة السؤال" loading="lazy">' : '') + explHTML(es.solution) + '</div>').join('') : '') +
       (backView ? '<button class="btn" data-go="' + backView + '">' + esc(backLabel || 'رجوع') + '</button>' : '') +
-      '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
+      '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div></div>' + exactDock('quiz');
     window.scrollTo(0, 0);
   }
-  if (left !== null) timerId = setInterval(tick, 1000);
+  timerId = setInterval(tick, 1000);
   draw();
 }
 function saveMistakes(subjectName, questions, answers) {
@@ -914,10 +941,16 @@ function saveMistakes(subjectName, questions, answers) {
     list.unshift({ subject: subjectName, q: q.q, o: q.o, c: q.c, e: q.e || '', figure: q.figure || null, mine: answers[qi], at: Date.now() }); });
   store.set('mistakes', list.slice(0, 500));
 }
-function bumpStats(score, total) {
+function bumpStats(score, total, subjectName) {
   const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
   s.exams++; s.answered += total; s.correct += score; s.points += score * 10;
   store.set('stats', s);
+  if (subjectName) {
+    const by = store.get('subjectStats', {});
+    const cur = by[subjectName] || { answered: 0, correct: 0 };
+    cur.answered += total; cur.correct += score; by[subjectName] = cur;
+    store.set('subjectStats', by);
+  }
 }
 
 /* ---------------- quiz setup ---------------- */
@@ -969,7 +1002,7 @@ async function viewQuiz() {
       if (!d.questions.length) { $('#quizErr').innerHTML = errBox('لا توجد أسئلة مطابقة لاختيارك بعد، جرّب درس أو صعوبة تانية.'); return; }
       const sName = data.subjects[code].name;
       runExam({ title: 'اختبار ' + sName, questions: d.questions, minutes: minutes || null, roundNumbers: true,
-        onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length);
+        onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length, sName);
           logActivity('quiz:' + code, score); } });
     } catch (e) { $('#quizErr').innerHTML = errBox(e); }
   };
@@ -1779,9 +1812,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-noemoji-quiz3">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-exact45-47-1">' +
     '<div><b>امتحانك على مزاجك</b><span>نفس نظام امتحاناتي الخاصة: تنقّل برقم السؤال، وتصحيح وشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-noemoji-quiz3"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-exact45-47-1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="quiz-step"><span class="quiz-step-n">١</span><label class="f">المجموعة</label></div>' +
     '<div class="chips quiz-grps" id="grpChips">' +
@@ -1800,7 +1833,7 @@ async function viewQuiz2() {
     [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz">' +
-    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-noemoji-quiz3">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-exact45-47-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -1844,7 +1877,7 @@ async function viewQuiz2() {
       const sName = data.subjects[code].name;
       runExam({ title: 'اختبار ' + sName, questions: d.questions, roundNumbers: true,
         totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
-        onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length);
+        onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length, sName);
           post('/api/activity', { tg_id: me.id, anon_id: me.anon||'', name: me.name, username: me.username, action:'quiz:'+code, score }).catch(()=>{}); } });
     } catch (e) { $('#quizErr').innerHTML = errBox(e); }
   };
@@ -4434,8 +4467,11 @@ async function viewProfile3() {
     '<button class="btn cyan" data-go="duel">روح للتحديات المباشرة</button>' +
     '</div></div>';
   const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
-  const drawAvatar = () => { const slot = $('#pAvatarSlot');
-    if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
+  const drawAvatar = () => {
+    const html = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg');
+    const slot = $('#pAvatarSlot'); if (slot) slot.innerHTML = html;
+    const slot2 = $('#pAvatarSlotAnalytics'); if (slot2) slot2.innerHTML = html;
+  };
   $('#pPhoto').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -5828,7 +5864,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-noemoji-quiz3">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-exact45-47-1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -5964,29 +6000,135 @@ function wireProfileTabs(root) {
   });
 }
 
+
+/* ===== Exact mockup 45/47 shell (profile + analytics + quiz) ===== */
+const numW = (n) => Number(n || 0).toLocaleString('en-US');
+const exactIcon = (name) => '<img alt="" src="/icons3d/' + name + '.webp?v=' + ASSET_V + '">';
+function exactTop(title, sub) {
+  return '<div class="exact-top"><button type="button" class="exact-mark" data-go="home" aria-label="الرئيسية">Q</button>' +
+    '<div class="exact-top-title"><b>' + esc(title) + '</b><small>' + esc(sub || '') + '</small></div>' +
+    '<div class="exact-spacer"></div>' +
+    '<button type="button" class="exact-round" data-go="chat" aria-label="المحادثات">' + exactIcon('chat') + '</button>' +
+    '<button type="button" class="exact-round" data-go="notifications" aria-label="الإشعارات">' + exactIcon('bell') + '<i class="exact-dot"></i></button></div>';
+}
+function exactDock(active) {
+  const svg = {
+    home:'<path d="M4 11l8-7 8 7v9H4v-9Z"/>',
+    quiz:'<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+    pomodoro:'<path d="M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/>',
+    leaderboard:'<path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 5H4a4 4 0 0 0 4 4M16 5h4a4 4 0 0 1-4 4M12 13v4M8 21h8M10 17h4l1 4H9l1-4Z"/>',
+    profile:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0"/>'
+  };
+  return '<nav class="exact-dock" aria-label="التنقل الرئيسي">' +
+    [['home','الرئيسية'],['quiz','اختبر'],['pomodoro','بومودورو'],['leaderboard','لوحة الشرف'],['profile','ملفي']]
+    .map(([k,label]) => '<button type="button" data-go="' + k + '"' + (active === k ? ' class="on"' : '') + '>' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + svg[k] + '</svg>' +
+      '<span>' + label + '</span></button>').join('') + '</nav>';
+}
+function exactSubjectIcon(text) {
+  const t = String(text || '');
+  if (/أحياء|بيولوج/.test(t)) return 'dna';
+  if (/كيمياء/.test(t)) return 'tubes';
+  if (/فيزياء/.test(t)) return 'bolt';
+  if (/رياض|جبر|هندس|تفاضل|تكامل|استاتيكا|ديناميكا/.test(t)) return 'geometry';
+  if (/عربي|نحو|بلاغة|أدب/.test(t)) return 'quill';
+  if (/إنجليزي|انجليزي|English/i.test(t)) return 'speech';
+  if (/تاريخ|جغراف/.test(t)) return 'bookshelf';
+  if (/دين|قرآن|فقه|حديث|توحيد|تفسير/.test(t)) return 'rehal';
+  return 'clipboard';
+}
+function exactWeekHTML(weekly, todayCorrect, compact) {
+  const days = ['سبت','حد','اتنين','تلات','أربع','خميس','النهاردة'];
+  const vals = Array.isArray(weekly) && weekly.length === 7 ? weekly.map(x => Math.max(0, +x || 0)) : [0,0,0,0,0,0,0];
+  const max = Math.max(1, ...vals);
+  const heights = compact ? [15,23,18,31,22,36,28] : [26,38,30,48,36,54,44];
+  const colors = ['rgba(34,211,238,.55)','rgba(124,58,237,.65)','rgba(124,58,237,.5)',
+    'linear-gradient(180deg,#EC4899,#7C3AED)','rgba(236,72,153,.55)',
+    'linear-gradient(180deg,#FACC15,#EC4899)','linear-gradient(180deg,#22D3EE,#7C3AED)'];
+  return '<div class="exact-glass exact-week' + (compact ? ' compact' : '') + '">' +
+    '<div class="exact-week-head"><span>نشاط الأسبوع</span><span class="exact-week-today">+' +
+    numW((todayCorrect || 0) * 10) + ' نقطة النهاردة</span></div>' +
+    '<div class="exact-week-bars">' + vals.map((val, i) => {
+      const hgt = val ? Math.max(8, Math.round(heights[i] * (0.35 + 0.65 * val / max))) : 6;
+      return '<div class="exact-week-day"><div class="exact-week-bar" style="height:' + hgt +
+        'px;background:' + colors[i] + (i === 6 && !compact ? ';box-shadow:0 0 14px rgba(34,211,238,.45)' : '') +
+        '" title="' + numW(val) + ' إجابة صح"></div><small' + (i === 6 ? ' class="today"' : '') + '>' + days[i] + '</small></div>';
+    }).join('') + '</div></div>';
+}
+
 /* Profile analytics (mockup 47): real device/server stats only, no invented data */
-function profileAnalyticsHTML(prof, s, localPct) {
+function profileAnalyticsHTML(prof, s, localPct, extra) {
+  extra = extra || {};
   const answered = s.answered || 0, correct = s.correct || 0;
   const wrong = Math.max(0, answered - correct);
-  const cs = prof.challengeStats || { wins: 0, losses: 0 };
-  const games = (cs.wins || 0) + (cs.losses || 0);
-  const winPct = games ? Math.round(cs.wins / games * 100) : 0;
   const mistakes = store.get('mistakes', []);
-  const bar = (label, val, max, cls) =>
-    '<div class="an-row"><span>' + label + '</span><div class="an-bar"><i class="' + cls +
-    '" style="width:' + (max ? Math.max(3, Math.round(val / max * 100)) : 0) + '%"></i></div><b>' + fmt(val) + '</b></div>';
-  const ring = (pct, label) =>
-    '<div class="an-ring" style="--p:' + pct + '"><b>' + fmt(pct) + '٪</b><span>' + label + '</span></div>';
-  return '<div class="panel analytics-panel"><h3 class="admin-h">تحليلاتي ومستواي</h3>' +
-    '<div class="an-rings">' + ring(localPct, 'دقة إجاباتك') + ring(winPct, 'نسبة فوز التحديات') + '</div>' +
-    bar('أسئلة اتحلت', answered, answered, 'cyan') +
-    bar('إجابات صح', correct, answered, 'green') +
-    bar('إجابات غلط', wrong, answered, 'pink') +
-    bar('أخطاء للمراجعة', mistakes.length, Math.max(answered, mistakes.length), 'gold') +
-    bar('فوز تحديات', cs.wins || 0, Math.max(games, 1), 'violet') +
-    '<p class="muted">كل ما تحل أكتر، التحليلات دي هتوضح مستواك ونقاط ضعفك بدقة.</p></div>';
+  const lv = prof.level && typeof prof.level === 'object' ? prof.level : { level: 1, progress: 0, nextAt: 100 };
+  const points = prof.points !== undefined && prof.points !== null ? prof.points : s.points;
+  const photo = safePhoto(prof.photo) || safePhoto(me.photo);
+  const trackLine = [prof.title || 'نجم العمالقة', prof.track || prof.branch || 'تالتة ثانوي 2027',
+    prof.rank ? 'ترتيبك #' + numW(prof.rank) : ''].filter(Boolean).join(' · ');
+  const subjects = [
+    ['الأحياء','dna','#4ADE80'],['الكيمياء','tubes','#38BDF8'],['الفيزياء','bolt','#FACC15'],
+    ['الرياضيات','geometry','#A78BFA'],['العربي','quill','#F472B6']];
+  const bySubject = store.get('subjectStats', {});
+  const subjectPct = (name) => {
+    const hit = Object.entries(bySubject).find(([k]) =>
+      k.includes(name.replace('ال','')) || name.includes(k.replace('ال','')));
+    if (!hit || !hit[1].answered) return 0;
+    return Math.round((hit[1].correct || 0) / hit[1].answered * 100);
+  };
+  const earned = (prof.achievements || []).filter(a => a.earned);
+  const shownAch = (earned.length ? earned : (prof.achievements || [])).slice(0, 3);
+  const achIcons = ['trophy','bolt','target'];
+  const weakMap = {};
+  mistakes.forEach(m => { const k = m.subject || 'أسئلة للمراجعة'; weakMap[k] = (weakMap[k] || 0) + 1; });
+  const weak = Object.entries(weakMap).sort((a,b) => b[1] - a[1]).slice(0, 3);
+  const certs = extra.certificates || [];
+  return '<section class="exact-analytics" id="exactAnalytics" aria-label="تحليلاتي ومستواي">' +
+    '<div class="exact-glass exact-analytics-head">' +
+      '<div class="exact-avatar-ring small" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
+        '<div class="exact-avatar-inner" id="pAvatarSlotAnalytics">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
+        '<span class="exact-level-pill">المستوى ' + numW(lv.level || 1) + '</span></div>' +
+      '<div class="exact-analytics-id"><h2>' + esc(prof.name) + '</h2><p>' + esc(trackLine) + '</p>' +
+        '<div class="exact-level-line"><span>للمستوى ' + numW((lv.level || 1) + 1) + '</span>' +
+        '<span class="exact-points-line">' + numW(points) + ' / ' + numW(lv.nextAt || 0) + ' نقطة</span></div>' +
+        '<div class="exact-bar small"><i style="width:' + Math.max(0, Math.min(100, lv.progress || 0)) + '%"></i></div></div></div>' +
+    '<div class="exact-stats compact">' +
+      '<div class="exact-glass"><b>' + numW(answered) + '</b><small>سؤال اتحل</small></div>' +
+      '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
+      '<div class="exact-glass"><b class="green">' + numW(correct) + '</b><small>إجابة صح</small></div>' +
+      '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
+    '<div class="exact-analytics-grid">' +
+      '<div class="exact-glass exact-subjects"><b class="exact-card-title">تقدم المواد</b>' +
+        subjects.map(([name, ic, color]) => { const pct = subjectPct(name);
+          return '<div class="exact-subject-row"><span class="exact-subject-ic">' + exactIcon(ic) + '</span>' +
+            '<span class="exact-subject-name">' + name + '</span>' +
+            '<div class="exact-bar small"><i style="width:' + pct + '%;background:' + color + '"></i></div>' +
+            '<b style="color:' + color + '">' + numW(pct) + '%</b></div>'; }).join('') + '</div>' +
+      '<div class="exact-glass exact-accuracy"><b class="exact-card-title">دقة الحل</b>' +
+        '<div class="exact-accuracy-ring" style="--p:' + Math.max(0, Math.min(100, localPct)) + '">' +
+          '<div><b>' + numW(localPct) + '%</b><small>صح من الكل</small></div></div>' +
+        '<small class="exact-muted">' + numW(wrong || mistakes.length) + ' غلطة للمراجعة</small></div></div>' +
+    exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, true) +
+    '<div class="exact-two-cards">' +
+      '<div class="exact-glass exact-achievements"><b class="exact-card-title">إنجازاتي</b><div class="exact-ach-row">' +
+        (shownAch.length ? shownAch.map((a, i) => '<div>' + exactIcon(achIcons[i] || 'trophy') +
+          '<small>' + esc(a.name) + '</small></div>').join('')
+          : '<div>' + exactIcon('trophy') + '<small>بطل التحدي</small></div><div>' + exactIcon('bolt') +
+            '<small>سريع الحل</small></div><div>' + exactIcon('target') + '<small>دقة عالية</small></div>') +
+        '</div></div>' +
+      '<button type="button" class="exact-glass exact-certs" data-go="certificates">' + exactIcon('trophy') +
+        '<span><b>شهاداتي</b><small>' + numW(certs.length) + ' شهادات تكريم</small>' +
+        (certs[0] ? '<small class="gold">آخرها ' + esc(certs[0].title || 'شهادة تكريم') + '</small>' : '<small class="gold">لسه مفيش شهادات</small>') +
+        '</span></button></div>' +
+    '<div class="exact-glass exact-weak"><div class="exact-weak-head"><b>نقاط ضعفي</b>' +
+      '<button type="button" data-go="mistakes">راجعها دلوقتي ›</button></div>' +
+      '<div class="exact-weak-chips">' + (weak.length
+        ? weak.map(([name, n]) => '<span>' + esc(name) + ' · ' + numW(n) + ' غلطة</span>').join('')
+        : '<span>لسه مفيش أخطاء مسجلة</span>') + '</div></div></section>';
 }
 async function viewProfile4() {
+  document.body.classList.add('exact45');
   stopChallengePoll();
   const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
   const localPct = s.answered ? Math.round(s.correct / s.answered * 100) : 0;
@@ -6045,47 +6187,57 @@ async function viewProfile4() {
   const coverHTML = () => cover
     ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
     : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
-  main.innerHTML = head('ملفي وإحصائياتي') +
-    '<div class="panel profile-premium">' +
-    '<div class="profile-cover" id="pCoverSlot">' + coverHTML() +
-    '<label class="btn ghost small profile-cover-btn" for="pCover">تغيير الغلاف</label>' +
-    '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
-    '<div class="profile-premium-body">' +
-    '<div id="pAvatarSlot" class="profile-avatar-overlap">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
-    '<div class="profile-head-info"><b id="pHeadName">' + esc(prof.name) + '</b>' +
-    (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
-    '<span class="online-line"><i class="online-dot"></i>متصل الآن</span>' +
-    '<span class="profile-badges">' +
-    (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
-    (prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '') + '</span>' +
-    (prof.bio ? '<span class="muted">' + esc(prof.bio) + '</span>' : '') +
-    profileLevelHTML(prof.level, points) +
-    followersHTML(prof.followers, prof.followingCount) +
-    '<div class="row" style="margin-top:8px">' +
-    '<label class="btn cyan small profile-upload" for="pPhoto">رفع صورة شخصية</label>' +
-    '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
-    (uploadedPhoto ? '<button class="chip" id="pPhotoAdjust" type="button">ضبط الصورة</button>' +
-      '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
-    (uploadedCover ? '<button class="chip" id="pCoverAdjust" type="button">ضبط الغلاف</button>' +
-      '<button class="chip" id="pCoverRemove" type="button">حذف الغلاف</button>' : '') +
-    '</div></div></div></div>' +
-    '<div class="panel stat-grid">' +
-    '<div class="statcell"><b>' + fmt(points) + '</b><span>نقطي</span></div>' +
-    '<div class="statcell"><b>' + fmt(exams) + '</b><span>اختبارات</span></div>' +
-    '<div class="statcell"><b>' + avg + '</b><span>متوسط الدرجات</span></div>' +
-    '<div class="statcell"><b>' + fmt(prof.streak || store.get('streak', 0)) + '</b><span>ستريك</span></div>' +
-    '<div class="statcell"><b>' + fmt(cs.wins) + ' / ' + fmt(cs.losses) + '</b><span>فوز / خسارة تحديات</span></div>' +
-    '<div class="statcell"><b>' + fmt(s.answered) + '</b><span>أسئلة مجابة</span></div>' +
-    '<div class="statcell"><b>' + fmt(localPct) + '٪</b><span>نسبة الصح على جهازك</span></div>' +
-    '<div class="statcell"><b>' + fmt(store.get('mistakes', []).length) + '</b><span>أخطاء للمراجعة</span></div>' +
-    '<div class="statcell"><b>' + (lammPct === null ? '—' : fmt(lammPct) + '٪') + '</b><span>لمّ المتراكم' +
-    (lammPlan ? ' (' + esc(lammPlan.subjectName) + ')' : '') + '</span></div></div>' +
-    profileAnalyticsHTML(prof, s, localPct) +
-    '<div class="panel cert-panel"><h3 class="admin-h">🌟 شهادة التكريم وقناة التحديات</h3>' +
+  let myCertificates = [];
+  try { const cd = await api('/api/certificates/mine'); myCertificates = cd.certificates || []; } catch {}
+  const lv = prof.level && typeof prof.level === 'object' ? prof.level : { level: 1, progress: 0, nextAt: 100 };
+  const winTotal = (cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0);
+  const winPct = winTotal ? Math.round((cs.wins || 0) / winTotal * 100) : 0;
+  const trackChip = [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
+  main.innerHTML = '<div class="exact-screen exact-profile-screen">' + exactTop('ملفي', 'حسابك وإنجازاتك') +
+    '<div class="exact-glass exact-profile-card">' +
+      '<div class="exact-cover" id="pCoverSlot">' + coverHTML() +
+        '<button type="button" class="exact-cover-chip edit" id="pEditProfile">تعديل الملف</button>' +
+        '<span class="exact-cover-chip track">' + esc(trackChip) + '</span>' +
+        '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
+      '<div class="exact-profile-main">' +
+        '<div class="exact-avatar-ring" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
+          '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
+          '<i class="exact-online-dot" aria-label="متصل الآن"></i></div>' +
+        '<div class="exact-profile-id">' +
+          '<div class="exact-name-row"><h1 id="pHeadName">' + esc(prof.name) + '</h1>' +
+            '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
+          '<p>' + esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي</p>' +
+          '<div class="exact-follow-line"><span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span>' +
+            '<span><b>' + numW(prof.followingCount || 0) + '</b> بيتابع</span>' +
+            '<span class="online">متصل الآن</span></div></div></div>' +
+      '<div class="exact-profile-progress">' +
+        '<div class="exact-level-line"><span>تقدمك للمستوى ' + numW((lv.level || 1) + 1) + '</span>' +
+          '<span class="exact-points-line">' + numW(points) + ' / ' + numW(lv.nextAt || 0) + ' نقطة</span></div>' +
+        '<div class="exact-bar"><i style="width:' + Math.max(0, Math.min(100, lv.progress || 0)) + '%"></i></div>' +
+        '<div class="exact-profile-actions">' +
+          '<button type="button" class="exact-btn grad" id="pShareProfile">شارك ملفي</button>' +
+          '<button type="button" class="exact-btn glass" id="pOpenSettings">إعدادات</button></div>' +
+        '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
+      '</div></div>' +
+    '<div class="exact-stats">' +
+      '<div class="exact-glass"><b class="gold">' + numW(points) + '</b><small>نقطة</small></div>' +
+      '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
+      '<div class="exact-glass"><b>' + numW(s.correct || 0) + '</b><small>إجابة صح</small></div>' +
+      '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
+    exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, false) +
+    '<div class="exact-two-cards profile">' +
+      '<button type="button" class="exact-glass exact-battle" data-go="certificates">' + exactIcon('trophy') +
+        '<span><b>بطاقة البطل</b><small>' + numW(myCertificates.length) + ' شهادات' +
+        (prof.rank ? ' · ترتيبك #' + numW(prof.rank) : '') + '</small></span></button>' +
+      '<button type="button" class="exact-glass exact-challenges-card" data-go="duel">' + exactIcon('swords') +
+        '<span><b>التحديات</b><small>' + numW(cs.wins || 0) + ' فوز · ' + numW(winPct) + '%</small></span></button></div>' +
+    exactTop('ملفي', 'تحليلاتك وإنجازاتك') +
+    profileAnalyticsHTML(prof, s, localPct, { certificates: myCertificates }) +
+    '<div class="panel cert-panel"><h3 class="admin-h">شهادة التكريم وقناة التحديات</h3>' +
     '<p class="muted">لو كسبت لقب «بطل التحديات» أو «نجم الأبطال» النهارده، شهادتك هتطلع باللقب وإحصائياتك. ' +
     'وتقدر تنزّلها صورة أو تشاركها. وقناة التحديات بينزل عليها كل تحدي مباشر وتكريم اليوم.</p>' +
-    '<div class="row"><button class="btn cyan small" id="pCert" type="button">اعمل شهادتي 🏅</button>' +
-    '<button class="btn ghost small" id="pJoinChannel" type="button">انضم لقناة التحديات ⚔️</button></div>' +
+    '<div class="row"><button class="btn cyan small" id="pCert" type="button">اعمل شهادتي</button>' +
+    '<button class="btn ghost small" id="pJoinChannel" type="button">انضم لقناة التحديات</button></div>' +
     '<div id="pCertMsg" style="margin-top:8px"></div></div>' +
     profileTabsHTML('challenges', [['challenges','التحديات'],['posts','المنشورات'],['results','النتائج'],['rating','التقييم'],['settings','الإعدادات']]) +
     '<section data-profile-tab="challenges">' +
@@ -6126,6 +6278,14 @@ async function viewProfile4() {
     '<button class="btn ghost small" data-go="notifications" type="button">الإشعارات</button>' +
     '<button class="btn ghost small" data-go="chat" type="button">المحادثات</button>' +
     '<button class="btn cyan small" id="pOnboardingReplay" type="button">شرح المنصة</button></div></div>' +
+    '<div class="panel"><h3 class="admin-h">الصورة والغلاف</h3><div class="row">' +
+    '<label class="btn cyan small" for="pPhoto">رفع صورة شخصية</label>' +
+    (uploadedPhoto ? '<button class="chip" id="pPhotoAdjust" type="button">ضبط الصورة</button>' +
+      '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
+    '<label class="btn ghost small" for="pCover">تغيير الغلاف</label>' +
+    (uploadedCover ? '<button class="chip" id="pCoverAdjust" type="button">ضبط الغلاف</button>' +
+      '<button class="chip" id="pCoverRemove" type="button">حذف الغلاف</button>' : '') +
+    '</div></div>' +
     '<div class="panel"><label class="f">اسم العرض (اللي بيظهر في المنصة)</label>' +
     '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
     '<p class="muted" style="margin-top:6px">تقدر تغيّره لأي اسم يعجبك — مش مربوط باسم تيليجرام، ' +
@@ -6153,8 +6313,23 @@ async function viewProfile4() {
     ((prof.friendCode || store.get('friendCode', ''))
       ? ' — كودي: <span dir="ltr">' + esc(prof.friendCode || store.get('friendCode', '')) + '</span>' : '') +
     '</button></div>' +
-    '</div></section></div>';
+    '</div></section></div>' + exactDock('profile');
   wireProfileTabs(main);
+  const openSettings = () => {
+    const btn = main.querySelector('[data-profile-tab-btn="settings"]');
+    if (btn) { btn.click(); btn.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  };
+  const editBtn = $('#pEditProfile'); if (editBtn) editBtn.onclick = openSettings;
+  const settingsBtn = $('#pOpenSettings'); if (settingsBtn) settingsBtn.onclick = openSettings;
+  const shareBtn = $('#pShareProfile');
+  if (shareBtn) shareBtn.onclick = async () => {
+    const link = prof.friendLink || 'https://t.me/QuestionBank_1bot/Quiz';
+    const text = 'ضيفني صديق في QBank واتحداني — ' + prof.name;
+    try {
+      if (navigator.share) await navigator.share({ title: 'QBank', text, url: link });
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(link); shareBtn.textContent = 'اتنسخ الرابط'; }
+    } catch {}
+  };
   wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.');
   const ownPostState = { posts: prof.posts || [] };
   const redrawOwnPosts = () => {
@@ -6554,7 +6729,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-noemoji-quiz3">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-exact45-47-1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -9439,7 +9614,7 @@ function adminChannelHTML(d) {
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-noemoji-quiz3"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-exact45-47-1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -9541,7 +9716,7 @@ function adminChannelHTML(d) {
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-noemoji-quiz3">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-exact45-47-1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +

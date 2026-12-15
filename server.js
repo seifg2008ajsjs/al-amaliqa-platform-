@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215az-noemoji-quiz';
+const VERSION = 'qbank-altare-20261215ba-exact45-47';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -5692,6 +5692,12 @@ async function api(req, res, url) {
         people: list.slice(0, 12).map(x => socialPersonView(x, Date.now())) }; })(),
       followingCount: ensureSocialFields(u).following.length,
       achievements: achievementsOf(u), rating: ratingOf(u), missions: missionsView(u),
+      rank: (() => { const mine = (u.points || 0) + (u.pomoPoints || 0);
+        return 1 + Object.values(runtime.users).filter(x => !runtime.bans[x.id] &&
+          ((x.points || 0) + (x.pomoPoints || 0)) > mine).length; })(),
+      weeklyCorrect: Array.from({ length: 7 }, (_, i) =>
+        correctOnDay(u, cairoDayOfTs(Date.now() - (6 - i) * 86400000))),
+      todayCorrect: correctOnDay(u, cairoDayOfTs(Date.now())),
       posts: postsForAuthor(u, u, Date.now(), 30),
       giftTransactions: giftTransactionsFor(u, 20),
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
