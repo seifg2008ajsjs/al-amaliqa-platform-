@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215co-bank-cleanup';
+const VERSION = 'qbank-altare-20261215cp-multi-lessons';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -105,9 +105,19 @@ function shard(code) {
   while (shards.size > 2) shards.delete(shards.keys().next().value);
   return val;
 }
-function questionPool(code, { path: p, difficulty } = {}) {
+const LESSON_PATH_RE = /^[\w.]{1,16}$/;
+function cleanLessonPaths(raw) {
+  const list = (Array.isArray(raw) ? raw : String(raw || '').split(','))
+    .map(x => String(x || '').trim()).filter(Boolean);
+  if (list.length > 30 || list.some(x => !LESSON_PATH_RE.test(x))) return null;
+  return [...new Set(list)];
+}
+const inLessonPaths = (q, paths) => !paths || !paths.length ||
+  paths.some(p => String(q.p) === p || String(q.p).startsWith(p + '.'));
+function questionPool(code, { path: p, paths, difficulty } = {}) {
   let pool = bankPool(code);
-  if (p) pool = pool.filter(q => String(q.p) === String(p) || String(q.p).startsWith(String(p) + '.'));
+  const wanted = paths && paths.length ? paths : (p ? [p] : null);
+  if (wanted) pool = pool.filter(q => inLessonPaths(q, wanted));
   if (difficulty) pool = pool.filter(q => q.d === difficulty);
   return pool.map(q => (q.fig && q._s !== code) ? { ...q, _s: code } : q);
 }
@@ -157,14 +167,15 @@ function solvedScope(u, code, p, create) {
   scope.updatedAt = +scope.updatedAt || 0;
   return scope;
 }
-function pickNoRepeatQuestions(u, code, { path: p, difficulty, count }) {
-  const pool = questionPool(code, { path: p, difficulty });
+function pickNoRepeatQuestions(u, code, { path: p, paths, difficulty, count }) {
+  const wanted = paths && paths.length ? [...paths].sort() : (p ? [p] : []);
+  const pool = questionPool(code, { paths: wanted, difficulty });
   if (!u || u.dev || !u.id) {
     const items = shuffledQuestions(pool).slice(0, count);
     return { items, commit: () => {}, noRepeat: { poolTotal: pool.length,
       remainingNew: Math.max(0, pool.length - items.length), reset: false, cycle: 1 } };
   }
-  const scope = solvedScope(u, code, p, true);
+  const scope = solvedScope(u, code, wanted.length ? 'multi:' + wanted.join(',') : null, true);
   const solved = new Set(scope.ids);
   let unseen = pool.filter(q => !solved.has(questionKeyOf(q)));
   const solvedInPool = pool.length - unseen.length;
@@ -187,7 +198,7 @@ function pickNoRepeatQuestions(u, code, { path: p, difficulty, count }) {
       remainingNew: Math.max(0, unseen.length - items.length),
       reset, cycle: scope.cycle + (reset ? 1 : 0) } };
 }
-function markSolvedQuestions(u, code, p, qids) {
+function markSolvedQuestions(u, code, p, qids, paths) {
   if (!u || u.dev || !u.id) return { marked: 0 };
   const wanted = [...new Set((Array.isArray(qids) ? qids : [])
     .map(x => String(x || '')).filter(x => SOLVED_QID_RE.test(x)))].slice(0, 50);
@@ -197,11 +208,12 @@ function markSolvedQuestions(u, code, p, qids) {
   for (const qid of wanted) {
     const q = byId.get(qid);
     if (!q) continue;
-    if (p && !(String(q.p) === String(p) || String(q.p).startsWith(String(p) + '.'))) continue;
+    const wantedPaths = paths && paths.length ? paths : (p ? [String(p)] : null);
+    if (wantedPaths && !inLessonPaths(q, wantedPaths)) continue;
     const scopes = new Set(['all']);
     const parts = String(q.p || '').split('.').filter(Boolean);
     for (let i = 1; i <= parts.length; i++) scopes.add(parts.slice(0, i).join('.'));
-    if (p) scopes.add(String(p));
+    if (wantedPaths) scopes.add('multi:' + [...wantedPaths].sort().join(','));
     for (const scopePath of scopes) {
       const scope = solvedScope(u, code, scopePath === 'all' ? null : scopePath, true);
       if (!scope.ids.includes(qid)) scope.ids.push(qid);
@@ -210,7 +222,7 @@ function markSolvedQuestions(u, code, p, qids) {
     marked++;
   }
   if (marked) saveRuntime();
-  const selected = solvedScope(u, code, p, false);
+  const selected = solvedScope(u, code, (paths && paths.length) || p ? 'multi:' + [...(paths && paths.length ? paths : [String(p)])].sort().join(',') : null, false);
   return { marked, cycle: selected.cycle, solvedInScope: selected.ids.length };
 }
 /* bank question figures: separate per-subject shards data/bank-figs/<code>.json.gz.b64
@@ -5625,8 +5637,9 @@ async function api(req, res, url) {
     if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const code = safeCode(body.subject);
     if (!code || !SUBJECTS[code]) return json(res, 400, { error: 'مادة غير معروفة' });
-    const p = body.path && /^[\w.]{1,16}$/.test(String(body.path)) ? String(body.path) : null;
-    const result = markSolvedQuestions(actorS, code, p, body.qids);
+    const paths = cleanLessonPaths(body.paths != null ? body.paths : body.path);
+    if (!paths) return json(res, 400, { error: 'اختيار دروس غير صالح' });
+    const result = markSolvedQuestions(actorS, code, paths[0] || null, body.qids, paths);
     return json(res, 200, { ok: true, ...result });
   }
   if (req.method === 'GET' && url.pathname === '/api/questions') {
@@ -5634,10 +5647,18 @@ async function api(req, res, url) {
     if (actorQ.id && rateLimited(req, res, 'questions-student', 30, actorQ.id)) return;
     const code = safeCode(q.get('subject'));
     if (!code || !SUBJECTS[code]) return json(res, 400, { error: 'مادة غير معروفة' });
-    const count = clampInt(q.get('count'), 10, 1, 50); /* capped: bulk bank scraping costs more */
+    /* free-typed count (Seif 2026-12-15): any whole number 1..50;
+       the 50 cap stays so bulk bank scraping still costs more */
+    const countRaw = q.get('count');
+    if (countRaw != null && !/^\d{1,3}$/.test(countRaw))
+      return json(res, 400, { error: 'عدد الأسئلة لازم يكون رقم صحيح من 1 لـ 50' });
+    const count = countRaw == null ? 10 : parseInt(countRaw, 10);
+    if (count < 1 || count > 50)
+      return json(res, 400, { error: 'عدد الأسئلة لازم يكون من 1 لـ 50' });
     const diff = ['easy', 'med', 'hard'].includes(q.get('difficulty')) ? q.get('difficulty') : null;
-    const p = q.get('path') && /^[\w.]{1,16}$/.test(q.get('path')) ? q.get('path') : null;
-    const picked = pickNoRepeatQuestions(actorQ, code, { path: p, difficulty: diff, count });
+    const paths = cleanLessonPaths(q.get('paths') != null ? q.get('paths') : q.get('path'));
+    if (!paths) return json(res, 400, { error: 'اختيار دروس غير صالح' });
+    const picked = pickNoRepeatQuestions(actorQ, code, { paths, difficulty: diff, count });
     const items = picked.items.map(fullQ);
     if (!contentPullAllowed(req, res, actorQ, items.length)) return;
     picked.commit();

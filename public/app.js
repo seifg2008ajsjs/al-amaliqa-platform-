@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-voice-text-only-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215co-bank-cleanup';
+const ASSET_V = '20261215-multi-lessons-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cp-multi-lessons';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1120,7 +1120,8 @@ function bumpStats(score, total, subjectName) {
 function markSolvedQuestions(code, path, questions, answers) {
   const qids = questions.filter((q, qi) => answers[qi] !== null && q.qid).map(q => q.qid);
   if (!qids.length) return;
-  post('/api/questions/solved', { subject: code, path: path || null, qids }).catch(() => {});
+  const paths = Array.isArray(path) ? path : (path ? [path] : []);
+  post('/api/questions/solved', { subject: code, paths, qids }).catch(() => {});
 }
 function noRepeatNote(d, requested) {
   const n = d && d.noRepeat;
@@ -1969,22 +1970,45 @@ window.addEventListener('pageshow', () => window.__sessionTick(true));
 const myId = () => me.id || me.anon || '';
 
 /* premium lesson picker: real lesson names grouped by chapter */
-function lessonPickerHTML(subject) {
+function lessonPickerHTML(subject, multi) {
   const chapters = (subject && subject.chapters) || [];
   if (!chapters.length) return '<p class="muted">كل الدروس</p>';
-  return '<div class="lesson-box" id="lessonBox">' +
+  return (multi ? '<p class="muted lesson-multi-hint">اختار درس واحد أو أكتر، أو سيب «كل الدروس».</p>' : '') +
+    '<div class="lesson-box" id="lessonBox">' +
     '<button type="button" class="lesson-item on" data-path=""><b>كل الدروس</b><span>' + fmt(subject.count) + ' سؤال</span></button>' +
     chapters.map(ch => (ch.lessons.length > 1 && ch.name
         ? '<div class="lesson-chapter">' + esc(ch.name) + '</div>' : '') +
-      ch.lessons.map(l => '<button type="button" class="lesson-item" data-path="' + esc(l.path) + '">' +
-        '<b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال</span></button>').join('')).join('') + '</div>';
+      ch.lessons.map(l => '<button type="button" class="lesson-item" data-path="' + esc(l.path) + '" data-lcount="' + (+l.count || 0) + '">' +
+        '<b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال</span></button>').join('')).join('') + '</div>' +
+    (multi ? '<p class="muted" id="lessonSelInfo"></p>' : '');
 }
-function wireLessonPicker(box) {
-  let selected = '';
+function wireLessonPicker(box, multi) {
+  /* multi-select lessons (Seif 2026-12-15): «كل الدروس» is exclusive;
+     tapping lessons toggles them, and unselecting the last one falls
+     back to «كل الدروس» so a quiz always has a valid scope */
+  const selected = new Set();
+  const allBtn = box.querySelector('[data-path=""]');
+  const info = document.getElementById('lessonSelInfo');
+  function paint() {
+    box.querySelectorAll('.lesson-item').forEach(x =>
+      x.classList.toggle('on', x === allBtn ? selected.size === 0 : selected.has(x.dataset.path)));
+    if (info) {
+      if (!selected.size) info.textContent = 'المختار: كل الدروس';
+      else {
+        let total = 0;
+        box.querySelectorAll('.lesson-item.on').forEach(x => { total += +x.dataset.lcount || 0; });
+        info.textContent = 'المختار: ' + fmt(selected.size) + (selected.size === 1 ? ' درس' : ' دروس') +
+          ' — ' + fmt(total) + ' سؤال متاح فيهم';
+      }
+    }
+  }
   box.addEventListener('click', e => { const b = e.target.closest('[data-path]'); if (!b) return;
-    selected = b.dataset.path;
-    box.querySelectorAll('.lesson-item').forEach(x => x.classList.toggle('on', x === b)); });
-  return () => selected;
+    if (!b.dataset.path) selected.clear();
+    else if (selected.has(b.dataset.path)) selected.delete(b.dataset.path);
+    else { if (!multi) selected.clear(); selected.add(b.dataset.path); }
+    paint(); });
+  paint();
+  return multi ? () => [...selected] : () => [...selected][0] || '';
 }
 
 /* quiz with real lesson names */
@@ -2003,16 +2027,15 @@ async function viewQuiz2() {
     data.groups.map((g, gi) => '<button class="chip' + (gi === 0 ? ' on' : '') + '" data-grp="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>' +
     '<div class="quiz-step"><span class="quiz-step-n">٢</span><label class="f">المادة</label></div>' +
     '<div class="quiz-subjects" id="subjChips"></div>' +
-    '<div class="quiz-step"><span class="quiz-step-n">٣</span><label class="f">الدرس باسمه الحقيقي</label></div>' +
+    '<div class="quiz-step"><span class="quiz-step-n">٣</span><label class="f">الدروس بأسمائها الحقيقية (درس أو أكتر)</label></div>' +
     '<div id="lessonSlot"></div>' +
     '<div class="quiz-step"><span class="quiz-step-n">٤</span><label class="f">الصعوبة وعدد الأسئلة والوقت</label></div>' +
     '<div class="chips quiz-diffs" id="diffChips">' +
     [['','الكل'],['easy','سهل'],['med','متوسط'],['hard','صعب']].map((d,di) =>
       '<button class="chip' + (di===0?' on':'') + '" data-diff="' + d[0] + '">' + d[1] + '</button>').join('') + '</div>' +
-    '<label class="f">عدد الأسئلة</label><div class="chips quiz-counts" id="qCountChips">' +
+    '<label class="f">عدد الأسئلة (اكتب أي رقم من 1 لـ 50)</label><div class="chips quiz-counts" id="qCountChips">' +
     [5,10,15,20,30,50].map(n => '<button type="button" class="chip' + (n===10?' on':'') + '" data-qcount="' + n + '">' + fmt(n) + ' سؤال</button>').join('') + '</div>' +
-    '<select class="in" id="qCount" hidden>' +
-    [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
+    '<input class="in quiz-count-in" id="qCount" type="number" inputmode="numeric" min="1" max="50" step="1" value="10" aria-label="عدد الأسئلة">' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz">' +
     '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-ai-teacher-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
@@ -2020,8 +2043,12 @@ async function viewQuiz2() {
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
     qcBox.querySelectorAll('[data-qcount]').forEach(x => x.classList.toggle('on', x === b)); });
+  const qcIn = $('#qCount');
+  if (qcIn) qcIn.addEventListener('input', () => {
+    if (qcBox) qcBox.querySelectorAll('[data-qcount]').forEach(x =>
+      x.classList.toggle('on', x.dataset.qcount === qcIn.value.trim())); });
   wireTimerPicker('quizTimer');
-  let group = data.groups[0], diff = '', code = '', getPath = () => '';
+  let group = data.groups[0], diff = '', code = '', getPaths = () => [];
   function fillSubjects() {
     const list = subs.filter(s => s.group === group);
     code = list[0] && list[0].code;
@@ -2037,8 +2064,8 @@ async function viewQuiz2() {
     fillLessons();
   }
   function fillLessons() {
-    $('#lessonSlot').innerHTML = lessonPickerHTML(data.subjects[code]);
-    getPath = wireLessonPicker($('#lessonBox'));
+    $('#lessonSlot').innerHTML = lessonPickerHTML(data.subjects[code], true);
+    getPaths = wireLessonPicker($('#lessonBox'), true);
   }
   $('#grpChips').addEventListener('click', e => { const b = e.target.closest('[data-grp]'); if (!b) return;
     group = b.dataset.grp; main.querySelectorAll('[data-grp]').forEach(x => x.classList.toggle('on', x===b)); fillSubjects(); });
@@ -2051,14 +2078,18 @@ async function viewQuiz2() {
     if (!code) { $('#quizErr').innerHTML = errBox('اختار مادة الأول.'); return; }
     const startBtn = ev.currentTarget;
     if (startBtn.disabled) return;
+    const requestedRaw = String($('#qCount').value || '').trim();
+    if (!/^\d+$/.test(requestedRaw) || +requestedRaw < 1 || +requestedRaw > 50) {
+      $('#quizErr').innerHTML = errBox('عدد الأسئلة لازم يكون رقم صحيح من 1 لـ 50، زي 12 أو 17 أو 45.');
+      $('#qCount').focus(); return; }
     startBtn.disabled = true;
     const timer = readTimerPicker('quizTimer');
     $('#quizErr').innerHTML = '<p class="muted"><span class="spin"></span> بنجيب الأسئلة…</p>';
     try {
-      const requested = +$('#qCount').value;
-      const selectedPath = getPath() || null;
+      const requested = +requestedRaw;
+      const selectedPaths = getPaths();
       const qs = new URLSearchParams({ subject: code, count: requested });
-      if (selectedPath) qs.set('path', selectedPath);
+      if (selectedPaths.length) qs.set('paths', selectedPaths.join(','));
       if (diff) qs.set('difficulty', diff);
       const d = await api('/api/questions?' + qs);
       if (!d.questions.length) { startBtn.disabled = false;
@@ -2068,7 +2099,7 @@ async function viewQuiz2() {
         totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
         note: noRepeatNote(d, requested),
         onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length, sName);
-          markSolvedQuestions(code, selectedPath, d.questions, answers);
+          markSolvedQuestions(code, selectedPaths, d.questions, answers);
           post('/api/activity', { tg_id: me.id, anon_id: me.anon||'', name: me.name, username: me.username, action:'quiz:'+code, score }).catch(()=>{}); } });
     } catch (e) { startBtn.disabled = false; $('#quizErr').innerHTML = errBox(e); }
   };

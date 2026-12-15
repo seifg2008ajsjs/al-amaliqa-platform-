@@ -212,6 +212,9 @@ input.in::placeholder,textarea.in::placeholder{color:var(--dim)}
 .lesson-item span{font-size:12px;flex:none}
 .lesson-item.on{background:var(--surface2);color:var(--accent-strong)}
 .lesson-item.on b{color:var(--accent-strong)}
+.lesson-multi-hint{margin:0 0 8px;font-size:13px}
+#lessonSelInfo{margin:8px 2px 0;font-size:13px}
+.quiz-count-in{max-width:160px;text-align:center;font-weight:800}
 .list-item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);
   border:1px solid var(--border);border-radius:16px;padding:14px 16px;margin-bottom:10px;width:100%;text-align:right}
 .list-item b{font-weight:800}
