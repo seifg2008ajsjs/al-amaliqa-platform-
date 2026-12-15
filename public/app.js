@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-online-clean-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bl-online-clean';
+const ASSET_V = '20261215-modeagent-teacher-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bm-modeagent-teacher';
 (function selfUpdate() {
   try {
     fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {

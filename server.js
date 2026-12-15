@@ -6,7 +6,9 @@
      data/models.json, data/summaries/index.json, data/summaries/<code>.json,
      public/logo.b64.txt
    Env: PORT, ADMIN_PIN, ADMIN_TELEGRAM_ID (optional owner
-        GEMINI_API_KEY or GEMINI_API_KEYS (optional smart teacher;
+        MODEAGENT_SERVER (smart teacher primary, server-side only;
+        optional MODEAGENT_DEVICE_ID/PASSWORD/JWT seeds) or
+        GEMINI_API_KEY(S) (smart teacher fallback;
         AI_TEACHER_MODEL optional, defaults to Gemma 3 27B),
         allowlist), BOT_TOKEN (optional: verifies Telegram initData +
         sends challenge-invite DMs; absent => in-platform banner only).
@@ -25,7 +27,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bl-online-clean';
+const VERSION = 'qbank-altare-20261215bm-modeagent-teacher';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -549,7 +551,7 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, games: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, aiTeacherUsage: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, aiTeacherUsage: {}, modeAgentAuth: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, games: (r.games && typeof r.games === 'object' && !Array.isArray(r.games)) ? r.games : {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
@@ -563,6 +565,7 @@ try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime 
   appLoginCodes: (r.appLoginCodes && typeof r.appLoginCodes === 'object' && !Array.isArray(r.appLoginCodes)) ? r.appLoginCodes : {},
   appLoginGuard: (r.appLoginGuard && typeof r.appLoginGuard === 'object' && !Array.isArray(r.appLoginGuard)) ? r.appLoginGuard : {},
   aiTeacherUsage: (r.aiTeacherUsage && typeof r.aiTeacherUsage === 'object' && !Array.isArray(r.aiTeacherUsage)) ? r.aiTeacherUsage : {},
+  modeAgentAuth: (r.modeAgentAuth && typeof r.modeAgentAuth === 'object' && !Array.isArray(r.modeAgentAuth)) ? r.modeAgentAuth : {},
   customExams: (r.customExams && typeof r.customExams === 'object' && !Array.isArray(r.customExams)) ? r.customExams : { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} },
   settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
 if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
@@ -1120,12 +1123,29 @@ function rateLimited(req, res, bucket, limit, keyOverride) {
 }
 
 
-/* ---------- smart teacher (Gemma via Google AI API, env key only) ----------
-   Bot inspection 2026-12-15: Gemma 4 there used a Cloudflare Playground
-   websocket, which is NOT reused here. This uses the official Google
-   Generative Language API with Seif's own GEMINI_API_KEY(S) from host
-   env vars. No key => graceful setup state, never a fake answer. */
+/* ---------- smart teacher (ModeAgent primary, Gemini fallback) ----------
+   Seif 2026-12-15: same AI connection as his QBank bot (ModeAgent),
+   server-side only. The server address comes from the MODEAGENT_SERVER
+   env var (never in code, never sent to the client); the service
+   account is created/restored automatically like the bot does and its
+   auth state persists in the runtime file. Gemini via official Google
+   API stays as fallback when GEMINI_API_KEY(S) is set. Daily limits:
+   20 text questions + 10 image questions per student (Cairo day). */
 const AI_TEACHER_SUBJECTS = ['عام','أحياء','كيمياء','فيزياء','رياضيات','عربي','إنجليزي','تاريخ','جغرافيا','جيولوجيا','إحصاء','مواد شرعية'];
+const AI_TEACHER_SPECIALIST = {
+  'عام': 'حدّد مادة السؤال بنفسك من سياقه واشرحه بمنهج تالتة ثانوي.',
+  'أحياء': 'ركّز على المصطلحات الدقيقة والرسومات والجداول المقارنة، واربط كل وظيفة بتركيبها، ونبّه على الأسئلة اللي بتيجي في الامتحان من الدرس.',
+  'كيمياء': 'اكتب المعادلات موزونة، ووضّح الوحدات والتحويلات، وراجع الحسابات مرتين قبل الناتج النهائي، وفرّق بين المفاهيم المتشابهة.',
+  'فيزياء': 'ابدأ بالمعطيات والمطلوب والقانون، وعوّض بالأرقام مع الوحدات خطوة خطوة، واتأكد إن الناتج منطقي في الحجم والوحدة.',
+  'رياضيات': 'امشِ بالخطوات الجبرية واحدة واحدة من غير قفز، ووضّح سبب كل خطوة، واتحقق من الناتج بالتعويض أو بطريقة تانية سريعة.',
+  'عربي': 'في النحو اعرب كلمة كلمة واذكر العلامة وسببها، وفي البلاغة سمِّ الصورة واشرح أثرها، وفي الأدب اربط بالنص والمنهج.',
+  'إنجليزي': 'اشرح القاعدة بالعربي البسيط مع أمثلة إنجليزية قصيرة وترجمتها، وركّز على الكلمات والتراكيب اللي بتيجي في الامتحان.',
+  'تاريخ': 'رتّب الأحداث زمنيًا، واشرح الأسباب والنتائج والعلاقة بينها، واربط بالخرائط والشخصيات المقررة في المنهج.',
+  'جغرافيا': 'اربط بالموقع والخريطة والعوامل الطبيعية والبشرية، واستخدم أمثلة من مصر والوطن العربي زي المنهج.',
+  'جيولوجيا': 'اشرح التراكيب والطبقات والصخور والمعادن بأمثلة محسوسة، واربط كل ظاهرة بسببها ونتيجتها.',
+  'إحصاء': 'اكتب القانون، ونظّم المعطيات في جدول لو ينفع، وعوّض خطوة خطوة وفسّر الناتج بمعناه مش برقمه بس.',
+  'مواد شرعية': 'التزم بالمقرر الأزهري بدقة (قرآن وتفسير وحديث وتوحيد وفقه)، واذكر الدليل من النص، ومن غير فتوى شخصية في أمور خاصة.'
+};
 function aiTeacherKeys() {
   const raw = [process.env.GEMINI_API_KEYS || '', process.env.GEMINI_API_KEY || '']
     .join(',').split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
@@ -1136,42 +1156,217 @@ function aiTeacherModels() {
   const defaults = ['gemma-3-27b-it','gemma-3-12b-it','gemma-3-4b-it','gemma-3n-e4b-it'];
   return [...new Set([preferred, ...defaults].filter(x => /^[A-Za-z0-9._-]{3,80}$/.test(x)))].slice(0, 5);
 }
-function aiTeacherConfigured() { return aiTeacherKeys().length > 0; }
-function aiTeacherDailyAllowed(actor) {
-  if (!actor || actor.dev || actor.owner) return { ok: true, remaining: null };
+function modeAgentServer() {
+  return String(process.env.MODEAGENT_SERVER || '').trim().replace(/\/+$/, '');
+}
+function modeAgentConfigured() { return /^https?:\/\/[^\s/]+(:\d+)?(\/[^\s]*)?$/i.test(modeAgentServer()); }
+function aiTeacherConfigured() { return modeAgentConfigured() || aiTeacherKeys().length > 0; }
+function aiTeacherProvider() { return modeAgentConfigured() ? 'modeagent' : (aiTeacherKeys().length ? 'gemini' : null); }
+function aiTeacherLimits() {
+  const clamp = (v, d) => Math.min(500, Math.max(1, parseInt(v, 10) || d));
+  return { text: clamp(process.env.AI_TEACHER_TEXT_DAILY_LIMIT, 20),
+           image: clamp(process.env.AI_TEACHER_IMAGE_DAILY_LIMIT, 10) };
+}
+function aiTeacherDailyAllowed(actor, isImage) {
+  const limits = aiTeacherLimits();
+  if (!actor || actor.dev || actor.owner)
+    return { ok: true, counted: false, remaining: null, remainingText: null, remainingImage: null, limits };
   if (!runtime.aiTeacherUsage || typeof runtime.aiTeacherUsage !== 'object') runtime.aiTeacherUsage = {};
   const day = cairoDay();
   let rec = runtime.aiTeacherUsage[actor.id];
-  if (!rec || rec.day !== day) rec = runtime.aiTeacherUsage[actor.id] = { day, count: 0 };
-  const limit = Math.min(500, Math.max(5, parseInt(process.env.AI_TEACHER_DAILY_LIMIT, 10) || 60));
-  if ((rec.count || 0) >= limit) return { ok: false, remaining: 0, limit };
-  rec.count = (rec.count || 0) + 1;
+  if (!rec || rec.day !== day) rec = runtime.aiTeacherUsage[actor.id] = { day, text: 0, image: 0 };
+  if (typeof rec.text !== 'number') rec.text = rec.count || 0; /* migrate old single counter */
+  if (typeof rec.image !== 'number') rec.image = 0;
+  const kind = isImage ? 'image' : 'text';
+  const remainingText = Math.max(0, limits.text - rec.text);
+  const remainingImage = Math.max(0, limits.image - rec.image);
+  if (rec[kind] >= limits[kind])
+    return { ok: false, counted: false, kind, limit: limits[kind], remaining: 0, remainingText, remainingImage, limits };
+  rec[kind] += 1;
   saveRuntime();
-  return { ok: true, remaining: Math.max(0, limit - rec.count), limit };
+  return { ok: true, counted: true, kind,
+    remaining: Math.max(0, limits[kind] - rec[kind]),
+    remainingText: Math.max(0, limits.text - rec.text),
+    remainingImage: Math.max(0, limits.image - rec.image), limits };
 }
-async function aiTeacherGenerate({ message, subject, history, image }) {
-  const keys = aiTeacherKeys();
-  if (!keys.length) {
-    const e = new Error('المدرس الذكي لسه محتاج تفعيل من الإدارة');
-    e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
-  }
+function aiTeacherDailyRefund(actor, daily) {
+  if (!actor || !daily || !daily.counted) return;
+  const rec = runtime.aiTeacherUsage && runtime.aiTeacherUsage[actor.id];
+  if (rec && rec.day === cairoDay() && rec[daily.kind] > 0) { rec[daily.kind] -= 1; saveRuntime(); }
+}
+function aiTeacherSystem(subject) {
   const specialist = AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام';
-  const system = [
+  return [
     'أنت «المدرس الذكي» في منصة QBank لطلاب تالتة ثانوي 2027 (عام وأزهر) في مصر.',
-    'تخصصك الحالي: ' + specialist + '. اتكلم بالعربي المصري البسيط الواضح، وكن صبور ومشجع.',
-    'اشرح خطوة خطوة، وابدأ بالفكرة الأساسية ثم مثال صغير، وبعدها اسأل سؤال متابعة قصير لو مناسب.',
+    'تخصصك الحالي: ' + specialist + '. ' + (AI_TEACHER_SPECIALIST[specialist] || ''),
+    'اتكلم بالعربي المصري البسيط الواضح، وكن صبور ومشجع، واشرح خطوة خطوة: الفكرة الأساسية الأول، بعدين الحل، وبعدين سؤال متابعة قصير لو مناسب.',
+    'لو السؤال اختيار من متعدد: اشرح الحل الأول، وبعدين استبعد كل اختيار غلط بجملة واضحة، وقول الاختيار الصح وسببه.',
     'لو الطالب بعت صورة سؤال أو رسمة: اقرأها كويس، اذكر المعطيات اللي شفتها، وحل بالخطوات. لو الصورة مش واضحة قول إيه الجزء غير الواضح واطلب صورة أوضح بدل التخمين.',
     'التزم بمنهج تالتة ثانوي المصري ولا تخرج عنه إلا لو الطالب طلب توضيحًا عامًا. لو السؤال خارج تخصصك الحالي، جاوب باختصار واقترح تغيير التخصص من أعلى المحادثة.',
-    'لا تدّعي أنك إنسان. لا تطلب بيانات شخصية أو كلمات سر أو أكواد. لا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
-    'نسّق الإجابة بعناوين قصيرة ونقاط عند الحاجة، ومن غير إيموجي. المعادلات اكتبها بوضوح سطرًا بسطر.'
+    'راجع الحسابات والوحدات مرتين قبل الناتج النهائي. لا تدّعي أنك إنسان. لا تطلب بيانات شخصية أو كلمات سر أو أكواد. لا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
+    'نسّق الإجابة بعناوين قصيرة ونقاط عند الحاجة، ومن غير إيموجي ومن غير LaTeX. المعادلات اكتبها بوضوح سطرًا بسطر برموز عادية.'
   ].join('\n');
+}
+
+/* ----- ModeAgent client (same protocol as the QBank bot) ----- */
+let maAuthPromise = null;
+function maState() {
+  if (!runtime.modeAgentAuth || typeof runtime.modeAgentAuth !== 'object') runtime.modeAgentAuth = {};
+  const s = runtime.modeAgentAuth;
+  if (!s.deviceId) s.deviceId = String(process.env.MODEAGENT_DEVICE_ID || '').trim() ||
+    ('dk_' + crypto.randomBytes(12).toString('hex'));
+  if (!s.password) s.password = String(process.env.MODEAGENT_PASSWORD || '').trim() ||
+    ('qb_' + crypto.randomBytes(6).toString('hex'));
+  if (!s.jwt && process.env.MODEAGENT_JWT) s.jwt = String(process.env.MODEAGENT_JWT).trim();
+  return s;
+}
+async function maFetch(pathname, opts) {
+  const o = opts || {};
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), o.timeout || 30000);
+  try {
+    const headers = { 'Accept': 'application/json, text/event-stream, */*',
+      'User-Agent': 'ApkLive-Android/1.0' };
+    let body;
+    if (o.rawBody !== undefined) { body = o.rawBody; headers['Content-Type'] = o.contentType || 'application/octet-stream'; }
+    else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['Content-Type'] = 'application/json; charset=utf-8'; }
+    const s = maState();
+    if (o.auth !== false && s.jwt) headers['Authorization'] = 'Bearer ' + s.jwt;
+    const url = /^https?:\/\//i.test(pathname) ? pathname : modeAgentServer() + pathname;
+    const resp = await fetch(url, { method: o.method || 'POST', headers, body, signal: ctrl.signal });
+    const text = await resp.text().catch(() => '');
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch {}
+    return { status: resp.status, data, text };
+  } finally { clearTimeout(timer); }
+}
+async function maEnsureAuth(forceRefresh) {
+  const s = maState();
+  if (s.jwt && !forceRefresh) return s.jwt;
+  if (maAuthPromise) return maAuthPromise;
+  maAuthPromise = (async () => {
+    let r = await maFetch('/accounts/api/restore-device', { body: { device: s.deviceId }, auth: false });
+    if (!(r.data && r.data.ok && r.data.account && r.data.account.jwt)) {
+      r = await maFetch('/accounts/api/signup',
+        { body: { password: s.password, device: s.deviceId }, auth: false });
+      if (!(r.data && r.data.ok) && r.data && r.data.code === 'ip_limit')
+        r = await maFetch('/accounts/api/restore', { body: { password: s.password }, auth: false });
+    }
+    if (r.data && r.data.ok && r.data.account && r.data.account.jwt) {
+      s.jwt = String(r.data.account.jwt).trim();
+      if (r.data.account.password) s.password = String(r.data.account.password);
+      flushRuntime();
+      return s.jwt;
+    }
+    const e = new Error('AI_AUTH_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+  })();
+  try { return await maAuthPromise; } finally { maAuthPromise = null; }
+}
+async function maCall(envelope, timeout) {
+  await maEnsureAuth(false);
+  let r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 30000 });
+  if (r.status === 401) {
+    await maEnsureAuth(true);
+    r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 30000 });
+  }
+  return r;
+}
+async function maCreateConversation() {
+  const r = await maCall({ service: 'chat', method: 'POST', path: '/v1/conversations', body: {} });
+  const cid = r.data && r.data.data && r.data.data.id;
+  if (!cid) { const e = new Error('AI_CONVERSATION_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e; }
+  return String(cid);
+}
+async function maUploadImage(cid, image) {
+  const bytes = Buffer.from(image.data, 'base64');
+  const ext = image.mimeType === 'image/png' ? 'png' : (image.mimeType === 'image/webp' ? 'webp' : 'jpg');
+  const name = 'question.' + ext;
+  const r1 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/upload-url',
+    body: { conversationId: cid, filename: name, mimeType: image.mimeType, sizeBytes: bytes.length } }, 60000);
+  const d1 = (r1.data && r1.data.data) || {};
+  if (!d1.uploadUrl || !d1.artifactId) {
+    const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+  }
+  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: image.mimeType, auth: false, timeout: 120000 });
+  if (up.status < 200 || up.status >= 300)
+    up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: 'application/octet-stream', auth: false, timeout: 120000 });
+  if (up.status < 200 || up.status >= 300) {
+    const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+  }
+  const sha = crypto.createHash('sha256').update(bytes).digest('hex');
+  const r3 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/commit',
+    body: { conversationId: cid, artifactId: d1.artifactId, storagePath: d1.storagePath || '',
+      filename: name, mimeType: image.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, 60000);
+  const d3 = (r3.data && r3.data.data) || {};
+  const aid = d3.artifactId || d1.artifactId;
+  if (r3.status < 200 || r3.status >= 300 || !aid) {
+    const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+  }
+  return { artifactId: aid, name };
+}
+function maParseStream(text) {
+  let full = '';
+  for (const rawLine of String(text || '').split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    let pl;
+    if (line.startsWith('data:')) pl = line.slice(5).trim();
+    else if (line.startsWith(':') || line.startsWith('id:') || line.startsWith('event:')) continue;
+    else pl = line;
+    if (!pl) continue;
+    if (pl === '[DONE]') break;
+    let ev; try { ev = JSON.parse(pl); } catch { continue; }
+    if (!ev || typeof ev !== 'object') continue;
+    if (ev.type === 'text-delta') full += String(ev.delta || '');
+    else if (ev.type === 'data-clarify-request' && !full) {
+      const cd = (ev.data && typeof ev.data === 'object') ? ev.data : ev;
+      const qs = Array.isArray(cd.questions) ? cd.questions : [];
+      const lines = qs.map(q => q && q.prompt ? '• ' + q.prompt : '').filter(Boolean);
+      if (lines.length) full = lines.join('\n');
+    } else if (ev.type === 'error' || ev.error) {
+      const e = new Error('AI_STREAM_ERROR'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+    } else if (ev.type === 'finish') break;
+  }
+  return full.trim();
+}
+async function modeAgentGenerate({ system, prompt, image }) {
+  const cid = await maCreateConversation();
+  const parts = [];
+  let manifest = '';
+  if (image) {
+    const up = await maUploadImage(cid, image);
+    parts.push({ type: 'file', artifactId: up.artifactId, mediaType: image.mimeType, filename: up.name });
+    manifest = '\n\nالملفات المرفقة في /scratch/input/ — افتحها بالأدوات:\n• ' + up.name +
+      ' — صورة → استخدم view_image\nاقرا محتوى الصورة فعليًا قبل ما ترد.';
+  }
+  parts.push({ type: 'text', text: system + '\n\n' + prompt + manifest });
+  const payload = { service: 'chat', method: 'POST', path: '/v1/responses',
+    body: { id: cid, message: { id: crypto.randomUUID(), role: 'user', parts } }, stream: true };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await maEnsureAuth(attempt > 0);
+    const r = await maFetch('/mode/api/call', { body: payload, timeout: 150000 });
+    if (r.status === 401 && attempt === 0) { maState().jwt = ''; continue; }
+    if (r.status < 200 || r.status >= 300) {
+      const e = new Error('AI_UPSTREAM_' + r.status);
+      e.code = r.status === 429 ? 'AI_QUOTA' : 'AI_UNAVAILABLE';
+      e.status = r.status === 429 ? 429 : 502; throw e;
+    }
+    const reply = maParseStream(r.text);
+    if (reply) return { reply: reply.slice(0, 12000), model: 'modeagent' };
+    const e = new Error('EMPTY_AI_RESPONSE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+  }
+  const e = new Error('AI_UNAVAILABLE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+}
+
+async function geminiGenerate({ system, prompt, history, image }) {
+  const keys = aiTeacherKeys();
   const contents = [];
   for (const h of (Array.isArray(history) ? history.slice(-8) : [])) {
     const role = h && h.role === 'model' ? 'model' : 'user';
     const text = String((h && h.text) || '').trim().slice(0, 3000);
     if (text) contents.push({ role, parts: [{ text }] });
   }
-  const parts = [{ text: system + '\n\nرسالة الطالب:\n' + (message || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.') }];
+  const parts = [{ text: system + '\n\nرسالة الطالب:\n' + prompt }];
   if (image) parts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
   contents.push({ role: 'user', parts });
   let lastError = null;
@@ -1189,8 +1384,7 @@ async function aiTeacherGenerate({ message, subject, history, image }) {
         });
         const data = await resp.json().catch(() => null);
         if (!resp.ok) {
-          const msg = data && data.error && data.error.message ? String(data.error.message) : ('HTTP ' + resp.status);
-          const e = new Error(msg); e.status = resp.status; e.model = model;
+          const e = new Error('AI_UPSTREAM_' + resp.status); e.status = resp.status; e.model = model;
           lastError = e;
           if ([400, 401, 403, 404, 429].includes(resp.status)) continue;
           throw e;
@@ -1216,10 +1410,44 @@ async function aiTeacherGenerate({ message, subject, history, image }) {
   e.status = status === 429 ? 429 : 502;
   throw e;
 }
+async function aiTeacherGenerate({ message, subject, history, image }) {
+  const system = aiTeacherSystem(subject);
+  const hist = (Array.isArray(history) ? history.slice(-8) : [])
+    .map(h => {
+      const text = String((h && h.text) || '').trim().slice(0, 3000);
+      return text ? ((h && h.role === 'model' ? 'المدرس: ' : 'الطالب: ') + text) : '';
+    }).filter(Boolean).join('\n');
+  const prompt = (hist ? 'سياق المحادثة اللي فاتت:\n' + hist + '\n\n' : '') +
+    'رسالة الطالب:\n' + (message || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.');
+  if (modeAgentConfigured()) {
+    try { return await modeAgentGenerate({ system, prompt, image }); }
+    catch (e) {
+      if (!aiTeacherKeys().length) {
+        if (e && e.name === 'AbortError') {
+          const t = new Error('المدرس أخد وقت طويل، حاول تاني');
+          t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
+        }
+        const err = new Error(e && e.code === 'AI_QUOTA'
+          ? 'المدرس الذكي وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
+          : 'المدرس الذكي مش متاح دلوقتي، حاول تاني بعد شوية');
+        err.code = (e && e.code) || 'AI_UNAVAILABLE';
+        err.status = (e && e.status) || 502;
+        throw err;
+      }
+      /* fall through to Gemini fallback */
+    }
+  }
+  if (aiTeacherKeys().length)
+    return geminiGenerate({ system, prompt: message || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.', history, image });
+  const e = new Error('المدرس الذكي لسه محتاج تفعيل من الإدارة');
+  e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
+}
 async function aiTeacherApi(req, res, url) {
   if (url.pathname === '/api/ai-teacher/status' && req.method === 'GET') {
     return json(res, 200, { ok: true, configured: aiTeacherConfigured(),
-      model: aiTeacherModels()[0], subjects: AI_TEACHER_SUBJECTS }), true;
+      provider: aiTeacherProvider(),
+      model: modeAgentConfigured() ? 'modeagent' : aiTeacherModels()[0],
+      limits: aiTeacherLimits(), subjects: AI_TEACHER_SUBJECTS }), true;
   }
   if (url.pathname !== '/api/ai-teacher/chat' || req.method !== 'POST') return false;
   const actor = requireContent(req, res); if (!actor) return true;
@@ -1242,17 +1470,25 @@ async function aiTeacherApi(req, res, url) {
   if (!aiTeacherConfigured())
     return json(res, 503, { error: 'المدرس الذكي لسه محتاج تفعيل من الإدارة',
       code: 'AI_NOT_CONFIGURED', configured: false,
-      setup: 'أضف GEMINI_API_KEY في متغيرات بيئة سيرفر المنصة ثم أعد التشغيل' }), true;
-  const daily = aiTeacherDailyAllowed(actor);
+      setup: 'أضف MODEAGENT_SERVER في متغيرات بيئة سيرفر المنصة ثم أعد التشغيل' }), true;
+  const daily = aiTeacherDailyAllowed(actor, !!image);
   if (!daily.ok)
-    return json(res, 429, { error: 'خلصت أسئلة المدرس الذكي لنهارده، ارجع بكرة وكمل مذاكرة',
-      code: 'AI_DAILY_LIMIT', remaining: 0 }), true;
+    return json(res, 429, { error: daily.kind === 'image'
+        ? 'خلصت أسئلة الصور لنهارده (' + daily.limit + ' صور)، ارجع بكرة أو اسأل كتابة'
+        : 'خلصت أسئلة الكتابة لنهارده (' + daily.limit + ' سؤال)، ارجع بكرة وكمل مذاكرة',
+      code: 'AI_DAILY_LIMIT', kind: daily.kind, limit: daily.limit, remaining: 0,
+      remainingText: daily.remainingText, remainingImage: daily.remainingImage,
+      limits: daily.limits }), true;
   try {
     const out = await aiTeacherGenerate({ message, subject: body.subject,
       history: body.history, image });
     return json(res, 200, { ok: true, reply: out.reply, model: out.model,
-      remainingToday: daily.remaining }), true;
+      provider: aiTeacherProvider(),
+      remainingToday: daily.remaining,
+      remainingText: daily.remainingText, remainingImage: daily.remainingImage,
+      limits: daily.limits }), true;
   } catch (e) {
+    aiTeacherDailyRefund(actor, daily);
     return json(res, e.status || 502, { error: e.message || 'المدرس الذكي مش متاح دلوقتي',
       code: e.code || 'AI_UNAVAILABLE' }), true;
   }
