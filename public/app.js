@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-panel-hardening-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bx-panel-hardening';
+const ASSET_V = '20261215-ai-limits-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bz-ai-limits';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -8506,6 +8506,7 @@ function adminChannelHTML(d) {
         menuBtn('panel-pomo', '⏱ لوحة تحكم البومودورو') + '</div>';
       h += menuBtn('panel-summaries', '📑 لوحة تحكم الملخصات (يدوي)', 'success');
       h += menuBtn('panel-ai-teacher', '🤖 شكل المدرس الذكي (الاسم والصورة)', 'success');
+      h += menuBtn('panel-ai-limits', '🚦 حدود المدرس الذكي (عام + لكل طالب)', 'success');
       h += menuBtn('panel-maintenance', st.maintenance ? '🟢 إيقاف وضع الصيانة' : '🛠️ تفعيل وضع الصيانة', '');
       h += menuBtn('panel-protection', (p.protection && p.protection.enabled !== false)
         ? '🔒 حماية المحتوى (منع التحويل/الاسكرين): 🟢 مفعلة'
@@ -8791,6 +8792,56 @@ function adminChannelHTML(d) {
         '<button class="btn ghost small" id="bpTeacherClearAvatar" type="button">شيل الصورة</button>' +
         '<button class="btn ghost small" id="bpTeacherReset" type="button">رجّع الافتراضي</button></div>' +
         '<div id="bpTeacherMsg"></div></div>';
+      const al = p.aiLimits || { mode: 'limited', textLimit: 20, imageLimit: 10, overrides: [] };
+      const aiModeLabel = { limited: 'محدود', unlimited: 'مفتوح للكل', off: 'مقفول للكل' };
+      const aiTypeLabel = { custom: 'حد مخصص', unlimited: 'مفتوح للطالب ده', blocked: 'محظور عنه المدرس' };
+      h += '<div class="panel panel-sub" id="panel-ai-limits"><h3 class="admin-h">🚦 حدود المدرس الذكي</h3>' +
+        note('<b>إزاي بتتحسب؟</b> الإعداد الخاص للطالب بيكسب الحد العام، والحد المخصص بيفضل شغال حتى لو العام مفتوح للكل، والمحظور ممنوع حتى لو العام مفتوح. ' +
+          'القفل العام بيقفل المدرس عن الكل (حل وفضفضة) وبيكسب أي إعداد خاص، وانت مستثنى دايمًا عشان تجرّب وتفتح تاني. ' +
+          'الفضفضة مش بتستهلك عداد الكتابة/الصور، وتغيير الحدود مش بيصفّر استخدام النهارده.') +
+        '<div class="ai-limits-current">' +
+        '<div class="kv"><span>الوضع العام الحالي</span><b>' + esc(aiModeLabel[al.mode] || al.mode) + '</b></div>' +
+        '<div class="kv"><span>حد الكتابة اليومي العام</span><b>' + fmt(al.textLimit) + ' سؤال</b></div>' +
+        '<div class="kv"><span>حد الصور اليومي العام</span><b>' + fmt(al.imageLimit) + ' صورة</b></div>' +
+        '<div class="kv"><span>إعدادات خاصة لطلاب</span><b>' + fmt((al.overrides || []).length) + '</b></div></div>' +
+        '<h4 class="admin-sub" style="margin-top:16px">الوضع والحدود العامة</h4>' +
+        '<label class="f">وضع المدرس لكل الطلاب</label><select class="in" id="bpAiMode">' +
+        ['limited', 'unlimited', 'off'].map(m => '<option value="' + m + '"' +
+          (al.mode === m ? ' selected' : '') + '>' + aiModeLabel[m] + '</option>').join('') + '</select>' +
+        '<div class="row"><div><label class="f">حد أسئلة الكتابة في اليوم (0–10000)</label>' +
+        '<input class="in" id="bpAiTextLimit" type="number" min="0" max="10000" step="1" value="' + esc(al.textLimit) + '"></div>' +
+        '<div><label class="f">حد أسئلة الصور في اليوم (0–10000)</label>' +
+        '<input class="in" id="bpAiImageLimit" type="number" min="0" max="10000" step="1" value="' + esc(al.imageLimit) + '"></div></div>' +
+        '<button class="btn cyan small" id="bpAiGlobalSave" type="button">حفظ الوضع والحدود العامة</button>' +
+        '<div id="bpAiGlobalMsg"></div>' +
+        '<h4 class="admin-sub" style="margin-top:18px">إعداد خاص لطالب</h4>' +
+        '<label class="f">يوزر تيليجرام أو ID الطالب</label>' +
+        '<input class="in" id="bpAiTarget" dir="ltr" placeholder="@username أو 123456789">' +
+        '<label class="f">نوع الإعداد الخاص</label><select class="in" id="bpAiType">' +
+        ['custom', 'unlimited', 'blocked'].map(t => '<option value="' + t + '">' +
+          aiTypeLabel[t] + '</option>').join('') + '</select>' +
+        '<div class="row"><div><label class="f">حد الكتابة الخاص (للمخصص بس)</label>' +
+        '<input class="in" id="bpAiUserText" type="number" min="0" max="10000" step="1" value="20"></div>' +
+        '<div><label class="f">حد الصور الخاص (للمخصص بس)</label>' +
+        '<input class="in" id="bpAiUserImage" type="number" min="0" max="10000" step="1" value="10"></div></div>' +
+        '<p class="muted">لو الطالب لسه ما دخلش المنصة، اكتب اليوزر وهيتطبق الإعداد أول ما يدخل بيه. صفر يعني ممنوع من النوع ده النهارده.</p>' +
+        '<div class="row"><button class="btn cyan small" id="bpAiUserSave" type="button">حفظ الإعداد الخاص</button>' +
+        '<button class="btn ghost small" id="bpAiUserRemove" type="button">شيل الإعداد الخاص</button></div>' +
+        '<div id="bpAiUserMsg"></div>' +
+        '<h4 class="admin-sub" style="margin-top:18px">الإعدادات الخاصة الحالية</h4>' +
+        '<div class="panel-list">' + ((al.overrides || []).length
+          ? al.overrides.map(o => '<div class="panel-item"><b>' +
+            esc(o.name || 'طالب') + '</b>' +
+            (o.username ? ' <span dir="ltr">@' + esc(o.username) + '</span>' : '') +
+            (o.id ? ' — ID: <span dir="ltr">' + esc(o.id) + '</span>' : '') +
+            '<br><span class="ai-limit-badge">' + esc(aiTypeLabel[o.type] || o.type) + '</span>' +
+            (o.type === 'custom' ? ' كتابة ' + fmt(o.textLimit) + ' / صور ' + fmt(o.imageLimit) + ' في اليوم' : '') +
+            (!o.id ? '<br><span class="muted">لسه ما دخلش المنصة — هيتطبق أول ما يدخل باليوزر ده.</span>' : '') +
+            '<div class="row"><button class="btn ghost small" data-ai-limit-remove="' + esc(o.key) +
+            '" type="button">شيل الإعداد عن ' + esc(o.username ? '@' + o.username : (o.id || 'الطالب')) +
+            '</button></div></div>').join('')
+          : '<p class="muted">مفيش إعدادات خاصة لسه — كل الطلاب على الحد العام.</p>') +
+        '</div></div>';
       h += '<div class="panel panel-sub" id="panel-protection"><h3 class="admin-h">🔒 حماية المحتوى (منع التحويل/الاسكرين)</h3>' +
         '<div class="switch-row"><span>' + (p.protection.enabled !== false ? '🟢 مفعلة' : '🔴 متوقفة') +
         '</span><input type="checkbox" id="bpProtOn"' + (p.protection.enabled !== false ? ' checked' : '') + '></div>' +
@@ -8889,6 +8940,59 @@ function adminChannelHTML(d) {
         const r = await act({ action: 'ai-teacher-profile-save', reset: true },
           'bpTeacherMsg', 'رجع الافتراضي ✓');
         if (r && r.aiTeacher) setTeacherProfile(r.aiTeacher);
+      });
+    })();
+    /* ---- AI limits (owner only) ---- */
+    (() => {
+      const modeEl = document.getElementById('bpAiMode');
+      if (!modeEl) return;
+      const intOk = (v) => /^\d{1,5}$/.test(String(v).trim()) &&
+        Number(v) >= 0 && Number(v) <= 10000;
+      on('bpAiGlobalSave', async () => {
+        const mode = modeEl.value;
+        const textLimit = val('bpAiTextLimit'), imageLimit = val('bpAiImageLimit');
+        if (!intOk(textLimit) || !intOk(imageLimit))
+          return msg('bpAiGlobalMsg', errBox('الحدود لازم أرقام صحيحة من 0 لحد 10000'));
+        if (mode === 'off' && !confirm('تقفل المدرس الذكي عن كل الطلاب؟ انت بس هتقدر تستخدمه لحد ما تفتحه تاني من هنا.')) return;
+        await act({ action: 'ai-limits-global-save', mode,
+          textLimit: Number(textLimit), imageLimit: Number(imageLimit),
+          confirm: mode === 'off' }, 'bpAiGlobalMsg', 'اتحفظت حدود المدرس العامة ✓');
+      });
+      const typeEl = document.getElementById('bpAiType');
+      const syncCustom = () => {
+        const dis = !typeEl || typeEl.value !== 'custom';
+        ['bpAiUserText', 'bpAiUserImage'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.disabled = dis;
+        });
+      };
+      if (typeEl) typeEl.onchange = syncCustom;
+      syncCustom();
+      on('bpAiUserSave', async () => {
+        const target = val('bpAiTarget').trim();
+        const type = typeEl ? typeEl.value : 'custom';
+        if (!target)
+          return msg('bpAiUserMsg', errBox('اكتب يوزر الطالب أو الـ ID الأول'));
+        const body = { action: 'ai-limits-user-save', target, type };
+        if (type === 'custom') {
+          if (!intOk(val('bpAiUserText')) || !intOk(val('bpAiUserImage')))
+            return msg('bpAiUserMsg', errBox('الحد المخصص لازم أرقام صحيحة من 0 لحد 10000'));
+          body.textLimit = Number(val('bpAiUserText'));
+          body.imageLimit = Number(val('bpAiUserImage'));
+        }
+        await act(body, 'bpAiUserMsg', 'اتحفظ الإعداد الخاص ✓');
+      });
+      on('bpAiUserRemove', async () => {
+        const target = val('bpAiTarget').trim();
+        if (!target)
+          return msg('bpAiUserMsg', errBox('اكتب يوزر الطالب أو الـ ID الأول'));
+        if (!confirm('تشيل الإعداد الخاص عن ' + target + ' ويرجع للحد العام؟')) return;
+        await act({ action: 'ai-limits-user-remove', target },
+          'bpAiUserMsg', 'اتشال الإعداد الخاص ✓');
+      });
+      main.querySelectorAll('[data-ai-limit-remove]').forEach(b => b.onclick = async () => {
+        if (!confirm('تشيل الإعداد الخاص ده ويرجع الطالب للحد العام؟')) return;
+        await act({ action: 'ai-limits-user-remove', key: b.dataset.aiLimitRemove },
+          'bpAiUserMsg', 'اتشال الإعداد الخاص ✓');
       });
     })();
     /* ---- quran memorization + religion questions admin ---- */
@@ -11574,6 +11678,16 @@ async function viewTeacher() {
   let pendingImage = null, sending = false, configured = null;
   let expanded = false, draft = '';
   let limits = { text: 20, image: 10 }, remaining = { text: null, image: null };
+  let aiBlocked = false, aiBlockReason = null, aiUnlimited = false;
+  const applyLimitState = (d) => {
+    if (!d) return;
+    if (d.limits) limits = d.limits;
+    if (d.remainingText !== undefined) remaining.text = d.remainingText;
+    if (d.remainingImage !== undefined) remaining.image = d.remainingImage;
+    if (d.blocked !== undefined) aiBlocked = !!d.blocked;
+    if (d.blockReason !== undefined) aiBlockReason = d.blockReason;
+    if (d.unlimited !== undefined) aiUnlimited = !!d.unlimited;
+  };
   let lastRequest = null; /* in-memory only: regenerate/retry with image */
   let streamTimer = null;
   const suggestionsBy = {
@@ -11591,10 +11705,15 @@ async function viewTeacher() {
     store.set('teacherChatsV2', chats); store.set('teacherSubject', subject); store.set('teacherMode', mode);
   }
   function remainingHTML() {
-    const t = remaining.text === null ? limits.text : remaining.text;
-    const i = remaining.image === null ? limits.image : remaining.image;
-    return '<span class="teacher-limit' + (t <= 3 ? ' low' : '') + '">باقي كتابة <b>' + t + '</b> من ' + limits.text + '</span>' +
-      '<span class="teacher-limit' + (i <= 2 ? ' low' : '') + '">باقي صور <b>' + i + '</b> من ' + limits.image + '</span>';
+    if (aiBlocked)
+      return '<span class="teacher-limit low">' +
+        (aiBlockReason === 'off' ? 'المدرس مقفول دلوقتي من الإدارة' : 'استخدام المدرس موقوف لحسابك') + '</span>';
+    const part = (label, rem, lim, lowAt) => lim === null || lim === undefined
+      ? '<span class="teacher-limit">' + label + ' <b>مفتوحة</b></span>'
+      : '<span class="teacher-limit' + ((rem === null ? lim : rem) <= lowAt ? ' low' : '') +
+        '">باقي ' + label + ' <b>' + (rem === null ? lim : rem) + '</b> من ' + lim + '</span>';
+    return part('كتابة', remaining.text, limits.text, 3) +
+      part('صور', remaining.image, limits.image, 2);
   }
   function msgHTML(m, tp, isLastModel) {
     const acts = m.role === 'model' && !m.error
@@ -11628,7 +11747,7 @@ async function viewTeacher() {
         '<div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
         '<div class="teacher-hero-text"><b>أهلًا يا بطل، أنا ' + esc(tp.name) + '</b>' +
         '<small>' + (mode === 'vent' ? 'أنا هنا عشان أسمعك من غير أي أحكام، احكي براحتك يا بطل.' : 'اسألني في المنهج أو ابعت صورة سؤال/رسمة، وهشرح لك خطوة خطوة لحد ما توصل.') + '</small>' +
-        '<span class="teacher-status" id="teacherStatus">' + (configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span>' +
+        '<span class="teacher-status" id="teacherStatus">' + (aiBlocked ? (aiBlockReason === 'off' ? 'مقفول دلوقتي من الإدارة' : 'موقوف لحسابك من الإدارة') : configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span>' +
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></div>' +
         '<div class="teacher-hero-actions">' +
           (expanded
@@ -11656,7 +11775,7 @@ async function viewTeacher() {
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
         '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…') + '">' + esc(draft) + '</textarea>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form>' +
-      '<p class="teacher-note">' + (mode === 'vent' ? 'الفضفضة مفتوحة من غير حد، وكلامك هنا بينك وبين المدرس.' : 'الحد اليومي ' + limits.text + ' سؤال كتابة و' + limits.image + ' صور، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.') + '</p>' +
+      '<p class="teacher-note">' + (aiBlocked ? 'المدرس الذكي مش متاح لحسابك دلوقتي، جرّب بعدين يا بطل.' : mode === 'vent' ? 'الفضفضة مفتوحة من غير حد ومش بتستهلك أسئلة الحل، وكلامك هنا بينك وبين المدرس.' : aiUnlimited || (limits.text === null && limits.image === null) ? 'أسئلة المدرس مفتوحة ليك النهارده من غير حد يومي. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.' : 'الحد اليومي ' + (limits.text === null ? 'مفتوح' : limits.text + ' سؤال كتابة') + ' و' + (limits.image === null ? 'صور مفتوحة' : limits.image + ' صور') + '، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.') + '</p>' +
       '</div>' + (expanded ? '' : exactDock('quiz'));
     wire();
     const chat = $('#teacherChat');
@@ -11732,9 +11851,7 @@ async function viewTeacher() {
       const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, mode: req.mode, history,
         image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null });
       configured = true;
-      if (d.limits) limits = d.limits;
-      if (d.remainingText !== undefined) remaining.text = d.remainingText;
-      if (d.remainingImage !== undefined) remaining.image = d.remainingImage;
+      applyLimitState(d);
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
         text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.', ts: Date.now() };
       const list = chats[req.bucket] || (chats[req.bucket] = []);
@@ -11747,11 +11864,7 @@ async function viewTeacher() {
       if (bucket() === req.bucket) streamIn(reply); else draw();
     } catch (e) {
       if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
-      if (e && e.data) {
-        if (e.data.limits) limits = e.data.limits;
-        if (e.data.remainingText !== undefined) remaining.text = e.data.remainingText;
-        if (e.data.remainingImage !== undefined) remaining.image = e.data.remainingImage;
-      }
+      if (e && e.data) applyLimitState(e.data);
       const list = chats[req.bucket] || (chats[req.bucket] = []);
       list.push({ id: 'e' + Date.now().toString(36), role: 'model', error: true, ts: Date.now(),
         text: (e && e.message) || 'حصلت مشكلة، حاول تاني' });
@@ -11841,9 +11954,7 @@ async function viewTeacher() {
   try {
     const d = await api('/api/ai-teacher/status');
     configured = !!d.configured;
-    if (d.limits) limits = d.limits;
-    if (d.remainingText !== undefined) remaining.text = d.remainingText;
-    if (d.remainingImage !== undefined) remaining.image = d.remainingImage;
+    applyLimitState(d);
     if (d.profile) setTeacherProfile(d.profile);
     if (current === 'teacher' && !sending) draw(true);
   } catch {}

@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215by-ai-identity';
+const VERSION = 'qbank-altare-20261215bz-ai-limits';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -645,6 +645,11 @@ if (!runtime.settings.aiTeacher || typeof runtime.settings.aiTeacher !== 'object
       String(t.avatar || '').length > 170000) t.avatar = '';
   t.updatedAt = +t.updatedAt || 0;
 }
+/* AI limits (owner panel): global mode/caps + per-user overrides,
+   persisted in runtime.settings.aiLimits; sanitize on load. */
+const AI_LIMIT_MODES = ['limited', 'unlimited', 'off'];
+const AI_OVERRIDE_TYPES = ['custom', 'unlimited', 'blocked'];
+aiLimitsState();
 
 /* ---------- developer panel (bot-panel parity, platform equivalents) ----------
    Structure/order/labels mirror get_admin_panel_markup in Seif's bot
@@ -1098,6 +1103,7 @@ function panelOverview(actor) {
       protection: actor.owner ? p.protection : { enabled: true },
       platformLink: actor.owner ? p.platformLink : { url: '', updatedAt: 0 },
       aiTeacher: aiTeacherProfileView(),
+      aiLimits: actor.owner ? aiLimitsView() : null,
       scrapeFlags: !actor.owner ? [] : Object.entries(runtime.scrapeFlags || {})
         .map(([id, f]) => ({ id, name: f.name || '', username: f.username || '',
           hits: f.hits || 0, lastAt: f.lastAt || 0, reason: f.reason || '',
@@ -1354,42 +1360,174 @@ function aiTeacherProfileView() {
       : '/icons3d/teacher.webp?v=' + VERSION,
     hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0 };
 }
-function aiTeacherLimits() {
-  const clamp = (v, d) => Math.min(500, Math.max(1, parseInt(v, 10) || d));
-  return { text: clamp(process.env.AI_TEACHER_TEXT_DAILY_LIMIT, 20),
-           image: clamp(process.env.AI_TEACHER_IMAGE_DAILY_LIMIT, 10) };
+/* ---- AI limits: global mode/caps + per-user overrides (owner panel) ----
+   Persisted in runtime.settings.aiLimits and flushed immediately on
+   every panel change, so they survive restarts. Semantics:
+   - owner (ADMIN_TELEGRAM_ID / owner panel session; dev locally) is
+     always exempt, including global off, so he can test/re-enable.
+   - global 'off' blocks everyone else (solve + vent), beating any
+     per-user override.
+   - per-user 'blocked' blocks solve + vent even when global unlimited.
+   - per-user 'unlimited'/'custom' beat global 'limited'; a per-user
+     'custom' cap still applies when global is 'unlimited' (explicit cap).
+   - vent never consumes the text/image counters (but is blocked by
+     global off / per-user blocked). Solve requests count even while
+     unlimited, so switching back to limited mid-day keeps today's
+     usage; changing limits never resets today's counters. Failed
+     upstream requests refund the counter. */
+function aiLimitSeed(envName, dflt) {
+  const n = Number(process.env[envName]);
+  return Number.isInteger(n) && n >= 0 && n <= 10000 ? n : dflt;
 }
-function aiTeacherDailyAllowed(actor, isImage) {
-  const limits = aiTeacherLimits();
-  if (!actor || actor.dev || actor.owner)
-    return { ok: true, counted: false, remaining: null, remainingText: null, remainingImage: null, limits };
-  if (!runtime.aiTeacherUsage || typeof runtime.aiTeacherUsage !== 'object') runtime.aiTeacherUsage = {};
+/* strict panel-input validation: integer 0..10000, else null */
+function parseAiLimitInput(v) {
+  if (typeof v === 'boolean' || v === null || v === undefined) return null;
+  if (typeof v === 'string' && !/^\d{1,5}$/.test(v.trim())) return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 10000 ? n : null;
+}
+function normalizeAiUsername(v) {
+  const u = String(v || '').trim().replace(/^@+/, '').toLowerCase();
+  return /^[a-z0-9_]{3,32}$/.test(u) ? u : '';
+}
+function aiLimitsState() {
+  if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
+  if (!runtime.settings.aiLimits || typeof runtime.settings.aiLimits !== 'object' ||
+      Array.isArray(runtime.settings.aiLimits)) runtime.settings.aiLimits = {};
+  const st = runtime.settings.aiLimits;
+  if (!AI_LIMIT_MODES.includes(st.mode)) st.mode = 'limited';
+  if (parseAiLimitInput(st.textLimit) === null)
+    st.textLimit = aiLimitSeed('AI_TEACHER_TEXT_DAILY_LIMIT', 20);
+  if (parseAiLimitInput(st.imageLimit) === null)
+    st.imageLimit = aiLimitSeed('AI_TEACHER_IMAGE_DAILY_LIMIT', 10);
+  st.textLimit = Number(st.textLimit); st.imageLimit = Number(st.imageLimit);
+  if (!st.overrides || typeof st.overrides !== 'object' || Array.isArray(st.overrides))
+    st.overrides = {};
+  for (const [key, o] of Object.entries(st.overrides)) {
+    const id = o && /^\d{5,15}$/.test(String(o.id || '')) ? String(o.id) : '';
+    const username = o ? normalizeAiUsername(o.username) : '';
+    const wantKey = id ? 'id:' + id : (username ? 'user:' + username : '');
+    if (!o || typeof o !== 'object' || !AI_OVERRIDE_TYPES.includes(o.type) ||
+        !wantKey || key !== wantKey) { delete st.overrides[key]; continue; }
+    o.key = key; o.id = id; o.username = username;
+    o.textLimit = o.type === 'custom' ? parseAiLimitInput(o.textLimit) : null;
+    o.imageLimit = o.type === 'custom' ? parseAiLimitInput(o.imageLimit) : null;
+    if (o.type === 'custom' && (o.textLimit === null || o.imageLimit === null)) {
+      delete st.overrides[key]; continue;
+    }
+    o.updatedAt = +o.updatedAt || 0;
+    o.updatedBy = String(o.updatedBy || '').slice(0, 64);
+  }
+  st.updatedAt = +st.updatedAt || 0;
+  st.updatedBy = String(st.updatedBy || '').slice(0, 64);
+  return st;
+}
+function aiLimitsView() {
+  const st = aiLimitsState();
+  return { mode: st.mode, textLimit: st.textLimit, imageLimit: st.imageLimit,
+    updatedAt: st.updatedAt,
+    overrides: Object.values(st.overrides)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .map(o => ({ key: o.key, id: o.id, username: o.username, type: o.type,
+        textLimit: o.textLimit, imageLimit: o.imageLimit,
+        updatedAt: o.updatedAt,
+        name: o.id && runtime.users[o.id]
+          ? (runtime.users[o.id].displayName || runtime.users[o.id].name || '') : '',
+        known: !!(o.id && runtime.users[o.id]) })) };
+}
+function aiOverrideFor(actor) {
+  if (!actor || !actor.id) return null;
+  const st = aiLimitsState();
+  const byId = st.overrides['id:' + String(actor.id)];
+  if (byId) return byId;
+  const known = runtime.users[String(actor.id)];
+  const username = normalizeAiUsername(actor.username ||
+    (known && known.username) || '');
+  return username ? (st.overrides['user:' + username] || null) : null;
+}
+function aiIsOwnerActor(actor) {
+  if (!actor) return false;
+  if (actor.dev || actor.owner) return true;
+  const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
+  return !!ownerId && String(actor.id || '') === ownerId;
+}
+/* effective decision for one actor; limits are null when unlimited */
+function aiEffectiveLimits(actor) {
+  const st = aiLimitsState();
+  const base = { aiMode: st.mode, blocked: false, blockReason: null,
+    unlimited: false, overrideType: null, limitSource: 'global',
+    limits: { text: st.textLimit, image: st.imageLimit } };
+  if (aiIsOwnerActor(actor))
+    return { ...base, unlimited: true, limitSource: 'owner',
+      limits: { text: null, image: null } };
+  const ov = aiOverrideFor(actor);
+  if (ov) base.overrideType = ov.type;
+  if (st.mode === 'off')
+    return { ...base, blocked: true, blockReason: 'off', limitSource: 'global-off',
+      limits: { text: 0, image: 0 } };
+  if (ov && ov.type === 'blocked')
+    return { ...base, blocked: true, blockReason: 'user', limitSource: 'user-blocked',
+      limits: { text: 0, image: 0 } };
+  if (ov && ov.type === 'unlimited')
+    return { ...base, unlimited: true, limitSource: 'user-unlimited',
+      limits: { text: null, image: null } };
+  if (ov && ov.type === 'custom')
+    return { ...base, limitSource: 'user-custom',
+      limits: { text: ov.textLimit, image: ov.imageLimit } };
+  if (st.mode === 'unlimited')
+    return { ...base, unlimited: true, limitSource: 'global-unlimited',
+      limits: { text: null, image: null } };
+  return base;
+}
+function aiTeacherLimits(actor) { return aiEffectiveLimits(actor).limits; }
+function aiUsageToday(actor, create) {
+  if (!runtime.aiTeacherUsage || typeof runtime.aiTeacherUsage !== 'object')
+    runtime.aiTeacherUsage = {};
   const day = cairoDay();
-  let rec = runtime.aiTeacherUsage[actor.id];
-  if (!rec || rec.day !== day) rec = runtime.aiTeacherUsage[actor.id] = { day, text: 0, image: 0 };
+  let rec = actor && actor.id ? runtime.aiTeacherUsage[actor.id] : null;
+  if (!rec || rec.day !== day) {
+    rec = { day, text: 0, image: 0 };
+    if (create && actor && actor.id) runtime.aiTeacherUsage[actor.id] = rec;
+  }
   if (typeof rec.text !== 'number') rec.text = rec.count || 0; /* migrate old single counter */
   if (typeof rec.image !== 'number') rec.image = 0;
+  return rec;
+}
+function aiRemainingFields(actor, eff) {
+  const e = eff || aiEffectiveLimits(actor);
+  const fields = { limits: e.limits, blocked: e.blocked,
+    blockReason: e.blockReason, unlimited: e.unlimited,
+    aiMode: e.aiMode, limitSource: e.limitSource, overrideType: e.overrideType };
+  if (e.blocked) return { ...fields, remainingText: 0, remainingImage: 0 };
+  if (e.unlimited) return { ...fields, remainingText: null, remainingImage: null };
+  if (!actor || !actor.id)
+    return { ...fields, remainingText: null, remainingImage: null };
+  const rec = aiUsageToday(actor, false);
+  return { ...fields,
+    remainingText: Math.max(0, e.limits.text - rec.text),
+    remainingImage: Math.max(0, e.limits.image - rec.image) };
+}
+function aiTeacherDailyAllowed(actor, isImage, isVent) {
+  const eff = aiEffectiveLimits(actor);
   const kind = isImage ? 'image' : 'text';
-  const remainingText = Math.max(0, limits.text - rec.text);
-  const remainingImage = Math.max(0, limits.image - rec.image);
-  if (rec[kind] >= limits[kind])
-    return { ok: false, counted: false, kind, limit: limits[kind], remaining: 0, remainingText, remainingImage, limits };
+  const rem = aiRemainingFields(actor, eff);
+  if (eff.blocked)
+    return { ok: false, counted: false, kind, limit: 0, remaining: 0, ...rem };
+  if (isVent || aiIsOwnerActor(actor))
+    return { ok: true, counted: false, kind,
+      remaining: kind === 'image' ? rem.remainingImage : rem.remainingText, ...rem };
+  const rec = aiUsageToday(actor, true);
+  if (!eff.unlimited && rec[kind] >= eff.limits[kind])
+    return { ok: false, counted: false, kind, limit: eff.limits[kind],
+      remaining: 0, ...aiRemainingFields(actor, eff) };
   rec[kind] += 1;
   saveRuntime();
+  const after = aiRemainingFields(actor, eff);
   return { ok: true, counted: true, kind,
-    remaining: Math.max(0, limits[kind] - rec[kind]),
-    remainingText: Math.max(0, limits.text - rec.text),
-    remainingImage: Math.max(0, limits.image - rec.image), limits };
+    remaining: kind === 'image' ? after.remainingImage : after.remainingText,
+    ...after };
 }
-function aiTeacherRemaining(actor) {
-  const limits = aiTeacherLimits();
-  if (!actor || actor.dev || actor.owner)
-    return { remainingText: null, remainingImage: null, limits };
-  const rec = runtime.aiTeacherUsage && runtime.aiTeacherUsage[actor.id];
-  const today = rec && rec.day === cairoDay() ? rec : { text: 0, image: 0 };
-  return { remainingText: Math.max(0, limits.text - (today.text || 0)),
-    remainingImage: Math.max(0, limits.image - (today.image || 0)), limits };
-}
+function aiTeacherRemaining(actor) { return aiRemainingFields(actor); }
 function aiTeacherDailyRefund(actor, daily) {
   if (!actor || !daily || !daily.counted) return;
   const rec = runtime.aiTeacherUsage && runtime.aiTeacherUsage[actor.id];
@@ -1768,21 +1906,33 @@ async function aiTeacherApi(req, res, url) {
   }
   if (!message && !image)
     return json(res, 400, { error: 'اكتب سؤالك أو ابعت صورة الأول' }), true;
+  const mode = body.mode === 'vent' ? 'vent' : 'solve';
+  const eff = aiEffectiveLimits(actor);
+  if (eff.blocked)
+    return json(res, 403, { error: eff.blockReason === 'off'
+        ? 'المدرس الذكي مقفول دلوقتي من الإدارة، جرّب بعدين يا بطل'
+        : 'استخدام المدرس الذكي موقوف لحسابك من الإدارة',
+      code: eff.blockReason === 'off' ? 'AI_DISABLED' : 'AI_USER_BLOCKED',
+      remaining: 0, ...aiRemainingFields(actor, eff) }), true;
   if (!aiTeacherConfigured())
     return json(res, 503, { error: 'المدرس الذكي لسه محتاج تفعيل من الإدارة',
       code: 'AI_NOT_CONFIGURED', configured: false,
+      ...aiRemainingFields(actor, eff),
       setup: 'أضف MODEAGENT_SERVER في متغيرات بيئة سيرفر المنصة ثم أعد التشغيل' }), true;
-  const mode = body.mode === 'vent' ? 'vent' : 'solve';
-  const daily = mode === 'vent'
-    ? { ok: true, counted: false, remaining: null, ...aiTeacherRemaining(actor) }
-    : aiTeacherDailyAllowed(actor, !!image);
+  const daily = aiTeacherDailyAllowed(actor, !!image, mode === 'vent');
   if (!daily.ok)
-    return json(res, 429, { error: daily.kind === 'image'
+    return json(res, 429, { error: daily.limit === 0
+        ? (daily.kind === 'image'
+          ? 'حد أسئلة الصور لحسابك النهارده صفر، اسأل كتابة أو كلّم الإدارة'
+          : 'حد أسئلة الكتابة لحسابك النهارده صفر، كلّم الإدارة لو محتاج تزوده')
+        : daily.kind === 'image'
         ? 'خلصت أسئلة الصور لنهارده (' + daily.limit + ' صور)، ارجع بكرة أو اسأل كتابة'
         : 'خلصت أسئلة الكتابة لنهارده (' + daily.limit + ' سؤال)، ارجع بكرة وكمل مذاكرة',
       code: 'AI_DAILY_LIMIT', kind: daily.kind, limit: daily.limit, remaining: 0,
       remainingText: daily.remainingText, remainingImage: daily.remainingImage,
-      limits: daily.limits }), true;
+      limits: daily.limits, blocked: false, blockReason: null,
+      unlimited: daily.unlimited, aiMode: daily.aiMode,
+      limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
   try {
     const out = await aiTeacherGenerate({ message, subject: body.subject,
       history: body.history, image, mode });
@@ -1790,11 +1940,13 @@ async function aiTeacherApi(req, res, url) {
       provider: aiTeacherProvider(),
       remainingToday: daily.remaining,
       remainingText: daily.remainingText, remainingImage: daily.remainingImage,
-      limits: daily.limits }), true;
+      limits: daily.limits, blocked: false, blockReason: null,
+      unlimited: daily.unlimited, aiMode: daily.aiMode,
+      limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
   } catch (e) {
     aiTeacherDailyRefund(actor, daily);
     return json(res, e.status || 502, { error: e.message || 'المدرس الذكي مش متاح دلوقتي',
-      code: e.code || 'AI_UNAVAILABLE' }), true;
+      code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) }), true;
   }
 }
 
@@ -7174,6 +7326,10 @@ async function api(req, res, url) {
       return send(res, 200, csv, 'text/csv; charset=utf-8',
         { 'Content-Disposition': 'attachment; filename="qbank-users.csv"' });
     }
+    if (req.method === 'GET' && url.pathname === '/api/admin/ai-limits') {
+      if (!need(null, true)) return;
+      return json(res, 200, { ok: true, aiLimits: aiLimitsView() });
+    }
     if (req.method === 'GET' && url.pathname === '/api/admin/overview') {
       const search = (q.get('q') || '').toLowerCase();
       const now = Date.now();
@@ -8011,7 +8167,8 @@ async function api(req, res, url) {
       /* owner-only settings */
       const ownerActions = ['quiz-style', 'fsub-save', 'library-save', 'pomodoro-save',
         'summaries-save', 'protection-toggle', 'platform-link', 'backup-create',
-        'backup-restore', 'ai-teacher-profile-save'];
+        'backup-restore', 'ai-teacher-profile-save', 'ai-limits-global-save',
+        'ai-limits-user-save', 'ai-limits-user-remove'];
       if (ownerActions.includes(action)) {
         if (!need(null, true)) return;
         if (action === 'quiz-style') {
@@ -8080,6 +8237,94 @@ async function api(req, res, url) {
           panelAudit(actor, action, aiTeacherProfileView().name +
             (t.avatar ? ' +avatar' : ''));
           return done({ aiTeacher: aiTeacherProfileView(), persisted });
+        } else if (action === 'ai-limits-global-save') {
+          const st = aiLimitsState();
+          const mode = String(body.mode || '');
+          if (!AI_LIMIT_MODES.includes(mode))
+            return fail(400, 'وضع حدود المدرس لازم يكون: محدود، مفتوح للكل، أو مقفول للكل');
+          const textLimit = body.textLimit === undefined
+            ? st.textLimit : parseAiLimitInput(body.textLimit);
+          const imageLimit = body.imageLimit === undefined
+            ? st.imageLimit : parseAiLimitInput(body.imageLimit);
+          if (textLimit === null || imageLimit === null)
+            return fail(400, 'الحدود لازم أرقام صحيحة من 0 لحد 10000');
+          if (mode === 'off' && st.mode !== 'off' && body.confirm !== true)
+            return fail(400, 'لازم تأكيد صريح قبل قفل المدرس الذكي عن كل الطلاب');
+          const old = st.mode + ' text=' + st.textLimit + ' image=' + st.imageLimit;
+          st.mode = mode; st.textLimit = textLimit; st.imageLimit = imageLimit;
+          st.updatedAt = Date.now(); st.updatedBy = actor.id;
+          panelAudit(actor, action, 'global ' + old + ' -> ' + mode +
+            ' text=' + textLimit + ' image=' + imageLimit);
+          const persisted = flushRuntime();
+          return done({ aiLimits: aiLimitsView(), persisted });
+        } else if (action === 'ai-limits-user-save' ||
+                   action === 'ai-limits-user-remove') {
+          const st = aiLimitsState();
+          const type = String(body.type || '');
+          const removing = action === 'ai-limits-user-remove' ||
+            type === 'remove' || type === 'reset';
+          if (!removing && !AI_OVERRIDE_TYPES.includes(type))
+            return fail(400, 'نوع الإعداد الخاص لازم يكون: حد مخصص، مفتوح، أو حظر');
+          let id = '', username = '', known = null;
+          const keyIn = String(body.key || '').trim();
+          if (removing && keyIn) {
+            const cur = st.overrides[keyIn];
+            if (!cur) return fail(404, 'الإعداد الخاص ده مش موجود');
+            id = cur.id; username = cur.username;
+            known = id ? (runtime.users[id] || null) : null;
+          } else {
+            const target = String(body.target || '').trim().replace(/^@+/, '');
+            if (/^\d{5,15}$/.test(target)) {
+              id = target; known = runtime.users[id] || null;
+              username = known ? normalizeAiUsername(known.username) : '';
+            } else {
+              username = normalizeAiUsername(target);
+              if (!username)
+                return fail(400, 'اكتب يوزر تيليجرام صحيح (@username) أو ID رقمي');
+              known = Object.values(runtime.users).find(u =>
+                normalizeAiUsername(u.username) === username) || null;
+              id = known ? String(known.id) : '';
+            }
+          }
+          const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
+          if (!removing && ownerId && id === ownerId)
+            return fail(400, 'انت صاحب المنصة ومستثنى من حدود المدرس دايمًا، مش محتاج إعداد خاص');
+          const matches = Object.values(st.overrides).filter(o =>
+            (id && o.id === id) || (username && o.username === username));
+          const describe = (o) => o ? o.type +
+            (o.type === 'custom' ? ' text=' + o.textLimit + ' image=' + o.imageLimit : '')
+            : 'none';
+          const oldDesc = matches.length ? matches.map(describe).join('+') : 'none';
+          const targetDesc = 'target=' + (username ? '@' + username : '-') +
+            ' id=' + (id || '-');
+          if (removing) {
+            if (!matches.length)
+              return fail(404, 'مفيش إعداد خاص للطالب ده عشان يتشال');
+            for (const o of matches) delete st.overrides[o.key];
+            st.updatedAt = Date.now(); st.updatedBy = actor.id;
+            panelAudit(actor, 'ai-limits-user-remove',
+              targetDesc + ' ' + oldDesc + ' -> none');
+            const persisted = flushRuntime();
+            return done({ aiLimits: aiLimitsView(), persisted, removed: matches.length });
+          }
+          let textLimit = null, imageLimit = null;
+          if (type === 'custom') {
+            textLimit = parseAiLimitInput(body.textLimit);
+            imageLimit = parseAiLimitInput(body.imageLimit);
+            if (textLimit === null || imageLimit === null)
+              return fail(400, 'الحد المخصص لازم أرقام صحيحة من 0 لحد 10000');
+          }
+          for (const o of matches) delete st.overrides[o.key];
+          const key = id ? 'id:' + id : 'user:' + username;
+          st.overrides[key] = { key, id, username, type, textLimit, imageLimit,
+            updatedAt: Date.now(), updatedBy: actor.id };
+          st.updatedAt = Date.now(); st.updatedBy = actor.id;
+          panelAudit(actor, action, targetDesc + ' ' + oldDesc + ' -> ' +
+            describe(st.overrides[key]));
+          const persisted = flushRuntime();
+          return done({ aiLimits: aiLimitsView(), persisted,
+            resolved: { id: id || null, username: username || null,
+              known: !!known } });
         } else if (action === 'backup-create') {
           const backup = panelBackup(actor, 'نسخة يدوية من لوحة المطور');
           panelAudit(actor, action, backup.id);

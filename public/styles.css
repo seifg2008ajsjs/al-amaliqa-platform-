@@ -921,6 +921,11 @@ nav.bottom button{position:relative;min-width:0;overflow:hidden;white-space:nowr
 .panel-list{display:flex;flex-direction:column;gap:9px;margin-top:10px}
 .panel-item{border:1px solid var(--border);border-radius:14px;padding:11px 13px;background:var(--surface2)}
 .panel-item .row{margin-top:8px}
+.ai-limits-current{border:1px solid transparent;border-radius:16px;padding:6px 14px;margin:10px 0;
+  background:linear-gradient(var(--surface2),var(--surface2)) padding-box,
+  linear-gradient(120deg,#22d3ee,#6366f1 45%,#a855f7 75%,#ec4899) border-box}
+.ai-limit-badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;
+  background:linear-gradient(120deg,#0284c7,#6366f1 50%,#db2777)}
 .custom-buttons{display:flex;flex-wrap:wrap;gap:10px}
 .custom-buttons .btn{margin:0;flex:1 1 160px;text-align:center;text-decoration:none}
 .fsub-links{display:flex;flex-direction:column;gap:9px;margin:14px 0}
