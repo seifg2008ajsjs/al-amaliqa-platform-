@@ -1,5 +1,5 @@
 'use strict';
-/* Quiz•ly — Altare deploy. Zero external dependencies: http/fs/zlib/crypto/path only.
+/* QBank — Altare deploy. Zero external dependencies: http/fs/zlib/crypto/path only.
    Data contract (prepared separately, read-only here):
      data/bank-index.json, data/bank/<code>.json.gz.b64,
      data/books-index.json, data/books.json.gz.b64,
@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bi-quizly-aurora';
+const VERSION = 'qbank-altare-20261215bj-qbank-revert';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -244,7 +244,7 @@ async function fetchBookUpstream(startUrl, { range, ifRange, signal }) {
   const initialOrigin = new URL(startUrl).origin;
   for (let hop = 0; hop <= 5; hop++) {
     const headers = { Accept: 'application/pdf,application/octet-stream,*/*;q=0.8',
-      'User-Agent': 'Quizly/1.0 (book download proxy)' };
+      'User-Agent': 'QBank/1.0 (book download proxy)' };
     if (range) headers.Range = range;
     if (ifRange) headers['If-Range'] = ifRange;
     const upstream = await fetch(current, { method: 'GET', headers, signal, redirect: 'manual' });
@@ -1156,7 +1156,7 @@ async function aiTeacherGenerate({ message, subject, history, image }) {
   }
   const specialist = AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام';
   const system = [
-    'أنت «المدرس الذكي» في منصة Quiz•ly لطلاب تالتة ثانوي 2027 (عام وأزهر) في مصر.',
+    'أنت «المدرس الذكي» في منصة QBank لطلاب تالتة ثانوي 2027 (عام وأزهر) في مصر.',
     'تخصصك الحالي: ' + specialist + '. اتكلم بالعربي المصري البسيط الواضح، وكن صبور ومشجع.',
     'اشرح خطوة خطوة، وابدأ بالفكرة الأساسية ثم مثال صغير، وبعدها اسأل سؤال متابعة قصير لو مناسب.',
     'لو الطالب بعت صورة سؤال أو رسمة: اقرأها كويس، اذكر المعطيات اللي شفتها، وحل بالخطوات. لو الصورة مش واضحة قول إيه الجزء غير الواضح واطلب صورة أوضح بدل التخمين.',
@@ -1948,7 +1948,7 @@ async function sendBotMessage(user, text, buttonText, startapp) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: user.id, text: String(text || '').slice(0, 3500),
           protect_content: true,
-          reply_markup: { inline_keyboard: [[{ text: buttonText || 'افتح Quiz•ly', url }]] } }),
+          reply_markup: { inline_keyboard: [[{ text: buttonText || 'افتح QBank', url }]] } }),
         signal: AbortSignal.timeout(5000),
       });
       const d = await r.json().catch(() => null);
@@ -2002,7 +2002,7 @@ async function broadcastToAll({ type, title, body, bot, link, startapp, buttonTe
     const text = title + (body ? '\n' + body : '');
     for (let i = 0; i < users.length; i += 20) {
       const chunk = users.slice(i, i + 20);
-      const results = await Promise.all(chunk.map(u => sendBotMessage(u, text, buttonText || 'افتح Quiz•ly', startapp || '')));
+      const results = await Promise.all(chunk.map(u => sendBotMessage(u, text, buttonText || 'افتح QBank', startapp || '')));
       for (const r of results) {
         if (r.sent) { botAttempted++; botSent++; }
         else if (r.reason === 'telegram-refused' || r.reason === 'telegram-unreachable') botAttempted++;
@@ -2058,7 +2058,7 @@ function finalizeChallenge(room) {
             ' — نتيجتك ' + p.score + ' مقابل ' + (opp ? opp.score : 0) + '.',
           actorUser: opp ? runtime.users[opp.id] : null,
           link: { view: 'duel', code: room.code }, dedupeKey: 'ch-result:' + room.code,
-          botText: verdict + ' ضد ' + (opp ? opp.name : 'منافسك') + ' في Quiz•ly — ' + subjectName +
+          botText: verdict + ' ضد ' + (opp ? opp.name : 'منافسك') + ' في QBank — ' + subjectName +
             '، نتيجتك ' + p.score + ' مقابل ' + (opp ? opp.score : 0) + '.',
           buttonText: 'شوف النتيجة', startapp: 'c_' + room.code });
       }
@@ -2094,7 +2094,7 @@ function finalizeChallenge(room) {
         const opp = room.players.find(x => x.id !== winner.id);
         issueCertificate(wu, { title: 'بطل التحدي 🏆',
           heading: 'شهادة تقدير وتفوق',
-          grantText: 'تُمنح هذه الشهادة بكل فخر واعتزاز للفائز في تحدي Quiz•ly المباشر',
+          grantText: 'تُمنح هذه الشهادة بكل فخر واعتزاز للفائز في تحدي QBank المباشر',
           subject: (SUBJECTS[room.settings.subject] || [room.settings.subject])[0],
           correct: winner.score, points: (winner.score || 0) * 10,
           scoreText: 'النتيجة: ' + winner.score + ' مقابل ' + (opp ? opp.score : 0) +
@@ -2555,10 +2555,10 @@ async function notifyChallengeInvite(room, hostUser, targetUser) {
   const body = subjectName + (room.lessonName ? ' (' + room.lessonName + ')' : '') + ' — ' +
     room.settings.count + ' أسئلة، ' + room.settings.perQuestionSec + ' ثانية للسؤال. الدعوة سارية 15 دقيقة.';
   const { notify } = await notifyUser(targetUser, {
-    type: 'challenge_invite', title: hostName + ' بيتحداك في Quiz•ly', body,
+    type: 'challenge_invite', title: hostName + ' بيتحداك في QBank', body,
     actorUser: hostUser, link: { view: 'duel', code: room.code },
     dedupeKey: 'ch-invite:' + room.code,
-    botText: hostName + ' بيتحداك في Quiz•ly — ' + body,
+    botText: hostName + ' بيتحداك في QBank — ' + body,
     buttonText: 'قبول التحدي', startapp: room.code });
   if (notify.sent) { room.botNotifiedAt = Date.now(); saveRuntime(); }
   return notify;
@@ -2748,7 +2748,7 @@ function renderCertificateJpeg(cert) {
     };
     ctx.direction = 'ltr';
     ctx.font = '800 64px ' + AR; ctx.fillStyle = CYAN;
-    ctx.fillText('Quiz•ly', W / 2, 122);
+    ctx.fillText('QBank', W / 2, 122);
     ctx.direction = 'rtl';
     ctx.font = '600 34px ' + AR; ctx.fillStyle = '#35c4e8';
     ctx.fillText('تالتة ثانوي 2027 - عام وأزهر', W / 2, 184);
@@ -2799,7 +2799,7 @@ function renderCertificateJpeg(cert) {
     const subject = certCleanTextAr(cert.subject, 80);
     const highlightLine = certCleanTextAr(cert.highlightText, 160) || (subject
       ? (subject.includes('تحديات') ? subject : 'المادة: ' + subject)
-      : 'تحديات Quiz•ly المباشرة');
+      : 'تحديات QBank المباشرة');
     const cheerLine = certCleanTextAr(cert.cheerText || cert.scoreText || cert.statsText, 180);
     fit(grantLine, '600', AR, 38, W * 0.86);
     ctx.fillStyle = INK;
@@ -2859,7 +2859,7 @@ function renderCertificateJpeg(cert) {
     ctx.setLineDash([]);
     ctx.fillStyle = '#2a1e04'; ctx.direction = 'ltr';
     ctx.font = '800 27px ' + AR;
-    ctx.fillText('Quiz•ly', 0, -8);
+    ctx.fillText('QBank', 0, -8);
     ctx.direction = 'rtl';
     ctx.font = '700 21px ' + AR;
     ctx.fillText('تكريم', 0, 24);
@@ -2939,7 +2939,7 @@ async function postFirstPlaceCertificate(exam, board, certificates) {
     (rest ? '\n' + rest + '\n' : '') +
     '\n🏅 شهادات التكريم اتبعتت لأول 3 على البوت والمنصة وهتنزل على أجهزتهم تلقائياً.\n' +
     'عاش يا بطل، وكمل كده 💪\n' +
-    'اللي جاي دورك أنت.. ادخل تحديات وامتحانات Quiz•ly وورّينا مستواك 🔥').slice(0, 1024);
+    'اللي جاي دورك أنت.. ادخل تحديات وامتحانات QBank وورّينا مستواك 🔥').slice(0, 1024);
   return sendChannelPhoto(buffer, caption,
     [{ text: 'شوف النتيجة والترتيب 🏆',
       url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=ce_' + exam.id }]);
@@ -2957,7 +2957,7 @@ async function announceChallenge(room, hostUser) {
   if (lastChannelPostByUser[hostUser.id] && now - lastChannelPostByUser[hostUser.id] < 5 * 60 * 1000)
     return false;
   lastChannelPostByUser[hostUser.id] = now;
-  const text = '⚔️ تحدي مفتوح في Quiz•ly!\n\n' +
+  const text = '⚔️ تحدي مفتوح في QBank!\n\n' +
     (hostUser.displayName || hostUser.name || 'طالب') + ' بيتحدى أي حد\n' +
     '📚 الاختبار: ' + challengeSubjectLine(room) + '\n' +
     '❓ عدد الأسئلة: ' + room.settings.count + '\n\n' +
@@ -3097,7 +3097,7 @@ function issueCertificate(user, cert, reasonKey) {
     body: rec.title + (rec.subject ? ' — ' + rec.subject : '') +
       '. افتح المنصة وشهادتك هتنزل على جهازك تلقائياً.',
     link: { view: 'certificates' }, dedupeKey: 'cert:' + reasonKey,
-    botText: '🏅 مبروك يا بطل! كسبت شهادة تكريم في Quiz•ly: ' + rec.title +
+    botText: '🏅 مبروك يا بطل! كسبت شهادة تكريم في QBank: ' + rec.title +
       (rec.subject ? ' — ' + rec.subject : '') +
       '. دوس الزرار وشهادتك هتنزل على جهازك تلقائياً.',
     buttonText: 'نزّل شهادتي 🏅', startapp: 'certificates' });
@@ -3136,7 +3136,7 @@ function issueDailyCertificates(day) {
   const champ = byPub(h.champion && h.champion.pubId);
   if (champ) {
     const r = issueCertificate(champ, { title: 'بطل التحديات', variant: 'champion',
-      subject: 'تحديات Quiz•ly المباشرة', points: h.champion.points,
+      subject: 'تحديات QBank المباشرة', points: h.champion.points,
       correct: h.champion.correct, date: day,
       statsText: 'كسب ' + h.champion.wins + ' مباراة من ' + h.champion.matches + ' في اليوم ده' },
       'daily:' + day + ':champion');
@@ -3145,7 +3145,7 @@ function issueDailyCertificates(day) {
   const star = byPub(h.star && h.star.pubId);
   if (star && !done.has(star.id)) {
     const r = issueCertificate(star, { title: 'نجم الأبطال', variant: 'star',
-      subject: 'تحديات Quiz•ly المباشرة', points: h.star.points,
+      subject: 'تحديات QBank المباشرة', points: h.star.points,
       correct: h.star.correct, date: day,
       statsText: 'نسبة فوزه ' + h.star.winRate + '٪ في ' + h.star.matches + ' مباراة' },
       'daily:' + day + ':star');
@@ -3160,7 +3160,7 @@ function issueDailyCertificates(day) {
     if (done.has(x.u.id)) return;
     const r = issueCertificate(x.u, { title: RANK_TITLES[i],
       heading: 'شهادة تكريم اليوم',
-      grantText: 'تُمنح هذه الشهادة بكل فخر واعتزاز لواحد من أوائل اليوم في Quiz•ly',
+      grantText: 'تُمنح هذه الشهادة بكل فخر واعتزاز لواحد من أوائل اليوم في QBank',
       highlightText: 'جاوب ' + x.correct + ' إجابة صحيحة في اليوم ده',
       subject: 'أوائل اليوم — أكتر إجابات صحيحة', correct: x.correct,
       points: x.correct * 10, date: day,
@@ -4954,7 +4954,7 @@ async function api(req, res, url) {
     guard.requests.push(Date.now());
     flushRuntime();
     const sent = await telegramCall('sendMessage', { chat_id: Number(u.id),
-      text: '🔐 كود دخولك لتطبيق Quiz•ly هو: ' + code + '\nده كود دخول Quiz•ly بس، مش كود تيليجرام، ومش هنطلب باسوردك أبداً.\nاكتبه بنفسك في التطبيق بس، ومتبعتهوش لأي حد — الإدارة مش هتطلبه منك أبداً.\nالكود صالح 10 دقايق ومرة واحدة بس، وبعد الدخول حسابك هيتحفظ على جهازك ومش هتحتاج كود تاني كل مرة.\nلو ما طلبتش الدخول، تجاهل الرسالة دي.',
+      text: '🔐 كود دخولك لتطبيق QBank هو: ' + code + '\nده كود دخول QBank بس، مش كود تيليجرام، ومش هنطلب باسوردك أبداً.\nاكتبه بنفسك في التطبيق بس، ومتبعتهوش لأي حد — الإدارة مش هتطلبه منك أبداً.\nالكود صالح 10 دقايق ومرة واحدة بس، وبعد الدخول حسابك هيتحفظ على جهازك ومش هتحتاج كود تاني كل مرة.\nلو ما طلبتش الدخول، تجاهل الرسالة دي.',
       protect_content: true });
     if (!sent.ok) { delete runtime.appLoginCodes[u.id]; flushRuntime(); }
     return done();
@@ -5173,7 +5173,7 @@ async function api(req, res, url) {
         if (meUser.following.length >= 500) return json(res, 409, { error: 'وصلت لحد المتابعة الأقصى' });
         meUser.following.push(other.pubId); saveRuntime();
         notifyUserLater(other, { type: 'follow',
-          title: displayNameOf(meUser) + ' بدأ يتابعك في Quiz•ly',
+          title: displayNameOf(meUser) + ' بدأ يتابعك في QBank',
           body: 'هيوصله جديد منشوراتك ونشاطك العام.', actorUser: meUser,
           link: { view: 'pubprofile', pubId: meUser.pubId }, bot: false });
       } else if (!following && already) {
@@ -5435,7 +5435,7 @@ async function api(req, res, url) {
         logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
           action: 'friend:add' });
         notifyUserLater(other, { type: 'friend_added',
-          title: displayNameOf(meUser) + ' ضافك صديق في Quiz•ly',
+          title: displayNameOf(meUser) + ' ضافك صديق في QBank',
           body: 'بقيتوا أصدقاء — تقدر تتحداه وتبعتله رسايل من قسم أصدقائي.',
           actorUser: meUser, link: { view: 'friends' },
           dedupeKey: 'friend:' + meUser.pubId + ':' + other.pubId, bot: false });
@@ -5587,11 +5587,11 @@ async function api(req, res, url) {
          (respects the recipient's notifyBot preference) only while the
          recipient is offline, so an open conversation doesn't spam the bot */
       notifyUserLater(peer, { type: 'chat_message',
-        title: displayNameOf(meUser) + ' بعتلك رسالة في Quiz•ly',
+        title: displayNameOf(meUser) + ' بعتلك رسالة في QBank',
         body: text.slice(0, 140), actorUser: meUser,
         link: { view: 'chat', pubId: meUser.pubId },
         bot: true,
-        botText: displayNameOf(meUser) + ' بعتلك رسالة في Quiz•ly: ' + text.slice(0, 300),
+        botText: displayNameOf(meUser) + ' بعتلك رسالة في QBank: ' + text.slice(0, 300),
         buttonText: 'افتح الرسائل', startapp: 'chat' });
       return json(res, 200, { ok: true, message: chatMessageView(msg, meUser),
         ...threadMeta() });
@@ -5771,10 +5771,10 @@ async function api(req, res, url) {
         const r = await notifyUser(targetUser, {
           type: 'game_invite',
           title: hostName + ' بيتحداك في ' + GAME_NAMES[game],
-          body: 'دعوة لعب في Quiz•ly — الدعوة سارية 15 دقيقة.',
+          body: 'دعوة لعب في QBank — الدعوة سارية 15 دقيقة.',
           actorUser: meUser, link: { view: 'games', code: g.code },
           dedupeKey: 'game-invite:' + g.code,
-          botText: hostName + ' بيتحداك في ' + GAME_NAMES[game] + ' على Quiz•ly — الدعوة سارية 15 دقيقة.',
+          botText: hostName + ' بيتحداك في ' + GAME_NAMES[game] + ' على QBank — الدعوة سارية 15 دقيقة.',
           buttonText: 'العب دلوقتي', startapp: 'g_' + g.code });
         notify = r.notify;
       }
@@ -6089,7 +6089,7 @@ async function api(req, res, url) {
             '، ادخل الغرفة واضغط جاهز عشان تبدأوا.',
           actorUser: meUser, link: { view: 'duel', code: room.code },
           dedupeKey: 'ch-accepted:' + room.code + ':' + meUser.pubId,
-          botText: displayNameOf(meUser) + ' قبل تحديك في Quiz•ly — ' + subjectName +
+          botText: displayNameOf(meUser) + ' قبل تحديك في QBank — ' + subjectName +
             '. ادخل الغرفة واضغط جاهز عشان تبدأوا.',
           buttonText: 'ادخل التحدي', startapp: 'c_' + room.code });
       }
@@ -6679,8 +6679,8 @@ async function api(req, res, url) {
           title: locked ? '🔒 قسم ' + SECTION_NAMES[section] + ' اتقفل مؤقتاً'
                         : '🔓 قسم ' + SECTION_NAMES[section] + ' اتفتح',
           body: locked ? 'القسم ده مقفول حالياً من الإدارة — هنعلن أول ما يرجع.'
-                       : 'القسم بقى متاح دلوقتي في Quiz•ly — ادخل جرّبه.',
-          bot: body.bot !== false, link: { view: section }, buttonText: 'افتح Quiz•ly' });
+                       : 'القسم بقى متاح دلوقتي في QBank — ادخل جرّبه.',
+          bot: body.bot !== false, link: { view: section }, buttonText: 'افتح QBank' });
       }
       return json(res, 200, { ok: true, sectionLocks: sectionLocksState(), broadcast });
     }
@@ -6734,7 +6734,7 @@ async function api(req, res, url) {
       const text = String(body.body || '').trim().slice(0, 700);
       if (!title) return json(res, 400, { error: 'اكتب عنوان الإشعار' });
       const rec = await broadcastToAll({ type: 'broadcast', title, body: text,
-        bot: body.bot !== false, link: { view: 'notifications' }, buttonText: 'افتح Quiz•ly' });
+        bot: body.bot !== false, link: { view: 'notifications' }, buttonText: 'افتح QBank' });
       logEvent({ id: '', name: 'admin', action: 'admin:broadcast',
         meta: { detail: title.slice(0, 120), total: String(rec.recipients) } });
       return json(res, 200, { ok: true, broadcast: rec, botNotify: !!process.env.BOT_TOKEN });
@@ -6751,7 +6751,7 @@ async function api(req, res, url) {
       const kind = KINDS[String(body.kind || '')] ? String(body.kind) : 'questions';
       const title = String(body.title || '').trim().slice(0, 160) || KINDS[kind][0];
       const text = String(body.body || '').trim().slice(0, 700) ||
-        'ضفنا محتوى جديد في Quiz•ly — ادخل شوفه وحل دلوقتي.';
+        'ضفنا محتوى جديد في QBank — ادخل شوفه وحل دلوقتي.';
       const rec = await broadcastToAll({ type: 'content_' + kind, title, body: text,
         bot: body.bot !== false, link: { view: KINDS[kind][1] }, buttonText: 'شوف الجديد' });
       logEvent({ id: '', name: 'admin', action: 'admin:announce-content',
@@ -6881,7 +6881,7 @@ async function api(req, res, url) {
         .replace(/\s+/g, ' ').trim().slice(0, 60) || 'بطل التحديات';
       const statsText = String(body.statsText || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
         .replace(/\s+/g, ' ').trim().slice(0, 160) ||
-        ('فاز في ' + (cs.wins || 0) + ' مباراة تحديات في منصة Quiz•ly');
+        ('فاز في ' + (cs.wins || 0) + ' مباراة تحديات في منصة QBank');
       logEvent({ id: '', name: 'admin', action: 'admin:certificate',
         meta: { detail: displayNameOf(u) + ' — ' + title } });
       const cleanField = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
@@ -6896,7 +6896,7 @@ async function api(req, res, url) {
         name: displayNameOf(u), title, variant, statsText,
         points: today ? today.points : 0,
         correct: today ? today.correct : 0,
-        subject: cleanField(body.subject, 60) || 'تحديات Quiz•ly المباشرة',
+        subject: cleanField(body.subject, 60) || 'تحديات QBank المباشرة',
         lesson: cleanField(body.lesson, 80),
         scoreText: cleanField(body.scoreText, 180),
         date: hon.day } });
