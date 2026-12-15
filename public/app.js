@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-live-spectate-online-games-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cd-live-spectate-online-games';
+const ASSET_V = '20261215-teacher-input-clear-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215ce-teacher-input-clear';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -12138,7 +12138,7 @@ async function viewTeacher() {
         text: text || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.',
         imageName: image ? image.name : '', thumb: image ? image.thumb : '' });
       lastRequest = { text, subject, mode, bucket: bucket(), image };
-      pendingImage = null; draft = ''; save();
+      pendingImage = null; draft = ''; input.value = ''; input.style.height = 'auto'; save();
       ask(lastRequest);
     };
     showPreview();
