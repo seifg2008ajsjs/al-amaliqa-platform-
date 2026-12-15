@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-ai-verify-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215br-teacher-chat-polish';
+const ASSET_V = '20261215-teacher-expand-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bu-teacher-expand';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -476,6 +476,7 @@ function go(view, arg) {
   }
   document.body.classList.remove('app-login-gate');
   document.body.classList.remove('exact45');
+  document.body.classList.remove('teacher-expanded-open');
   current = view;
   if (view === 'support' || view === 'ai') view = 'teacher';
   const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
@@ -918,7 +919,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
         (marked.has(di) ? ' marked' : '') + '" data-exam-dot="' + di + '"' +
         ((timed && di !== i) ? ' disabled' : '') + '>' + fmt(di + 1) + '</button>').join('') + '</div>' +
       (timed ? '<p class="exact-timed-note">وضع وقت لكل سؤال: أول ما تدوس «التالي» أو الوقت يخلص، السؤال بيتقفل ومفيش رجوع ليه.</p>' : '') +
-      '</div>' + exactDock('quiz');
+      '</div>' + (expanded ? '' : exactDock('quiz'));
     { const el = $('#examTimer'); if (el) el.textContent = 'الوقت ' + fmtClock(left !== null ? Math.max(0, left) : Math.floor((Date.now() - startedAt) / 1000)); }
     armQuestionTimer();
     const optBtns = main.querySelectorAll('[data-opt]');
@@ -11007,7 +11008,7 @@ function gameVsComputer(game, tcKey) {
         '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button></div>' +
       (moves.length ? '<div class="exact-glass game-moves"><b>النقلات</b><p>' +
         moves.map(esc).join(' · ') + '</p></div>' : '') +
-      '</div>' + exactDock('quiz');
+      '</div>' + (expanded ? '' : exactDock('quiz'));
     main.querySelectorAll('[data-cell]').forEach(b => b.onclick = () => {
       const cell = +b.dataset.cell;
       if (over || thinking || board[cell]) return;
@@ -11222,7 +11223,7 @@ function gameTrivia(kind) {
         ? '<div class="exact-glass trivia-explain">' + esc(q.e) + '</div>' +
           '<button type="button" class="exact-btn grad trivia-next" id="triviaNext">' +
           (i + 1 >= qs.length ? 'شوف النتيجة' : 'السؤال اللي بعده') + '</button>' : '') +
-      '</div>' + exactDock('quiz');
+      '</div>' + (expanded ? '' : exactDock('quiz'));
     main.querySelectorAll('[data-trivia-opt]').forEach(b => b.onclick = () => answer(+b.dataset.triviaOpt));
     const nx = $('#triviaNext'); if (nx) nx.onclick = () => { i++; picked = null; left = 20; draw(); arm(); };
   }
@@ -11399,6 +11400,7 @@ async function viewTeacher() {
   const bucket = () => mode === 'vent' ? 'فضفضة' : subject;
   const msgs = () => chats[bucket()] || (chats[bucket()] = []);
   let pendingImage = null, sending = false, configured = null;
+  let expanded = false, draft = '';
   let limits = { text: 20, image: 10 }, remaining = { text: null, image: null };
   let lastRequest = null; /* in-memory only: regenerate/retry with image */
   let streamTimer = null;
@@ -11445,15 +11447,22 @@ async function viewTeacher() {
     const lastModelId = [...list].reverse().find(m => m.role === 'model' && !m.error)?.id;
     const oldChat = $('#teacherChat');
     const prevTop = oldChat ? oldChat.scrollTop : 0;
-    main.innerHTML = '<div class="exact-screen teacher-screen">' +
-      exactTop(tp.name, 'متخصص معاك في كل مادة') +
+    const oldInput = $('#teacherInput');
+    if (oldInput) draft = oldInput.value;
+    document.body.classList.toggle('teacher-expanded-open', expanded);
+    main.innerHTML = '<div class="exact-screen teacher-screen' + (expanded ? ' teacher-expanded' : '') + '">' +
+      (expanded ? '' : exactTop(tp.name, 'متخصص معاك في كل مادة')) +
       '<section class="exact-glass teacher-hero">' +
         '<div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
         '<div class="teacher-hero-text"><b>أهلًا يا بطل، أنا ' + esc(tp.name) + '</b>' +
         '<small>' + (mode === 'vent' ? 'أنا هنا عشان أسمعك من غير أي أحكام، احكي براحتك يا بطل.' : 'اسألني في المنهج أو ابعت صورة سؤال/رسمة، وهشرح لك خطوة خطوة لحد ما توصل.') + '</small>' +
         '<span class="teacher-status" id="teacherStatus">' + (configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span>' +
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></div>' +
-        '<button type="button" class="teacher-clear" id="teacherClear">🆕 محادثة جديدة</button></section>' +
+        '<div class="teacher-hero-actions">' +
+          (expanded
+            ? '<button type="button" class="teacher-expand-btn" id="teacherCollapse" aria-label="إغلاق الشاشة الكاملة">✕ إغلاق</button>'
+            : '<button type="button" class="teacher-expand-btn" id="teacherExpand" aria-label="تكبير الشات">⛶ كبّر الشات</button>') +
+          '<button type="button" class="teacher-clear" id="teacherClear">🆕 محادثة جديدة</button></div></section>' +
       (mode === 'vent' ? '' : '<div class="teacher-subjects" role="tablist" aria-label="تخصص المدرس">' + subjects.map(x =>
         '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) +
         ((chats[x] || []).length ? '<i>' + chats[x].length + '</i>' : '') + '</button>').join('') + '</div>') +
@@ -11467,19 +11476,21 @@ async function viewTeacher() {
         (mode === 'vent'
           ? '<button type="button" class="tma-switch" id="teacherSwitch">🧮 حوّل لحل المسائل</button>'
           : '<button type="button" class="tma-switch" id="teacherSwitch">💬 حوّل للفضفضة</button>') +
-        '<button type="button" class="tma-home" id="teacherHome">🏠 القائمة الرئيسية (خروج)</button></div>' +
+        '<button type="button" class="tma-home" id="teacherHome">' + (expanded ? '🏠 الرئيسية' : '🏠 القائمة الرئيسية (خروج)') + '</button></div>' +
       (mode === 'vent' ? '' : '<div class="teacher-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') +
       '<div id="teacherPreview"></div><div id="teacherErr"></div>' +
       '<form class="teacher-composer exact-glass" id="teacherForm">' +
         '<label class="teacher-attach" title="إرفاق صورة سؤال">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
-        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…') + '"></textarea>' +
+        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…') + '">' + esc(draft) + '</textarea>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form>' +
       '<p class="teacher-note">' + (mode === 'vent' ? 'الفضفضة مفتوحة من غير حد، وكلامك هنا بينك وبين المدرس.' : 'الحد اليومي ' + limits.text + ' سؤال كتابة و' + limits.image + ' صور، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.') + '</p>' +
-      '</div>' + exactDock('quiz');
+      '</div>' + (expanded ? '' : exactDock('quiz'));
     wire();
     const chat = $('#teacherChat');
     if (chat) chat.scrollTop = keepScroll ? prevTop : chat.scrollHeight;
+    const input = $('#teacherInput');
+    if (input && draft) { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; }
   }
   function showPreview() {
     const box = $('#teacherPreview'); if (!box) return;
@@ -11610,6 +11621,10 @@ async function viewTeacher() {
       if (lastRequest && lastRequest.bucket === bucket()) { save(); ask(lastRequest); }
       else { save(); draw(); const i = $('#teacherInput'); if (i) i.focus(); }
     });
+    const expandBtn = $('#teacherExpand');
+    if (expandBtn) expandBtn.onclick = () => { expanded = true; draw(); const i = $('#teacherInput'); if (i) i.focus(); };
+    const collapseBtn = $('#teacherCollapse');
+    if (collapseBtn) collapseBtn.onclick = () => { expanded = false; draw(); };
     const clear = $('#teacherClear');
     if (clear) clear.onclick = () => {
       if (sending) return;
@@ -11634,7 +11649,7 @@ async function viewTeacher() {
       file.value = '';
     };
     const input = $('#teacherInput');
-    if (input) input.oninput = () => { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
+    if (input) input.oninput = () => { draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
     const form = $('#teacherForm');
     if (form) form.onsubmit = async (ev) => {
       ev.preventDefault(); if (sending) return;
@@ -11645,7 +11660,7 @@ async function viewTeacher() {
         text: text || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.',
         imageName: image ? image.name : '', thumb: image ? image.thumb : '' });
       lastRequest = { text, subject, mode, bucket: bucket(), image };
-      pendingImage = null; save();
+      pendingImage = null; draft = ''; save();
       ask(lastRequest);
     };
     showPreview();

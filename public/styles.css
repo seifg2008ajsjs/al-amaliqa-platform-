@@ -1713,3 +1713,47 @@ body.chess-immersive .game-players{margin-top:2px}
 .teacher-limits{margin-top:7px;margin-inline-start:0}
 
 .teacher-mode-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:11px 2px 2px}.teacher-mode-actions button{border-radius:14px;padding:11px 8px;font:inherit;font-size:13px;font-weight:900;cursor:pointer;color:#fff;border:1px solid rgba(255,255,255,.18)}.tma-new{background:linear-gradient(135deg,#2563EB,#7C3AED)}.tma-switch{background:linear-gradient(135deg,#059669,#10B981)}.tma-home{grid-column:1/-1;background:linear-gradient(135deg,#DC2626,#F43F5E)}
+
+/* smart teacher: keep card, optional full-screen chat */
+.teacher-hero-actions{display:flex;flex-direction:column;gap:7px;flex:none}
+.teacher-expand-btn{border:1px solid rgba(103,232,249,.55);background:linear-gradient(135deg,rgba(2,132,199,.85),rgba(124,58,237,.85));color:#fff;border-radius:999px;padding:8px 12px;font:inherit;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap}
+body.teacher-expanded-open{overflow:hidden}
+.teacher-screen.teacher-expanded{position:fixed;inset:0;z-index:90;width:100%;height:100dvh;max-height:100dvh;display:flex;flex-direction:column;gap:7px;padding:calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));background:radial-gradient(520px 340px at 105% -90px,rgba(219,39,119,.34),transparent 62%),radial-gradient(500px 350px at -12% 8%,rgba(8,145,178,.34),transparent 62%),linear-gradient(165deg,#0B1230,#120A2E 45%,#070714);overflow:hidden}
+.teacher-expanded .teacher-hero{margin:0;padding:9px 11px;gap:10px;flex:none;flex-wrap:nowrap;align-items:center;border-radius:18px}
+.teacher-expanded .teacher-avatar-wrap,.teacher-expanded .teacher-avatar{width:52px;height:52px}
+.teacher-expanded .teacher-avatar{border-radius:17px}
+.teacher-expanded .teacher-avatar-wrap i{width:13px;height:13px;bottom:1px}
+.teacher-expanded .teacher-hero-text{min-width:0}
+.teacher-expanded .teacher-hero-text b{font-size:16px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.teacher-expanded .teacher-hero-text small{display:none}
+.teacher-expanded .teacher-status{padding:3px 8px;font-size:10.5px}
+.teacher-expanded .teacher-limits{margin-top:4px}
+.teacher-expanded .teacher-limit{padding:3px 8px;font-size:10.5px}
+.teacher-expanded .teacher-hero-actions{flex-direction:row}
+.teacher-expanded .teacher-clear{display:none}
+.teacher-expanded .teacher-subjects{flex:none;padding:1px 1px 2px;gap:6px}
+.teacher-expanded .teacher-subject{padding:7px 12px;font-size:13px}
+.teacher-expanded .teacher-chat{flex:1 1 auto;min-height:0;max-height:none;margin:0;padding:12px;border-radius:18px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.teacher-expanded .teacher-bubble{max-width:min(88%,760px)}
+.teacher-expanded .teacher-mode-actions{flex:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0}
+.teacher-expanded .teacher-mode-actions button{padding:8px 4px;font-size:11.5px;border-radius:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.teacher-expanded .tma-home{grid-column:auto}
+.teacher-expanded .teacher-suggestions{flex:none;padding:0 1px;gap:6px}
+.teacher-expanded .teacher-suggestions button{padding:6px 10px;font-size:11.5px}
+.teacher-expanded .teacher-preview{margin-top:0}
+.teacher-expanded .teacher-composer{flex:none;margin:0;padding:7px;border-radius:18px}
+.teacher-expanded .teacher-note{display:none}
+@media(max-width:460px){
+ .teacher-hero-actions{margin-inline-start:auto}
+ .teacher-expand-btn{padding:7px 10px}
+ .teacher-expanded .teacher-hero-text b{font-size:15px}
+ .teacher-expanded .teacher-status{display:none}
+ .teacher-expanded .teacher-chat{padding:10px}
+ .teacher-expanded .teacher-bubble{max-width:90%;font-size:14.5px}
+}
+@media(min-width:760px){
+ .teacher-screen.teacher-expanded{padding-inline:max(14px,calc((100vw - 880px)/2))}
+}
+.teacher-hero-text .teacher-limit b{display:inline;font-size:inherit;line-height:inherit}
+.teacher-expanded .teacher-mode-actions{grid-template-columns:1.05fr 1fr 1.2fr}
+.teacher-expanded .teacher-mode-actions button{font-size:11px}
