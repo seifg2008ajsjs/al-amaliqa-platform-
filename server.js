@@ -27,7 +27,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bm-modeagent-teacher';
+const VERSION = 'qbank-altare-20261215bn-teacher-custom';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -630,6 +630,18 @@ if (!runtime.settings.challengeChannel || typeof runtime.settings.challengeChann
   cc.lastHonorsAt = +cc.lastHonorsAt || 0;
   cc.updatedAt = +cc.updatedAt || 0;
 }
+/* smart-teacher identity (developer-panel configurable, persisted here):
+   display name + optional uploaded avatar (small data URI). */
+if (!runtime.settings.aiTeacher || typeof runtime.settings.aiTeacher !== 'object' ||
+    Array.isArray(runtime.settings.aiTeacher)) runtime.settings.aiTeacher = {};
+{
+  const t = runtime.settings.aiTeacher;
+  t.name = String(t.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(t.avatar || '')) ||
+      String(t.avatar || '').length > 170000) t.avatar = '';
+  t.updatedAt = +t.updatedAt || 0;
+}
 
 /* ---------- developer panel (bot-panel parity, platform equivalents) ----------
    Structure/order/labels mirror get_admin_panel_markup in Seif's bot
@@ -972,7 +984,8 @@ function panelPublicConfig() {
       verifyLabel: p.fsub.verifyLabel, requiredCount: p.fsub.requiredCount,
       chats: p.fsub.chats.map(c => ({ title: c.title, link: c.link,
         buttonLabel: c.buttonLabel || c.title })) },
-    platformLink: p.platformLink.url };
+    platformLink: p.platformLink.url,
+    aiTeacher: aiTeacherProfileView() };
 }
 function panelOverview(actor) {
   const p = panelState();
@@ -997,6 +1010,7 @@ function panelOverview(actor) {
       fsub: p.fsub, library: p.library, pomodoro: p.pomodoro,
       summaries: p.summaries, protection: p.protection,
       platformLink: p.platformLink,
+      aiTeacher: aiTeacherProfileView(),
       botConnected: !!process.env.BOT_TOKEN,
       sync: { botConnected: !!process.env.BOT_TOKEN, bankTotal: bankTotalEffective(),
         trash: p.bank.trash.length, added: p.bank.added.length,
@@ -1162,6 +1176,26 @@ function modeAgentServer() {
 function modeAgentConfigured() { return /^https?:\/\/[^\s/]+(:\d+)?(\/[^\s]*)?$/i.test(modeAgentServer()); }
 function aiTeacherConfigured() { return modeAgentConfigured() || aiTeacherKeys().length > 0; }
 function aiTeacherProvider() { return modeAgentConfigured() ? 'modeagent' : (aiTeacherKeys().length ? 'gemini' : null); }
+const AI_TEACHER_DEFAULT_NAME = 'المدرس الذكي';
+function aiTeacherProfileState() {
+  if (!runtime.settings.aiTeacher || typeof runtime.settings.aiTeacher !== 'object' ||
+      Array.isArray(runtime.settings.aiTeacher)) runtime.settings.aiTeacher = {};
+  const t = runtime.settings.aiTeacher;
+  t.name = String(t.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(t.avatar || '')) ||
+      String(t.avatar || '').length > 170000) t.avatar = '';
+  t.updatedAt = +t.updatedAt || 0;
+  return t;
+}
+function aiTeacherProfileView() {
+  const t = aiTeacherProfileState();
+  return { name: t.name || AI_TEACHER_DEFAULT_NAME,
+    customName: t.name || '',
+    avatarUrl: t.avatar ? '/api/ai-teacher/avatar?v=' + (t.updatedAt || 1)
+      : '/icons3d/teacher.webp?v=' + VERSION,
+    hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0 };
+}
 function aiTeacherLimits() {
   const clamp = (v, d) => Math.min(500, Math.max(1, parseInt(v, 10) || d));
   return { text: clamp(process.env.AI_TEACHER_TEXT_DAILY_LIMIT, 20),
@@ -1197,7 +1231,7 @@ function aiTeacherDailyRefund(actor, daily) {
 function aiTeacherSystem(subject) {
   const specialist = AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام';
   return [
-    'أنت «المدرس الذكي» في منصة QBank لطلاب تالتة ثانوي 2027 (عام وأزهر) في مصر.',
+    'أنت «' + aiTeacherProfileView().name + '» في منصة QBank لطلاب تالتة ثانوي 2027 (عام وأزهر) في مصر.',
     'تخصصك الحالي: ' + specialist + '. ' + (AI_TEACHER_SPECIALIST[specialist] || ''),
     'اتكلم بالعربي المصري البسيط الواضح، وكن صبور ومشجع، واشرح خطوة خطوة: الفكرة الأساسية الأول، بعدين الحل، وبعدين سؤال متابعة قصير لو مناسب.',
     'لو السؤال اختيار من متعدد: اشرح الحل الأول، وبعدين استبعد كل اختيار غلط بجملة واضحة، وقول الاختيار الصح وسببه.',
@@ -1443,10 +1477,31 @@ async function aiTeacherGenerate({ message, subject, history, image }) {
   e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
 }
 async function aiTeacherApi(req, res, url) {
+  if (url.pathname === '/api/ai-teacher/avatar' &&
+      (req.method === 'GET' || req.method === 'HEAD')) {
+    const t = aiTeacherProfileState();
+    let buf = null, type = 'image/webp';
+    const m = String(t.avatar || '').match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+    if (m) { type = 'image/' + m[1]; buf = Buffer.from(m[2], 'base64'); }
+    else {
+      try { buf = Buffer.from(fs.readFileSync(
+        path.join(PUBLIC, 'icons3d', 'teacher.webp.b64.txt'), 'utf8').trim(), 'base64'); }
+      catch { return json(res, 404, { error: 'لا توجد صورة' }), true; }
+    }
+    const etag = '"' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"';
+    if (req.headers['if-none-match'] === etag)
+      return send(res, 304, '', type, { ETag: etag }), true;
+    const headers = { ETag: etag, 'Cache-Control': 'public, max-age=86400, immutable' };
+    if (req.method === 'HEAD')
+      return send(res, 200, '', type, { ...headers, 'Content-Length': buf.length }), true;
+    return send(res, 200, buf, type, headers), true;
+  }
   if (url.pathname === '/api/ai-teacher/status' && req.method === 'GET') {
+    const profile = aiTeacherProfileView();
     return json(res, 200, { ok: true, configured: aiTeacherConfigured(),
       provider: aiTeacherProvider(),
       model: modeAgentConfigured() ? 'modeagent' : aiTeacherModels()[0],
+      profile, name: profile.name, avatarUrl: profile.avatarUrl,
       limits: aiTeacherLimits(), subjects: AI_TEACHER_SUBJECTS }), true;
   }
   if (url.pathname !== '/api/ai-teacher/chat' || req.method !== 'POST') return false;
@@ -4830,6 +4885,8 @@ async function api(req, res, url) {
       !url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/panel-config' &&
       url.pathname !== '/api/fsub/check' && !url.pathname.startsWith('/api/avatar/') &&
       !url.pathname.startsWith('/api/cover/') &&
+      url.pathname !== '/api/ai-teacher/avatar' &&
+      url.pathname !== '/api/ai-teacher/status' &&
       !url.pathname.startsWith('/api/notifications'))
     return json(res, 503, { error: maint.message, maintenance: true, message: maint.message });
   /* section locks: no student data at all from locked sections (403),
@@ -7611,7 +7668,7 @@ async function api(req, res, url) {
       /* owner-only settings */
       const ownerActions = ['quiz-style', 'fsub-save', 'library-save', 'pomodoro-save',
         'summaries-save', 'protection-toggle', 'platform-link', 'backup-create',
-        'backup-restore'];
+        'backup-restore', 'ai-teacher-profile-save'];
       if (ownerActions.includes(action)) {
         if (!need(null, true)) return;
         if (action === 'quiz-style') {
@@ -7649,6 +7706,37 @@ async function api(req, res, url) {
           const link = panelClean(body.url, 300);
           if (!/^https:\/\/[^\s]+$/.test(link)) return fail(400, 'رابط المنصة لازم https صحيح');
           p.platformLink = { url: link, updatedAt: Date.now() };
+        } else if (action === 'ai-teacher-profile-save') {
+          const t = aiTeacherProfileState();
+          if (body.reset === true) { t.name = ''; t.avatar = ''; }
+          else {
+            if (body.name !== undefined) {
+              const name = String(body.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+                .replace(/\s+/g, ' ').trim().slice(0, 60);
+              t.name = name === AI_TEACHER_DEFAULT_NAME ? '' : name;
+            }
+            if (body.avatarClear === true) t.avatar = '';
+            else if (body.avatar !== undefined && body.avatar !== null && body.avatar !== '') {
+              const img = String(body.avatar || '');
+              const m = img.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+              if (!m) return fail(400, 'الصورة غير صالحة — لازم JPEG أو PNG أو WebP');
+              const buf = Buffer.from(m[2], 'base64');
+              const sigOk = m[1] === 'jpeg'
+                ? (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)
+                : m[1] === 'png'
+                  ? buf.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))
+                  : (buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+                     buf.subarray(8, 12).toString('ascii') === 'WEBP');
+              if (!sigOk || img.length > 170000 || buf.length > 120 * 1024)
+                return fail(400, 'الصورة غير صالحة أو كبيرة جداً — جرّب صورة أصغر');
+              t.avatar = img;
+            }
+          }
+          t.updatedAt = Date.now();
+          const persisted = flushRuntime();
+          panelAudit(actor, action, aiTeacherProfileView().name +
+            (t.avatar ? ' +avatar' : ''));
+          return done({ aiTeacher: aiTeacherProfileView(), persisted });
         } else if (action === 'backup-create') {
           const backup = panelBackup(actor, 'نسخة يدوية من لوحة المطور');
           panelAudit(actor, action, backup.id);

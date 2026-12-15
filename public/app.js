@@ -12,8 +12,25 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-modeagent-teacher-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bm-modeagent-teacher';
+const ASSET_V = '20261215-teacher-custom-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bn-teacher-custom';
+/* smart-teacher identity, set by the owner in the developer panel;
+   cached so the home tile + teacher screen show it instantly */
+let teacherProfileCache = store.get('teacherProfile', null);
+function teacherProfile() {
+  const p = (window.__panelConfig && window.__panelConfig.aiTeacher) || teacherProfileCache || {};
+  return { name: String(p.name || 'المدرس الذكي').slice(0, 60),
+    avatarUrl: /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(String(p.avatarUrl || ''))
+      ? p.avatarUrl : '/icons3d/teacher.webp?v=' + ASSET_V,
+    hasCustomAvatar: !!p.hasCustomAvatar, updatedAt: +p.updatedAt || 0 };
+}
+function setTeacherProfile(p) {
+  if (!p || typeof p !== 'object') return;
+  teacherProfileCache = { name: String(p.name || 'المدرس الذكي').slice(0, 60),
+    avatarUrl: String(p.avatarUrl || ''), hasCustomAvatar: !!p.hasCustomAvatar,
+    updatedAt: +p.updatedAt || 0 };
+  store.set('teacherProfile', teacherProfileCache);
+}
 (function selfUpdate() {
   try {
     fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
@@ -8193,6 +8210,20 @@ function adminChannelHTML(d) {
         const b = tile.querySelector('b');
         if (b && labels[key]) b.textContent = labels[key];
       });
+      if (cfg.aiTeacher) {
+        setTeacherProfile(cfg.aiTeacher);
+        const tp = teacherProfile();
+        const tile = main.querySelector('.tile[data-go="teacher"]');
+        if (tile) {
+          const b = tile.querySelector('b');
+          if (b && b.textContent !== tp.name) b.textContent = tp.name;
+          const img = tile.querySelector('.tile-ic img');
+          if (img && !img.src.endsWith(tp.avatarUrl)) {
+            img.src = tp.avatarUrl;
+            img.classList.toggle('teacher-tile-avatar', tp.hasCustomAvatar);
+          }
+        }
+      }
       main.querySelectorAll('[data-subject], [data-subj]').forEach(btn => {
         const code = btn.dataset.subject || btn.dataset.subj;
         const key = 'curr|' + code + '|';
@@ -8327,6 +8358,7 @@ function adminChannelHTML(d) {
         menuBtn('panel-library', '📚 لوحة تحكم المكتبة', 'danger') +
         menuBtn('panel-pomo', '⏱ لوحة تحكم البومودورو') + '</div>';
       h += menuBtn('panel-summaries', '📑 لوحة تحكم الملخصات (يدوي)', 'success');
+      h += menuBtn('panel-ai-teacher', '🤖 شكل المدرس الذكي (الاسم والصورة)', 'success');
       h += menuBtn('panel-maintenance', st.maintenance ? '🟢 إيقاف وضع الصيانة' : '🛠️ تفعيل وضع الصيانة', '');
       h += menuBtn('panel-protection', (p.protection && p.protection.enabled !== false)
         ? '🔒 حماية المحتوى (منع التحويل/الاسكرين): 🟢 مفعلة'
@@ -8597,6 +8629,21 @@ function adminChannelHTML(d) {
         '<label class="f">مواد مخفية (أكواد مفصولة بفاصلة)</label>' +
         '<input class="in" id="bpSumHidden" dir="ltr" value="' + esc((p.summaries.hiddenSubjects || []).join(',')) + '" placeholder="phys,chem">' +
         '<button class="btn cyan small" id="bpSumSave" type="button">حفظ الملخصات</button><div id="bpSumMsg"></div></div>';
+      const tp = p.aiTeacher || {};
+      h += '<div class="panel panel-sub" id="panel-ai-teacher"><h3 class="admin-h">🤖 شكل المدرس الذكي</h3>' +
+        '<div class="teacher-custom-preview"><img id="bpTeacherPreview" alt="" src="' +
+        esc(tp.avatarUrl || '/icons3d/teacher.webp') + '">' +
+        '<div><b id="bpTeacherPreviewName">' + esc(tp.name || 'المدرس الذكي') + '</b>' +
+        '<small>ده الاسم والصورة اللي الطلاب هيشوفوهم في الرئيسية وشاشة المدرس.</small></div></div>' +
+        '<label class="f">اسم المدرس</label>' +
+        '<input class="in" id="bpTeacherName" maxlength="60" value="' + esc(tp.customName || '') +
+        '" placeholder="المدرس الذكي">' +
+        '<label class="f">صورة المدرس</label>' +
+        '<input class="in" id="bpTeacherAvatar" type="file" accept="image/png,image/jpeg,image/webp">' +
+        '<div class="row"><button class="btn cyan small" id="bpTeacherSave" type="button">حفظ الاسم والصورة</button>' +
+        '<button class="btn ghost small" id="bpTeacherClearAvatar" type="button">شيل الصورة</button>' +
+        '<button class="btn ghost small" id="bpTeacherReset" type="button">رجّع الافتراضي</button></div>' +
+        '<div id="bpTeacherMsg"></div></div>';
       h += '<div class="panel panel-sub" id="panel-protection"><h3 class="admin-h">🔒 حماية المحتوى (منع التحويل/الاسكرين)</h3>' +
         '<div class="switch-row"><span>' + (p.protection.enabled !== false ? '🟢 مفعلة' : '🔴 متوقفة') +
         '</span><input type="checkbox" id="bpProtOn"' + (p.protection.enabled !== false ? ' checked' : '') + '></div>' +
@@ -8657,6 +8704,46 @@ function adminChannelHTML(d) {
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
     const checked = (id) => { const el = document.getElementById(id); return !!(el && el.checked); };
+    /* ---- smart teacher identity (owner only) ---- */
+    (() => {
+      const nameEl = document.getElementById('bpTeacherName');
+      if (!nameEl) return;
+      let pendingAvatar = '', clearAvatar = false;
+      const preview = document.getElementById('bpTeacherPreview');
+      const previewName = document.getElementById('bpTeacherPreviewName');
+      nameEl.oninput = () => { if (previewName)
+        previewName.textContent = nameEl.value.trim() || 'المدرس الذكي'; };
+      const fileEl = document.getElementById('bpTeacherAvatar');
+      if (fileEl) fileEl.onchange = async () => {
+        const f = fileEl.files && fileEl.files[0];
+        if (!f) return;
+        try {
+          if (!['image/png','image/jpeg','image/webp'].includes(f.type))
+            throw new Error('اختار صورة PNG أو JPG أو WebP');
+          pendingAvatar = await compressPhoto(f); clearAvatar = false;
+          if (preview) preview.src = pendingAvatar;
+        } catch (e) { msg('bpTeacherMsg', errBox(e)); }
+        fileEl.value = '';
+      };
+      on('bpTeacherClearAvatar', () => {
+        pendingAvatar = ''; clearAvatar = true;
+        if (preview) preview.src = '/icons3d/teacher.webp?v=' + ASSET_V;
+        msg('bpTeacherMsg', okMsg('الصورة هتتشال لما تدوس حفظ'));
+      });
+      on('bpTeacherSave', async () => {
+        const r = await act({ action: 'ai-teacher-profile-save',
+          name: nameEl.value.trim(),
+          avatar: pendingAvatar || undefined, avatarClear: clearAvatar },
+          'bpTeacherMsg', 'اتحفظ شكل المدرس ✓');
+        if (r && r.aiTeacher) setTeacherProfile(r.aiTeacher);
+      });
+      on('bpTeacherReset', async () => {
+        if (!confirm('ترجع اسم وصورة المدرس للافتراضي؟')) return;
+        const r = await act({ action: 'ai-teacher-profile-save', reset: true },
+          'bpTeacherMsg', 'رجع الافتراضي ✓');
+        if (r && r.aiTeacher) setTeacherProfile(r.aiTeacher);
+      });
+    })();
     /* ---- quran memorization + religion questions admin ---- */
     (async () => {
       const bodyEl = document.getElementById('bpQrBody');
@@ -11251,11 +11338,12 @@ async function viewTeacher() {
   let pendingImage = null, sending = false, configured = null;
   const suggestions = ['اشرح لي درس صعب بطريقة بسيطة','حل السؤال اللي في الصورة خطوة خطوة','اعمل لي خطة مذاكرة للنهارده','اختبرني بسؤال واحد وصحح لي'];
   function draw() {
+    const tp = teacherProfile();
     main.innerHTML = '<div class="exact-screen teacher-screen">' +
-      exactTop('المدرس الذكي', 'متخصص معاك في كل مادة') +
+      exactTop(tp.name, 'متخصص معاك في كل مادة') +
       '<section class="exact-glass teacher-hero">' +
-        '<div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="المدرس الذكي" src="/icons3d/teacher.webp?v=' + ASSET_V + '"><i></i></div>' +
-        '<div class="teacher-hero-text"><b>أهلًا يا بطل، أنا مدرسك الذكي</b>' +
+        '<div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
+        '<div class="teacher-hero-text"><b>أهلًا يا بطل، أنا ' + esc(tp.name) + '</b>' +
         '<small>اسألني في المنهج أو ابعت صورة سؤال/رسمة، وهشرح لك خطوة خطوة لحد ما توصل.</small>' +
         '<span class="teacher-status" id="teacherStatus">' + (configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span></div>' +
         '<button type="button" class="teacher-clear" id="teacherClear">محادثة جديدة</button></section>' +
@@ -11264,16 +11352,16 @@ async function viewTeacher() {
       '<section class="teacher-chat exact-glass" id="teacherChat" aria-live="polite">' +
         (messages.length ? messages.map(m => m.role === 'user'
           ? '<div class="teacher-row user"><div class="teacher-bubble user">' + (m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') + teacherReplyHTML(m.text) + '</div></div>'
-          : '<div class="teacher-row model"><img class="teacher-mini" alt="" src="/icons3d/teacher.webp?v=' + ASSET_V + '"><div class="teacher-bubble model">' + teacherReplyHTML(m.text) + '</div></div>').join('')
-          : '<div class="teacher-empty"><img alt="" src="/icons3d/teacher.webp?v=' + ASSET_V + '"><b>ابدأ بسؤالك</b><small>اختار المادة من فوق، واكتب سؤالك أو صوّر السؤال وابعه.</small></div>') +
-        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="/icons3d/teacher.webp?v=' + ASSET_V + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span></div></div>' : '') +
+          : '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model">' + teacherReplyHTML(m.text) + '</div></div>').join('')
+          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>ابدأ بسؤالك</b><small>اختار المادة من فوق، واكتب سؤالك أو صوّر السؤال وابعه.</small></div>') +
+        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span></div></div>' : '') +
       '</section>' +
       '<div class="teacher-suggestions">' + suggestions.map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
       '<div id="teacherPreview"></div><div id="teacherErr"></div>' +
       '<form class="teacher-composer exact-glass" id="teacherForm">' +
         '<label class="teacher-attach" title="إرفاق صورة سؤال">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
-        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="اسأل المدرس الذكي…"></textarea>' +
+        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="اسأل ' + esc(tp.name) + '…"></textarea>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال">' + icon('send') + '</button></form>' +
       '<p class="teacher-note">المدرس بيشرح ويساعدك تفهم، ولو الصورة مش واضحة هيطلب صورة أوضح بدل ما يخمن.</p>' +
       '</div>' + exactDock('quiz');
@@ -11343,6 +11431,13 @@ async function viewTeacher() {
   try {
     const d = await api('/api/ai-teacher/status');
     configured = !!d.configured;
+    if (d.profile) {
+      const before = teacherProfile();
+      setTeacherProfile(d.profile);
+      const after = teacherProfile();
+      if (current === 'teacher' && (before.name !== after.name ||
+          before.avatarUrl !== after.avatarUrl)) { draw(); return; }
+    }
     const el = $('#teacherStatus');
     if (el && current === 'teacher') el.textContent = configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة';
   } catch {}
