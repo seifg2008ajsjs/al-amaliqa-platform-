@@ -1687,11 +1687,11 @@ async function appLogout(btn) {
 function accountPanelHTML() {
   if (me.appLogin)
     return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
-      '<p class="muted">✅ مسجل دخولك يا ' + esc(me.name) + ' — حسابك محفوظ على الجهاز ده ومش هيطلب كود تاني.</p>' +
+      '<p class="muted">✅ مسجل دخولك يا ' + esc(me.name) + ' — حسابك محفوظ على الجهاز ده — سجلت مرة واحدة بس ومش هيطلب كود تاني كل ما تفتح التطبيق.</p>' +
       '<button type="button" class="btn ghost small" id="profileLogoutBtn">تسجيل الخروج</button></div>';
   if (inTelegram())
     return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
-      '<p class="muted">✅ داخل من تيليجرام بحسابك. في تطبيق QBank سجل مرة واحدة بالكود وهيتحفظ دخولك على الجهاز.</p></div>';
+      '<p class="muted">✅ داخل من تيليجرام بحسابك. في تطبيق QBank سجل مرة واحدة بس بكود من البوت الرسمي (من غير باسورد) وهيتحفظ دخولك على الجهاز، ومش هتحتاج الكود تاني.</p></div>';
   return '<div class="panel"><h3 class="admin-h">حساب التطبيق</h3>' +
     '<p class="muted">مش مسجل دخولك في التطبيق.</p>' +
     '<button type="button" class="btn gold small" id="profileLoginBtn">تسجيل الدخول</button></div>';
@@ -1709,7 +1709,7 @@ function pwaCardHTML() {
       '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط، ودخولك محفوظ على الجهاز.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>' +
-    '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين ادخل بكود من البوت بنفس حسابك.</p>' +
+    '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
     '<a class="btn cyan small" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
@@ -1726,26 +1726,35 @@ function viewAppLogin() {
       '<div class="app-login-logo" id="appLoginLogo">' +
         (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') +
       '</div>' +
-      '<h2 class="app-login-title">أهلاً بيك في QBank 👋</h2>' +
+      '<h2 class="app-login-title">أهلاً بيك في QBank</h2>' +
       '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
+      '<div class="app-login-trust">' +
+        '<img class="app-login-trust-icon" alt="" src="/icons3d/shield.webp?v=20261215-login-trust-1">' +
+        '<div><b>دخول آمن — من غير باسورد خالص</b>' +
+        '<p>مش هنطلب منك باسورد تيليجرام ولا كود تيليجرام أبداً. الكود اللي هنا 6 أرقام بيوصلك من البوت الرسمي بس ' +
+        '<a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener" dir="ltr">@QuestionBank_1bot</a>، ' +
+        'صالح 10 دقايق وبيشتغل مرة واحدة. <b>متبعتش الكود لأي حد</b>، حتى لو قالك إنه من الإدارة — الإدارة مش هتطلبه منك أبداً.</p>' +
+        '<p><b>تسجيل الدخول مرة واحدة بس:</b> بعد ما تدخل، حسابك بيتحفظ على جهازك ومش هنطلب الكود تاني كل مرة تفتح التطبيق.</p>' +
+        '<p class="app-login-why">ليه الكود؟ عشان نتأكد إنك صاحب الحساب فعلاً، ونفتحلك نفس نقاطك وتقدمك اللي في البوت.</p></div>' +
+      '</div>' +
       '<ol class="app-login-steps">' +
-        '<li><b>١</b><span>اكتب يوزر تيليجرام بتاعك</span></li>' +
-        '<li><b>٢</b><span>دوس «ابعتلي الكود» وهيوصلك كود في البوت</span></li>' +
-        '<li><b>٣</b><span>اكتب الكود اللي وصلك ودوس «دخول»</span></li>' +
+        '<li><b>١</b><span>اكتب يوزر تيليجرام بتاعك بس — من غير أي باسورد</span></li>' +
+        '<li><b>٢</b><span>دوس «ابعتلي الكود» وهيوصلك في البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span></span></li>' +
+        '<li><b>٣</b><span>اكتب الكود هنا في التطبيق بنفسك ودوس «دخول» — وخلاص، مرة واحدة بس</span></li>' +
       '</ol>' +
-      '<label class="app-login-label" for="pwaIdentifier">يوزر تيليجرام</label>' +
+      '<label class="app-login-label" for="pwaIdentifier">يوزر تيليجرام (مش باسورد)</label>' +
       '<input id="pwaIdentifier" class="pwa-input app-login-input" dir="ltr" autocomplete="username" ' +
         'autocapitalize="none" spellcheck="false" placeholder="@username" value="' + esc(savedId) + '">' +
-      '<button type="button" class="btn cyan app-login-btn" id="pwaRequestBtn">ابعتلي الكود في البوت 📩</button>' +
-      '<label class="app-login-label" for="pwaCode">الكود اللي وصلك في البوت</label>' +
+      '<button type="button" class="btn cyan app-login-btn" id="pwaRequestBtn">ابعتلي الكود في البوت الرسمي</button>' +
+      '<label class="app-login-label" for="pwaCode">الكود اللي وصلك من <span dir="ltr">@QuestionBank_1bot</span> — اكتبه هنا بس ومتشاركهوش مع حد</label>' +
       '<input id="pwaCode" class="pwa-input app-login-input app-login-code" dir="ltr" inputmode="numeric" ' +
         'autocomplete="one-time-code" maxlength="6" placeholder="------" aria-label="كود الدخول 6 أرقام">' +
-      '<button type="button" class="btn gold app-login-btn" id="pwaVerifyBtn">دخول ✅</button>' +
+      '<button type="button" class="btn gold app-login-btn" id="pwaVerifyBtn">دخول — مرة واحدة ويتحفظ على جهازي</button>' +
       '<p class="app-login-msg" id="pwaLoginMsg" role="status"></p>' +
-      '<p class="muted app-login-note">لازم تكون بدأت البوت قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
+      '<p class="muted app-login-note">لازم تكون بدأت البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span> قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>') +
+        '<a class="btn cyan app-login-btn" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">نزّل تطبيق QBank APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -1766,7 +1775,7 @@ function wirePwaCard() {
     requestBtn.disabled = true;
     store.set('appLoginIdentifier', identifier());
     try { const d = await post('/api/app-login/request', { identifier: identifier() });
-      if (msg) msg.textContent = d.message || 'شوف البوت في تيليجرام، الكود هيوصلك هناك';
+      if (msg) msg.textContent = d.message || 'شوف البوت الرسمي @QuestionBank_1bot في تيليجرام، الكود هيوصلك هناك — اكتبه هنا بس ومتشاركهوش مع حد';
       const codeEl = $('#pwaCode'); if (codeEl) codeEl.focus();
     } catch (e) { if (msg) msg.textContent = e.message; }
     requestBtn.disabled = false;
@@ -8020,7 +8029,7 @@ function adminChannelHTML(d) {
     if (openEl || activeTest || examGuard) return false;
     if (adminPinSession) { developerPreviewSeen = true; return false; }
     if (developerPreviewSeen) return false;
-    if (current === 'admin' || current === 'maintenance' || current === 'duel') return false;
+    if (current === 'admin' || current === 'maintenance' || current === 'duel' || current === 'applogin') return false;
     if (typeof maintenanceOn !== 'undefined' && maintenanceOn) return false;
     if (document.getElementById('channelBanner') || document.getElementById('inviteBanner') ||
         document.getElementById('chConflictBanner')) return false;

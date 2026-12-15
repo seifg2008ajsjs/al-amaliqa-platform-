@@ -1046,6 +1046,13 @@ body.app-login-gate #bottomNav{display:none!important}
 .app-login-logo img{width:100%;height:100%;object-fit:cover;display:block}
 .app-login-title{font-size:28px;margin:0 0 8px}
 .app-login-sub{color:var(--dim);margin:0 0 18px;line-height:1.8}
+.app-login-trust{display:flex;gap:14px;text-align:right;align-items:flex-start;margin:0 0 18px;padding:16px;border-radius:18px;background:linear-gradient(145deg,rgba(56,189,248,.14),rgba(139,92,246,.14) 55%,rgba(236,72,153,.10));border:1px solid rgba(125,211,252,.35);box-shadow:0 10px 30px rgba(56,189,248,.10)}
+.app-login-trust-icon{flex:0 0 54px;width:54px;height:54px;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(56,189,248,.35))}
+.app-login-trust b{font-size:17px}
+.app-login-trust p{margin:8px 0 0;line-height:1.9;color:var(--dim)}
+.app-login-trust p b{font-size:inherit;color:var(--text,#fff)}
+.app-login-trust a{color:#7dd3fc;font-weight:800}
+.app-login-why{border-top:1px dashed rgba(148,163,184,.35);padding-top:8px}
 .app-login-steps{list-style:none;margin:0 0 20px;padding:0;display:flex;flex-direction:column;gap:10px;text-align:right}
 .app-login-steps li{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;font-weight:700;line-height:1.7}
 .app-login-steps b{flex:0 0 34px;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--gold,#f5c15c);color:#1a1405;font-size:17px}

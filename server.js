@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bf-seo';
+const VERSION = 'qbank-altare-20261215bg-login-trust';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -4932,7 +4932,7 @@ async function api(req, res, url) {
     if (rateLimited(req, res, 'app-login-request', 5)) return;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const t0 = Date.now();
-    const generic = { ok: true, message: 'لو الحساب موجود وبدأت البوت قبل كده، هيوصلك كود دخول في تيليجرام خلال ثواني — افتح البوت وخد الكود' };
+    const generic = { ok: true, message: 'لو الحساب موجود وبدأت البوت الرسمي @QuestionBank_1bot قبل كده، هيوصلك كود دخول هناك خلال ثواني — اكتبه في التطبيق بنفسك ومتشاركهوش مع أي حد، والإدارة مش هتطلبه منك أبداً' };
     const done = async () => {
       const wait = 800 - (Date.now() - t0);
       if (wait > 0) await new Promise(r => setTimeout(r, wait));
@@ -4954,7 +4954,7 @@ async function api(req, res, url) {
     guard.requests.push(Date.now());
     flushRuntime();
     const sent = await telegramCall('sendMessage', { chat_id: Number(u.id),
-      text: '🔐 كود دخولك لتطبيق QBank هو: ' + code + '\nالكود صالح 10 دقايق ومرة واحدة بس. لو ما طلبتش الدخول، تجاهل الرسالة دي وما تبعتهاش لحد.',
+      text: '🔐 كود دخولك لتطبيق QBank هو: ' + code + '\nده كود دخول QBank بس، مش كود تيليجرام، ومش هنطلب باسوردك أبداً.\nاكتبه بنفسك في التطبيق بس، ومتبعتهوش لأي حد — الإدارة مش هتطلبه منك أبداً.\nالكود صالح 10 دقايق ومرة واحدة بس، وبعد الدخول حسابك هيتحفظ على جهازك ومش هتحتاج كود تاني كل مرة.\nلو ما طلبتش الدخول، تجاهل الرسالة دي.',
       protect_content: true });
     if (!sent.ok) { delete runtime.appLoginCodes[u.id]; flushRuntime(); }
     return done();
