@@ -82,7 +82,7 @@ const deviceId = (() => { let d = store.get('deviceId', '');
    and an already logged-in app account skip it. */
 const needsAppLogin = () => !inTelegram() && !me.appLogin;
 const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
-/* light/dark like Muse QBank (default dark, saved choice) */
+/* light/dark like QBank QBank (default dark, saved choice) */
 (function theme() {
   const apply = (t) => { document.documentElement.dataset.theme = t; store.set('theme', t); };
   apply(store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
@@ -412,7 +412,7 @@ function swapEmoji(root) {
     }, 0);
   }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 })();
-/* Same groups/tiles/order/colors as the Muse QBank home, plus newest sections. */
+/* Same groups/tiles/order/colors as the QBank QBank home, plus newest sections. */
 const GROUPS = [
   ['الاختبار والتحدي', [
     ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
@@ -613,7 +613,7 @@ const backBtn = () => '<button class="back" data-go="home">→ الرئيسية<
 const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' + title + '</h2>' +
   (sub ? '<p class="sub">' + sub + '</p>' : '');
 
-/* ---------------- home (same layout as Muse QBank) ---------------- */
+/* ---------------- home (same layout as QBank QBank) ---------------- */
 function examDaysLeft() {
   const target = new Date('2027-06-26T09:00:00+03:00').getTime();
   return Math.max(0, Math.ceil((target - Date.now()) / 86400000));
@@ -1702,7 +1702,7 @@ function viewProfile() {
     '<button class="btn cyan" id="pSave">حفظ الاسم</button></div></div>';
   $('#pSave').onclick = () => { me.name = $('#pName').value.trim() || me.name; store.set('name', me.name);
     const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بيك يا ' + me.name;
-/* light/dark like Muse QBank (default dark, saved choice) */
+/* light/dark like QBank QBank (default dark, saved choice) */
 (function theme() {
   const apply = (t) => { document.documentElement.dataset.theme = t; store.set('theme', t); };
   apply(store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
