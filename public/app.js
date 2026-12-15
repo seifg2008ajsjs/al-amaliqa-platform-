@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-games-progress-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bb-games-progress';
+const ASSET_V = '20261215-games-missions-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bd-games-missions';
 (function selfUpdate() {
   try {
     fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
@@ -215,10 +215,12 @@ const ICONS = {
 };
 /* Approved aurora design (mockups 43-47): vivid 3D icons, light WebP */
 const ICON3D = { quiz:'quiz3d', games:'gamepad', xo:'xo', chess:'chess', models:'exam', past:'clipboard', duel:'swords',
-  notebook:'target', leaderboard:'trophy', lamm:'steps', scroll:'bookshelf',
-  books:'bookshelf', pomodoro:'bolt', tent:'target', schedule:'exam', calc:'geometry',
-  moon:'beads', guide:'rehal', bookmark:'rehal', profile:'trophy', users:'speech',
-  chat:'chat', invite:'speech', crown:'trophy', flame:'bolt', play:'bolt' };
+  customexams:'customexams', mistakes:'mistakes', leaderboard:'trophy', lamm:'steps',
+  summaries:'summaries', books:'bookshelf', pomodoro:'pomodoro', camp:'camp', schedule:'schedule',
+  calculator:'calculator', azkar:'beads', quranlisten:'quranlisten', quranmem:'rehal', religion:'religion',
+  profilebadge:'profilebadge', friends:'friends', chat:'chat', invite:'invite', addbot:'addbot', guide:'guide',
+  notebook:'mistakes', scroll:'summaries', tent:'camp', calc:'calculator', moon:'beads',
+  bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
   ? '<img class="ic3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + ICON3D[n] + '.webp">'
   : icon(n);
@@ -318,31 +320,31 @@ const GROUPS = [
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
-    ['games','games','الألعاب','إكس أوه وشطرنج — اتحدى صاحبك أو العب ضد الكمبيوتر','#a78bfa',''],
-    ['customexams','quiz','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
-    ['mistakes','notebook','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
+    ['games','games','الألعاب','شطرنج بوقت أو من غير وقت، إكس أوه، معلومات عامة وأعلام','#a78bfa',''],
+    ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
+    ['mistakes','mistakes','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
     ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
   ]],
   ['المذاكرة والأدوات', [
     ['lamm','lamm','لمّ المتراكم','علّم على الدروس المتراكمة وهنعملك خطة يومية لحد ما تخلّصها','#ff8fb2','lamm'],
-    ['summaries','scroll','الملخصات','٣١٣ ملخص بريميوم لكل المواد + أصلية Eng. Saif','#34d3be','summaries'],
+    ['summaries','summaries','الملخصات','٣١٣ ملخص بريميوم لكل المواد + أصلية Eng. Saif','#34d3be','summaries'],
     ['books','books','مكتبة الكتب','٣٠٬٧٩٧ كتاب ومذكرة ومراجعة — بحث وتحميل','#5cc8ff','books'],
     ['pomodoro','pomodoro','البومودورو','تركيز وراحة ومهام ونقاط','#9a8cff',''],
-    ['countdown','tent','معسكر المذاكرة','خطة يومية وعدّاد الامتحان','#3ddc84','days'],
+    ['countdown','camp','معسكر المذاكرة','خطة يومية وعدّاد الامتحان','#3ddc84','days'],
     ['schedule','schedule','جدول المذاكرة','دروس أسبوعية ومهام بتاريخ','#6bd5e0',''],
-    ['calc','calc','الآلة الحاسبة','علمية DEG/RAD مع سجل','#b8c25c',''],
-    ['azkar','moon','الأذكار','أذكار الصباح والمساء بالصور مع زوم','#2dd4ee',''],
-    ['quran','guide','القرآن الكريم','ابحث عن قارئ وسورة واسمع وانت بتحل','#3ddc84',''],
+    ['calc','calculator','الآلة الحاسبة','علمية DEG/RAD مع سجل','#b8c25c',''],
+    ['azkar','azkar','الأذكار','أذكار الصباح والمساء بالصور مع زوم','#2dd4ee',''],
+    ['quran','quranlisten','القرآن الكريم','ابحث عن قارئ وسورة واسمع وانت بتحل','#3ddc84',''],
     ['quranmem','bookmark','تحفيظ القرآن','المقرر عليك وحفظ حر — ورد يومي وتسميع ومراجعات','#3ddc84','quranmem'],
-    ['religion','scroll','أسئلة الدين','تربية دينية ومواد شرعية بالنظام والمادة والدرس','#f5c15c','religion'],
+    ['religion','religion','أسئلة الدين','تربية دينية ومواد شرعية بالنظام والمادة والدرس','#f5c15c','religion'],
   ]],
   ['حسابي والمجتمع', [
-    ['profile','profile','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
-    ['friends','users','أصدقائي','ضيف صاحبك بكوده الشخصي واتحداه مباشرة — الاسم والصورة بس','#34d3be',''],
+    ['profile','profilebadge','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
+    ['friends','friends','أصدقائي','ضيف صاحبك بكوده الشخصي واتحداه مباشرة — الاسم والصورة بس','#34d3be',''],
     ['chat','chat','المحادثات','إعلانات QBank وأصدقائك في مكان واحد','#5cc8ff',''],
     ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
-    ['addbot','users','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
-    ['guide','bookmark','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
+    ['addbot','addbot','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
+    ['guide','guide','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
   ]],
 ];
 const SECTIONS = GROUPS.flatMap(g => g[1]);
@@ -414,7 +416,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-progress-1">' +
+    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-missions-1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -1843,9 +1845,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-games-progress-1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-games-missions-1">' +
     '<div><b>امتحانك على مزاجك</b><span>نفس نظام امتحاناتي الخاصة: تنقّل برقم السؤال، وتصحيح وشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-games-progress-1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-games-missions-1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="quiz-step"><span class="quiz-step-n">١</span><label class="f">المجموعة</label></div>' +
     '<div class="chips quiz-grps" id="grpChips">' +
@@ -1864,7 +1866,7 @@ async function viewQuiz2() {
     [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz">' +
-    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-games-progress-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-games-missions-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -5974,7 +5976,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-games-progress-1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-games-missions-1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -6840,7 +6842,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-progress-1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-missions-1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -9725,7 +9727,7 @@ function adminChannelHTML(d) {
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-progress-1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-missions-1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -9827,7 +9829,7 @@ function adminChannelHTML(d) {
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-games-progress-1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-games-missions-1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
@@ -10429,6 +10431,55 @@ let gamesPoll = null, gamesSeq = 0;
 function stopGamesPoll() { if (gamesPoll) { clearInterval(gamesPoll); gamesPoll = null; } }
 const GAME_LABEL = { xo: 'إكس أوه', chess: 'الشطرنج' };
 const CHESS_GLYPH = { K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟' };
+
+const CHESS_TCS = [['unlimited','من غير وقت'],['60+0','1 دقيقة'],['180+2','3+2'],['300+3','5+3'],
+  ['600+5','10+5'],['900+10','15+10'],['1800+20','30+20']];
+const chessTC = () => { const v = store.get('chessTimeControl', '600+5');
+  return CHESS_TCS.some(x => x[0] === v) ? v : '600+5'; };
+const tcLabel = (tc) => !tc ? 'من غير وقت' : (tc.label || 'من غير وقت');
+function fmtChessClock(ms) {
+  if (ms === null || ms === undefined) return '∞';
+  const sec = Math.max(0, ms / 1000);
+  if (sec < 20) return sec.toFixed(1);
+  const m = Math.floor(sec / 60), ss = Math.floor(sec % 60);
+  return m + ':' + String(ss).padStart(2, '0');
+}
+function capturedHTML(state, side) {
+  const init = { P:8, N:2, B:2, R:2, Q:1 }, val = { P:1, N:3, B:3, R:5, Q:9 };
+  const count = { w:{}, b:{} };
+  state.board.forEach(x => { if (!x) return;
+    const c = x === x.toUpperCase() ? 'w' : 'b'; count[c][x.toUpperCase()] = (count[c][x.toUpperCase()] || 0) + 1; });
+  const enemy = side === 'w' ? 'b' : 'w'; let html = '', diff = 0;
+  for (const k of ['Q','R','B','N','P']) {
+    const missing = Math.max(0, init[k] - (count[enemy][k] || 0));
+    diff += missing * val[k];
+    for (let i = 0; i < missing; i++)
+      html += '<img alt="" src="/icons3d/chess-' + enemy + k.toLowerCase() + '.webp?v=' + ASSET_V + '">';
+  }
+  const myLoss = ['Q','R','B','N','P'].reduce((a,k) =>
+    a + Math.max(0, init[k] - (count[side][k] || 0)) * val[k], 0);
+  const net = diff - myLoss;
+  return '<span class="chess-captured">' + html +
+    (net > 0 ? '<b>+' + net + '</b>' : '') + '</span>';
+}
+function chessControlsHTML(immersive, zoom) {
+  return '<div class="chess-tools">' +
+    '<button type="button" class="chip" id="chessZoomOut">− تكبير</button>' +
+    '<span class="chess-zoom-val">' + Math.round(zoom * 100) + '%</span>' +
+    '<button type="button" class="chip" id="chessZoomIn">+ تكبير</button>' +
+    '<button type="button" class="chip" id="chessFlip">اقلب الرقعة</button>' +
+    '<button type="button" class="chip grad-chip" id="chessFull">' +
+      (immersive ? 'اخرج من ملء الشاشة' : 'ملء الشاشة') + '</button></div>';
+}
+async function toggleChessFullscreen(on) {
+  document.body.classList.toggle('chess-immersive', on);
+  try {
+    if (on && document.documentElement.requestFullscreen && !document.fullscreenElement)
+      await document.documentElement.requestFullscreen();
+    if (!on && document.fullscreenElement) await document.exitFullscreen();
+  } catch {}
+}
+
 function gameStatsLine(stats) {
   const g = stats || {};
   const one = (k) => { const s = g[k] || { w:0, l:0, d:0 };
@@ -10449,7 +10500,7 @@ async function viewGames(arg) {
     } catch (e) {
       if (seq !== gamesSeq) return;
       try { const d = await api('/api/games/' + code); return gameRoom(code, d.room); }
-      catch { main.innerHTML = '<div class="exact-screen">' + exactTop('الألعاب', 'إكس أوه وشطرنج') +
+      catch { main.innerHTML = '<div class="exact-screen">' + exactTop('الألعاب', 'شطرنج وإكس أوه ومعلومات وأعلام') +
         errBox(e) + '<button class="btn" data-go="games">روح للألعاب</button></div>' + exactDock('quiz'); return; }
     }
   }
@@ -10457,20 +10508,56 @@ async function viewGames(arg) {
   let d;
   try { await window.__sessionTick(true); d = await api('/api/games/lobby'); }
   catch (e) {
-    main.innerHTML = '<div class="exact-screen">' + exactTop('الألعاب', 'إكس أوه وشطرنج') +
+    main.innerHTML = '<div class="exact-screen">' + exactTop('الألعاب', 'شطرنج وإكس أوه ومعلومات وأعلام') +
       errBox(e) + '</div>' + exactDock('quiz'); return;
   }
   if (seq !== gamesSeq || current !== 'games') return;
+  const access = d.access || { unlocked: true, missions: [] };
+  if (!access.unlocked) {
+    main.innerHTML = '<div class="exact-screen games-screen">' +
+      exactTop('الألعاب', 'مكافأة بعد مهام النهارده') +
+      '<div class="exact-glass games-hero games-locked-hero">' +
+        '<img alt="" src="/icons3d/gamepad.webp?v=' + ASSET_V + '">' +
+        '<div><b>الألعاب مقفولة دلوقتي</b><small>' +
+        (access.claimedToday
+          ? 'فتحت الألعاب النهارده ووقتها خلص — ارجع بكرة بعد مهام جديدة.'
+          : 'خلّص مهام النهارده وافتح الألعاب 30 دقيقة.') +
+        '</small></div></div>' +
+      '<div class="exact-section-head"><b>مهام النهارده</b><small>خلّص التلاتة عشان تفتح الألعاب</small></div>' +
+      '<div class="exact-glass games-missions">' + (access.missions || []).map(m =>
+        '<div class="games-mission' + (m.complete ? ' done' : '') + '">' +
+        '<span><b>' + esc(m.name) + '</b><small>' + esc(m.desc) + '</small>' +
+        '<i class="games-mission-bar"><em style="width:' +
+          Math.round(m.progress / m.target * 100) + '%"></em></i></span>' +
+         '<strong dir="ltr">' + (m.complete ? 'خلصت' : numW(m.progress) + ' / ' + numW(m.target)) +
+        '</strong></div>').join('') + '</div>' +
+      (access.canClaim
+        ? '<button type="button" class="exact-btn grad games-unlock-btn" id="gamesUnlockBtn">افتح الألعاب 30 دقيقة</button>'
+        : '<div class="games-lock-actions">' +
+          '<button type="button" class="exact-btn grad" data-go="quiz">روح اختبر نفسك</button>' +
+          '<button type="button" class="exact-btn glass" data-go="pomodoro">جلسة بومودورو</button></div>') +
+      '<div id="gameErr"></div></div>' + exactDock('quiz');
+    const ub = $('#gamesUnlockBtn');
+    if (ub) ub.onclick = async () => {
+      ub.disabled = true;
+      try { await post('/api/games/unlock', {}); viewGames(); }
+      catch (e) { ub.disabled = false; $('#gameErr').innerHTML = errBox(e); }
+    };
+    return;
+  }
   const roomCard = (r, btn) => '<div class="exact-glass game-room-card">' +
     '<img alt="" src="/icons3d/' + (r.game === 'xo' ? 'xo' : 'chess') + '.webp?v=' + ASSET_V + '">' +
     '<span><b>' + GAME_LABEL[r.game] + '</b><small>' +
       r.players.map(p => esc(p.name) + (p.isMe ? ' (أنت)' : '')).join(' ضد ') +
-      (r.status === 'playing' ? ' · شغالة دلوقتي' : ' · مستنية لاعب') + '</small></span>' +
+      (r.game === 'chess' ? ' · ' + tcLabel(r.timeControl) : '') + (r.status === 'playing' ? ' · شغالة دلوقتي' : ' · مستنية لاعب') + '</small></span>' +
     '<button type="button" class="exact-btn grad small" data-game-open="' + r.code + '">' + btn + '</button></div>';
   main.innerHTML = '<div class="exact-screen games-screen">' +
     exactTop('الألعاب', 'اتحدى صاحبك أو العب ضد الكمبيوتر') +
     '<div class="exact-glass games-hero"><img alt="" src="/icons3d/gamepad.webp?v=' + ASSET_V + '">' +
       '<div><b>استراحة الأبطال</b><small>' + gameStatsLine(d.gameStats) + '</small></div></div>' +
+    (access.unlockedUntil
+      ? '<div class="games-countdown"><span>الألعاب مفتوحة — باقي</span>' +
+        '<b id="gamesCountdown" data-until="' + access.unlockedUntil + '">--:--</b></div>' : '') +
     (d.invites.length ? '<div class="exact-section-head"><b>دعوات جايالك</b></div>' +
       d.invites.map(r => roomCard(r, 'العب')).join('') : '') +
     (d.mine.length ? '<div class="exact-section-head"><b>مبارياتك الشغالة</b></div>' +
@@ -10485,6 +10572,21 @@ async function viewGames(arg) {
       '<button type="button" class="exact-btn glass" data-game-open-room="' + game + '">غرفة مفتوحة لأي طالب</button>' +
       '<button type="button" class="exact-btn glass" data-game-invite="' + game + '">اتحدى صاحبك</button></div>').join('') +
     '</div>' +
+    '<div class="exact-glass chess-tc-box"><b>وقت الشطرنج</b><small>اختار نظام الوقت قبل ما تلعب — أو العب براحتك من غير وقت</small>' +
+      '<div class="chess-tc-row">' + CHESS_TCS.map(([k, label]) =>
+        '<button type="button" class="chip chess-tc' + (chessTC() === k ? ' on' : '') +
+        '" data-chess-tc="' + k + '">' + label + '</button>').join('') + '</div></div>' +
+    '<div class="exact-section-head"><b>ألعاب سريعة</b><small>10 أسئلة · 20 ثانية للسؤال · من غير نقاط رهان</small></div>' +
+    '<div class="games-grid trivia-grid">' +
+    [['general','globe','معلومات عامة','جغرافيا وتاريخ وعلوم ورياضة'],
+     ['religion','religion','أسئلة دينية','قرآن وسيرة وفقه بشكل خفيف'],
+     ['flags','flags','خمّن العلم','شوف العلم واختار الدولة الصح']]
+    .map(([kind, ic, name, desc]) =>
+      '<div class="exact-glass game-card trivia-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
+      '<b>' + name + '</b><small>' + desc + '</small>' +
+      '<button type="button" class="exact-btn grad" data-trivia="' + kind + '">العب دلوقتي</button></div>').join('') +
+    '</div>' +
+    '<p class="exact-muted center games-next">اقتراحات جاية: لعبة ذاكرة، ترتيب كلمات، 4 في صف، وسباق أسئلة ضد صاحبك.</p>' +
     '<div class="exact-glass game-join"><b>عندك كود مباراة؟</b>' +
       '<div class="row"><input class="in" id="gameCode" dir="ltr" placeholder="CODE1234" maxlength="8">' +
       '<button type="button" class="exact-btn grad" id="gameJoinBtn">انضم</button></div>' +
@@ -10502,14 +10604,31 @@ async function viewGames(arg) {
       : '<p class="exact-muted center">مفيش حد متصل دلوقتي غيرك — العب ضد الكمبيوتر أو اعمل غرفة مفتوحة.</p>') +
     '</div>' + exactDock('quiz');
   const err = (e) => { const el = $('#gameErr'); if (el) el.innerHTML = errBox(e); };
+  const cdEl = $('#gamesCountdown');
+  if (cdEl) {
+    const until = +cdEl.dataset.until;
+    const tickCd = () => {
+      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      cdEl.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' +
+        String(left % 60).padStart(2, '0');
+      cdEl.classList.toggle('low', left <= 300);
+      if (!left) { clearInterval(cdTimer); if (current === 'games') viewGames(); }
+    };
+    const cdTimer = setInterval(tickCd, 1000); tickCd();
+  }
   const create = async (game, targetPubId, isPublic) => {
     try {
-      const r = await post('/api/games/create', { game, targetPubId, isPublic });
+      const r = await post('/api/games/create', { game, targetPubId, isPublic,
+        timeControl: game === 'chess' ? chessTC() : undefined });
       gameRoom(r.code, r.room);
     } catch (e) { err(e); window.scrollTo(0, 0); }
   };
   main.querySelectorAll('[data-game-cpu]').forEach(b =>
-    b.onclick = () => gameVsComputer(b.dataset.gameCpu));
+    b.onclick = () => gameVsComputer(b.dataset.gameCpu, chessTC()));
+  main.querySelectorAll('[data-chess-tc]').forEach(b => b.onclick = () => {
+    store.set('chessTimeControl', b.dataset.chessTc); viewGames(); });
+  main.querySelectorAll('[data-trivia]').forEach(b =>
+    b.onclick = () => gameTrivia(b.dataset.trivia));
   main.querySelectorAll('[data-game-open-room]').forEach(b =>
     b.onclick = () => create(b.dataset.gameOpenRoom, null, true));
   main.querySelectorAll('[data-game-invite]').forEach(b =>
@@ -10543,7 +10662,7 @@ function gameResultText(room) {
     if (room.winner === 'draw') return 'تعادل! مباراة قوية من الطرفين';
     const meP = room.players.find(p => p.isMe);
     const winP = room.players.find(p => p.side === room.winner);
-    const reason = { checkmate: 'كش مات', stalemate: 'جمود', resign: 'انسحاب',
+    const reason = { timeout: 'انتهى الوقت', checkmate: 'كش مات', stalemate: 'جمود', resign: 'انسحاب',
       agreement: 'اتفاق على التعادل', line: 'ثلاثة على خط واحد',
       fifty: 'قاعدة الخمسين نقلة', material: 'قطع غير كافية للمات' }[room.reason] || '';
     return (meP && winP && meP.pubId === winP.pubId ? 'كسبت يا بطل! ' :
@@ -10586,6 +10705,8 @@ function gameRoom(code, room) {
   stopGamesPoll();
   document.body.classList.add('exact45');
   let selected = null, promoPending = null, busy = false;
+  let immersive = document.body.classList.contains('chess-immersive');
+  let zoom = 1, flipped = false, roomAt = Date.now();
   const seq = ++gamesSeq;
   function draw() {
     if (seq !== gamesSeq || current !== 'games') { stopGamesPoll(); return; }
@@ -10597,21 +10718,30 @@ function gameRoom(code, room) {
     else {
       const targets = (selected !== null && window.QBankGames)
         ? window.QBankGames.legalMoves(room.state, selected).map(m => m.to) : [];
-      boardHTML = chessBoardHTML(room.state, meP ? meP.side : 'w', selected,
-        [...new Set(targets)], room.lastMove, room.status === 'playing' && !!meP);
+      const viewSide = flipped ? ((meP ? meP.side : 'w') === 'w' ? 'b' : 'w') : (meP ? meP.side : 'w');
+      boardHTML = '<div class="chess-board-wrap" style="--board-zoom:' + zoom + '">' +
+        chessBoardHTML(room.state, viewSide, selected,
+        [...new Set(targets)], room.lastMove, room.status === 'playing' && !!meP) + '</div>';
     }
     main.innerHTML = '<div class="exact-screen games-screen">' +
-      exactTop(GAME_LABEL[room.game], 'كود المباراة ' + room.code) +
+      exactTop(GAME_LABEL[room.game], room.game === 'chess' ? tcLabel(room.timeControl) + ' · كود ' + room.code : 'كود المباراة ' + room.code) +
       '<div class="exact-glass game-players">' +
         [oppP, meP].filter(Boolean).map(p =>
           '<div class="game-player' + (room.status === 'playing' && room.turn === p.side ? ' turn' : '') + '">' +
           avatarHTML(p.photo, p.name, 'avatar-md') +
           '<span><b>' + esc(p.name) + (p.isMe ? ' (أنت)' : '') + '</b><small>' +
             (room.game === 'xo' ? 'بيلعب ' + p.side : (p.side === 'w' ? 'الأبيض' : 'الأسود')) +
-            (p.online ? ' · متصل' : '') + '</small></span></div>').join('') +
+            (p.online ? ' · متصل' : '') + '</small>' +
+            (room.game === 'chess' ? capturedHTML(room.state, p.side) : '') + '</span>' +
+            (room.game === 'chess'
+              ? '<b class="chess-clock' + (room.status === 'playing' && room.turn === p.side ? ' turn' : '') +
+                '" data-clock-side="' + p.side + '">' +
+                fmtChessClock(room.clocks ? room.clocks[p.side] : null) + '</b>' : '') +
+            '</div>').join('') +
         (!oppP ? '<div class="game-player waiting"><span><b>مستني خصم…</b><small>ابعت الرابط لصاحبك</small></span></div>' : '') +
       '</div>' +
       '<p class="game-status">' + esc(gameResultText(room)) + '</p>' +
+      (room.game === 'chess' ? chessControlsHTML(immersive, zoom) : '') +
       boardHTML +
       (promoPending ? '<div class="exact-glass game-promo"><b>ترقّي البيدق لإيه؟</b><div class="row">' +
         [['Q','وزير'],['R','رخ'],['B','فيل'],['N','حصان']].map(([k, n]) =>
@@ -10636,18 +10766,25 @@ function gameRoom(code, room) {
       '</div>' +
       (room.moves && room.moves.length
         ? '<div class="exact-glass game-moves"><b>النقلات</b><p>' +
-          room.moves.map(esc).join(' · ') + '</p></div>' : '') +
+          (room.game === 'chess'
+            ? room.moves.map((m, i) => (i % 2 === 0 ? '<b>' + (i / 2 + 1) + '.</b> ' : '') + esc(m)).join(' ')
+            : room.moves.map(esc).join(' · ')) + '</p></div>' : '') +
       '<div id="gameRoomErr"></div></div>' + exactDock('quiz');
     wire();
   }
   const err = (e) => { const el = $('#gameRoomErr'); if (el) el.innerHTML = errBox(e); };
   async function act(path, body) {
     if (busy) return; busy = true;
-    try { const d = await post(path, body || {}); room = d.room; selected = null; promoPending = null; draw(); }
+    try { const d = await post(path, body || {}); room = d.room; roomAt = Date.now(); selected = null; promoPending = null; draw(); }
     catch (e) { err(e); }
     busy = false;
   }
   function wire() {
+    const zi = $('#chessZoomIn'), zo = $('#chessZoomOut'), fl = $('#chessFlip'), fu = $('#chessFull');
+    if (zi) zi.onclick = () => { zoom = Math.min(1.6, +(zoom + 0.15).toFixed(2)); draw(); };
+    if (zo) zo.onclick = () => { zoom = Math.max(0.75, +(zoom - 0.15).toFixed(2)); draw(); };
+    if (fl) fl.onclick = () => { flipped = !flipped; draw(); };
+    if (fu) fu.onclick = async () => { immersive = !immersive; await toggleChessFullscreen(immersive); draw(); };
     main.querySelectorAll('[data-cell]').forEach(b => b.onclick = () =>
       act('/api/games/' + code + '/move', { cell: +b.dataset.cell }));
     main.querySelectorAll('[data-sq]').forEach(b => b.onclick = () => {
@@ -10697,22 +10834,40 @@ function gameRoom(code, room) {
     };
   }
   draw();
+  const clockTimer = setInterval(() => {
+    if (seq !== gamesSeq || current !== 'games') { clearInterval(clockTimer); return; }
+    if (!room.clocks || room.status !== 'playing') return;
+    main.querySelectorAll('[data-clock-side]').forEach(el => {
+      const side = el.dataset.clockSide;
+      let ms = room.clocks[side];
+      if (room.turn === side) ms -= (Date.now() - roomAt);
+      el.textContent = fmtChessClock(ms);
+      el.classList.toggle('low', ms < 30000);
+    });
+  }, 200);
   gamesPoll = setInterval(async () => {
     if (seq !== gamesSeq || current !== 'games') { stopGamesPoll(); return; }
     if (busy || promoPending) return;
     try {
       const d = await api('/api/games/' + code + '/state');
-      if (JSON.stringify(d.room) !== JSON.stringify(room)) { room = d.room; draw(); }
+      if (JSON.stringify(d.room) !== JSON.stringify(room)) { room = d.room; roomAt = Date.now(); draw(); }
     } catch {}
   }, 1500);
 }
-function gameVsComputer(game) {
+function gameVsComputer(game, tcKey) {
   stopGamesPoll();
   document.body.classList.add('exact45');
   const seq = ++gamesSeq;
   const G = window.QBankGames;
   let board = game === 'xo' ? Array(9).fill('') : G.chessInit();
   let selected = null, promoPending = null, over = null, lastMove = null, thinking = false;
+  let immersive = document.body.classList.contains('chess-immersive');
+  let zoom = 1, flipped = false;
+  const tcMap = { unlimited:[0,0], '60+0':[60,0], '180+2':[180,2], '300+3':[300,3],
+    '600+5':[600,5], '900+10':[900,10], '1800+20':[1800,20] };
+  const tc = tcMap[tcKey] || [0,0];
+  const clocks = tc[0] ? { w: tc[0] * 1000, b: tc[0] * 1000 } : null;
+  let turnAt = Date.now();
   const moves = [];
   function statusText() {
     if (over) return over;
@@ -10727,10 +10882,18 @@ function gameVsComputer(game) {
     } else {
       const targets = selected !== null
         ? [...new Set(G.legalMoves(board, selected).map(m => m.to))] : [];
-      boardHTML = chessBoardHTML(board, 'w', selected, targets, lastMove, !over);
+      boardHTML = '<div class="chess-board-wrap" style="--board-zoom:' + zoom + '">' +
+        chessBoardHTML(board, flipped ? 'b' : 'w', selected, targets, lastMove, !over) + '</div>';
     }
     main.innerHTML = '<div class="exact-screen games-screen">' +
-      exactTop(GAME_LABEL[game], 'ضد الكمبيوتر — أنت الأبيض' + (game === 'xo' ? ' (X)' : '')) +
+      exactTop(GAME_LABEL[game], 'ضد الكمبيوتر — أنت الأبيض' + (game === 'xo' ? ' (X)' :
+        ' · ' + (tc[0] ? (tc[0] / 60) + ' دقيقة' + (tc[1] ? ' +' + tc[1] : '') : 'من غير وقت'))) +
+      (game === 'chess'
+        ? '<div class="chess-cpu-clocks"><span>الكمبيوتر ' + capturedHTML(board, 'b') +
+          '<b class="chess-clock" data-cpu-clock="b">' + fmtChessClock(clocks ? clocks.b : null) + '</b></span>' +
+          '<span>أنت ' + capturedHTML(board, 'w') +
+          '<b class="chess-clock" data-cpu-clock="w">' + fmtChessClock(clocks ? clocks.w : null) + '</b></span></div>' +
+          chessControlsHTML(immersive, zoom) : '') +
       '<p class="game-status">' + esc(statusText()) + '</p>' + boardHTML +
       (promoPending ? '<div class="exact-glass game-promo"><b>ترقّي البيدق لإيه؟</b><div class="row">' +
         [['Q','وزير'],['R','رخ'],['B','فيل'],['N','حصان']].map(([k, n]) =>
@@ -10779,9 +10942,17 @@ function gameVsComputer(game) {
       if (m) cpuChessMove(m);
     });
     const again = $('#cpuAgain');
-    if (again) again.onclick = () => gameVsComputer(game);
+    if (again) again.onclick = () => gameVsComputer(game, tcKey);
+    const zi = $('#chessZoomIn'), zo = $('#chessZoomOut'), fl = $('#chessFlip'), fu = $('#chessFull');
+    if (zi) zi.onclick = () => { zoom = Math.min(1.6, +(zoom + 0.15).toFixed(2)); draw(); };
+    if (zo) zo.onclick = () => { zoom = Math.max(0.75, +(zoom - 0.15).toFixed(2)); draw(); };
+    if (fl) fl.onclick = () => { flipped = !flipped; draw(); };
+    if (fu) fu.onclick = async () => { immersive = !immersive; await toggleChessFullscreen(immersive); draw(); };
   }
   function cpuChessMove(m) {
+    if (clocks) { clocks.w = Math.max(0, clocks.w - (Date.now() - turnAt));
+      if (!clocks.w) { over = 'انتهى وقتك — الكمبيوتر كسب'; draw(); return; }
+      clocks.w += tc[1] * 1000; }
     moves.push(G.moveLabel(board, m));
     board = G.applyMove(board, m);
     lastMove = { from: m.from, to: m.to };
@@ -10792,8 +10963,11 @@ function gameVsComputer(game) {
         st.winner === 'w' ? 'كش مات — كسبت يا بطل!' : 'الكمبيوتر كسب';
       draw(); return;
     }
-    thinking = true; draw();
+    thinking = true; turnAt = Date.now(); draw();
     setTimeout(() => {
+      if (clocks) { clocks.b = Math.max(0, clocks.b - (Date.now() - turnAt));
+        if (!clocks.b) { over = 'انتهى وقت الكمبيوتر — كسبت يا بطل!'; thinking = false; draw(); return; }
+        clocks.b += tc[1] * 1000; }
       const bm = G.chessBest(board, 2);
       if (bm) {
         moves.push(G.moveLabel(board, bm));
@@ -10804,10 +10978,170 @@ function gameVsComputer(game) {
       if (st.over) over = st.winner === 'draw' ? 'تعادل!' :
         st.winner === 'w' ? 'كش مات — كسبت يا بطل!' : 'كش مات — الكمبيوتر كسب، جرب تاني';
       else if (G.inCheck(board, 'w')) over = null;
-      thinking = false; draw();
+      thinking = false; turnAt = Date.now(); draw();
     }, 60);
   }
+  if (game === 'chess' && clocks) {
+    const t = setInterval(() => {
+      if (seq !== gamesSeq || current !== 'games' || over) { clearInterval(t); return; }
+      main.querySelectorAll('[data-cpu-clock]').forEach(el => {
+        const side = el.dataset.cpuClock;
+        let ms = clocks[side];
+        if (board.turn === side) ms -= (Date.now() - turnAt);
+        el.textContent = fmtChessClock(ms);
+        el.classList.toggle('low', ms < 30000);
+        if (ms <= 0) { over = side === 'w' ? 'انتهى وقتك — الكمبيوتر كسب'
+          : 'انتهى وقت الكمبيوتر — كسبت يا بطل!'; clearInterval(t); draw(); }
+      });
+    }, 200);
+  }
   draw();
+}
+
+/* ---- light quiz games: general / religion / flags (no points, no betting) ---- */
+const TRIVIA = {
+general: [
+ ['ما أكبر كوكب في المجموعة الشمسية؟',['الأرض','المشتري','زحل','نبتون'],1,'المشتري أكبر كواكب المجموعة الشمسية.'],
+ ['ما عاصمة اليابان؟',['سيول','بكين','طوكيو','بانكوك'],2,'طوكيو عاصمة اليابان.'],
+ ['كم عدد قارات العالم؟',['5','6','7','8'],2,'القارات سبع.'],
+ ['ما أطول نهر في العالم؟',['الأمازون','النيل','الدانوب','المسيسيبي'],1,'النيل أطول أنهار العالم.'],
+ ['من رسم لوحة الموناليزا؟',['فان جوخ','بيكاسو','دافنشي','رامبرانت'],2,'رسمها ليوناردو دافنشي.'],
+ ['ما العملة الرسمية في بريطانيا؟',['اليورو','الدولار','الجنيه الإسترليني','الفرنك'],2,'عملة بريطانيا الجنيه الإسترليني.'],
+ ['كم ضلعًا للمثمن؟',['6','7','8','9'],2,'المثمن له 8 أضلاع.'],
+ ['ما أسرع حيوان بري؟',['الأسد','الفهد الصياد','الحصان','الغزال'],1,'الفهد الصياد أسرع حيوان بري.'],
+ ['في أي قارة تقع مصر؟',['آسيا','أفريقيا','أوروبا','أمريكا الجنوبية'],1,'مصر في أفريقيا وجزء منها في آسيا.'],
+ ['ما الغاز الذي نتنفسه للبقاء؟',['النيتروجين','الأكسجين','الهيدروجين','الهيليوم'],1,'نحتاج الأكسجين للتنفس.'],
+ ['كم دقيقة في اليوم الكامل؟',['720','1080','1440','1600'],2,'24 × 60 = 1440 دقيقة.'],
+ ['ما أكبر محيطات العالم؟',['الأطلسي','الهندي','الهادئ','المتجمد الشمالي'],2,'المحيط الهادئ هو الأكبر.'],
+ ['من أول من صعد إلى الفضاء؟',['نيل أرمسترونج','يوري جاجارين','باز ألدرين','جون جلين'],1,'يوري جاجارين سنة 1961.'],
+ ['ما عاصمة أستراليا؟',['سيدني','ملبورن','كانبرا','بيرث'],2,'كانبرا هي العاصمة.'],
+ ['كم لاعبًا في فريق كرة القدم داخل الملعب؟',['9','10','11','12'],2,'كل فريق 11 لاعبًا.'],
+ ['ما المعدن السائل في درجة حرارة الغرفة؟',['الحديد','الزئبق','النحاس','الألومنيوم'],1,'الزئبق معدن سائل.'],
+],
+religion: [
+ ['كم عدد سور القرآن الكريم؟',['110','114','120','99'],1,'عدد سور القرآن 114 سورة.'],
+ ['ما أول سورة نزلت؟',['الفاتحة','العلق','المدثر','يس'],1,'أول ما نزل من سورة العلق.'],
+ ['في أي شهر يصوم المسلمون؟',['شعبان','رمضان','محرم','رجب'],1,'الصيام في شهر رمضان.'],
+ ['كم عدد أركان الإسلام؟',['4','5','6','7'],1,'أركان الإسلام خمسة.'],
+ ['من أول الخلفاء الراشدين؟',['عمر بن الخطاب','أبو بكر الصديق','عثمان بن عفان','علي بن أبي طالب'],1,'أبو بكر الصديق رضي الله عنه.'],
+ ['ما أطول سورة في القرآن؟',['آل عمران','النساء','البقرة','المائدة'],2,'سورة البقرة هي الأطول.'],
+ ['كم عدد أجزاء القرآن؟',['20','25','30','40'],2,'القرآن 30 جزءًا.'],
+ ['أين ولد النبي محمد ﷺ؟',['المدينة','مكة','الطائف','تبوك'],1,'ولد ﷺ في مكة المكرمة.'],
+ ['ما السورة التي تسمى قلب القرآن؟',['الكهف','يس','الملك','الرحمن'],1,'سورة يس قلب القرآن.'],
+ ['كم صلاة مفروضة في اليوم؟',['3','4','5','6'],2,'الصلوات المفروضة خمس.'],
+ ['من النبي الملقب بكليم الله؟',['إبراهيم','موسى','عيسى','نوح'],1,'موسى عليه السلام كليم الله.'],
+ ['ما أول مسجد أسس على التقوى؟',['المسجد النبوي','مسجد قباء','المسجد الأقصى','مسجد الحرام'],1,'مسجد قباء.'],
+ ['كم عدد أسماء الله الحسنى؟',['90','99','100','114'],1,'لله 99 اسمًا.'],
+ ['من أم النبي إسماعيل عليه السلام؟',['سارة','هاجر','آسية','مريم'],1,'هاجر عليها السلام.'],
+ ['ما أقصر سورة في القرآن؟',['الإخلاص','الكوثر','العصر','النصر'],1,'سورة الكوثر أقصر سورة.'],
+ ['في أي ليلة نزل القرآن؟',['ليلة النصف من شعبان','ليلة القدر','ليلة الإسراء','ليلة عرفة'],1,'نزل في ليلة القدر.'],
+],
+flags: [
+ ['مصر','eg',['مصر','العراق','السودان','اليمن']],
+ ['اليابان','jp',['الصين','اليابان','كوريا الجنوبية','تايلاند']],
+ ['فرنسا','fr',['إيطاليا','فرنسا','بلجيكا','هولندا']],
+ ['ألمانيا','de',['النمسا','ألمانيا','بلجيكا','بولندا']],
+ ['إيطاليا','it',['المكسيك','إيطاليا','أيرلندا','المجر']],
+ ['السعودية','sa',['قطر','السعودية','الكويت','عُمان']],
+ ['الإمارات','ae',['الكويت','الأردن','الإمارات','فلسطين']],
+ ['فلسطين','ps',['الأردن','فلسطين','السودان','الكويت']],
+ ['تركيا','tr',['تونس','تركيا','الجزائر','المغرب']],
+ ['السويد','se',['النرويج','السويد','فنلندا','الدنمارك']],
+ ['النرويج','no',['آيسلندا','النرويج','السويد','فنلندا']],
+ ['اليونان','gr',['الأرجنتين','اليونان','أوروغواي','فنلندا']],
+ ['كندا','ca',['أمريكا','كندا','المكسيك','أستراليا']],
+ ['البرازيل','br',['الأرجنتين','البرازيل','البرتغال','إسبانيا']],
+ ['الهند','in',['باكستان','الهند','بنغلاديش','سريلانكا']],
+ ['المغرب','ma',['الجزائر','المغرب','تونس','ليبيا']],
+]};
+function flagSVG(code) {
+  const F = {
+    eg:'<rect width="300" height="66" fill="#CE1126"/><rect y="66" width="300" height="68" fill="#fff"/><rect y="134" width="300" height="66" fill="#000"/><circle cx="150" cy="100" r="17" fill="#C09300"/>',
+    jp:'<rect width="300" height="200" fill="#fff"/><circle cx="150" cy="100" r="42" fill="#BC002D"/>',
+    fr:'<rect width="100" height="200" fill="#0055A4"/><rect x="100" width="100" height="200" fill="#fff"/><rect x="200" width="100" height="200" fill="#EF4135"/>',
+    de:'<rect width="300" height="66" fill="#000"/><rect y="66" width="300" height="68" fill="#DD0000"/><rect y="134" width="300" height="66" fill="#FFCC00"/>',
+    it:'<rect width="100" height="200" fill="#009246"/><rect x="100" width="100" height="200" fill="#fff"/><rect x="200" width="100" height="200" fill="#CE2B37"/>',
+    sa:'<rect width="300" height="200" fill="#006C35"/><rect x="55" y="72" width="190" height="16" rx="8" fill="#fff"/><rect x="70" y="122" width="160" height="9" rx="4" fill="#fff"/>',
+    ae:'<rect width="300" height="66" fill="#00732F"/><rect y="66" width="300" height="68" fill="#fff"/><rect y="134" width="300" height="66" fill="#000"/><polygon points="0,0 92,0 92,200 0,200" fill="#FF0000"/>',
+    ps:'<rect width="300" height="66" fill="#000"/><rect y="66" width="300" height="68" fill="#fff"/><rect y="134" width="300" height="66" fill="#009736"/><polygon points="0,0 105,100 0,200" fill="#EE1C25"/>',
+    tr:'<rect width="300" height="200" fill="#E30A17"/><circle cx="128" cy="100" r="52" fill="#fff"/><circle cx="142" cy="100" r="42" fill="#E30A17"/><polygon points="198,78 206,94 223,94 210,105 215,121 198,110 182,121 187,105 174,94 191,94" fill="#fff"/>',
+    se:'<rect width="300" height="200" fill="#006AA7"/><rect x="82" width="42" height="200" fill="#FECC02"/><rect y="79" width="300" height="42" fill="#FECC02"/>',
+    no:'<rect width="300" height="200" fill="#BA0C2F"/><rect x="72" width="62" height="200" fill="#fff"/><rect y="69" width="300" height="62" fill="#fff"/><rect x="86" width="34" height="200" fill="#00205B"/><rect y="83" width="300" height="34" fill="#00205B"/>',
+    gr:'<rect width="300" height="200" fill="#0D5EAF"/>' + [1,3,5,7].map(i => '<rect y="' + (i * 22.2) + '" width="300" height="22.2" fill="#fff"/>').join('') + '<rect width="111" height="111" fill="#0D5EAF"/><rect x="44" width="23" height="111" fill="#fff"/><rect y="44" width="111" height="23" fill="#fff"/>',
+    ca:'<rect width="75" height="200" fill="#D80621"/><rect x="75" width="150" height="200" fill="#fff"/><rect x="225" width="75" height="200" fill="#D80621"/><polygon points="150,42 162,76 190,62 178,94 206,98 182,120 196,148 162,134 156,164 144,164 138,134 104,148 118,120 94,98 122,94 110,62 138,76" fill="#D80621"/>',
+    br:'<rect width="300" height="200" fill="#009739"/><polygon points="150,22 278,100 150,178 22,100" fill="#FEDD00"/><circle cx="150" cy="100" r="42" fill="#012169"/><path d="M112 82 Q160 118 192 92" stroke="#fff" stroke-width="9" fill="none"/>',
+    in:'<rect width="300" height="66" fill="#FF9933"/><rect y="66" width="300" height="68" fill="#fff"/><rect y="134" width="300" height="66" fill="#138808"/><circle cx="150" cy="100" r="24" fill="none" stroke="#000080" stroke-width="6"/>',
+    ma:'<rect width="300" height="200" fill="#C1272D"/><polygon points="150,58 164,94 202,94 172,116 183,152 150,130 117,152 128,116 98,94 136,94" fill="none" stroke="#006233" stroke-width="7"/>',
+  };
+  return '<svg class="flag-svg" viewBox="0 0 300 200" role="img" aria-label="علم">' + (F[code] || '') + '</svg>';
+}
+function shuffleArr(a) { const x = a.slice();
+  for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; }
+  return x; }
+function gameTrivia(kind) {
+  stopGamesPoll(); document.body.classList.add('exact45');
+  const seq = ++gamesSeq;
+  const titles = { general: 'معلومات عامة', religion: 'أسئلة دينية', flags: 'خمّن العلم' };
+  const icons = { general: 'globe', religion: 'religion', flags: 'flags' };
+  let qs;
+  if (kind === 'flags') qs = shuffleArr(TRIVIA.flags).slice(0, 10).map(([name, code, opts]) => {
+    const o = shuffleArr(opts); return { q: 'علم أي دولة ده؟', flag: code, o, c: o.indexOf(name),
+      e: 'ده علم ' + name + '.' }; });
+  else qs = shuffleArr(TRIVIA[kind]).slice(0, 10).map(([q, opts, c, e]) => {
+    const pairs = shuffleArr(opts.map((o, i) => [o, i === c]));
+    return { q, o: pairs.map(x => x[0]), c: pairs.findIndex(x => x[1]), e }; });
+  let i = 0, score = 0, picked = null, left = 20, timer = null;
+  function draw() {
+    if (seq !== gamesSeq || current !== 'games') { clearInterval(timer); return; }
+    if (i >= qs.length) {
+      clearInterval(timer);
+      main.innerHTML = '<div class="exact-screen games-screen">' +
+        exactTop(titles[kind], 'خلصت اللعبة') +
+        '<div class="exact-glass trivia-result"><img alt="" src="/icons3d/' + icons[kind] + '.webp?v=' + ASSET_V + '">' +
+        '<b>' + numW(score) + ' من ' + numW(qs.length) + '</b><small>' +
+        (score >= 8 ? 'مستوى بطل! معلوماتك قوية.' : score >= 5 ? 'كويس جدًا، كمّل وهتبقى أقوى.' : 'بداية حلوة، العب تاني وهتتحسن.') +
+        '</small><button type="button" class="exact-btn grad" id="triviaAgain">العب تاني</button>' +
+        '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button></div></div>' + exactDock('quiz');
+      $('#triviaAgain').onclick = () => gameTrivia(kind); return;
+    }
+    const q = qs[i];
+    main.innerHTML = '<div class="exact-screen games-screen">' +
+      exactTop(titles[kind], 'السؤال ' + numW(i + 1) + ' من ' + numW(qs.length)) +
+      '<div class="trivia-head"><span>نتيجتك: ' + numW(score) + '</span>' +
+      '<b class="chess-clock' + (left <= 5 ? ' low' : '') + '" id="triviaClock">' + numW(left) + '</b></div>' +
+      '<div class="exact-glass trivia-q">' + (q.flag ? flagSVG(q.flag) : '') +
+      '<b>' + esc(q.q) + '</b></div>' +
+      '<div class="trivia-opts">' + q.o.map((o, oi) =>
+        '<button type="button" class="trivia-opt' +
+        (picked !== null && oi === q.c ? ' right' : picked === oi ? ' wrong' : '') +
+        '" data-trivia-opt="' + oi + '"' + (picked !== null ? ' disabled' : '') + '>' +
+        esc(o) + (picked !== null && oi === q.c ? ' — صح' : picked === oi ? ' — غلط' : '') +
+        '</button>').join('') + '</div>' +
+      (picked !== null
+        ? '<div class="exact-glass trivia-explain">' + esc(q.e) + '</div>' +
+          '<button type="button" class="exact-btn grad trivia-next" id="triviaNext">' +
+          (i + 1 >= qs.length ? 'شوف النتيجة' : 'السؤال اللي بعده') + '</button>' : '') +
+      '</div>' + exactDock('quiz');
+    main.querySelectorAll('[data-trivia-opt]').forEach(b => b.onclick = () => answer(+b.dataset.triviaOpt));
+    const nx = $('#triviaNext'); if (nx) nx.onclick = () => { i++; picked = null; left = 20; draw(); arm(); };
+  }
+  function answer(v) {
+    if (picked !== null) return;
+    picked = v; clearInterval(timer);
+    if (v === qs[i].c) score++;
+    draw();
+  }
+  function arm() {
+    clearInterval(timer);
+    timer = setInterval(() => {
+      if (seq !== gamesSeq || current !== 'games') { clearInterval(timer); return; }
+      left--;
+      const el = $('#triviaClock');
+      if (el) { el.textContent = numW(Math.max(0, left)); el.classList.toggle('low', left <= 5); }
+      if (left <= 0) answer(-1);
+    }, 1000);
+  }
+  draw(); arm();
 }
 
 /* ================= leaderboard exact (mockup 44) ================= */
