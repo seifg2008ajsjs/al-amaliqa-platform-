@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215ay-aurora-3d-design';
+const VERSION = 'qbank-altare-20261215az-noemoji-quiz';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -6842,7 +6842,8 @@ const server = http.createServer(async (req, res) => {
       if (err) {
         /* SPA fallback for extensionless paths */
         if (!path.extname(rel)) return fs.readFile(path.join(PUBLIC, 'index.html'),
-          (e2, b2) => e2 ? json(res, 404, { error: 'غير موجود' }) : send(res, 200, b2, MIME['.html']));
+          (e2, b2) => e2 ? json(res, 404, { error: 'غير موجود' })
+            : send(res, 200, b2, MIME['.html'], { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' }));
         return json(res, 404, { error: 'غير موجود' });
       }
       const ext = path.extname(file).toLowerCase();
@@ -6851,10 +6852,13 @@ const server = http.createServer(async (req, res) => {
       if (['.js', '.css', '.html'].includes(ext) && /gzip/.test(req.headers['accept-encoding'] || '')) {
         const gz = zlib.gzipSync(buf, { level: 6 });
         return send(res, 200, gz, type, { 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding',
-          'Cache-Control': (ext === '.html' || rel === '/sw.js') ? 'no-cache' : 'public, max-age=86400, immutable' });
+          'Cache-Control': (ext === '.html' || rel === '/sw.js' || !url.searchParams.get('v'))
+            ? 'no-cache, no-store, must-revalidate' : 'public, max-age=31536000, immutable' });
       }
-      send(res, 200, buf, type, (ext === '.html' || rel === '/sw.js' || rel === '/manifest.webmanifest') ? { 'Cache-Control': 'no-cache' }
-        : ext === '.woff2' ? { 'Cache-Control': 'public, max-age=2592000, immutable' } : {});
+      send(res, 200, buf, type, (ext === '.html' || rel === '/sw.js' || rel === '/manifest.webmanifest'
+          || (['.js', '.css'].includes(ext) && !url.searchParams.get('v')))
+        ? { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' }
+        : ext === '.woff2' || ['.js', '.css'].includes(ext) ? { 'Cache-Control': 'public, max-age=31536000, immutable' } : {});
     });
   } catch { try { json(res, 500, { error: 'خطأ في الخادم' }); } catch {} }
 });

@@ -8,6 +8,25 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('qbank_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qbank_' + k, JSON.stringify(v)); } catch {} },
 };
+/* Cache-bust (Seif 2026-12-15, APK WebView kept the old design): every
+   asset URL carries ASSET_V, and if the server reports a newer build than
+   this bundle, reload once with a bust param so no student stays on a
+   stale cached design. */
+const ASSET_V = '20261215-noemoji-quiz3';
+const EXPECTED_VERSION = 'qbank-altare-20261215az-noemoji-quiz';
+(function selfUpdate() {
+  try {
+    fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
+      if (!h || !h.version || h.version === EXPECTED_VERSION) return;
+      const key = 'qbank_reloaded_for_' + h.version;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+      const u = new URL(location.href);
+      u.searchParams.set('v', h.version);
+      location.replace(u.toString());
+    }).catch(() => {});
+  } catch {}
+})();
 
 /* Telegram Mini App */
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -56,7 +75,7 @@ const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بي
 })();
 
 /* logo (data URI text file, injected as image; graceful fallback) */
-fetch('/logo.b64.txt').then(r => r.ok ? r.text() : '').then(t => {
+fetch('/logo.b64.txt?v=' + ASSET_V).then(r => r.ok ? r.text() : '').then(t => {
   t = (t || '').trim();
   if (t.startsWith('data:image')) {
     window.__logoURI = t;
@@ -146,6 +165,52 @@ const ICONS = {
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.5 2.9.7a2 2 0 0 1 1.6 1.9z"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.8-1.3"/><circle cx="12" cy="15.5" r="1.4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  megaphone: '<path d="m3 11 14-6v14L3 13z"/><path d="M7 13v5a2 2 0 0 0 4 0v-3.5"/>',
+  check: '<path d="m4 12.5 5 5L20 6.5"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
+  download: '<path d="M12 3v12m0 0 5-5m-5 5-5-5"/><path d="M4 19h16"/>',
+  upload: '<path d="M12 15V3m0 0 5 5m-5-5L7 8"/><path d="M4 19h16"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9z"/>',
+  save: '<path d="M5 3h12l4 4v14H5z"/><path d="M8 3v5h8V3M8 21v-7h8v7"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/>',
+  alert: '<path d="M12 3 2.5 20h19z"/><path d="M12 10v5M12 18.2v.1"/>',
+  settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2.1 2.1M16.9 16.9 19 19M19 5l-2.1 2.1M7.1 16.9 5 19"/>',
+  key: '<circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8.3-8.3M16 7l3 3M13.5 9.5l2 2"/>',
+  link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/>',
+  gift: '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13"/><path d="M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3zM12 8a3 3 0 1 0-3-3c0 2 3 3 3 3z"/>',
+  shield: '<path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/>',
+  palette: '<circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="16" cy="10" r="1.2"/><path d="M12 21c4 0 2-4 5-4h2"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  rocket: '<path d="M12 15c5-4 7-9 7-12-3 0-8 2-12 7l-2 6 6-2z"/><circle cx="14.5" cy="8.5" r="1.8"/><path d="M5 15c-1.5 1-2.5 3-3 6 3-.5 5-1.5 6-3"/>',
+  door: '<path d="M5 21V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="13" cy="12" r="1"/>',
+  pencil: '<path d="m15 4 5 5L8 21H3v-5z"/><path d="m13 6 5 5"/>',
+  inbox: '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/>',
+  signal: '<path d="M4 20v-6M9 20V10M14 20V6M19 20V3"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1.3"/><circle cx="15.5" cy="15.5" r="1.3"/><circle cx="15.5" cy="8.5" r="1.3"/><circle cx="8.5" cy="15.5" r="1.3"/>',
+  shuffle: '<path d="M3 6h4l10 12h4m0 0-3-3m3 3-3 3M3 18h4l2.5-3M14.5 9 17 6h4m0 0-3-3m3 3-3 3"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="m5.5 5.5 13 13"/>',
+  receipt: '<path d="M6 2h12v20l-2-1.5L14 22l-2-1.5L10 22l-2-1.5L6 22z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+  grad: '<path d="m12 4 10 5-10 5L2 9z"/><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 9v6"/>',
+  bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+  heart2: '<path d="M12 20.5S3.5 15.5 3.5 9.3A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.5 3.3c0 6.2-8.5 11.2-8.5 11.2z"/>',
+  thumb: '<path d="M7 11v9H4v-9zM7 11l4-7c1.8 0 3 1.2 3 3l-.6 3H20l-1.2 8.2a2 2 0 0 1-2 1.8H7"/>',
+  wave: '<path d="M8 12V6a1.6 1.6 0 0 1 3.2 0V5a1.6 1.6 0 0 1 3.2 0v1a1.6 1.6 0 0 1 3.2 0v7c0 5-3 8-7.6 8S4.5 18 3.6 14.5L2.4 10c-.3-1.2 1.4-2 2.2-1L6 10.5V7a1.6 1.6 0 0 1 2-1.6"/>',
+  party: '<path d="m4 20 3.5-10.5L18 6l-3.5 10.5z"/><path d="M18 3v3M21 6h-3M15 2l1.5 2.5M20.5 10 18 11.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
+  bank: '<path d="M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10"/><path d="m2 10 10-7 10 7z"/>',
+  broom: '<path d="m15 3 6 6-8.5 8.5-6-6z"/><path d="M6.5 11.5 3 21l3-1 1 1 1-3 2.5-4.5"/>',
+  id: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 17c.6-1.6 5.4-1.6 6 0M14 9h5M14 13h5"/>',
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
 };
 /* Approved aurora design (mockups 43-47): vivid 3D icons, light WebP */
@@ -158,6 +223,94 @@ const icon3d = (n) => ICON3D[n]
   ? '<img class="ic3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + ICON3D[n] + '.webp">'
   : icon(n);
 const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
+
+/* Seif 2026-12-15: NO ordinary emoji in the platform UI. Every pictograph
+   the UI/server strings emit is swapped in-place for a vivid 3D icon or a
+   clean gradient SVG. Question text, passages, chat/post bodies (student
+   content) are left untouched. */
+const EMOJI_ICON = {
+  '⭐':'3d:trophy','🌟':'3d:trophy','👑':'3d:trophy','🏆':'3d:trophy','🏅':'3d:trophy',
+  '🥇':'3d:trophy','🥈':'3d:trophy','🥉':'3d:trophy','🎓':'3d:exam','📝':'3d:clipboard',
+  '📚':'3d:bookshelf','📖':'3d:bookshelf','📑':'3d:bookshelf','🕌':'3d:rehal','📿':'3d:beads',
+  '⚔️':'3d:swords','⚔':'3d:swords','🎯':'3d:target','🔥':'3d:bolt','💪':'3d:bolt',
+  '🚀':'3d:bolt','📱':'3d:phone','🔔':'3d:bell','💬':'3d:chat','👥':'3d:speech',
+  '🗓️':'3d:exam','🗓':'3d:exam','📅':'3d:exam','🧠':'3d:dna','💡':'3d:bolt','💎':'3d:target',
+  '🔒':'lock','🔓':'unlock','✅':'check','✔️':'check','✔':'check','❌':'x','✕':'x','✖️':'x',
+  '🗑️':'trash','🗑':'trash','📢':'megaphone','📣':'megaphone','➕':'plus','👁️':'eye','👁':'eye',
+  '👀':'eye','⏱️':'timer','⏱':'timer','⏰':'timer','⬇️':'download','⬇':'download','📥':'download',
+  '📤':'upload','⬆️':'upload','⬆':'upload','▶️':'play','▶':'play','🌍':'globe','🌐':'globe',
+  '⚠️':'alert','⚠':'alert','💾':'save','♻️':'refresh','♻':'refresh','🔁':'refresh','🔄':'refresh',
+  '🛠️':'settings','🛠':'settings','🔧':'settings','⚙️':'settings','⚙':'settings','🎛️':'settings','🎛':'settings',
+  '🛡️':'shield','🛡':'shield','🎁':'gift','🎨':'palette','🏠':'home','📡':'signal','🚪':'door',
+  '✏️':'pencil','✏':'pencil','✍️':'pencil','✍':'pencil','🎙️':'mic','🎙':'mic','🏁':'flag',
+  '🙈':'eye','🆔':'id','🔗':'link','⬅️':'x','➡️':'x','❓':'search','🔑':'key','👋':'wave',
+  '📩':'inbox','👍':'thumb','❤️':'heart2','❤':'heart2','🎉':'party','🎲':'dice','🔀':'shuffle',
+  '🟠':'dot-orange','⏹️':'stop','⏹':'stop','👤':'profile','🚫':'ban','🔢':'calc','🔘':'target',
+  '🏦':'bank','🧾':'receipt','🗂️':'layers','🗂':'layers','🧹':'broom','🗳️':'inbox','🗳':'inbox',
+  '👏':'thumb','⏸️':'pause','⏸':'pause','↩️':'refresh','↩':'refresh','↻':'refresh','⟲':'refresh',
+  '🟢':'dot-green','🔴':'dot-red'
+};
+const emojiIconHTML = (spec) => {
+  if (!spec) return '';
+  if (spec.startsWith('dot-')) return '<span class="status-dot ' + spec.slice(4) + '" aria-hidden="true"></span>';
+  if (spec.startsWith('3d:')) return '<img class="ic-inline3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + spec.slice(3) + '.webp">';
+  return '<span class="ic-inline">' + icon(spec) + '</span>';
+};
+const EMOJI_RE = /(?:[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{203C}\u{2049}\u{3030}\u{303D}\u{3297}\u{3299}](?:\uFE0F|\u{1F3FB}|\u{1F3FC}|\u{1F3FD}|\u{1F3FE}|\u{1F3FF})?(?:\u200D[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}](?:\uFE0F)?)*)/gu;
+const EMOJI_SKIP = '.qtext,.passage,.ce-passage,.qm-question,.opt,.qm-option,.chat-msg,.post-text,.post-comment,textarea,script,style,[data-keep-emoji]';
+function swapEmojiInText(node) {
+  const text = node.nodeValue;
+  if (!text || !EMOJI_RE.test(text)) { EMOJI_RE.lastIndex = 0; return; }
+  EMOJI_RE.lastIndex = 0;
+  const frag = document.createDocumentFragment();
+  let last = 0, m;
+  while ((m = EMOJI_RE.exec(text))) {
+    if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const spec = EMOJI_ICON[m[0]] || EMOJI_ICON[m[0].replace(/\uFE0F/g, '')] || 'sparkles';
+    const tmp = document.createElement('span');
+    tmp.innerHTML = emojiIconHTML(spec);
+    while (tmp.firstChild) frag.appendChild(tmp.firstChild);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+  node.parentNode && node.parentNode.replaceChild(frag, node);
+}
+function swapEmoji(root) {
+  if (!root || root.nodeType !== 1) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement && n.parentElement.closest(EMOJI_SKIP))
+      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(swapEmojiInText);
+  root.querySelectorAll && root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el => {
+    ['placeholder','title','aria-label'].forEach(a => {
+      const v = el.getAttribute(a);
+      if (v && EMOJI_RE.test(v)) { EMOJI_RE.lastIndex = 0;
+        el.setAttribute(a, v.replace(EMOJI_RE, '').replace(/\s{2,}/g, ' ').trim()); }
+      EMOJI_RE.lastIndex = 0;
+    });
+  });
+}
+(function watchEmoji() {
+  const run = () => swapEmoji(document.body);
+  if (document.body) run();
+  let queued = false; const pending = [];
+  new MutationObserver((muts) => {
+    muts.forEach(mu => {
+      if (mu.type === 'characterData') pending.push(mu.target);
+      mu.addedNodes && mu.addedNodes.forEach(n => pending.push(n));
+    });
+    if (queued) return; queued = true;
+    setTimeout(() => { queued = false;
+      pending.splice(0).forEach(n => {
+        if (!n.isConnected) return;
+        if (n.nodeType === 1) swapEmoji(n);
+        else if (n.nodeType === 3 && n.parentElement && !n.parentElement.closest(EMOJI_SKIP)) swapEmojiInText(n);
+      });
+    }, 0);
+  }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+})();
 /* Same groups/tiles/order/colors as the Muse QBank home, plus newest sections. */
 const GROUPS = [
   ['الاختبار والتحدي', [
@@ -260,7 +413,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<div style="font-size:54px;line-height:1">🔒</div>' +
+    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-noemoji-quiz3">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -386,12 +539,12 @@ async function viewHome() {
   })();
   main.innerHTML = examBanner +
     '<section class="hero">' +
-      '<div class="hero-top"><span class="hero-track">' + icon('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
+      '<div class="hero-top"><span class="hero-track">' + icon3d('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
       '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
       '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">العمالقة</span>؟</h2>' +
       '<p class="hero-brand"><span dir="ltr">QBank</span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
       '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">٢٠٥٬٥١٦</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
-      '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon('play') + 'ابدأ اختبار دلوقتي</button>' +
+      '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon3d('play') + 'ابدأ اختبار دلوقتي</button>' +
       '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
     '</section>' +
     pwaCardHTML() +
@@ -642,7 +795,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
   function tick() {
     if (session !== window._examSession) { clearInterval(timerId); clearInterval(qTimerId); return; }
     const el = $('#examTimer'); if (el && left !== null)
-      el.textContent = 'الوقت الكلي ' + fmtClock(Math.max(0, left));
+      el.textContent = fmtClock(Math.max(0, left));
     if (left !== null && --left < 0) { clearInterval(timerId); finish(); }
   }
   function qTick() {
@@ -670,34 +823,41 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
     if (session !== window._examSession) { clearInterval(timerId); clearInterval(qTimerId); return; }
     const q = questions[i];
     const here = passageAt[i] || [];
-    main.innerHTML = backBtn() + '<div class="view"><h2 class="title">' + esc(title) + '</h2>' +
+    const answeredCount = answers.filter(a => a !== null).length;
+    main.innerHTML = backBtn() + '<div class="view exam-view">' +
+      '<div class="exam-top"><img class="exam-top-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-noemoji-quiz3">' +
+      '<h2 class="title">' + esc(title) + '</h2>' +
+      (left !== null ? '<span class="ce-timer exam-timer" id="examTimer"></span>' : '') + '</div>' +
       (note ? '<div class="q-note">' + esc(note) + '</div>' : '') +
-      '<div class="qhead"><span>سؤال ' + (i + 1) + ' من ' + questions.length + '</span>' +
-      (left !== null ? '<span class="timer" id="examTimer"></span>' : '') +
+      '<div class="exam-meta"><span class="exam-qnum">سؤال ' + fmt(i + 1) + ' من ' + fmt(questions.length) + '</span>' +
       (perQuestionSec ? '<span class="timer" id="qTimer"></span>' : '') +
-      (expired[i] ? '<span class="verdict bad">⏰ انتهى وقت السؤال ده</span>' : '') +
-      '<span>تمت إجابة ' + answers.filter(a => a !== null).length + '</span>' +
+      (expired[i] ? '<span class="verdict bad">انتهى وقت السؤال ده</span>' : '') +
+      '<span id="examAnswered">جاوبت ' + fmt(answeredCount) + ' من ' + fmt(questions.length) + '</span>' +
       '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
-      '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
+      '<div class="goalbar exam-progress"><i id="examProgress" style="width:' + Math.round(answeredCount / questions.length * 100) + '%"></i></div>' +
       here.map(p => '<div class="passage"><h4>' + esc(p.title || 'القطعة') + (p.kind ? ' — ' + esc(p.kind) : '') + (p.range ? ' (أسئلة ' + p.range[0] + '–' + p.range[1] + ')' : '') + '</h4>' + esc(p.text) + '</div>').join('') +
       (showPassageBtn && passageFor(i) && !here.length
         ? '<button class="chip" id="showPassage" style="margin-bottom:12px">القطعة</button><div id="passageSlot"></div>' : '') +
-      '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
-      (roundNumbers ? quizDisplay(q).o : q.o).map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
-        (expired[i] ? ' disabled' : '') + '>' +
-        'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
-      '<div class="row">' +
+      '<div class="panel exam-qcard"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
+      (roundNumbers ? quizDisplay(q).o : q.o).map((o, oi) => '<button class="opt exam-opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
+        (expired[i] ? ' disabled' : '') + '><b class="opt-letter">' + ['أ','ب','ج','د','هـ','و'][oi] + '</b><span>' + esc(o) + '</span></button>').join('') +
+      '<div class="row exam-nav">' +
       '<button class="btn ghost small" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
       (i < questions.length - 1
         ? '<button class="btn cyan small" id="nextQ">التالي</button>'
-        : '<button class="btn small" id="finishQ">إنهاء وتصحيح</button>') +
+        : '<button class="btn gold small" id="finishQ">إنهاء وتصحيح</button>') +
       '</div>' +
-      (i < questions.length - 1 ? '<button class="btn ghost" id="finishQ2">إنهاء وتصحيح الآن</button>' : '') +
-      '</div>';
-    if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = 'الوقت الكلي ' + fmtClock(Math.max(0, left)); }
+      (i < questions.length - 1 ? '<button class="btn gold" id="finishQ2">سلّم دلوقتي وصحّح</button>' : '') +
+      '<div class="ce-dots exam-dots">' + questions.map((x, di) =>
+        '<button type="button" class="ce-dot' + (di === i ? ' on' : '') + (answers[di] !== null ? ' done' : '') +
+        '" data-exam-dot="' + di + '">' + fmt(di + 1) + '</button>').join('') + '</div>' +
+      '</div></div>';
+    if (left !== null) { const el = $('#examTimer'); if (el) el.textContent = fmtClock(Math.max(0, left)); }
     armQuestionTimer();
     const optBtns = main.querySelectorAll('[data-opt]');
-    const answeredEl = main.querySelector('.qhead span:last-child');
+    const answeredEl = main.querySelector('#examAnswered');
+    main.querySelectorAll('[data-exam-dot]').forEach(b =>
+      b.onclick = () => { i = +b.dataset.examDot; draw(); window.scrollTo(0, 0); });
     optBtns.forEach(b => b.addEventListener('click', () => {
       if (expired[i]) return;
       const v = +b.dataset.opt;
@@ -706,7 +866,11 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       clearInterval(qTimerId); qTimerId = null; qLeft = null;
       const qt = $('#qTimer'); if (qt) qt.textContent = '';
       optBtns.forEach(x => x.classList.toggle('sel', x === b));
-      if (answeredEl) answeredEl.textContent = 'تمت إجابة ' + answers.filter(a => a !== null).length;
+      const doneN = answers.filter(a => a !== null).length;
+      if (answeredEl) answeredEl.textContent = 'جاوبت ' + fmt(doneN) + ' من ' + fmt(questions.length);
+      const ep = main.querySelector('#examProgress');
+      if (ep) ep.style.width = Math.round(doneN / questions.length * 100) + '%';
+      const dot = main.querySelector('[data-exam-dot="' + i + '"]'); if (dot) dot.classList.add('done');
     }));
     const prev = $('#prevQ'), next = $('#nextQ');
     if (prev) prev.onclick = () => { i--; draw(); };
@@ -937,13 +1101,16 @@ function duelPlay(code, duel) {
       (expired[i] ? '<span class="verdict bad">⏰ انتهى وقت السؤال ده</span>' : '') +
       '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
-      '<div class="panel"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
-      q.o.map((o, oi) => '<button class="opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
-        (expired[i] ? ' disabled' : '') + '>' + 'أبجد'[oi] + ') ' + esc(o) + '</button>').join('') + '</div>' +
+      '<div class="panel exam-qcard"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
+      q.o.map((o, oi) => '<button class="opt exam-opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
+        (expired[i] ? ' disabled' : '') + '><b class="opt-letter">' + ['أ','ب','ج','د','هـ','و'][oi] + '</b><span>' + esc(o) + '</span></button>').join('') +
+      '<div class="ce-dots exam-dots">' + questions.map((x, di) =>
+        '<button type="button" class="ce-dot' + (di === i ? ' on' : '') + (answers[di] !== null ? ' done' : '') +
+        '" data-duel-dot="' + di + '">' + fmt(di + 1) + '</button>').join('') + '</div></div>' +
       '<div class="row"><button class="btn ghost small" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
       (i < questions.length - 1 ? '<button class="btn cyan small" id="nextQ">التالي</button>'
         : '<button class="btn small" id="sendAns">إرسال الإجابات</button>') + '</div><div id="duelErr"></div></div>';
-    if (left !== null) { const el = $('#duelTimer'); if (el) el.textContent = 'الوقت الكلي ' + fmtClock(Math.max(0, left)); }
+    if (left !== null) { const el = $('#duelTimer'); if (el) el.textContent = fmtClock(Math.max(0, left)); }
     armQuestionTimer();
     main.querySelectorAll('[data-opt]').forEach(b => b.onclick = () => {
       if (expired[i]) return;
@@ -955,10 +1122,12 @@ function duelPlay(code, duel) {
     if ($('#prevQ')) $('#prevQ').onclick = () => { i--; draw(); };
     if ($('#nextQ')) $('#nextQ').onclick = () => { i++; draw(); };
     if ($('#sendAns')) $('#sendAns').onclick = send;
+    main.querySelectorAll('[data-duel-dot]').forEach(b =>
+      b.onclick = () => { i = +b.dataset.duelDot; draw(); window.scrollTo(0, 0); });
   }
   if (left !== null) timerId = setInterval(() => {
     const el = $('#duelTimer');
-    if (el) el.textContent = 'الوقت الكلي ' + fmtClock(Math.max(0, left));
+    if (el) el.textContent = fmtClock(Math.max(0, left));
     if (--left < 0) { clearInterval(timerId); send(); }
   }, 1000);
   draw();
@@ -1609,24 +1778,47 @@ async function viewQuiz2() {
   const data = await getSubjects();
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
-    '<div class="panel"><label class="f">المجموعة</label><div class="chips" id="grpChips">' +
+    '<div class="quiz-setup">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-noemoji-quiz3">' +
+    '<div><b>امتحانك على مزاجك</b><span>نفس نظام امتحاناتي الخاصة: تنقّل برقم السؤال، وتصحيح وشرح كامل في الآخر.</span></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-noemoji-quiz3"></div>' +
+    '<div class="panel quiz-panel">' +
+    '<div class="quiz-step"><span class="quiz-step-n">١</span><label class="f">المجموعة</label></div>' +
+    '<div class="chips quiz-grps" id="grpChips">' +
     data.groups.map((g, gi) => '<button class="chip' + (gi === 0 ? ' on' : '') + '" data-grp="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>' +
-    '<label class="f">المادة</label><div class="chips" id="subjChips"></div>' +
-    '<label class="f">الدرس</label><div id="lessonSlot"></div>' +
-    '<label class="f">الصعوبة</label><div class="chips" id="diffChips">' +
+    '<div class="quiz-step"><span class="quiz-step-n">٢</span><label class="f">المادة</label></div>' +
+    '<div class="quiz-subjects" id="subjChips"></div>' +
+    '<div class="quiz-step"><span class="quiz-step-n">٣</span><label class="f">الدرس باسمه الحقيقي</label></div>' +
+    '<div id="lessonSlot"></div>' +
+    '<div class="quiz-step"><span class="quiz-step-n">٤</span><label class="f">الصعوبة وعدد الأسئلة والوقت</label></div>' +
+    '<div class="chips quiz-diffs" id="diffChips">' +
     [['','الكل'],['easy','سهل'],['med','متوسط'],['hard','صعب']].map((d,di) =>
       '<button class="chip' + (di===0?' on':'') + '" data-diff="' + d[0] + '">' + d[1] + '</button>').join('') + '</div>' +
-    '<label class="f">عدد الأسئلة</label><select class="in" id="qCount">' +
+    '<label class="f">عدد الأسئلة</label><div class="chips quiz-counts" id="qCountChips">' +
+    [5,10,15,20,30,50].map(n => '<button type="button" class="chip' + (n===10?' on':'') + '" data-qcount="' + n + '">' + fmt(n) + ' سؤال</button>').join('') + '</div>' +
+    '<select class="in" id="qCount" hidden>' +
     [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
     timerPickerHTML('quizTimer', 0) +
-    '<div id="quizErr"></div><button class="btn" id="startQuiz">ابدأ الاختبار</button></div></div>';
+    '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz">' +
+    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-noemoji-quiz3">ابدأ الاختبار دلوقتي</button></div></div></div>';
+  const qcBox = $('#qCountChips');
+  if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
+    $('#qCount').value = b.dataset.qcount;
+    qcBox.querySelectorAll('[data-qcount]').forEach(x => x.classList.toggle('on', x === b)); });
   wireTimerPicker('quizTimer');
   let group = data.groups[0], diff = '', code = '', getPath = () => '';
   function fillSubjects() {
     const list = subs.filter(s => s.group === group);
     code = list[0] && list[0].code;
-    $('#subjChips').innerHTML = list.map((s,i) => '<button class="chip' + (i===0?' on':'') + '" data-subj="' + s.code + '">' +
-      esc(s.name) + ' (' + fmt(s.count) + ')</button>').join('');
+    const SUBJ3D = { bio:'dna', chem:'tubes', phys:'atom', math_gen:'geometry', stat_lit:'geometry',
+      arabic:'quill', eng:'speech', french:'speech', german:'speech', hist:'exam', geo:'target',
+      geology:'target', az_quran:'rehal', az_tafseer:'rehal', az_hadith:'bookshelf', az_tawheed:'beads',
+      az_fiqh_hanafi:'bookshelf', az_fiqh_maliki:'bookshelf', az_fiqh_shafii:'bookshelf',
+      az_mawareeth:'geometry', az_nahw:'quill', az_sarf:'quill', az_balagha:'quill', az_adab:'quill',
+      az_glimpse:'target' };
+    $('#subjChips').innerHTML = list.map((s,i) => '<button class="quiz-subj' + (i===0?' on':'') + '" data-subj="' + s.code + '">' +
+      '<img class="quiz-subj-ic" alt="" loading="lazy" src="/icons3d/' + (SUBJ3D[s.code] || 'clipboard') + '.webp">' +
+      '<b>' + esc(s.name) + '</b><span>' + fmt(s.count) + ' سؤال</span></button>').join('');
     fillLessons();
   }
   function fillLessons() {
@@ -5636,7 +5828,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + esc(a.icon || '⭐') + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-noemoji-quiz3">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -6362,7 +6554,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><div class="maint-ic">🛠️</div>' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-noemoji-quiz3">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -9247,7 +9439,7 @@ function adminChannelHTML(d) {
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><b>🔒 الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-noemoji-quiz3"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -9349,7 +9541,7 @@ function adminChannelHTML(d) {
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title" style="margin:0">📝 ' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-noemoji-quiz3">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
@@ -9381,7 +9573,7 @@ function adminChannelHTML(d) {
       const tick = () => {
         const el = $('#ceTimer'); if (!el) return;
         const sec = remaining();
-        el.textContent = '⏱️ ' + fmt(Math.floor(sec / 60)) + ':' + String(sec % 60).padStart(2, '0');
+        el.textContent = fmt(Math.floor(sec / 60)) + ':' + String(sec % 60).padStart(2, '0');
         el.classList.toggle('ce-timer-low', sec <= 60);
         if (sec <= 0) submit(true);
       };
@@ -9410,7 +9602,7 @@ function adminChannelHTML(d) {
       const el = $('#ceTimer');
       if (el) {
         const sec = remaining();
-        el.textContent = '⏱️ ' + fmt(Math.floor(sec / 60)) + ':' + String(sec % 60).padStart(2, '0');
+        el.textContent = fmt(Math.floor(sec / 60)) + ':' + String(sec % 60).padStart(2, '0');
         el.classList.toggle('ce-timer-low', sec <= 60);
         if (sec <= 0) submit(true);
       }

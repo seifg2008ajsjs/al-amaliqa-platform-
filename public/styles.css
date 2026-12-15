@@ -1124,3 +1124,91 @@ html[data-theme="light"] .an-ring{background:radial-gradient(closest-side,#fff 7
 .an-bar i.gold{background:linear-gradient(90deg,#f7cd6b,#f59e0b)}
 .an-bar i.violet{background:linear-gradient(90deg,#a855f7,#ec4899)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== 2026-12-15 fix: zero ordinary emoji + quiz like custom exams ===== */
+.ic-inline{display:inline-flex;vertical-align:-.22em;margin-inline:2px;color:#c084fc}
+.ic-inline svg{width:1.18em;height:1.18em}
+.ic-inline3d{width:1.45em;height:1.45em;object-fit:contain;vertical-align:-.38em;margin-inline:2px;
+  filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}
+.status-dot{display:inline-block;width:.62em;height:.62em;border-radius:50%;vertical-align:.08em;margin-inline:3px}
+.status-dot.green{background:#22c55e;box-shadow:0 0 8px #22c55e}
+.status-dot.red{background:#ef4444;box-shadow:0 0 8px #ef4444}
+.status-dot.orange{background:#f97316;box-shadow:0 0 8px #f97316}
+.top-3d{width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+.points-pill .top-3d{width:24px;height:24px}
+.nav-3d{width:27px;height:27px;object-fit:contain;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+.bottom button.on .nav-3d{transform:scale(1.12)}
+.result-3d{width:84px;height:84px;object-fit:contain;display:block;margin:0 auto 10px;
+  filter:drop-shadow(0 12px 22px rgba(0,0,0,.5))}
+.hero-track .ic3d{width:26px;height:26px;vertical-align:-8px;margin-inline-end:4px}
+.hero-actions .btn .ic3d{width:24px;height:24px;vertical-align:-7px;margin-inline-end:4px}
+/* quiz setup */
+.quiz-hero{display:flex;align-items:center;gap:12px;border-radius:22px;padding:16px;margin-bottom:14px;
+  background:linear-gradient(120deg,rgba(14,165,233,.28),rgba(99,102,241,.30) 45%,rgba(168,85,247,.30) 75%,rgba(236,72,153,.26));
+  border:1px solid rgba(192,132,252,.4);box-shadow:0 16px 38px rgba(99,102,241,.30)}
+.quiz-hero b{display:block;font-size:19px;margin-bottom:3px}
+.quiz-hero span{color:#cbd5e1;font-size:13px;line-height:1.7}
+html[data-theme="light"] .quiz-hero span{color:#334155}
+.quiz-hero-ic{width:58px;height:58px;object-fit:contain;flex:none;filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}
+.quiz-hero-ic2{margin-inline-start:auto}
+@media (max-width:380px){.quiz-hero-ic2{display:none}}
+.quiz-step{display:flex;align-items:center;gap:9px;margin:18px 0 10px}
+.quiz-step:first-child{margin-top:2px}
+.quiz-step .f{margin:0;font-size:16px;font-weight:800}
+.quiz-step-n{flex:none;width:27px;height:27px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-weight:900;font-size:14px;color:#fff;background:linear-gradient(120deg,#0ea5e9,#a855f7 60%,#ec4899);
+  box-shadow:0 6px 16px rgba(168,85,247,.45)}
+.quiz-grps .chip,.quiz-diffs .chip,.quiz-counts .chip{padding:11px 18px;font-size:15px;font-weight:800}
+.chip.on{background:linear-gradient(110deg,#0ea5e9,#6366f1 45%,#a855f7 75%,#ec4899)!important;color:#fff!important;
+  border-color:transparent!important;box-shadow:0 8px 22px rgba(139,92,246,.45)}
+.quiz-subjects{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.quiz-subj{display:flex;flex-direction:column;align-items:center;gap:3px;padding:14px 8px 11px;border-radius:18px;
+  border:1px solid rgba(148,163,184,.18);background:rgba(19,22,41,.88);color:var(--text);font:inherit;cursor:pointer;
+  position:relative;overflow:hidden}
+html[data-theme="light"] .quiz-subj{background:rgba(255,255,255,.9)}
+.quiz-subj::before{content:"";position:absolute;inset:0 0 auto 0;height:56px;pointer-events:none;
+  background:radial-gradient(120px 56px at 50% 0,rgba(168,85,247,.30),transparent 72%)}
+.quiz-subj-ic{width:52px;height:52px;object-fit:contain;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+.quiz-subj b{font-size:14.5px;line-height:1.35;text-align:center}
+.quiz-subj span{font-size:11.5px;color:#94a3b8}
+.quiz-subj.on{border-color:#a855f7;box-shadow:0 0 0 1.5px #a855f7,0 12px 28px rgba(168,85,247,.38);
+  background:linear-gradient(160deg,rgba(56,189,248,.16),rgba(168,85,247,.20),rgba(236,72,153,.14))}
+.quiz-start{width:100%;padding:16px;font-size:18px;font-weight:900;border-radius:18px;margin-top:16px}
+.quiz-start .ic-inline3d{width:28px;height:28px;vertical-align:-9px}
+/* exam question screen (اختبر نفسك = امتحاناتي الخاصة) */
+.exam-top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.exam-top .title{margin:0;flex:1;min-width:0}
+.exam-top-ic{width:44px;height:44px;object-fit:contain;flex:none;filter:drop-shadow(0 8px 16px rgba(0,0,0,.5))}
+.exam-timer,.ce-timer{background:linear-gradient(110deg,rgba(14,165,233,.25),rgba(168,85,247,.30),rgba(236,72,153,.25));
+  border:1px solid rgba(192,132,252,.5);border-radius:999px;padding:6px 16px;font-size:17px;color:#fff}
+html[data-theme="light"] .exam-timer,html[data-theme="light"] .ce-timer{color:#312e81}
+.exam-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--dim);font-size:13.5px;margin-bottom:10px}
+.exam-qnum{font-weight:900;color:var(--text);font-size:15px}
+.exam-progress{margin-bottom:14px}
+.exam-qcard{border-radius:24px;padding:20px 16px;border:1px solid rgba(192,132,252,.28);
+  box-shadow:0 18px 42px rgba(0,0,0,.35)}
+.exam-qcard .qtext{font-size:18.5px;line-height:1.95;font-weight:700;margin-bottom:16px}
+.exam-opt{display:flex;align-items:center;gap:12px;width:100%;text-align:right;padding:15px 14px;margin-bottom:11px;
+  border-radius:18px;font-size:16.5px;line-height:1.7;cursor:pointer}
+.opt-letter{flex:none;width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:900;color:#fff;background:linear-gradient(140deg,#334155,#1e293b);
+  border:1px solid rgba(148,163,184,.35)}
+.exam-opt.sel .opt-letter{background:linear-gradient(120deg,#0ea5e9,#a855f7 60%,#ec4899);border-color:transparent;
+  box-shadow:0 8px 20px rgba(168,85,247,.5)}
+.exam-nav{margin-top:16px}
+.exam-dots{justify-content:center}
+.ce-dot{border-radius:13px}
+.ce-dot.on{background:linear-gradient(120deg,#0ea5e9,#a855f7 60%,#ec4899);color:#fff;border-color:transparent;
+  box-shadow:0 8px 20px rgba(168,85,247,.5)}
+.ce-dot.done{border-color:#34d399;color:#34d399}
+.ce-dot.on.done{color:#fff}
+.exam-title-3d .ic-inline3d{width:40px;height:40px;vertical-align:-12px}
+/* custom-exam options get the same letter-badge look */
+.qm-option b:first-child{flex:none;width:36px;height:36px;border-radius:12px;display:inline-flex;align-items:center;
+  justify-content:center;background:linear-gradient(140deg,#334155,#1e293b);border:1px solid rgba(148,163,184,.35);color:#fff}
+.qm-option.on b:first-child{background:linear-gradient(120deg,#0ea5e9,#a855f7 60%,#ec4899);border-color:transparent}
+
+nav.bottom button.on{background:linear-gradient(110deg,rgba(56,189,248,.34),rgba(168,85,247,.40),rgba(236,72,153,.34));
+  color:#fff;box-shadow:inset 0 0 0 1px rgba(192,132,252,.55)}
+html[data-theme="light"] nav.bottom button.on{color:#312e81}
+.hero-track{display:inline-flex;align-items:center;gap:5px}
