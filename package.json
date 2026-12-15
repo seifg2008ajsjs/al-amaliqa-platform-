@@ -6,7 +6,7 @@
   "name": "qbank-altare",
   "private": true,
   "scripts": {
-    "build": "node --check server.js && node --check public/app.js && node --check quran-core.js && node --check custom-exams-core.js && echo ok",
+    "build": "node --check server.js && node --check public/app.js && node --check public/games-core.js && node --check games-core.js && node --check quran-core.js && node --check custom-exams-core.js && echo ok",
     "start": "node server.js"
   },
   "version": "1.0.0",

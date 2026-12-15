@@ -23,11 +23,12 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215ba-exact45-47';
+const VERSION = 'qbank-altare-20261215bb-games-progress';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
 const CE = require('./custom-exams-core');
+const GM = require('./games-core');
 const BOOKS_TELEGRAM_MAX_MB = Number(process.env.BOOKS_TELEGRAM_MAX_MB) || 49;
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 
@@ -544,10 +545,10 @@ function fillPastFigs(m) {
 /* ---------- runtime state (duels / activity / bans) ---------- */
 const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
-let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, challengeHistory: [], challengeCooldowns: {},
+let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, games: {}, challengeHistory: [], challengeCooldowns: {},
   notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
-try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
+try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, games: (r.games && typeof r.games === 'object' && !Array.isArray(r.games)) ? r.games : {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
   broadcasts: Array.isArray(r.broadcasts) ? r.broadcasts : [],
   chats: (r.chats && typeof r.chats === 'object' && !Array.isArray(r.chats)) ? r.chats : {},
@@ -1461,6 +1462,124 @@ function challengePlayer(u) {
   ensurePub(u);
   return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب',
     photo: publicPhoto(u), username: u.username || '' };
+}
+
+
+/* ---------- games (XO + chess vs friends, NO points/betting) ---------- */
+const GAME_NAMES = { xo: 'إكس أوه', chess: 'الشطرنج' };
+function newGameCode() {
+  let code;
+  do { code = [...crypto.randomBytes(8)].map(b => CH_CODE_ALPHABET[b % CH_CODE_ALPHABET.length]).join(''); }
+  while (runtime.games[code] || runtime.challenges[code]);
+  return code;
+}
+function gamePlayer(u, side) {
+  ensurePub(u);
+  return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+    photo: publicPhoto(u), side, lastSeenAt: Date.now() };
+}
+function gameView(g, meId) {
+  const now = Date.now();
+  return { code: g.code, game: g.game, gameName: GAME_NAMES[g.game], status: g.status,
+    isPublic: !!g.isPublic, targetPubId: g.targetPubId || null,
+    players: g.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo,
+      side: p.side, isMe: p.id === meId, online: now - (p.lastSeenAt || 0) < 20000 })),
+    state: g.state, turn: g.turn, winner: g.winner || null,
+    winnerPubId: g.winnerPubId || null, reason: g.reason || null,
+    lastMove: g.lastMove || null, winLine: g.winLine || null,
+    check: g.game === 'chess' && g.status === 'playing' ? GM.inCheck(g.state, g.state.turn) : false,
+    drawOfferBy: g.drawOfferBy || null, moves: g.moves || [],
+    createdAt: g.createdAt, expiresInSec: Math.max(0, Math.round((g.expiresAt - now) / 1000)),
+    inviteLink: 'https://t.me/QuestionBank_1bot/Quiz?startapp=g_' + g.code };
+}
+function finishGame(g, winnerSide, reason) {
+  if (g.status === 'finished') return;
+  g.status = 'finished'; g.finishedAt = Date.now(); g.reason = reason;
+  g.winner = winnerSide;
+  const winP = g.players.find(p => p.side === winnerSide);
+  g.winnerPubId = winP ? winP.pubId : null;
+  for (const p of g.players) {
+    const u = runtime.users[p.id]; if (!u) continue;
+    if (!u.gameStats || typeof u.gameStats !== 'object') u.gameStats = {};
+    const st = u.gameStats[g.game] || (u.gameStats[g.game] = { w: 0, l: 0, d: 0 });
+    if (winnerSide === 'draw') st.d++; else if (p.side === winnerSide) st.w++; else st.l++;
+  }
+  saveRuntime();
+}
+function tickGame(g, now) {
+  if (g.status === 'open' && now > g.expiresAt) {
+    g.status = 'cancelled'; g.reason = 'expired'; g.finishedAt = now; saveRuntime();
+  }
+}
+function pruneGames() {
+  const keys = Object.keys(runtime.games);
+  if (keys.length <= 1000) return;
+  keys.filter(k => ['finished', 'cancelled'].includes(runtime.games[k].status))
+    .sort((a, b) => (runtime.games[a].finishedAt || 0) - (runtime.games[b].finishedAt || 0))
+    .slice(0, keys.length - 1000).forEach(k => delete runtime.games[k]);
+}
+
+/* ---------- cross-device progress (same account: Telegram + app) ----------
+   Client-local study data (stats/subject stats/mistakes/schedule/
+   lamm/quran/pomo todos) is mirrored onto the server user record,
+   keyed by the verified session identity — so opening the APK or
+   Telegram with the same account restores everything, no effort lost.
+   Merge is loss-free: counters take the max, mistakes union. */
+const PROGRESS_KEYS = ['stats', 'subjectStats', 'mistakes', 'schedule',
+  'lammState', 'quranMemLocal', 'quranLast', 'pomoTodos', 'pomo', 'streak'];
+function progressOf(u) {
+  if (!u.progress || typeof u.progress !== 'object' || Array.isArray(u.progress))
+    u.progress = {};
+  return u.progress;
+}
+function mergeProgress(u, incoming) {
+  const cur = progressOf(u);
+  if (!incoming || typeof incoming !== 'object') return cur;
+  for (const key of PROGRESS_KEYS) {
+    const inc = incoming[key];
+    if (!inc || typeof inc !== 'object' || !('v' in inc)) continue;
+    const at = Math.min(Date.now() + 60000, Math.max(0, +inc.at || 0));
+    const old = cur[key];
+    if (key === 'stats' && old && old.v && inc.v) {
+      const v = {};
+      for (const f of ['exams', 'answered', 'correct', 'points'])
+        v[f] = Math.max(+old.v[f] || 0, +inc.v[f] || 0);
+      cur[key] = { v, at: Math.max(old.at || 0, at) };
+    } else if (key === 'subjectStats' && old && old.v && inc.v) {
+      const v = Object.assign({}, old.v);
+      for (const [name, st] of Object.entries(inc.v).slice(0, 60)) {
+        if (!st || typeof st !== 'object') continue;
+        const o = v[String(name).slice(0, 60)] || { answered: 0, correct: 0 };
+        v[String(name).slice(0, 60)] = {
+          answered: Math.max(+o.answered || 0, Math.min(1000000, +st.answered || 0)),
+          correct: Math.max(+o.correct || 0, Math.min(1000000, +st.correct || 0)) };
+      }
+      cur[key] = { v, at: Math.max(old.at || 0, at) };
+    } else if (key === 'mistakes' && Array.isArray(inc.v)) {
+      const seen = new Set(), merged = [];
+      const push = (m) => {
+        if (!m || typeof m !== 'object' || !m.q) return;
+        const id = String(m.q).slice(0, 120) + '|' + (+m.at || 0);
+        if (seen.has(id)) return; seen.add(id);
+        merged.push({ subject: String(m.subject || '').slice(0, 60),
+          q: String(m.q).slice(0, 2000),
+          o: Array.isArray(m.o) ? m.o.slice(0, 6).map(x => String(x).slice(0, 500)) : [],
+          c: Math.max(0, Math.min(5, +m.c || 0)),
+          e: String(m.e || '').slice(0, 3000),
+          figure: (typeof m.figure === 'string' && m.figure.length < 200000) ? m.figure : null,
+          mine: (m.mine === null || m.mine === undefined) ? null : Math.max(0, Math.min(5, +m.mine || 0)),
+          at: +m.at || 0 });
+      };
+      inc.v.slice(0, 500).forEach(push);
+      if (old && Array.isArray(old.v)) old.v.slice(0, 500).forEach(push);
+      merged.sort((a, b) => (b.at || 0) - (a.at || 0));
+      cur[key] = { v: merged.slice(0, 500), at: Math.max((old && old.at) || 0, at) };
+    } else if (!old || at >= (old.at || 0)) {
+      let raw; try { raw = JSON.stringify(inc.v); } catch { continue; }
+      if (raw && raw.length <= 262144) cur[key] = { v: inc.v, at };
+    }
+  }
+  return cur;
 }
 
 /* ---------- notifications centre + bot push + maintenance ----------
@@ -5315,6 +5434,206 @@ async function api(req, res, url) {
         { 'Content-Length': buf.length, ETag: etag, 'Cache-Control': 'public, max-age=86400, immutable' });
     return send(res, 200, buf, 'image/' + m[1],
       { ETag: etag, 'Cache-Control': 'public, max-age=86400, immutable' });
+  }
+  if (parts[1] === 'progress') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'جلسة غير صالحة' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    if (req.method === 'GET') {
+      if (rateLimited(req, res, 'progress-get', 30, meUser.id)) return;
+      return json(res, 200, { progress: progressOf(meUser),
+        serverPoints: totalPointsOf(meUser), exams: meUser.exams || 0,
+        gameStats: meUser.gameStats || {} });
+    }
+    if (req.method === 'POST') {
+      if (rateLimited(req, res, 'progress-post', 60, meUser.id)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const merged = mergeProgress(meUser, body.progress);
+      meUser.lastSeen = Date.now();
+      saveRuntime();
+      return json(res, 200, { ok: true, progress: merged });
+    }
+    return json(res, 405, { error: 'غير مسموح' });
+  }
+  if (parts[1] === 'games') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام أو سجّل دخولك في التطبيق عشان تلعب بهويتك' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    meUser.lastSeen = Date.now();
+    const now = Date.now();
+    const rl = (bucket, limit) => rateLimited(req, res, 'gm-' + bucket, limit, meUser.id) ||
+      rateLimited(req, res, 'gm-ip-' + bucket, limit * 4);
+    for (const g of Object.values(runtime.games)) tickGame(g, now);
+
+    if (req.method === 'GET' && parts[2] === 'lobby') {
+      if (rl('lobby', 30)) return;
+      const open = Object.values(runtime.games)
+        .filter(g => g.status === 'open' && g.isPublic && !g.targetPubId)
+        .sort((a, b) => b.createdAt - a.createdAt).slice(0, 30)
+        .map(g => gameView(g, meUser.id));
+      const mine = Object.values(runtime.games)
+        .filter(g => ['open', 'playing'].includes(g.status) &&
+          g.players.some(p => p.id === meUser.id))
+        .sort((a, b) => b.createdAt - a.createdAt).slice(0, 5)
+        .map(g => gameView(g, meUser.id));
+      const invites = Object.values(runtime.games)
+        .filter(g => g.status === 'open' && g.targetPubId === ensurePub(meUser).pubId)
+        .sort((a, b) => b.createdAt - a.createdAt).slice(0, 5)
+        .map(g => gameView(g, meUser.id));
+      return json(res, 200, { open, mine, invites,
+        online: onlinePlayers(meUser, now),
+        gameStats: meUser.gameStats || {} });
+    }
+    if (req.method === 'POST' && (parts[2] === 'create' || parts[2] === 'rematch')) {
+      if (rl('create', 10)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      let game = body.game, targetPubId = null, isPublic = false, hostSide = null;
+      if (parts[2] === 'rematch') {
+        const old = runtime.games[String(body.code || '').toUpperCase()];
+        if (!old || !old.players.some(p => p.id === meUser.id))
+          return json(res, 404, { error: 'المباراة دي مش موجودة' });
+        game = old.game;
+        const opp = old.players.find(p => p.id !== meUser.id);
+        targetPubId = opp ? opp.pubId : null;
+        const myOld = old.players.find(p => p.id === meUser.id);
+        hostSide = game === 'xo' ? (myOld.side === 'X' ? 'O' : 'X')
+                                 : (myOld.side === 'w' ? 'b' : 'w');
+      } else {
+        targetPubId = body.targetPubId ? String(body.targetPubId).slice(0, 32) : null;
+        isPublic = !!body.isPublic && !targetPubId;
+      }
+      if (!GAME_NAMES[game]) return json(res, 400, { error: 'لعبة غير معروفة' });
+      let targetUser = null;
+      if (targetPubId) {
+        targetUser = userByPub(targetPubId);
+        if (!targetUser || targetUser.id === meUser.id)
+          return json(res, 400, { error: 'الطالب ده مش متاح للعب' });
+        if (blockedBetween(meUser, targetUser))
+          return json(res, 403, { error: 'مش متاح تبعت دعوة للطالب ده' });
+      }
+      const side = hostSide || (game === 'xo' ? 'X' : 'w');
+      const g = { code: newGameCode(), game, status: 'open', isPublic, targetPubId,
+        players: [gamePlayer(meUser, side)],
+        state: game === 'xo' ? Array(9).fill('') : GM.chessInit(),
+        turn: game === 'xo' ? 'X' : 'w', winner: null, winnerPubId: null,
+        reason: null, lastMove: null, winLine: null, drawOfferBy: null, moves: [],
+        createdAt: now, expiresAt: now + 15 * 60 * 1000, finishedAt: null };
+      runtime.games[g.code] = g;
+      pruneGames(); saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'game:create', meta: { detail: game + ':' + g.code } });
+      let notify = { channel: 'none', sent: false };
+      if (targetUser) {
+        const hostName = displayNameOf(meUser);
+        const r = await notifyUser(targetUser, {
+          type: 'game_invite',
+          title: hostName + ' بيتحداك في ' + GAME_NAMES[game],
+          body: 'دعوة لعب في QBank — الدعوة سارية 15 دقيقة.',
+          actorUser: meUser, link: { view: 'games', code: g.code },
+          dedupeKey: 'game-invite:' + g.code,
+          botText: hostName + ' بيتحداك في ' + GAME_NAMES[game] + ' على QBank — الدعوة سارية 15 دقيقة.',
+          buttonText: 'العب دلوقتي', startapp: 'g_' + g.code });
+        notify = r.notify;
+      }
+      return json(res, 200, { code: g.code, notify, room: gameView(g, meUser.id) });
+    }
+    const code = String(parts[2] || '').toUpperCase();
+    const g = runtime.games[code];
+    if (!g) return json(res, 404, { error: 'المباراة غير موجودة أو انتهت' });
+    tickGame(g, Date.now());
+    const meP = g.players.find(p => p.id === meUser.id) || null;
+    const isTarget = g.targetPubId && g.targetPubId === ensurePub(meUser).pubId;
+    const action = parts[3] || '';
+    if (meP) meP.lastSeenAt = Date.now();
+    if (req.method === 'GET' && (!action || action === 'state')) {
+      if (rl('state', 180)) return;
+      if (g.targetPubId && !meP && !isTarget && g.status === 'open')
+        return json(res, 403, { error: 'المباراة دي خاصة' });
+      return json(res, 200, { room: gameView(g, meUser.id) });
+    }
+    if (req.method === 'POST' && action === 'join') {
+      if (rl('join', 10)) return;
+      await readBody(req).catch(() => null);
+      if (meP) return json(res, 200, { room: gameView(g, meUser.id) });
+      if (g.status !== 'open') return json(res, 409, { error: 'المباراة بدأت خلاص' });
+      if (g.targetPubId && !isTarget) return json(res, 403, { error: 'الدعوة دي لطالب تاني' });
+      if (g.players.length >= 2) return json(res, 409, { error: 'المباراة اكتملت' });
+      const hostSide = g.players[0].side;
+      const side = g.game === 'xo' ? (hostSide === 'X' ? 'O' : 'X')
+                                   : (hostSide === 'w' ? 'b' : 'w');
+      g.players.push(gamePlayer(meUser, side));
+      g.status = 'playing'; g.startedAt = Date.now();
+      saveRuntime();
+      const host = runtime.users[g.players[0].id];
+      if (host) notifyUserLater(host, { type: 'game_start',
+        title: displayNameOf(meUser) + ' قبل تحدي ' + GAME_NAMES[g.game],
+        body: 'المباراة بدأت — دور ' + (g.turn === g.players[0].side ? 'ك' : 'ه') + ' دلوقتي.',
+        actorUser: meUser, link: { view: 'games', code: g.code } });
+      return json(res, 200, { room: gameView(g, meUser.id) });
+    }
+    if (req.method === 'POST' && action === 'decline') {
+      await readBody(req).catch(() => null);
+      if (!isTarget || g.status !== 'open')
+        return json(res, 409, { error: 'مفيش دعوة تترفض' });
+      g.status = 'cancelled'; g.reason = 'declined'; g.finishedAt = Date.now();
+      saveRuntime();
+      return json(res, 200, { room: gameView(g, meUser.id) });
+    }
+    if (!meP) return json(res, 403, { error: 'أنت مش في المباراة دي' });
+    if (req.method === 'POST' && action === 'move') {
+      if (rl('move', 120)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      if (g.status !== 'playing') return json(res, 409, { error: 'المباراة مش شغالة' });
+      if (g.turn !== meP.side) return json(res, 409, { error: 'مش دورك دلوقتي' });
+      g.drawOfferBy = null;
+      if (g.game === 'xo') {
+        const cell = +body.cell;
+        if (!Number.isInteger(cell) || cell < 0 || cell > 8 || g.state[cell])
+          return json(res, 400, { error: 'حركة غير صالحة' });
+        g.state[cell] = meP.side;
+        g.lastMove = { cell, side: meP.side };
+        g.moves.push(meP.side + ':' + (cell + 1));
+        const w = GM.xoWinner(g.state);
+        if (w) { g.winLine = w.line; finishGame(g, w.winner,
+          w.winner === 'draw' ? 'draw' : 'line'); }
+        else g.turn = meP.side === 'X' ? 'O' : 'X';
+      } else {
+        const from = +body.from, to = +body.to;
+        const promo = ['Q', 'R', 'B', 'N'].includes(body.promo) ? body.promo : 'Q';
+        const m = (Number.isInteger(from) && Number.isInteger(to))
+          ? GM.findMove(g.state, from, to, promo) : null;
+        if (!m) return json(res, 400, { error: 'حركة شطرنج غير قانونية' });
+        g.moves.push(GM.moveLabel(g.state, m));
+        g.state = GM.applyMove(g.state, m);
+        g.lastMove = { from, to, side: meP.side };
+        g.turn = g.state.turn;
+        const st = GM.chessStatus(g.state);
+        if (st.over) finishGame(g, st.winner, st.reason);
+      }
+      saveRuntime();
+      return json(res, 200, { room: gameView(g, meUser.id) });
+    }
+    if (req.method === 'POST' && action === 'resign') {
+      await readBody(req).catch(() => null);
+      if (g.status === 'open') { g.status = 'cancelled'; g.reason = 'cancelled';
+        g.finishedAt = Date.now(); saveRuntime(); }
+      else if (g.status === 'playing') {
+        const oppP = g.players.find(p => p.id !== meUser.id);
+        finishGame(g, oppP ? oppP.side : 'draw', 'resign');
+      }
+      return json(res, 200, { room: gameView(g, meUser.id) });
+    }
+    if (req.method === 'POST' && action === 'draw') {
+      const body = await readBody(req) || {};
+      if (g.status !== 'playing') return json(res, 409, { error: 'المباراة مش شغالة' });
+      if (body.accept && g.drawOfferBy && g.drawOfferBy !== meUser.pubId)
+        finishGame(g, 'draw', 'agreement');
+      else if (body.decline) g.drawOfferBy = null;
+      else g.drawOfferBy = meUser.pubId;
+      saveRuntime();
+      return json(res, 200, { room: gameView(g, meUser.id) });
+    }
+    return json(res, 404, { error: 'إجراء غير معروف' });
   }
   if (parts[1] === 'challenge') {
     const meUser = sessionUser(req);

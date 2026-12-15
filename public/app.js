@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-exact45-47-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215ba-exact45-47';
+const ASSET_V = '20261215-games-progress-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bb-games-progress';
 (function selfUpdate() {
   try {
     fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
@@ -214,7 +214,7 @@ const ICONS = {
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
 };
 /* Approved aurora design (mockups 43-47): vivid 3D icons, light WebP */
-const ICON3D = { quiz:'clipboard', models:'exam', past:'clipboard', duel:'swords',
+const ICON3D = { quiz:'quiz3d', games:'gamepad', xo:'xo', chess:'chess', models:'exam', past:'clipboard', duel:'swords',
   notebook:'target', leaderboard:'trophy', lamm:'steps', scroll:'bookshelf',
   books:'bookshelf', pomodoro:'bolt', tent:'target', schedule:'exam', calc:'geometry',
   moon:'beads', guide:'rehal', bookmark:'rehal', profile:'trophy', users:'speech',
@@ -318,6 +318,7 @@ const GROUPS = [
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
+    ['games','games','الألعاب','إكس أوه وشطرنج — اتحدى صاحبك أو العب ضد الكمبيوتر','#a78bfa',''],
     ['customexams','quiz','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
     ['mistakes','notebook','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
     ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
@@ -413,7 +414,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-exact45-47-1">' +
+    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-progress-1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -457,7 +458,7 @@ function go(view, arg) {
   document.body.classList.remove('exact45');
   current = view;
   if (view === 'teacher' || view === 'support' || view === 'ai') view = 'home'; /* removed sections */
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -777,6 +778,14 @@ function reviewCard(q, mine, opts) {
 function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec, note, onFinish, showPassageBtn, essays, backView, backLabel, roundNumbers }) {
   const answers = new Array(questions.length).fill(null);
   const expired = new Array(questions.length).fill(false);
+  /* Per-question timed mode (Seif 2026-12-15): once the student answers
+     and presses «التالي» — or the question time runs out — that question
+     is LOCKED forever: no going back, no changing the answer. Timeout
+     auto-advances (unanswered = expired). Deadlines are absolute so
+     re-rendering/navigation can never reset a question's clock. */
+  const timed = !!(perQuestionSec && perQuestionSec > 0);
+  const locked = new Array(questions.length).fill(false);
+  const deadlines = new Array(questions.length).fill(0);
   const session = (window._examSession = (window._examSession || 0) + 1);
   const guardToken = setActiveTest('exam', () => {
     finished = true;
@@ -801,26 +810,40 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       : Math.floor((Date.now() - startedAt) / 1000));
     if (left !== null && --left < 0) { clearInterval(timerId); finish(); }
   }
+  function lockCurrent(expireIfBlank) {
+    if (expireIfBlank && answers[i] === null) expired[i] = true;
+    locked[i] = true;
+    clearInterval(qTimerId); qTimerId = null; qLeft = null;
+  }
+  function advanceLocked() {
+    lockCurrent(true);
+    if (i < questions.length - 1) { i++; draw(); window.scrollTo(0, 0); }
+    else finish();
+  }
   function qTick() {
     if (session !== window._examSession) { clearInterval(qTimerId); return; }
+    if (!timed || finished || locked[i]) return;
+    qLeft = Math.ceil((deadlines[i] - Date.now()) / 1000);
     const el = $('#qTimer');
-    if (qLeft === null) return;
-    if (el) el.textContent = 'وقت السؤال ' + fmtClock(Math.max(0, qLeft));
-    if (--qLeft < 0) {
-      clearInterval(qTimerId); qTimerId = null;
-      if (answers[i] === null && !expired[i]) {
-        expired[i] = true;
-        if (i < questions.length - 1) { i++; draw(); } else finish();
-      }
+    if (qLeft <= 0) {
+      if (el) el.textContent = 'وقت السؤال 00:00';
+      advanceLocked(); /* time out: lock + auto next, answered or not */
+      return;
+    }
+    if (el) {
+      el.textContent = 'وقت السؤال ' + fmtClock(qLeft);
+      el.classList.toggle('q-timer-low', qLeft <= 5);
     }
   }
   function armQuestionTimer() {
     clearInterval(qTimerId); qTimerId = null; qLeft = null;
-    if (!perQuestionSec || finished) return;
-    if (answers[i] !== null || expired[i]) return;
-    qLeft = perQuestionSec;
-    const el = $('#qTimer'); if (el) el.textContent = 'وقت السؤال ' + fmtClock(qLeft);
-    qTimerId = setInterval(qTick, 1000);
+    if (!timed || finished || locked[i]) return;
+    if (!deadlines[i]) deadlines[i] = Date.now() + perQuestionSec * 1000;
+    qLeft = Math.max(0, Math.ceil((deadlines[i] - Date.now()) / 1000));
+    const el = $('#qTimer');
+    if (el) { el.textContent = 'وقت السؤال ' + fmtClock(qLeft);
+      el.classList.toggle('q-timer-low', qLeft <= 5); }
+    qTimerId = setInterval(qTick, 250);
   }
   function draw() {
     if (session !== window._examSession) { clearInterval(timerId); clearInterval(qTimerId); return; }
@@ -860,31 +883,34 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       '<div class="exact-options">' +
       (roundNumbers ? quizDisplay(q).o : q.o).map((o, oi) =>
         '<button class="opt exam-opt exact-opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
-        (expired[i] ? ' disabled' : '') + '><b class="opt-letter">' + ['أ','ب','ج','د','هـ','و'][oi] +
+        ((expired[i] || locked[i]) ? ' disabled' : '') + '><b class="opt-letter">' + ['أ','ب','ج','د','هـ','و'][oi] +
         '</b><span>' + esc(o) + '</span></button>').join('') + '</div>' +
       '<div class="exact-quiz-nav">' +
-        '<button class="exact-btn glass" id="prevQ" ' + (i === 0 ? 'disabled' : '') + '>السابق</button>' +
+        '<button class="exact-btn glass" id="prevQ" ' + ((i === 0 || timed) ? 'disabled title="في وضع وقت لكل سؤال مفيش رجوع"' : '') + '>السابق</button>' +
         (i < questions.length - 1
           ? '<button class="exact-btn grad" id="nextQ">التالي</button>'
           : '<button class="exact-btn grad" id="finishQ">إنهاء وتصحيح</button>') + '</div>' +
       (i < questions.length - 1 ? '<button class="btn gold exact-submit" id="finishQ2">سلّم دلوقتي وصحّح</button>' : '') +
       '<div class="ce-dots exam-dots exact-dots">' + questions.map((x, di) =>
         '<button type="button" class="ce-dot' + (di === i ? ' on' : '') + (answers[di] !== null ? ' done' : '') +
-        (marked.has(di) ? ' marked' : '') + '" data-exam-dot="' + di + '">' + fmt(di + 1) + '</button>').join('') + '</div>' +
+        (locked[di] ? ' locked' : '') +
+        (marked.has(di) ? ' marked' : '') + '" data-exam-dot="' + di + '"' +
+        ((timed && di !== i) ? ' disabled' : '') + '>' + fmt(di + 1) + '</button>').join('') + '</div>' +
+      (timed ? '<p class="exact-timed-note">وضع وقت لكل سؤال: أول ما تدوس «التالي» أو الوقت يخلص، السؤال بيتقفل ومفيش رجوع ليه.</p>' : '') +
       '</div>' + exactDock('quiz');
     { const el = $('#examTimer'); if (el) el.textContent = 'الوقت ' + fmtClock(left !== null ? Math.max(0, left) : Math.floor((Date.now() - startedAt) / 1000)); }
     armQuestionTimer();
     const optBtns = main.querySelectorAll('[data-opt]');
     const answeredEl = main.querySelector('#examAnswered');
     main.querySelectorAll('[data-exam-dot]').forEach(b =>
-      b.onclick = () => { i = +b.dataset.examDot; draw(); window.scrollTo(0, 0); });
+      b.onclick = () => { if (timed) return; i = +b.dataset.examDot; draw(); window.scrollTo(0, 0); });
     optBtns.forEach(b => b.addEventListener('click', () => {
-      if (expired[i]) return;
+      if (expired[i] || locked[i]) return;
       const v = +b.dataset.opt;
       if (answers[i] === v) return;
       answers[i] = v;
-      clearInterval(qTimerId); qTimerId = null; qLeft = null;
-      const qt = $('#qTimer'); if (qt) qt.textContent = '';
+      /* timed mode: the clock keeps running after selecting — pressing
+         «التالي» locks it, timeout locks + auto-advances. */
       optBtns.forEach(x => x.classList.toggle('sel', x === b));
       const doneN = answers.filter(a => a !== null).length;
       if (answeredEl) answeredEl.textContent = 'جاوبت ' + numW(doneN) + ' / ' + numW(questions.length);
@@ -900,8 +926,11 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       if (dot) dot.classList.toggle('marked', marked.has(i));
     };
     const prev = $('#prevQ'), next = $('#nextQ');
-    if (prev) prev.onclick = () => { i--; draw(); window.scrollTo(0, 0); };
-    if (next) next.onclick = () => { i++; draw(); window.scrollTo(0, 0); };
+    if (prev) prev.onclick = () => { if (timed || i === 0) return; i--; draw(); window.scrollTo(0, 0); };
+    if (next) next.onclick = () => {
+      if (timed) { advanceLocked(); return; }
+      i++; draw(); window.scrollTo(0, 0);
+    };
     const f1 = $('#finishQ'), f2 = $('#finishQ2');
     if (f1) f1.onclick = () => confirmFinish();
     if (f2) f2.onclick = () => confirmFinish();
@@ -912,6 +941,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
   function confirmFinish() {
     const missing = answers.filter(a => a === null).length;
     if (missing && !confirm('لسه فيه ' + missing + ' سؤال من غير إجابة. تنهي وتصحح دلوقتي؟')) return;
+    if (timed) locked.fill(true);
     finish();
   }
   function finish() {
@@ -1606,6 +1636,7 @@ window.go = go;
     else if (param === 'chat') go('chat');
     else if (/^ce_[A-Za-z0-9_-]{3,64}$/.test(param)) go('customexams', param.slice(3));
     else if (/^f_[A-Za-z0-9]{8}$/i.test(param)) go('friends', param.slice(2).toUpperCase());
+    else if (/^g_[A-Za-z0-9]{6,10}$/i.test(param)) go('games', param);
     else if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
     else if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
     else go('home');
@@ -1812,9 +1843,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-exact45-47-1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-games-progress-1">' +
     '<div><b>امتحانك على مزاجك</b><span>نفس نظام امتحاناتي الخاصة: تنقّل برقم السؤال، وتصحيح وشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-exact45-47-1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-games-progress-1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="quiz-step"><span class="quiz-step-n">١</span><label class="f">المجموعة</label></div>' +
     '<div class="chips quiz-grps" id="grpChips">' +
@@ -1833,7 +1864,7 @@ async function viewQuiz2() {
     [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz">' +
-    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-exact45-47-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-games-progress-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -1865,7 +1896,11 @@ async function viewQuiz2() {
   $('#diffChips').addEventListener('click', e => { const b = e.target.closest('[data-diff]'); if (!b) return;
     diff = b.dataset.diff; main.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('on', x===b)); });
   fillSubjects();
-  $('#startQuiz').onclick = async () => {
+  $('#startQuiz').onclick = async (ev) => {
+    if (!code) { $('#quizErr').innerHTML = errBox('اختار مادة الأول.'); return; }
+    const startBtn = ev.currentTarget;
+    if (startBtn.disabled) return;
+    startBtn.disabled = true;
     const timer = readTimerPicker('quizTimer');
     $('#quizErr').innerHTML = '<p class="muted"><span class="spin"></span> بنجيب الأسئلة…</p>';
     try {
@@ -1873,13 +1908,14 @@ async function viewQuiz2() {
       if (getPath()) qs.set('path', getPath());
       if (diff) qs.set('difficulty', diff);
       const d = await api('/api/questions?' + qs);
-      if (!d.questions.length) { $('#quizErr').innerHTML = errBox('لا توجد أسئلة مطابقة لاختيارك بعد.'); return; }
+      if (!d.questions.length) { startBtn.disabled = false;
+        $('#quizErr').innerHTML = errBox('لا توجد أسئلة مطابقة لاختيارك بعد.'); return; }
       const sName = data.subjects[code].name;
       runExam({ title: 'اختبار ' + sName, questions: d.questions, roundNumbers: true,
         totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
         onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers); bumpStats(score, d.questions.length, sName);
           post('/api/activity', { tg_id: me.id, anon_id: me.anon||'', name: me.name, username: me.username, action:'quiz:'+code, score }).catch(()=>{}); } });
-    } catch (e) { $('#quizErr').innerHTML = errBox(e); }
+    } catch (e) { startBtn.disabled = false; $('#quizErr').innerHTML = errBox(e); }
   };
 }
 
@@ -1984,16 +2020,49 @@ async function viewPomodoro2() {
   let meStats = { points:0, studyMinutes:0, cycles:0, streak:0, freezes:0, titles:[], activeTitle:'', fajr:false, shop:{} };
   try { meStats = await api('/api/pomo/me?id=' + encodeURIComponent(myId())); } catch {}
   const todos = store.get('pomoTodos', []);
-  main.innerHTML = head('البومودورو والمعسكر', 'نفس نظام البوت: مدد جاهزة أو مخصصة، رهان تركيز، مهام، نقاط ومتجر وستريك.') +
+  document.body.classList.add('exact45');
+  const todayKey = new Date().toDateString();
+  const pomoToday = store.get('pomoToday', { day: todayKey, sessions: 0, minutes: 0 });
+  if (pomoToday.day !== todayKey) { pomoToday.day = todayKey; pomoToday.sessions = 0; pomoToday.minutes = 0; }
+  main.innerHTML = '<div class="exact-screen pomo-screen">' +
+    exactTop('بومودورو', 'ركز وذاكر من غير تشتيت') +
+    '<div class="pomo-modes">' +
+      '<button type="button" class="pomo-mode on" data-pomo-mode="25,5">تركيز 25</button>' +
+      '<button type="button" class="pomo-mode" data-pomo-mode="5,5">راحة 5</button>' +
+      '<button type="button" class="pomo-mode" data-pomo-mode="25,15">راحة طويلة 15</button></div>' +
     (meStats.fajr ? '<div class="okbox center">بركة الفجر شغالة دلوقتي (5–8 صباحاً): نقاطك مضاعفة 2x</div>' : '') +
-    '<div class="panel"><div class="kv"><span>نقاطي</span><b>' + fmt(meStats.points) + '</b></div>' +
+    '<div class="panel" id="pomoStatsPanel"><div class="kv"><span>نقاطي</span><b>' + fmt(meStats.points) + '</b></div>' +
     '<div class="kv"><span>دقائق مذاكرة</span><b>' + fmt(meStats.studyMinutes) + '</b></div>' +
     '<div class="kv"><span>دورات مكتملة</span><b>' + fmt(meStats.cycles) + '</b></div>' +
     '<div class="kv"><span>الستريك</span><b>' + fmt(meStats.streak) + ' يوم' + (meStats.freezes ? ' • دروع: ' + fmt(meStats.freezes) : '') + '</b></div>' +
     (meStats.activeTitle ? '<div class="kv"><span>لقبي</span><b>' + esc(meStats.activeTitle) + '</b></div>' : '') + '</div>' +
-    '<div class="panel"><p class="center muted">دعاء قبل المذاكرة: اللهم إني أسألك فهم النبيين وحفظ المرسلين، اللهم لا سهل إلا ما جعلته سهلاً.</p>' +
-    '<div class="pomo-time" id="pomoTime">--:--</div><p class="center muted" id="pomoPhase">جاهز للتركيز؟</p>' +
-    '<div class="progress"><i id="pomoBar" style="width:0%"></i></div>' +
+    '<div class="panel pomo-main-panel"><p class="center muted">دعاء قبل المذاكرة: اللهم إني أسألك فهم النبيين وحفظ المرسلين، اللهم لا سهل إلا ما جعلته سهلاً.</p>' +
+    '<div class="pomo-ring-wrap"><svg class="pomo-ring" viewBox="0 0 220 220" aria-hidden="true">' +
+      '<defs><linearGradient id="pomoGrad" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#22D3EE"/><stop offset=".55" stop-color="#7C3AED"/>' +
+      '<stop offset="1" stop-color="#EC4899"/></linearGradient></defs>' +
+      '<circle class="pomo-ring-bg" cx="110" cy="110" r="96"/>' +
+      '<circle class="pomo-ring-fg" id="pomoRing" cx="110" cy="110" r="96"/></svg>' +
+      '<div class="pomo-ring-center"><img alt="" src="/icons3d/bolt.webp?v=' + ASSET_V + '">' +
+      '<div class="pomo-time" id="pomoTime">25:00</div>' +
+      '<p class="pomo-phase" id="pomoPhase">جلسة تركيز</p></div></div>' +
+    '<div class="pomo-controls">' +
+      '<button type="button" class="pomo-ctrl" id="pResetTop" aria-label="إلغاء الجلسة">' + icon('x') + '</button>' +
+      '<button type="button" class="pomo-ctrl main" id="pToggle" aria-label="ابدأ أو أوقف مؤقتاً">' +
+        '<span id="pToggleIcon">' + icon('play') + '</span></button>' +
+      '<button type="button" class="pomo-ctrl" id="pRestart" aria-label="إعادة الجلسة">' + icon('refresh') + '</button></div>' +
+    '<div class="exact-glass pomo-today"><div class="pomo-today-head"><b>جلسات النهاردة</b>' +
+      '<span id="pomoTodayCount">' + numW(pomoToday.sessions) + ' من 4</span></div>' +
+      '<div class="pomo-today-bars">' + [0,1,2,3].map(i =>
+        '<i class="' + (i < pomoToday.sessions ? 'done' : '') + '"></i>').join('') + '</div>' +
+      '<small id="pomoTodayText">' + (pomoToday.minutes
+        ? 'ذاكرت ' + numW(pomoToday.minutes) + ' دقيقة النهاردة، فاضل جلسة وتكمل هدفك'
+        : 'ابدأ أول جلسة تركيز النهاردة يا بطل') + '</small></div>' +
+    '<div class="exact-glass pomo-subject"><img alt="" id="pomoSubjectIcon" src="/icons3d/dna.webp?v=' + ASSET_V + '">' +
+      '<span><b>المادة الحالية: <span id="pomoSubjectName">مذاكرة عامة</span></b>' +
+      '<small id="pomoSubjectSub">اختار مهمة الجلسة من تحت</small></span>' +
+      '<button type="button" class="chip" id="pomoChangeSubject">غيّر</button></div>' +
+    '<div class="progress" hidden><i id="pomoBar" style="width:0%"></i></div>' +
     '<label class="f">مدة جاهزة</label><div class="chips" id="presetChips">' +
     POMO_PRESETS.map((p,i) => '<button class="chip' + (i===0?' on':'') + '" data-preset="' + i + '">' + p[0] + 'د + ' + p[1] + 'ر</button>').join('') + '</div>' +
     '<label class="f">أو مدة مخصصة ذكية (مثال: 45 + 10 أو ساعتين + 15 أو 1h 30m + 20m)</label>' +
@@ -2022,12 +2091,26 @@ async function viewPomodoro2() {
     ['فيزياء','كيمياء','أحياء','رياضيات','عربي','إنجليزي','مادة تانية'].map(s=>'<option>'+s+'</option>').join('') + '</select>' +
     '<input class="in" id="todoText" placeholder="المهمة…"><button class="btn small" id="todoAdd" style="margin:0">إضافة</button></div></div>' +
     '<div class="panel"><h3 style="margin-bottom:8px">متجر النقاط</h3><div id="shopSlot"></div></div>' +
-    '<div class="panel"><h3 style="margin-bottom:8px">توب 10 التركيز</h3><div id="topSlot"><p class="muted">بنحمّل…</p></div></div></div>';
+    '<div class="panel"><h3 style="margin-bottom:8px">توب 10 التركيز</h3><div id="topSlot"><p class="muted">بنحمّل…</p></div></div></div>' + exactDock('pomodoro');
   let bet = 0, dumps = [], left = null, totalSec = 0, phase = 'focus', running = false, betPlaced = 0;
   const show = () => { const el = $('#pomoTime'); if (!el) return;
-    el.textContent = left === null ? '--:--' : String(Math.floor(left/60)).padStart(2,'0') + ':' + String(left%60).padStart(2,'0');
-    $('#pomoPhase').textContent = left === null ? 'جاهز للتركيز؟' : phase === 'focus' ? 'وقت التركيز — ' + ($('#pTask').value.trim() || 'مذاكرة عامة') : 'وقت الراحة';
-    $('#pomoBar').style.width = totalSec ? Math.round((1 - left/totalSec) * 100) + '%' : '0%'; };
+    const focusMin = parseFloat($('#pFocus').value) || 25;
+    el.textContent = left === null
+      ? String(Math.floor(focusMin)).padStart(2,'0') + ':00'
+      : String(Math.floor(left/60)).padStart(2,'0') + ':' + String(left%60).padStart(2,'0');
+    $('#pomoPhase').textContent = left === null ? 'جلسة تركيز — جاهز؟'
+      : phase === 'focus' ? 'جلسة تركيز · ' + ($('#pTask').value.trim() || 'مذاكرة عامة')
+      : 'وقت الراحة';
+    const frac = (left !== null && totalSec) ? Math.max(0, Math.min(1, left / totalSec)) : 1;
+    const ring = $('#pomoRing');
+    if (ring) { const C = 2 * Math.PI * 96;
+      ring.style.strokeDasharray = C; ring.style.strokeDashoffset = C * (1 - frac); }
+    const bar = $('#pomoBar');
+    if (bar) bar.style.width = totalSec && left !== null ? Math.round((1 - left/totalSec) * 100) + '%' : '0%';
+    const ti = $('#pToggleIcon');
+    if (ti) ti.innerHTML = icon(running ? 'pause' : 'play');
+    const subj = $('#pomoSubjectName');
+    if (subj) subj.textContent = $('#pTask').value.trim() || 'مذاكرة عامة'; };
   $('#presetChips').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (!b) return;
     const p = POMO_PRESETS[+b.dataset.preset]; $('#pFocus').value = p[0]; $('#pRest').value = p[1]; $('#pCustom').value = '';
     main.querySelectorAll('[data-preset]').forEach(x => x.classList.toggle('on', x===b)); });
@@ -2099,6 +2182,10 @@ async function viewPomodoro2() {
             drawShop(d);
           } catch (e) { note = e.message; }
           betPlaced = 0;
+          { const pt = store.get('pomoToday', { day: new Date().toDateString(), sessions: 0, minutes: 0 });
+            if (pt.day !== new Date().toDateString()) { pt.day = new Date().toDateString(); pt.sessions = 0; pt.minutes = 0; }
+            pt.sessions++; pt.minutes += Math.round(mins('#pFocus'));
+            store.set('pomoToday', pt); }
           $('#breakSlot').innerHTML = '<div class="okbox">خلصت المذاكرة! عاش يا بطل. ' + esc(note) +
             (dumps.length ? '<br><b>أفكارك المسجلة:</b><br>' + dumps.map(esc).join('<br>') : '') + '</div>' +
             '<p class="muted" style="margin:10px 0">اختار البريك:</p><div class="row">' +
@@ -2132,9 +2219,32 @@ async function viewPomodoro2() {
     begin('focus');
   };
   $('#pPause').onclick = () => { running = false; };
-  $('#pReset').onclick = () => { clearInterval(pomoId); left = null; running = false;
+  const doReset = () => { clearInterval(pomoId); left = null; running = false;
     if (betPlaced) { $('#pomoErr').innerHTML = errBox('ألغيت الجلسة وخسرت رهان التركيز (' + betPlaced + ' نقطة).'); betPlaced = 0; }
     show(); };
+  $('#pReset').onclick = doReset;
+  const resetTop = $('#pResetTop'); if (resetTop) resetTop.onclick = doReset;
+  const toggle = $('#pToggle');
+  if (toggle) toggle.onclick = () => {
+    if (left !== null && running) { running = false; show(); }
+    else $('#pStart').click();
+  };
+  const restart = $('#pRestart');
+  if (restart) restart.onclick = () => { doReset(); $('#pStart').click(); };
+  main.querySelectorAll('[data-pomo-mode]').forEach(b => b.onclick = () => {
+    const [f, r] = b.dataset.pomoMode.split(',').map(Number);
+    $('#pFocus').value = f; $('#pRest').value = r; $('#pCustom').value = '';
+    main.querySelectorAll('[data-pomo-mode]').forEach(x => x.classList.toggle('on', x === b));
+    if (left === null) show();
+  });
+  const changeSubj = $('#pomoChangeSubject');
+  if (changeSubj) changeSubj.onclick = () => {
+    const t = $('#pTask'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.focus(); }
+  };
+  { const statsPanel = $('#pomoStatsPanel'), mainPanel = main.querySelector('.pomo-main-panel');
+    if (statsPanel && mainPanel) mainPanel.after(statsPanel); }
+  const taskInput = $('#pTask');
+  if (taskInput) taskInput.addEventListener('input', show);
   show();
 }
 
@@ -3330,14 +3440,14 @@ VIEWS.admin = viewAdmin3;
    be cleared to empty/zero (= no timer for that dimension). ---- */
 function timerPickerHTML(prefix, defaultMinutes) {
   const totalPresets = [[0, 'بدون وقت كلي'], [10, '10 دقائق'], [30, '30 دقيقة'], [60, 'ساعة'], [180, '3 ساعات']];
-  const perPresets = [[0, 'بدون وقت للسؤال'], [30, '30 ثانية'], [60, 'دقيقة'], [120, 'دقيقتان']];
+  const perPresets = [[0, 'بدون وقت للسؤال'], [15, '15 ثانية'], [30, '30 ثانية'], [45, '45 ثانية'], [60, 'دقيقة'], [90, 'دقيقة ونص'], [120, 'دقيقتان']];
   return '<div class="timer-picker" id="' + prefix + '">' +
     '<label class="f">الوقت الكلي (دقائق) — فاضي أو 0 = بدون</label>' +
     '<div class="chips">' + totalPresets.map(p =>
       '<button type="button" class="chip" data-tpreset="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>' +
     '<input class="in" id="' + prefix + 'Total" type="number" inputmode="numeric" min="0" max="600" placeholder="وقت كلي مخصص بالدقائق" value="' +
       (defaultMinutes ? defaultMinutes : '') + '">' +
-    '<label class="f">وقت كل سؤال (ثواني) — فاضي أو 0 = بدون، ولو خلص بيتنقل للسؤال اللي بعده ويتسجل بدون إجابة</label>' +
+    '<label class="f">وقت كل سؤال (ثواني) — اختار جاهز أو اكتب أي وقت مخصص براحتك، فاضي أو 0 = بدون. لو فعّلته: أول ما تجاوب وتدوس «التالي» أو الوقت يخلص، السؤال بيتقفل ومفيش رجوع، ولو الوقت خلص بيتنقل للي بعده تلقائياً</label>' +
     '<div class="chips">' + perPresets.map(p =>
       '<button type="button" class="chip" data-ppreset="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>' +
     '<input class="in" id="' + prefix + 'Per" type="number" inputmode="numeric" min="0" max="3600" placeholder="وقت مخصص لكل سؤال بالثواني" value="">' +
@@ -5864,7 +5974,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-exact45-47-1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-games-progress-1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -6022,7 +6132,8 @@ function exactDock(active) {
   return '<nav class="exact-dock" aria-label="التنقل الرئيسي">' +
     [['home','الرئيسية'],['quiz','اختبر'],['pomodoro','بومودورو'],['leaderboard','لوحة الشرف'],['profile','ملفي']]
     .map(([k,label]) => '<button type="button" data-go="' + k + '"' + (active === k ? ' class="on"' : '') + '>' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + svg[k] + '</svg>' +
+      (k === 'quiz' ? '<img class="exact-dock-3d" alt="" src="/icons3d/quiz3d.webp?v=' + ASSET_V + '">'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + svg[k] + '</svg>') +
       '<span>' + label + '</span></button>').join('') + '</nav>';
 }
 function exactSubjectIcon(text) {
@@ -6084,38 +6195,38 @@ function profileAnalyticsHTML(prof, s, localPct, extra) {
   mistakes.forEach(m => { const k = m.subject || 'أسئلة للمراجعة'; weakMap[k] = (weakMap[k] || 0) + 1; });
   const weak = Object.entries(weakMap).sort((a,b) => b[1] - a[1]).slice(0, 3);
   const certs = extra.certificates || [];
+  const achList = (prof.achievements || []).slice()
+    .sort((a, b) => (b.earned - a.earned) ||
+      ((b.value || 0) / Math.max(1, b.target || 1)) - ((a.value || 0) / Math.max(1, a.target || 1)))
+    .slice(0, 4);
   return '<section class="exact-analytics" id="exactAnalytics" aria-label="تحليلاتي ومستواي">' +
-    '<div class="exact-glass exact-analytics-head">' +
-      '<div class="exact-avatar-ring small" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
-        '<div class="exact-avatar-inner" id="pAvatarSlotAnalytics">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
-        '<span class="exact-level-pill">المستوى ' + numW(lv.level || 1) + '</span></div>' +
-      '<div class="exact-analytics-id"><h2>' + esc(prof.name) + '</h2><p>' + esc(trackLine) + '</p>' +
-        '<div class="exact-level-line"><span>للمستوى ' + numW((lv.level || 1) + 1) + '</span>' +
-        '<span class="exact-points-line">' + numW(points) + ' / ' + numW(lv.nextAt || 0) + ' نقطة</span></div>' +
-        '<div class="exact-bar small"><i style="width:' + Math.max(0, Math.min(100, lv.progress || 0)) + '%"></i></div></div></div>' +
-    '<div class="exact-stats compact">' +
-      '<div class="exact-glass"><b>' + numW(answered) + '</b><small>سؤال اتحل</small></div>' +
-      '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
-      '<div class="exact-glass"><b class="green">' + numW(correct) + '</b><small>إجابة صح</small></div>' +
-      '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
     '<div class="exact-analytics-grid">' +
       '<div class="exact-glass exact-subjects"><b class="exact-card-title">تقدم المواد</b>' +
+        '<small class="exact-card-sub">نسبة إجاباتك الصح في كل مادة</small>' +
         subjects.map(([name, ic, color]) => { const pct = subjectPct(name);
           return '<div class="exact-subject-row"><span class="exact-subject-ic">' + exactIcon(ic) + '</span>' +
             '<span class="exact-subject-name">' + name + '</span>' +
             '<div class="exact-bar small"><i style="width:' + pct + '%;background:' + color + '"></i></div>' +
             '<b style="color:' + color + '">' + numW(pct) + '%</b></div>'; }).join('') + '</div>' +
       '<div class="exact-glass exact-accuracy"><b class="exact-card-title">دقة الحل</b>' +
+        '<small class="exact-card-sub">حلّيت ' + numW(answered) + ' سؤال</small>' +
         '<div class="exact-accuracy-ring" style="--p:' + Math.max(0, Math.min(100, localPct)) + '">' +
           '<div><b>' + numW(localPct) + '%</b><small>صح من الكل</small></div></div>' +
         '<small class="exact-muted">' + numW(wrong || mistakes.length) + ' غلطة للمراجعة</small></div></div>' +
-    exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, true) +
-    '<div class="exact-two-cards">' +
-      '<div class="exact-glass exact-achievements"><b class="exact-card-title">إنجازاتي</b><div class="exact-ach-row">' +
-        (shownAch.length ? shownAch.map((a, i) => '<div>' + exactIcon(achIcons[i] || 'trophy') +
-          '<small>' + esc(a.name) + '</small></div>').join('')
-          : '<div>' + exactIcon('trophy') + '<small>بطل التحدي</small></div><div>' + exactIcon('bolt') +
-            '<small>سريع الحل</small></div><div>' + exactIcon('target') + '<small>دقة عالية</small></div>') +
+    '<div class="exact-two-cards analytics-cards">' +
+      '<div class="exact-glass exact-achievements"><b class="exact-card-title">إنجازاتي</b>' +
+        '<small class="exact-card-sub">' + numW(earned.length) + ' من ' +
+          numW((prof.achievements || []).length) + ' إنجاز اتحقق</small>' +
+        '<div class="exact-ach-list">' +
+        (achList.length ? achList.map((a, i) => {
+            const pct = a.earned ? 100 : Math.min(100, Math.round((a.value || 0) / Math.max(1, a.target || 1) * 100));
+            return '<div class="exact-ach-item' + (a.earned ? ' earned' : '') + '">' +
+              exactIcon(achIcons[i % achIcons.length]) +
+              '<span><b>' + esc(a.name) + '</b><small>' + esc(a.desc || '') + '</small>' +
+              '<span class="exact-bar small"><i style="width:' + pct + '%"></i></span></span>' +
+              '<em>' + (a.earned ? 'اتحقق' : numW(a.value || 0) + ' / ' + numW(a.target || 0)) + '</em></div>';
+          }).join('')
+          : '<p class="exact-muted">حل أسئلة واكسب تحديات، وإنجازاتك هتظهر هنا بتقدمها.</p>') +
         '</div></div>' +
       '<button type="button" class="exact-glass exact-certs" data-go="certificates">' + exactIcon('trophy') +
         '<span><b>شهاداتي</b><small>' + numW(certs.length) + ' شهادات تكريم</small>' +
@@ -6231,7 +6342,7 @@ async function viewProfile4() {
         (prof.rank ? ' · ترتيبك #' + numW(prof.rank) : '') + '</small></span></button>' +
       '<button type="button" class="exact-glass exact-challenges-card" data-go="duel">' + exactIcon('swords') +
         '<span><b>التحديات</b><small>' + numW(cs.wins || 0) + ' فوز · ' + numW(winPct) + '%</small></span></button></div>' +
-    exactTop('ملفي', 'تحليلاتك وإنجازاتك') +
+    '<div class="exact-section-head"><b>تحليلاتي ومستواي</b><small>تقدمك في المواد ودقتك وإنجازاتك</small></div>' +
     profileAnalyticsHTML(prof, s, localPct, { certificates: myCertificates }) +
     '<div class="panel cert-panel"><h3 class="admin-h">شهادة التكريم وقناة التحديات</h3>' +
     '<p class="muted">لو كسبت لقب «بطل التحديات» أو «نجم الأبطال» النهارده، شهادتك هتطلع باللقب وإحصائياتك. ' +
@@ -6729,7 +6840,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-exact45-47-1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-progress-1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -9614,7 +9725,7 @@ function adminChannelHTML(d) {
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-exact45-47-1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-progress-1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -9716,7 +9827,7 @@ function adminChannelHTML(d) {
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-exact45-47-1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-games-progress-1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
@@ -10212,3 +10323,565 @@ VIEWS.certificates = viewCertificates;
   };
   setTimeout(attempt, 3500);
 })();
+
+/* ================= cross-device progress sync =================
+   Same account in Telegram and the APK: study data stored locally is
+   mirrored to the server user record and restored on any device.
+   Merge is loss-free (counters max, mistakes union, rest newest). */
+const PROGRESS_KEYS = ['stats','subjectStats','mistakes','schedule','lammState',
+  'quranMemLocal','quranLast','pomoTodos','pomo','streak'];
+let progressSyncTimer = null, progressReady = false;
+function progressSnapshot() {
+  const meta = store.get('progressMeta', {});
+  const out = {};
+  for (const k of PROGRESS_KEYS) {
+    const v = store.get(k, null);
+    if (v !== null && v !== undefined) out[k] = { v, at: meta[k] || 0 };
+  }
+  return out;
+}
+function applyProgress(serverProgress) {
+  if (!serverProgress || typeof serverProgress !== 'object') return;
+  const meta = store.get('progressMeta', {});
+  for (const k of PROGRESS_KEYS) {
+    const inc = serverProgress[k];
+    if (!inc || !('v' in inc)) continue;
+    const local = store.get(k, null);
+    if (k === 'stats' && local && inc.v) {
+      const v = {};
+      for (const f of ['exams','answered','correct','points'])
+        v[f] = Math.max(+local[f] || 0, +inc.v[f] || 0);
+      store.set(k, v);
+    } else if (k === 'subjectStats' && local && inc.v) {
+      const v = Object.assign({}, local);
+      for (const [name, st] of Object.entries(inc.v)) {
+        const o = v[name] || { answered: 0, correct: 0 };
+        v[name] = { answered: Math.max(+o.answered || 0, +st.answered || 0),
+          correct: Math.max(+o.correct || 0, +st.correct || 0) };
+      }
+      store.set(k, v);
+    } else if (k === 'mistakes' && Array.isArray(inc.v)) {
+      const seen = new Set(), merged = [];
+      [...(Array.isArray(local) ? local : []), ...inc.v].forEach(m => {
+        if (!m || !m.q) return;
+        const id = String(m.q).slice(0, 120) + '|' + (+m.at || 0);
+        if (!seen.has(id)) { seen.add(id); merged.push(m); }
+      });
+      merged.sort((a, b) => (b.at || 0) - (a.at || 0));
+      store.set(k, merged.slice(0, 500));
+    } else if (local === null || (+inc.at || 0) >= (meta[k] || 0)) {
+      store.set(k, inc.v);
+    }
+    meta[k] = Math.max(meta[k] || 0, +inc.at || 0);
+  }
+  store.set('progressMeta', meta);
+  if (typeof updatePointsPill === 'function') updatePointsPill();
+}
+async function pushProgress() {
+  if (!progressReady || !store.get('sessionToken', '')) return;
+  try {
+    const d = await post('/api/progress', { progress: progressSnapshot() });
+    if (d && d.progress) applyProgress(d.progress);
+  } catch {}
+}
+function queueProgressPush() {
+  clearTimeout(progressSyncTimer);
+  progressSyncTimer = setTimeout(pushProgress, 1200);
+}
+(function wrapStoreForProgress() {
+  const origSet = store.set.bind(store);
+  store.set = function (k, v) {
+    origSet(k, v);
+    if (PROGRESS_KEYS.includes(k)) {
+      const meta = store.get('progressMeta', {});
+      meta[k] = Date.now();
+      origSet('progressMeta', meta);
+      queueProgressPush();
+    }
+  };
+})();
+async function syncProgressNow() {
+  if (!store.get('sessionToken', '')) return;
+  try {
+    const d = await api('/api/progress');
+    /* different account on this device: never merge the previous
+       student's local data into the new account */
+    const owner = store.get('progressOwner', '');
+    const meKey = String(me.id || '');
+    if (owner && meKey && owner !== meKey) {
+      for (const k of PROGRESS_KEYS) { try { localStorage.removeItem('qbank_' + k); } catch {} }
+      store.set('progressMeta', {});
+    }
+    if (meKey) store.set('progressOwner', meKey);
+    applyProgress(d.progress);
+    progressReady = true;
+    await pushProgress();
+  } catch {}
+}
+setTimeout(syncProgressNow, 2500);
+setInterval(syncProgressNow, 120000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pushProgress(); else syncProgressNow();
+});
+
+/* ================= games: XO + chess ================= */
+let gamesPoll = null, gamesSeq = 0;
+function stopGamesPoll() { if (gamesPoll) { clearInterval(gamesPoll); gamesPoll = null; } }
+const GAME_LABEL = { xo: 'إكس أوه', chess: 'الشطرنج' };
+const CHESS_GLYPH = { K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟' };
+function gameStatsLine(stats) {
+  const g = stats || {};
+  const one = (k) => { const s = g[k] || { w:0, l:0, d:0 };
+    return GAME_LABEL[k] + ': ' + numW(s.w) + ' فوز · ' + numW(s.l) + ' خسارة · ' + numW(s.d) + ' تعادل'; };
+  return one('xo') + ' &nbsp;|&nbsp; ' + one('chess');
+}
+async function viewGames(arg) {
+  stopGamesPoll();
+  document.body.classList.add('exact45');
+  const seq = ++gamesSeq;
+  if (arg && /^g_/i.test(String(arg))) {
+    const code = String(arg).slice(2).toUpperCase();
+    loading('بنفتح المباراة…');
+    try {
+      await window.__sessionTick(true);
+      const d = await post('/api/games/' + code + '/join', {});
+      return gameRoom(code, d.room);
+    } catch (e) {
+      if (seq !== gamesSeq) return;
+      try { const d = await api('/api/games/' + code); return gameRoom(code, d.room); }
+      catch { main.innerHTML = '<div class="exact-screen">' + exactTop('الألعاب', 'إكس أوه وشطرنج') +
+        errBox(e) + '<button class="btn" data-go="games">روح للألعاب</button></div>' + exactDock('quiz'); return; }
+    }
+  }
+  loading('بنجهّز الألعاب…');
+  let d;
+  try { await window.__sessionTick(true); d = await api('/api/games/lobby'); }
+  catch (e) {
+    main.innerHTML = '<div class="exact-screen">' + exactTop('الألعاب', 'إكس أوه وشطرنج') +
+      errBox(e) + '</div>' + exactDock('quiz'); return;
+  }
+  if (seq !== gamesSeq || current !== 'games') return;
+  const roomCard = (r, btn) => '<div class="exact-glass game-room-card">' +
+    '<img alt="" src="/icons3d/' + (r.game === 'xo' ? 'xo' : 'chess') + '.webp?v=' + ASSET_V + '">' +
+    '<span><b>' + GAME_LABEL[r.game] + '</b><small>' +
+      r.players.map(p => esc(p.name) + (p.isMe ? ' (أنت)' : '')).join(' ضد ') +
+      (r.status === 'playing' ? ' · شغالة دلوقتي' : ' · مستنية لاعب') + '</small></span>' +
+    '<button type="button" class="exact-btn grad small" data-game-open="' + r.code + '">' + btn + '</button></div>';
+  main.innerHTML = '<div class="exact-screen games-screen">' +
+    exactTop('الألعاب', 'اتحدى صاحبك أو العب ضد الكمبيوتر') +
+    '<div class="exact-glass games-hero"><img alt="" src="/icons3d/gamepad.webp?v=' + ASSET_V + '">' +
+      '<div><b>استراحة الأبطال</b><small>' + gameStatsLine(d.gameStats) + '</small></div></div>' +
+    (d.invites.length ? '<div class="exact-section-head"><b>دعوات جايالك</b></div>' +
+      d.invites.map(r => roomCard(r, 'العب')).join('') : '') +
+    (d.mine.length ? '<div class="exact-section-head"><b>مبارياتك الشغالة</b></div>' +
+      d.mine.map(r => roomCard(r, 'كمّل')).join('') : '') +
+    '<div class="games-grid">' +
+    [['xo','xo','إكس أوه','سريعة وحماسية — 3 على خط واحد وتكسب'],
+     ['chess','chess','الشطرنج','لعبة الملوك كاملة بالقوانين: تبييت وترقية وكش مات']]
+    .map(([game, ic, name, desc]) =>
+      '<div class="exact-glass game-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
+      '<b>' + name + '</b><small>' + desc + '</small>' +
+      '<button type="button" class="exact-btn grad" data-game-cpu="' + game + '">ضد الكمبيوتر</button>' +
+      '<button type="button" class="exact-btn glass" data-game-open-room="' + game + '">غرفة مفتوحة لأي طالب</button>' +
+      '<button type="button" class="exact-btn glass" data-game-invite="' + game + '">اتحدى صاحبك</button></div>').join('') +
+    '</div>' +
+    '<div class="exact-glass game-join"><b>عندك كود مباراة؟</b>' +
+      '<div class="row"><input class="in" id="gameCode" dir="ltr" placeholder="CODE1234" maxlength="8">' +
+      '<button type="button" class="exact-btn grad" id="gameJoinBtn">انضم</button></div>' +
+      '<div id="gameErr"></div></div>' +
+    (d.open.length ? '<div class="exact-section-head"><b>غرف مفتوحة مستنية لاعب</b></div>' +
+      d.open.map(r => roomCard(r, 'ادخل')).join('')
+      : '<p class="exact-muted center">مفيش غرف مفتوحة دلوقتي — اعمل واحدة وصحابك هيدخلوا.</p>') +
+    '<div class="exact-section-head"><b>متصلون الآن — اتحدى حد</b></div>' +
+    (d.online.length ? '<div class="exact-glass game-online">' + d.online.slice(0, 20).map(p =>
+      '<div class="game-online-row">' + avatarHTML(p.photo, p.name, 'avatar-md') +
+      '<span><b>' + esc(p.name) + '</b><small>' +
+        (p.status === 'playing' ? 'بيلعب تحدي دلوقتي' : 'متصل الآن') + '</small></span>' +
+      '<button type="button" class="chip" data-game-challenge-xo="' + esc(p.pubId) + '" data-name="' + esc(p.name) + '">إكس أوه</button>' +
+      '<button type="button" class="chip" data-game-challenge-chess="' + esc(p.pubId) + '" data-name="' + esc(p.name) + '">شطرنج</button></div>').join('') + '</div>'
+      : '<p class="exact-muted center">مفيش حد متصل دلوقتي غيرك — العب ضد الكمبيوتر أو اعمل غرفة مفتوحة.</p>') +
+    '</div>' + exactDock('quiz');
+  const err = (e) => { const el = $('#gameErr'); if (el) el.innerHTML = errBox(e); };
+  const create = async (game, targetPubId, isPublic) => {
+    try {
+      const r = await post('/api/games/create', { game, targetPubId, isPublic });
+      gameRoom(r.code, r.room);
+    } catch (e) { err(e); window.scrollTo(0, 0); }
+  };
+  main.querySelectorAll('[data-game-cpu]').forEach(b =>
+    b.onclick = () => gameVsComputer(b.dataset.gameCpu));
+  main.querySelectorAll('[data-game-open-room]').forEach(b =>
+    b.onclick = () => create(b.dataset.gameOpenRoom, null, true));
+  main.querySelectorAll('[data-game-invite]').forEach(b =>
+    b.onclick = () => create(b.dataset.gameInvite, null, false));
+  main.querySelectorAll('[data-game-challenge-xo]').forEach(b =>
+    b.onclick = () => create('xo', b.dataset.gameChallengeXo, false));
+  main.querySelectorAll('[data-game-challenge-chess]').forEach(b =>
+    b.onclick = () => create('chess', b.dataset.gameChallengeChess, false));
+  main.querySelectorAll('[data-game-open]').forEach(b =>
+    b.onclick = async () => {
+      try { const r = await post('/api/games/' + b.dataset.gameOpen + '/join', {});
+        gameRoom(b.dataset.gameOpen, r.room); }
+      catch (e) { err(e); }
+    });
+  const joinBtn = $('#gameJoinBtn');
+  if (joinBtn) joinBtn.onclick = async () => {
+    const code = ($('#gameCode').value || '').trim().toUpperCase().replace(/^G_/, '');
+    if (!code) return;
+    try { const r = await post('/api/games/' + code + '/join', {}); gameRoom(code, r.room); }
+    catch (e) { err(e); }
+  };
+}
+VIEWS.games = viewGames;
+
+function gameResultText(room) {
+  if (room.status === 'open') return 'مستنيين لاعب تاني يدخل… ابعت الكود أو الرابط لصاحبك';
+  if (room.status === 'cancelled')
+    return room.reason === 'declined' ? 'الدعوة اترفضت' :
+      room.reason === 'expired' ? 'الدعوة انتهت صلاحيتها' : 'المباراة اتلغت';
+  if (room.status === 'finished') {
+    if (room.winner === 'draw') return 'تعادل! مباراة قوية من الطرفين';
+    const meP = room.players.find(p => p.isMe);
+    const winP = room.players.find(p => p.side === room.winner);
+    const reason = { checkmate: 'كش مات', stalemate: 'جمود', resign: 'انسحاب',
+      agreement: 'اتفاق على التعادل', line: 'ثلاثة على خط واحد',
+      fifty: 'قاعدة الخمسين نقلة', material: 'قطع غير كافية للمات' }[room.reason] || '';
+    return (meP && winP && meP.pubId === winP.pubId ? 'كسبت يا بطل! ' :
+      winP ? 'كسب ' + winP.name + ' ' : '') + (reason ? '— ' + reason : '');
+  }
+  const meP = room.players.find(p => p.isMe);
+  if (!meP) return 'بتتفرج على المباراة';
+  return room.turn === meP.side
+    ? (room.check ? 'دورك — الملك في كش! حرّك بحكمة' : 'دورك دلوقتي')
+    : 'دور خصمك…';
+}
+function chessBoardHTML(state, mySide, selected, legalTargets, lastMove, interactive) {
+  const order = [];
+  const ranks = mySide === 'b' ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+  const files = mySide === 'b' ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+  for (const r of ranks) for (const f of files) order.push(r * 8 + f);
+  return '<div class="chess-board" dir="ltr">' + order.map(i => {
+    const p = state.board[i];
+    const dark = (Math.floor(i / 8) + i % 8) % 2 === 1;
+    const isTarget = legalTargets && legalTargets.includes(i);
+    return '<button type="button" class="chess-sq ' + (dark ? 'dark' : 'light') +
+      (selected === i ? ' sel' : '') +
+      (lastMove && (lastMove.from === i || lastMove.to === i) ? ' last' : '') +
+      '" data-sq="' + i + '"' + (interactive ? '' : ' disabled') + '>' +
+      (isTarget ? '<i class="chess-dot' + (p ? ' capture' : '') + '"></i>' : '') +
+      (p ? '<img class="chess-piece-img" alt="" src="/icons3d/chess-' +
+        (p === p.toUpperCase() ? 'w' : 'b') + p.toLowerCase() + '.webp?v=' + ASSET_V + '">' : '') +
+      (i % 8 === (mySide === 'b' ? 7 : 0) ? '<small class="chess-rank">' + (8 - Math.floor(i / 8)) + '</small>' : '') +
+      (Math.floor(i / 8) === (mySide === 'b' ? 0 : 7) ? '<small class="chess-file">' + 'abcdefgh'[i % 8] + '</small>' : '') +
+      '</button>';
+  }).join('') + '</div>';
+}
+function xoBoardHTML(board, winLine, interactive) {
+  return '<div class="xo-board" dir="ltr">' + board.map((c, i) =>
+    '<button type="button" class="xo-cell' + (winLine && winLine.includes(i) ? ' win' : '') +
+    '" data-cell="' + i + '"' + (interactive && !c ? '' : ' disabled') + '>' +
+    (c ? '<span class="xo-' + c.toLowerCase() + '">' + c + '</span>' : '') + '</button>').join('') + '</div>';
+}
+function gameRoom(code, room) {
+  stopGamesPoll();
+  document.body.classList.add('exact45');
+  let selected = null, promoPending = null, busy = false;
+  const seq = ++gamesSeq;
+  function draw() {
+    if (seq !== gamesSeq || current !== 'games') { stopGamesPoll(); return; }
+    const meP = room.players.find(p => p.isMe);
+    const oppP = room.players.find(p => !p.isMe);
+    const myTurn = room.status === 'playing' && meP && room.turn === meP.side;
+    let boardHTML = '';
+    if (room.game === 'xo') boardHTML = xoBoardHTML(room.state, room.winLine, myTurn);
+    else {
+      const targets = (selected !== null && window.QBankGames)
+        ? window.QBankGames.legalMoves(room.state, selected).map(m => m.to) : [];
+      boardHTML = chessBoardHTML(room.state, meP ? meP.side : 'w', selected,
+        [...new Set(targets)], room.lastMove, room.status === 'playing' && !!meP);
+    }
+    main.innerHTML = '<div class="exact-screen games-screen">' +
+      exactTop(GAME_LABEL[room.game], 'كود المباراة ' + room.code) +
+      '<div class="exact-glass game-players">' +
+        [oppP, meP].filter(Boolean).map(p =>
+          '<div class="game-player' + (room.status === 'playing' && room.turn === p.side ? ' turn' : '') + '">' +
+          avatarHTML(p.photo, p.name, 'avatar-md') +
+          '<span><b>' + esc(p.name) + (p.isMe ? ' (أنت)' : '') + '</b><small>' +
+            (room.game === 'xo' ? 'بيلعب ' + p.side : (p.side === 'w' ? 'الأبيض' : 'الأسود')) +
+            (p.online ? ' · متصل' : '') + '</small></span></div>').join('') +
+        (!oppP ? '<div class="game-player waiting"><span><b>مستني خصم…</b><small>ابعت الرابط لصاحبك</small></span></div>' : '') +
+      '</div>' +
+      '<p class="game-status">' + esc(gameResultText(room)) + '</p>' +
+      boardHTML +
+      (promoPending ? '<div class="exact-glass game-promo"><b>ترقّي البيدق لإيه؟</b><div class="row">' +
+        [['Q','وزير'],['R','رخ'],['B','فيل'],['N','حصان']].map(([k, n]) =>
+          '<button type="button" class="exact-btn glass" data-promo="' + k + '">' +
+          '<img class="chess-promo-img" alt="" src="/icons3d/chess-' + meP.side + k.toLowerCase() +
+          '.webp?v=' + ASSET_V + '"> ' + n + '</button>').join('') + '</div></div>' : '') +
+      (room.drawOfferBy && meP && room.drawOfferBy !== meP.pubId && room.status === 'playing'
+        ? '<div class="exact-glass game-draw-offer"><b>خصمك عارض التعادل</b><div class="row">' +
+          '<button type="button" class="exact-btn grad" id="drawAccept">اقبل التعادل</button>' +
+          '<button type="button" class="exact-btn glass" id="drawDecline">ارفض وكمل</button></div></div>' : '') +
+      '<div class="game-actions">' +
+        (room.status === 'open'
+          ? '<button type="button" class="exact-btn grad" id="gameShare">ابعت الدعوة لصاحبك</button>' : '') +
+        (room.status === 'playing' && meP
+          ? '<button type="button" class="exact-btn glass" id="gameDraw">اعرض تعادل</button>' +
+            '<button type="button" class="exact-btn glass danger" id="gameResign">انسحب</button>' : '') +
+        (room.status === 'open' && meP
+          ? '<button type="button" class="exact-btn glass danger" id="gameResign">إلغاء المباراة</button>' : '') +
+        (room.status === 'finished' && meP && room.players.length === 2
+          ? '<button type="button" class="exact-btn grad" id="gameRematch">العب تاني (تبديل ألوان)</button>' : '') +
+        '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button>' +
+      '</div>' +
+      (room.moves && room.moves.length
+        ? '<div class="exact-glass game-moves"><b>النقلات</b><p>' +
+          room.moves.map(esc).join(' · ') + '</p></div>' : '') +
+      '<div id="gameRoomErr"></div></div>' + exactDock('quiz');
+    wire();
+  }
+  const err = (e) => { const el = $('#gameRoomErr'); if (el) el.innerHTML = errBox(e); };
+  async function act(path, body) {
+    if (busy) return; busy = true;
+    try { const d = await post(path, body || {}); room = d.room; selected = null; promoPending = null; draw(); }
+    catch (e) { err(e); }
+    busy = false;
+  }
+  function wire() {
+    main.querySelectorAll('[data-cell]').forEach(b => b.onclick = () =>
+      act('/api/games/' + code + '/move', { cell: +b.dataset.cell }));
+    main.querySelectorAll('[data-sq]').forEach(b => b.onclick = () => {
+      const sq = +b.dataset.sq;
+      const meP = room.players.find(p => p.isMe);
+      if (!meP || room.status !== 'playing' || room.turn !== meP.side) return;
+      const piece = room.state.board[sq];
+      if (selected !== null && window.QBankGames) {
+        const moves = window.QBankGames.legalMoves(room.state, selected)
+          .filter(m => m.to === sq);
+        if (moves.length) {
+          if (moves[0].promo) { promoPending = { from: selected, to: sq }; draw(); return; }
+          act('/api/games/' + code + '/move', { from: selected, to: sq });
+          return;
+        }
+      }
+      selected = (piece && window.QBankGames &&
+        window.QBankGames.colorOf(piece) === meP.side) ? sq : null;
+      draw();
+    });
+    main.querySelectorAll('[data-promo]').forEach(b => b.onclick = () =>
+      act('/api/games/' + code + '/move',
+        { from: promoPending.from, to: promoPending.to, promo: b.dataset.promo }));
+    const share = $('#gameShare');
+    if (share) share.onclick = async () => {
+      const text = 'تعالى العب معايا ' + GAME_LABEL[room.game] + ' في QBank — كود المباراة ' + room.code;
+      try {
+        if (navigator.share) await navigator.share({ title: 'QBank', text, url: room.inviteLink });
+        else if (navigator.clipboard) { await navigator.clipboard.writeText(room.inviteLink);
+          share.textContent = 'اتنسخ رابط الدعوة'; }
+      } catch {}
+    };
+    const resign = $('#gameResign');
+    if (resign) resign.onclick = () => {
+      if (room.status === 'playing' && !confirm('متأكد إنك عايز تنسحب؟ هتتحسب خسارة.')) return;
+      act('/api/games/' + code + '/resign', {});
+    };
+    const drawBtn = $('#gameDraw');
+    if (drawBtn) drawBtn.onclick = () => act('/api/games/' + code + '/draw', {});
+    const da = $('#drawAccept'), dd = $('#drawDecline');
+    if (da) da.onclick = () => act('/api/games/' + code + '/draw', { accept: true });
+    if (dd) dd.onclick = () => act('/api/games/' + code + '/draw', { decline: true });
+    const rematch = $('#gameRematch');
+    if (rematch) rematch.onclick = async () => {
+      try { const d = await post('/api/games/rematch', { code }); gameRoom(d.code, d.room); }
+      catch (e) { err(e); }
+    };
+  }
+  draw();
+  gamesPoll = setInterval(async () => {
+    if (seq !== gamesSeq || current !== 'games') { stopGamesPoll(); return; }
+    if (busy || promoPending) return;
+    try {
+      const d = await api('/api/games/' + code + '/state');
+      if (JSON.stringify(d.room) !== JSON.stringify(room)) { room = d.room; draw(); }
+    } catch {}
+  }, 1500);
+}
+function gameVsComputer(game) {
+  stopGamesPoll();
+  document.body.classList.add('exact45');
+  const seq = ++gamesSeq;
+  const G = window.QBankGames;
+  let board = game === 'xo' ? Array(9).fill('') : G.chessInit();
+  let selected = null, promoPending = null, over = null, lastMove = null, thinking = false;
+  const moves = [];
+  function statusText() {
+    if (over) return over;
+    return thinking ? 'الكمبيوتر بيفكر…' : 'دورك دلوقتي';
+  }
+  function draw() {
+    if (seq !== gamesSeq || current !== 'games') return;
+    let boardHTML;
+    if (game === 'xo') {
+      const w = G.xoWinner(board);
+      boardHTML = xoBoardHTML(board, w && w.line, !over && !thinking);
+    } else {
+      const targets = selected !== null
+        ? [...new Set(G.legalMoves(board, selected).map(m => m.to))] : [];
+      boardHTML = chessBoardHTML(board, 'w', selected, targets, lastMove, !over);
+    }
+    main.innerHTML = '<div class="exact-screen games-screen">' +
+      exactTop(GAME_LABEL[game], 'ضد الكمبيوتر — أنت الأبيض' + (game === 'xo' ? ' (X)' : '')) +
+      '<p class="game-status">' + esc(statusText()) + '</p>' + boardHTML +
+      (promoPending ? '<div class="exact-glass game-promo"><b>ترقّي البيدق لإيه؟</b><div class="row">' +
+        [['Q','وزير'],['R','رخ'],['B','فيل'],['N','حصان']].map(([k, n]) =>
+          '<button type="button" class="exact-btn glass" data-promo="' + k + '">' +
+          '<img class="chess-promo-img" alt="" src="/icons3d/chess-w' + k.toLowerCase() +
+          '.webp?v=' + ASSET_V + '"> ' + n + '</button>').join('') +
+        '</div></div>' : '') +
+      '<div class="game-actions">' +
+        '<button type="button" class="exact-btn grad" id="cpuAgain">لعبة جديدة</button>' +
+        '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button></div>' +
+      (moves.length ? '<div class="exact-glass game-moves"><b>النقلات</b><p>' +
+        moves.map(esc).join(' · ') + '</p></div>' : '') +
+      '</div>' + exactDock('quiz');
+    main.querySelectorAll('[data-cell]').forEach(b => b.onclick = () => {
+      const cell = +b.dataset.cell;
+      if (over || thinking || board[cell]) return;
+      board[cell] = 'X'; moves.push('X:' + (cell + 1));
+      let w = G.xoWinner(board);
+      if (w) { over = w.winner === 'draw' ? 'تعادل!' : 'كسبت يا بطل!'; draw(); return; }
+      thinking = true; draw();
+      setTimeout(() => {
+        const i = G.xoBest(board.slice(), 'O');
+        if (i >= 0) { board[i] = 'O'; moves.push('O:' + (i + 1)); }
+        w = G.xoWinner(board);
+        if (w) over = w.winner === 'draw' ? 'تعادل!' : 'الكمبيوتر كسب — جرب تاني';
+        thinking = false; draw();
+      }, 350);
+    });
+    main.querySelectorAll('[data-sq]').forEach(b => b.onclick = () => {
+      if (over || thinking || board.turn !== 'w') return;
+      const sq = +b.dataset.sq;
+      if (selected !== null) {
+        const cand = G.legalMoves(board, selected).filter(m => m.to === sq);
+        if (cand.length) {
+          if (cand[0].promo) { promoPending = { from: selected, to: sq }; draw(); return; }
+          return cpuChessMove(cand[0]);
+        }
+      }
+      const piece = board.board[sq];
+      selected = (piece && G.colorOf(piece) === 'w') ? sq : null;
+      draw();
+    });
+    main.querySelectorAll('[data-promo]').forEach(b => b.onclick = () => {
+      const m = G.findMove(board, promoPending.from, promoPending.to, b.dataset.promo);
+      promoPending = null;
+      if (m) cpuChessMove(m);
+    });
+    const again = $('#cpuAgain');
+    if (again) again.onclick = () => gameVsComputer(game);
+  }
+  function cpuChessMove(m) {
+    moves.push(G.moveLabel(board, m));
+    board = G.applyMove(board, m);
+    lastMove = { from: m.from, to: m.to };
+    selected = null;
+    let st = G.chessStatus(board);
+    if (st.over) {
+      over = st.winner === 'draw' ? 'تعادل!' :
+        st.winner === 'w' ? 'كش مات — كسبت يا بطل!' : 'الكمبيوتر كسب';
+      draw(); return;
+    }
+    thinking = true; draw();
+    setTimeout(() => {
+      const bm = G.chessBest(board, 2);
+      if (bm) {
+        moves.push(G.moveLabel(board, bm));
+        board = G.applyMove(board, bm);
+        lastMove = { from: bm.from, to: bm.to };
+      }
+      st = G.chessStatus(board);
+      if (st.over) over = st.winner === 'draw' ? 'تعادل!' :
+        st.winner === 'w' ? 'كش مات — كسبت يا بطل!' : 'كش مات — الكمبيوتر كسب، جرب تاني';
+      else if (G.inCheck(board, 'w')) over = null;
+      thinking = false; draw();
+    }, 60);
+  }
+  draw();
+}
+
+/* ================= leaderboard exact (mockup 44) ================= */
+async function viewLeaderboardExact() {
+  document.body.classList.add('exact45');
+  loading('بنحمّل لوحة الشرف…');
+  let d;
+  try { d = await api('/api/leaderboard'); }
+  catch (e) {
+    main.innerHTML = '<div class="exact-screen">' + exactTop('لوحة الشرف', 'أوائل QBank') +
+      errBox(e) + '</div>' + exactDock('leaderboard'); return;
+  }
+  const tabs = [['today', 'النهاردة', d.correctToday || [], 'إجابة صح'],
+    ['month', 'الشهر', d.correctMonth || [], 'إجابة صح'],
+    ['points', 'الأكثر إجابات صح', d.top || [], 'نقطة']];
+  let active = 'today';
+  const valueOf = (u, tab) => tab === 'today' ? (u.correctToday || 0)
+    : tab === 'month' ? (u.correctMonth || 0) : (u.points || 0);
+  const initial = (name) => esc(String(name || 'ط').trim().charAt(0) || 'ط');
+  const avatarOrInitial = (u, cls) => u.photo
+    ? avatarHTML(u.photo, u.name, cls)
+    : '<span class="lb-initial ' + cls + '">' + initial(u.name) + '</span>';
+  function draw() {
+    const tab = tabs.find(t => t[0] === active);
+    const rows = tab[2].slice().sort((a, b) => valueOf(b, active) - valueOf(a, active));
+    const top3 = rows.slice(0, 3);
+    const rest = rows.slice(3);
+    const meRow = rows.find(u => u.isMe);
+    const meRank = meRow ? rows.indexOf(meRow) + 1 : null;
+    const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
+    const rankOf = (u) => rows.indexOf(u) + 1;
+    main.innerHTML = '<div class="exact-screen lb-screen">' +
+      exactTop('لوحة الشرف', 'أوائل QBank ' + (active === 'today' ? 'النهاردة' : active === 'month' ? 'في الشهر' : 'بالنقاط')) +
+      '<div class="lb-tabs">' + tabs.map(([k, label]) =>
+        '<button type="button" class="lb-tab' + (k === active ? ' on' : '') +
+        '" data-lb-tab="' + k + '">' + label + '</button>').join('') + '</div>' +
+      (rows.length
+        ? '<div class="lb-podium-wrap"><img class="lb-trophy" alt="" src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
+          '<div class="lb-podium">' + podiumOrder.map(u => {
+            const r = rankOf(u);
+            return '<div class="lb-pod lb-pod-' + r + '">' +
+              avatarOrInitial(u, 'lb-pod-avatar') +
+              '<b>' + esc(u.name || 'طالب') + (u.isMe ? ' (أنت)' : '') + '</b>' +
+              '<span class="lb-pod-pts">' + numW(valueOf(u, active)) + '</span>' +
+              '<div class="lb-pod-base">' + numW(r) + '</div></div>';
+          }).join('') + '</div></div>' +
+          '<div class="lb-rows">' + rest.map(u => {
+            const r = rankOf(u);
+            const inner = '<span class="lb-row-rank">' + numW(r) + '</span>' +
+              avatarOrInitial(u, 'avatar-md') +
+              '<span class="lb-row-name"><b>' + esc(u.name || 'طالب') + (u.isMe ? ' (أنت)' : '') + '</b>' +
+              (u.title ? '<small>' + esc(u.title) + '</small>' : '') + '</span>' +
+              '<b class="lb-row-pts">' + numW(valueOf(u, active)) + '</b>';
+            return u.isMe
+              ? '<div class="exact-glass lb-row me">' + inner + '</div>'
+              : '<div class="exact-glass lb-row">' + pubWrap(u.pubId, inner, 'pub-row') + '</div>';
+          }).join('') + '</div>' +
+          (meRow && meRank > 3 && !rest.includes(meRow)
+            ? '<div class="exact-glass lb-row me"><span class="lb-row-rank">' + numW(meRank) + '</span>' +
+              avatarOrInitial(meRow, 'avatar-md') +
+              '<span class="lb-row-name"><b>' + esc(meRow.name) + ' (أنت)</b></span>' +
+              '<b class="lb-row-pts">' + numW(valueOf(meRow, active)) + '</b></div>' : '')
+        : '<div class="exact-glass center" style="padding:28px"><b>لسه مفيش أسماء هنا</b>' +
+          '<p class="exact-muted">حل اختبار وكن أول اسم يظهر في لوحة الشرف.</p>' +
+          '<button class="exact-btn grad" data-go="quiz">ابدأ اختبار</button></div>') +
+      '<div class="exact-glass lb-cert-card"><img alt="" src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
+        '<span><b>شهادة الأول بتنزل 12 بالليل</b>' +
+        '<small>وبتتنشر في قناة التحديات</small></span></div>' +
+      '<div id="honorsSlot"></div></div>' + exactDock('leaderboard');
+    main.querySelectorAll('[data-lb-tab]').forEach(b => b.onclick = () => {
+      active = b.dataset.lbTab; draw();
+    });
+    if (typeof loadHonorsPanel === 'function') loadHonorsPanel();
+  }
+  draw();
+}
+VIEWS.leaderboard = viewLeaderboardExact;
