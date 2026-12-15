@@ -13,7 +13,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261215-voice-text-only-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cn-voice-text-only';
+const EXPECTED_VERSION = 'qbank-altare-20261215co-bank-cleanup';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
