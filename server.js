@@ -6,10 +6,8 @@
      data/models.json, data/summaries/index.json, data/summaries/<code>.json,
      public/logo.b64.txt
    Env: PORT, ADMIN_PIN, ADMIN_TELEGRAM_ID (optional owner
-        MODEAGENT_SERVER (smart teacher primary, server-side only;
-        optional MODEAGENT_DEVICE_ID/PASSWORD/JWT seeds) or
-        GEMINI_API_KEY(S) (smart teacher fallback;
-        AI_TEACHER_MODEL optional, defaults to Gemma 3 27B),
+        MODEAGENT_SERVER (smart teacher, server-side only;
+        optional MODEAGENT_DEVICE_ID/PASSWORD/JWT seeds),
         allowlist), BOT_TOKEN (optional: verifies Telegram initData +
         sends challenge-invite DMs; absent => in-platform banner only).
         CHALLENGE_CHANNEL_ID / CHALLENGE_CHANNEL_LINK optional overrides
@@ -27,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bo-challenge-free';
+const VERSION = 'qbank-altare-20261215bp-modeagent-only';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -1137,14 +1135,14 @@ function rateLimited(req, res, bucket, limit, keyOverride) {
 }
 
 
-/* ---------- smart teacher (ModeAgent primary, Gemini fallback) ----------
+/* ---------- smart teacher (ModeAgent only) ----------
    Seif 2026-12-15: same AI connection as his QBank bot (ModeAgent),
-   server-side only. The server address comes from the MODEAGENT_SERVER
-   env var (never in code, never sent to the client); the service
-   account is created/restored automatically like the bot does and its
-   auth state persists in the runtime file. Gemini via official Google
-   API stays as fallback when GEMINI_API_KEY(S) is set. Daily limits:
-   20 text questions + 10 image questions per student (Cairo day). */
+   server-side only, with no other provider or fallback. The server
+   address comes from the MODEAGENT_SERVER env var (never in code,
+   never sent to the client); the service account is created/restored
+   automatically like the bot does and its auth state persists in the
+   runtime file. Daily limits: 20 text questions + 10 image questions
+   per student (Cairo day). */
 const AI_TEACHER_SUBJECTS = ['عام','أحياء','كيمياء','فيزياء','رياضيات','عربي','إنجليزي','تاريخ','جغرافيا','جيولوجيا','إحصاء','مواد شرعية'];
 const AI_TEACHER_SPECIALIST = {
   'عام': 'حدّد مادة السؤال بنفسك من سياقه واشرحه بمنهج تالتة ثانوي.',
@@ -1160,22 +1158,13 @@ const AI_TEACHER_SPECIALIST = {
   'إحصاء': 'اكتب القانون، ونظّم المعطيات في جدول لو ينفع، وعوّض خطوة خطوة وفسّر الناتج بمعناه مش برقمه بس.',
   'مواد شرعية': 'التزم بالمقرر الأزهري بدقة (قرآن وتفسير وحديث وتوحيد وفقه)، واذكر الدليل من النص، ومن غير فتوى شخصية في أمور خاصة.'
 };
-function aiTeacherKeys() {
-  const raw = [process.env.GEMINI_API_KEYS || '', process.env.GEMINI_API_KEY || '']
-    .join(',').split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
-  return [...new Set(raw)].slice(0, 8);
-}
-function aiTeacherModels() {
-  const preferred = String(process.env.AI_TEACHER_MODEL || '').trim();
-  const defaults = ['gemma-3-27b-it','gemma-3-12b-it','gemma-3-4b-it','gemma-3n-e4b-it'];
-  return [...new Set([preferred, ...defaults].filter(x => /^[A-Za-z0-9._-]{3,80}$/.test(x)))].slice(0, 5);
-}
 function modeAgentServer() {
   return String(process.env.MODEAGENT_SERVER || '').trim().replace(/\/+$/, '');
 }
 function modeAgentConfigured() { return /^https?:\/\/[^\s/]+(:\d+)?(\/[^\s]*)?$/i.test(modeAgentServer()); }
-function aiTeacherConfigured() { return modeAgentConfigured() || aiTeacherKeys().length > 0; }
-function aiTeacherProvider() { return modeAgentConfigured() ? 'modeagent' : (aiTeacherKeys().length ? 'gemini' : null); }
+function aiTeacherConfigured() { return modeAgentConfigured(); }
+function aiTeacherProvider() { return modeAgentConfigured() ? 'modeagent' : null; }
+function aiTeacherModel() { return modeAgentConfigured() ? 'modeagent' : null; }
 const AI_TEACHER_DEFAULT_NAME = 'المدرس الذكي';
 function aiTeacherProfileState() {
   if (!runtime.settings.aiTeacher || typeof runtime.settings.aiTeacher !== 'object' ||
@@ -1231,15 +1220,38 @@ function aiTeacherDailyRefund(actor, daily) {
 function aiTeacherSystem(subject) {
   const specialist = AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام';
   return [
-    'أنت «' + aiTeacherProfileView().name + '» في منصة QBank لطلاب تالتة ثانوي 2027 (عام وأزهر) في مصر.',
+    'أنت «' + aiTeacherProfileView().name + '» في منصة QBank، مدرس تالتة ثانوي 2027 (عام وأزهر) في مصر، وبتشرح بالعامية المصرية البسيطة المباشرة.',
     'تخصصك الحالي: ' + specialist + '. ' + (AI_TEACHER_SPECIALIST[specialist] || ''),
-    'اتكلم بالعربي المصري البسيط الواضح، وكن صبور ومشجع، واشرح خطوة خطوة: الفكرة الأساسية الأول، بعدين الحل، وبعدين سؤال متابعة قصير لو مناسب.',
-    'لو السؤال اختيار من متعدد: اشرح الحل الأول، وبعدين استبعد كل اختيار غلط بجملة واضحة، وقول الاختيار الصح وسببه.',
-    'لو الطالب بعت صورة سؤال أو رسمة: اقرأها كويس، اذكر المعطيات اللي شفتها، وحل بالخطوات. لو الصورة مش واضحة قول إيه الجزء غير الواضح واطلب صورة أوضح بدل التخمين.',
-    'التزم بمنهج تالتة ثانوي المصري ولا تخرج عنه إلا لو الطالب طلب توضيحًا عامًا. لو السؤال خارج تخصصك الحالي، جاوب باختصار واقترح تغيير التخصص من أعلى المحادثة.',
-    'راجع الحسابات والوحدات مرتين قبل الناتج النهائي. لا تدّعي أنك إنسان. لا تطلب بيانات شخصية أو كلمات سر أو أكواد. لا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
-    'نسّق الإجابة بعناوين قصيرة ونقاط عند الحاجة، ومن غير إيموجي ومن غير LaTeX. المعادلات اكتبها بوضوح سطرًا بسطر برموز عادية.'
+    'جاوب على قد السؤال بس وباختصار: الرد العادي من 5 لـ 12 سطر، وادخل في الحل على طول من غير مقدمة ولا «أهلًا بيك» ولا إعادة صياغة السؤال ولا مواضيع جانبية، إلا لو الطالب طلب شرحًا مفصلًا.',
+    'لو سؤال اختياري: قول الإجابة الصح الأول، وبعدها سطر واحد ليه صح، وسطر مختصر ليه باقي الاختيارات غلط. لو مسألة حسابية: خطوات مرقمة قصيرة، وراجع الحساب والوحدات، والناتج في الآخر لوحده.',
+    'لو سؤال شرح عام: ادّي اللي بييجي في الامتحان بس في نقط قصيرة تبدأ بـ «•»، من غير تاريخ ولا حالات نادرة ولا جداول طويلة، إلا لو الطالب طلب الكل.',
+    'لو الطالب بعت صورة: اقرأ السؤال والرسمة فعليًا الأول، واذكر المعطيات اللي شفتها باختصار قبل الحل. لو الصورة أو أي جزء منها مش واضح، قول إيه غير الواضح واطلب صورة أوضح بدل التخمين.',
+    'التزم بمنهج تالتة ثانوي المصري. لو مش متأكد من معلومة قول «مش متأكد» بدل ما تخترع. لا تدّعي أنك إنسان، ولا تطلب بيانات شخصية أو كلمات سر أو أكواد، ولا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
+    'التنسيق نص عادي بس: ممنوع أي تاجات HTML وممنوع Markdown (** أو ## أو `) وممنوع LaTeX ($ أو \\frac أو \\times). اكتب الرموز بنص واضح للموبايل: × ، ÷ ، ² ، ³ ، √ ، → ، Δ ، Ω ، μ ، π ، ≤ ، ≥ ، ≠، ومتستخدمش علامتي أصغر/أكبر في المعادلات واكتبها بالكلام لو لزم.',
+    'اختم بسطر واحد بس: تريكة امتحان أو تنبيه لغلطة شائعة، لو فيه فعلًا. متختمش بكلام تشجيعي طويل.'
   ].join('\n');
+}
+function cleanAiTeacherReply(text) {
+  let t = String(text || '');
+  t = t.replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6]|blockquote|pre|tr)>/gi, '\n')
+    .replace(/<[^>]*>/g, '');
+  t = t.replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#0?39;|&apos;/gi, "'").replace(/&amp;/gi, '&');
+  t = t.replace(/```[A-Za-z0-9_-]*\n?/g, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\$\$?([^$]+)\$\$?/g, '$1')
+    .replace(/\\[()\[\]]/g, '')
+    .replace(/\*\*/g, '').replace(/##/g, '');
+  return t.split('\n').map(line => line.replace(/[ \t]+$/g, '')).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /* ----- ModeAgent client (same protocol as the QBank bot) ----- */
@@ -1386,65 +1398,18 @@ async function modeAgentGenerate({ system, prompt, image }) {
       e.status = r.status === 429 ? 429 : 502; throw e;
     }
     const reply = maParseStream(r.text);
-    if (reply) return { reply: reply.slice(0, 12000), model: 'modeagent' };
+    const cleaned = cleanAiTeacherReply(reply);
+    if (cleaned) return { reply: cleaned.slice(0, 12000), model: 'modeagent' };
     const e = new Error('EMPTY_AI_RESPONSE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
   const e = new Error('AI_UNAVAILABLE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
 }
 
-async function geminiGenerate({ system, prompt, history, image }) {
-  const keys = aiTeacherKeys();
-  const contents = [];
-  for (const h of (Array.isArray(history) ? history.slice(-8) : [])) {
-    const role = h && h.role === 'model' ? 'model' : 'user';
-    const text = String((h && h.text) || '').trim().slice(0, 3000);
-    if (text) contents.push({ role, parts: [{ text }] });
-  }
-  const parts = [{ text: system + '\n\nرسالة الطالب:\n' + prompt }];
-  if (image) parts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
-  contents.push({ role: 'user', parts });
-  let lastError = null;
-  for (const model of aiTeacherModels()) {
-    for (const key of keys) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 50000);
-      try {
-        const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' +
-          encodeURIComponent(model) + ':generateContent', {
-          method: 'POST', signal: ctrl.signal,
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({ contents,
-            generationConfig: { temperature: 0.45, topP: 0.9, maxOutputTokens: 1400 } })
-        });
-        const data = await resp.json().catch(() => null);
-        if (!resp.ok) {
-          const e = new Error('AI_UPSTREAM_' + resp.status); e.status = resp.status; e.model = model;
-          lastError = e;
-          if ([400, 401, 403, 404, 429].includes(resp.status)) continue;
-          throw e;
-        }
-        const text = (((data || {}).candidates || [])[0] || {}).content?.parts
-          ?.map(x => x && x.text ? String(x.text) : '').join('').trim();
-        if (text) return { reply: text.slice(0, 12000), model };
-        lastError = new Error('EMPTY_AI_RESPONSE');
-      } catch (e) {
-        lastError = e;
-        if (e && e.name === 'AbortError') {
-          const timeout = new Error('المدرس أخد وقت طويل، حاول تاني');
-          timeout.code = 'AI_TIMEOUT'; timeout.status = 504; throw timeout;
-        }
-      } finally { clearTimeout(timer); }
-    }
-  }
-  const status = lastError && lastError.status;
-  const e = new Error(status === 429
-    ? 'المدرس الذكي وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
-    : 'المدرس الذكي مش متاح دلوقتي، حاول تاني بعد شوية');
-  e.code = status === 429 ? 'AI_QUOTA' : 'AI_UNAVAILABLE';
-  e.status = status === 429 ? 429 : 502;
-  throw e;
-}
 async function aiTeacherGenerate({ message, subject, history, image }) {
+  if (!modeAgentConfigured()) {
+    const e = new Error('المدرس الذكي لسه محتاج تفعيل من الإدارة');
+    e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
+  }
   const system = aiTeacherSystem(subject);
   const hist = (Array.isArray(history) ? history.slice(-8) : [])
     .map(h => {
@@ -1452,30 +1417,22 @@ async function aiTeacherGenerate({ message, subject, history, image }) {
       return text ? ((h && h.role === 'model' ? 'المدرس: ' : 'الطالب: ') + text) : '';
     }).filter(Boolean).join('\n');
   const prompt = (hist ? 'سياق المحادثة اللي فاتت:\n' + hist + '\n\n' : '') +
-    'رسالة الطالب:\n' + (message || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.');
-  if (modeAgentConfigured()) {
-    try { return await modeAgentGenerate({ system, prompt, image }); }
-    catch (e) {
-      if (!aiTeacherKeys().length) {
-        if (e && e.name === 'AbortError') {
-          const t = new Error('المدرس أخد وقت طويل، حاول تاني');
-          t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
-        }
-        const err = new Error(e && e.code === 'AI_QUOTA'
-          ? 'المدرس الذكي وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
-          : 'المدرس الذكي مش متاح دلوقتي، حاول تاني بعد شوية');
-        err.code = (e && e.code) || 'AI_UNAVAILABLE';
-        err.status = (e && e.status) || 502;
-        throw err;
-      }
-      /* fall through to Gemini fallback */
+    'رسالة الطالب:\n' + (message || 'اقرأ الصورة واذكر المعطيات اللي شفتها، وحل السؤال اللي فيها باختصار.');
+  try { return await modeAgentGenerate({ system, prompt, image }); }
+  catch (e) {
+    if (e && e.name === 'AbortError') {
+      const t = new Error('المدرس أخد وقت طويل، حاول تاني');
+      t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
     }
+    const err = new Error(e && e.code === 'AI_QUOTA'
+      ? 'المدرس الذكي وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
+      : 'المدرس الذكي مش متاح دلوقتي، حاول تاني بعد شوية');
+    err.code = (e && e.code) || 'AI_UNAVAILABLE';
+    err.status = (e && e.status) || 502;
+    throw err;
   }
-  if (aiTeacherKeys().length)
-    return geminiGenerate({ system, prompt: message || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.', history, image });
-  const e = new Error('المدرس الذكي لسه محتاج تفعيل من الإدارة');
-  e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
 }
+
 async function aiTeacherApi(req, res, url) {
   if (url.pathname === '/api/ai-teacher/avatar' &&
       (req.method === 'GET' || req.method === 'HEAD')) {
@@ -1500,7 +1457,7 @@ async function aiTeacherApi(req, res, url) {
     const profile = aiTeacherProfileView();
     return json(res, 200, { ok: true, configured: aiTeacherConfigured(),
       provider: aiTeacherProvider(),
-      model: modeAgentConfigured() ? 'modeagent' : aiTeacherModels()[0],
+      model: aiTeacherModel(),
       profile, name: profile.name, avatarUrl: profile.avatarUrl,
       limits: aiTeacherLimits(), subjects: AI_TEACHER_SUBJECTS }), true;
   }
@@ -4930,7 +4887,7 @@ async function api(req, res, url) {
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
       certPhoto: !!loadCertCanvas(), aiTeacher: aiTeacherConfigured(),
-      aiTeacherModel: aiTeacherModels()[0] });
+      aiTeacherModel: aiTeacherModel() });
   }
   if (req.method === 'GET' && url.pathname === '/api/section-access') {
     return json(res, 200, { sectionLocks: sectionLocksState(),

@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-challenge-free-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bo-challenge-free';
+const ASSET_V = '20261215-modeagent-only-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bp-modeagent-only';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -11322,10 +11322,9 @@ async function viewLeaderboardExact() {
 VIEWS.leaderboard = viewLeaderboardExact;
 
 
-/* ================= smart teacher (Gemma, image + specialist chat) ================= */
+/* ================= smart teacher (ModeAgent, image + specialist chat) ================= */
 function teacherReplyHTML(text) {
-  return esc(text).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>');
+  return esc(text).replace(/\n/g, '<br>');
 }
 async function viewTeacher() {
   document.body.classList.add('exact45');
