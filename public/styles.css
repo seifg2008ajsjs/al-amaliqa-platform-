@@ -1660,7 +1660,7 @@ body.chess-immersive .game-players{margin-top:2px}
 .teacher-bubble{max-width:84%;padding:12px 15px;border-radius:20px;line-height:1.9;font-size:15px;overflow-wrap:anywhere}
 .teacher-bubble.user{background:linear-gradient(135deg,#0284C7,#7C3AED);color:#fff;border-bottom-right-radius:7px}
 .teacher-bubble.model{background:rgba(255,255,255,.07);border:1px solid rgba(167,139,250,.25);color:#F5F3FF;border-bottom-left-radius:7px}
-.teacher-bubble code{direction:ltr;unicode-bidi:embed;background:rgba(0,0,0,.3);padding:1px 6px;border-radius:7px}
+.teacher-bubble code{direction:ltr;unicode-bidi:isolate;display:inline-block;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;font-weight:700;color:#A5F3FC;background:rgba(8,47,73,.55);border:1px solid rgba(103,232,249,.25);padding:1px 7px;border-radius:8px;margin:1px 0;overflow-wrap:anywhere}
 .teacher-bubble strong{color:#fff;font-weight:900}
 .teacher-bubble .teacher-h{display:block;font-size:16.5px;line-height:1.7;margin:8px 0 2px;color:#67E8F9}
 .teacher-bubble .teacher-h:first-child{margin-top:0}

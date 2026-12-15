@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-teacher-expand-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bu-teacher-expand';
+const ASSET_V = '20261215-equation-format-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bv-equation-format';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -11331,9 +11331,36 @@ VIEWS.leaderboard = viewLeaderboardExact;
    markup — strong/blockquote/br with fixed classes, nothing else, so
    no raw Markdown or HTML can ever reach the page. */
 function teacherInlineHTML(line) {
-  return esc(line)
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*\*/g, '');
+  /* `code` spans and bare equation runs render as LTR <code> (fractions
+     become ÷, never a stray "/5"); **bold** stays bold. Everything is
+     escaped first, so no model HTML can reach the page. */
+  const mathRun = /[A-Za-z0-9_(√Δ][A-Za-z0-9_Ωμ πΔ√²³°%.,:;()\[\]+×÷\/=→≈≥≤≠|، -]*/g;
+  const hint = /[=÷×→≈≥≤≠√Ω²³]|\/\d/;
+  const codeHTML = (s) => '<code dir="ltr">' +
+    esc(s.replace(/(?<=[\d)\]])\s*\/\s*(?=\d)/g, ' ÷ ').replace(/\/(?=\d)/g, '÷ ')) + '</code>';
+  return String(line).split(/(`[^`\n]*`)/g).map((seg) => {
+    if (!seg) return '';
+    if (seg.startsWith('`') && seg.endsWith('`') && seg.length > 2)
+      return codeHTML(seg.slice(1, -1));
+    return seg.split(/(\*\*[^*\n]*\*\*)/g).map((part) => {
+      if (!part) return '';
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4)
+        return '<strong>' + esc(part.slice(2, -2)
+          .replace(/(?<=\d)\/(?=\d)/g, ' ÷ ').replace(/\/(?=\d)/g, '÷ ')) + '</strong>';
+      part = part.replace(/\*\*/g, '');
+      let out = part.replace(mathRun, (run) => {
+        const lead = run.match(/^\s*/)[0];
+        const core = run.trim().replace(/[.,;:،([{+\-×÷=→]+$/g, '').trim();
+        const trail = run.slice(lead.length + core.length);
+        if (core.length < 3 || !hint.test(core) || !/[0-9A-Za-z]/.test(core))
+          return esc(run.replace(/(?<=\d)\/(?=\d)/g, ' ÷ ').replace(/\/(?=\d)/g, '÷ '));
+        return esc(lead) + codeHTML(core.replace(/\s*\/\s*/g, ' ÷ ').replace(/\s{2,}/g, ' ')) + esc(trail);
+      });
+      /* text outside math runs still needs escaping */
+      return out.split(/(<code dir="ltr">[^<]*<\/code>)/g)
+        .map((p) => p.startsWith('<code') ? p : esc(p.replace(/\/(?=\d)/g, '÷ '))).join('');
+    }).join('');
+  }).join('');
 }
 function teacherReplyHTML(text, isModel) {
   let t = String(text ?? '').replace(/\r\n?/g, '\n');
@@ -11344,6 +11371,8 @@ function teacherReplyHTML(text, isModel) {
     .replace(/<\s*\/\s*(b|strong)\s*>/gi, '**')
     .replace(/<\s*blockquote(?=[\s>])[^>]*>/gi, '\n> ')
     .replace(/<\s*\/\s*blockquote\s*>/gi, '\n')
+    .replace(/<\s*code(?=[\s>])[^>]*>/gi, '`')
+    .replace(/<\s*\/\s*code\s*>/gi, '`')
     .replace(/<\/?[a-zA-Z][^>]*>/g, '');
   const parts = [];
   let para = [], quote = [];

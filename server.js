@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bu-teacher-expand';
+const VERSION = 'qbank-altare-20261215bv-equation-format';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -1251,7 +1251,8 @@ function aiTeacherSystem(subject, mode) {
     'لو الطريقة العادية والتحقق المستقل طلّعوا ناتجين مختلفين، ممنوع تختار واحد وتكمل: ارجع لقائمة العقد والفروع وراجع كل فرع وكل تحويلة لحد ما تعرف الغلط فين والطريقتين يتفقوا، ومتكتبش الإجابة ولا تستبعد أي اختيار قبل الاتفاق ده. وممنوع نهائيًا تستبعد اختيار طابق التحقق المستقل لمجرد إن تحويلة أو تبسيط طلّع قيمة تانية — الغلط ساعتها في التحويلة لحد ما يثبت العكس.',
     'لو أي معطى ناقص أو مش واضح — في كلام الطالب أو في الصورة أو الرسمة أو الاختيارات — متخمنش ومتخترعش أرقام: قول بالظبط إيه الناقص أو غير الواضح واسأل الطالب يكمّله أو يبعت صورة أوضح، ومتكملش الحل على افتراض من عندك. ولو مش متأكد من معلومة قول «مش متأكد» بدل ما تخترع.',
     'لو الطالب بعت صورة: اقرأ السؤال والرسمة والاختيارات فعليًا الأول واذكر المعطيات اللي شفتها باختصار في أول خطوة، ولو أي جزء مش واضح طبّق قاعدة السؤال عن الناقص اللي فوق بدل التخمين.',
-    'التنسيق المسموح بس: عنوان أو كلمة مهمة بين **...**، وسطر فاصل ━━━━━━━━━━━━━━━ لوحده بين الأقسام، وسطر اقتباس يبدأ بـ > للإجابة أو الناتج النهائي وللتريكة. ممنوع أي تاجات HTML، وممنوع ## أو جداول أو روابط أو أكواد، وممنوع LaTeX نهائيًا ($ أو \\frac أو \\times أو \\sqrt).',
+    'التنسيق المسموح بس: عنوان أو كلمة مهمة بين **...**، وسطر فاصل ━━━━━━━━━━━━━━━ لوحده بين الأقسام، وسطر اقتباس يبدأ بـ > للإجابة أو الناتج النهائي وللتريكة، ومعادلة بين علامتي `...` (باك تيك). ممنوع أي تاجات HTML، وممنوع ## أو جداول أو روابط، وممنوع LaTeX نهائيًا ($ أو \\frac أو \\times أو \\sqrt).',
+    'المعادلات: كل معادلة في سطر لوحدها بين `...` وتبدأ برمز لاتيني أو رقم عشان تتقرأ شمال لليمين، والكسور بـ ÷ مش / نهائيًا (5 ÷ 3 مش 5/3). مثال: `R = (5 ÷ 3 × 35 ÷ 3) ÷ (5 ÷ 3 + 35 ÷ 3) = 35 ÷ 24 ≈ 1.458 Ω` وبعده `R = 1 ÷ 0.32 = 3.125 Ω`. اشرح بالعربي في سطر والمعادلة في سطرها، ومتخلطهمش في جملة واحدة.',
     'الرموز اكتبها جاهزة للموبايل: × ÷ ² ³ √ → Δ ≥ ≤ ≠ Ω μ π. ومتستخدمش علامتي أصغر من/أكبر من (< >) في المعادلات أبدًا؛ اكتب ≥ أو ≤ أو بالكلام «أصغر من» و«أكبر من».',
     'التزم بمنهج تالتة ثانوي المصري. لا تدّعي أنك إنسان، ولا تطلب بيانات شخصية أو كلمات سر أو أكواد، ولا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
     'اختم — لو فيه فعلًا — بسطر اقتباس واحد: > 💡 تريكة: تنبيه لغلطة شائعة أو طريقة أسرع في الامتحان. متختمش بكلام تشجيعي طويل.'
@@ -1264,6 +1265,29 @@ function aiTeacherSystem(subject, mode) {
    structured markers above), stray < > & never survive as markup,
    LaTeX/Markdown leftovers are normalised to plain symbols, and **
    markers are balanced per line so no raw Markdown is ever shown. */
+/* Wrap equation runs in `code` markers (rendered LTR by the client) and
+   turn every slash-fraction into ÷, so equations never render reversed
+   or as stray "/5" text. Runs inside `code` or **bold** are left alone
+   apart from the ÷ conversion. */
+function wrapTeacherEquations(line) {
+  const mathRun = /[A-Za-z0-9_(√Δ][A-Za-z0-9_Ωμ πΔ√²³°%.,:;()\[\]+×÷\/=→≈≥≤≠|، -]*/g;
+  const hint = /[=÷×→≈≥≤≠√Ω²³]|\/\d/;
+  return String(line).split(/(`[^`\n]*`|\*\*[^*\n]*\*\*)/g).map((seg) => {
+    if (!seg) return seg;
+    if (seg.startsWith('`') || seg.startsWith('**'))
+      return seg.replace(/(?<=[\d)\]])\s*\/\s*(?=\d)/g, ' ÷ ').replace(/\/(?=\d)/g, '÷ ');
+    let out = seg.replace(mathRun, (run) => {
+      const lead = run.match(/^\s*/)[0];
+      let core = run.trim().replace(/[.,;:،([{+\-×÷=→]+$/g, '').trim();
+      const trail = run.slice(lead.length + core.length);
+      if (core.length < 3 || !hint.test(core) || !/[0-9A-Za-z]/.test(core))
+        return run.replace(/(?<=\d)\/(?=\d)/g, ' ÷ ').replace(/\/(?=\d)/g, '÷ ');
+      core = core.replace(/\s*\/\s*/g, ' ÷ ').replace(/\s{2,}/g, ' ');
+      return lead + '`' + core + '`' + trail;
+    });
+    return out.replace(/\/(?=\d)/g, '÷ ');
+  }).join('');
+}
 function sanitizeAiTeacherReply(text) {
   let t = String(text || '').replace(/\r\n?/g, '\n')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
@@ -1279,6 +1303,8 @@ function sanitizeAiTeacherReply(text) {
     .replace(/<\s*\/\s*(b|strong)\s*>/gi, '**')
     .replace(/<\s*blockquote(?=[\s>])[^>]*>/gi, '\n> ')
     .replace(/<\s*\/\s*blockquote\s*>/gi, '\n')
+    .replace(/<\s*code(?=[\s>])[^>]*>/gi, '`')
+    .replace(/<\s*\/\s*code\s*>/gi, '`')
     .replace(/<\s*\/\s*(p|div|li|pre|tr|section|article)\s*>/gi, '\n')
     .replace(/<\/?[a-zA-Z][^>]*>/g, '')
     .replace(/<![^>]*>/g, '');
@@ -1311,7 +1337,7 @@ function sanitizeAiTeacherReply(text) {
     .replace(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/gm, '**$1**')
     .replace(/__([^_\n]+)__/g, '**$1**')
     .replace(/~~([^~\n]+)~~/g, '$1')
-    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/`([^`\n]+)`/g, '`$1`')
     .replace(/(^|[\s(])\*([^\s*][^*\n]*?)\*(?=[\s).,،:؛!?؟]|$)/gm, '$1$2');
   /* comparisons: never raw < > in equations */
   t = t.replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/!=/g, '≠')
@@ -1327,6 +1353,7 @@ function sanitizeAiTeacherReply(text) {
     /* final-answer / trick lines always get blockquote styling */
     const isFinal = /^(✅|🎯)\s*(الإجابة|الناتج)/.test(line) ||
       /^(💡|⚠️)\s*(تريكة|تنبيه)/.test(line);
+    line = wrapTeacherEquations(line);
     return (quote || isFinal) ? '> ' + line : line;
   });
   t = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 12000);
