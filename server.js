@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bv-equation-format';
+const VERSION = 'qbank-altare-20261215bw-anti-scrape';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -272,6 +272,8 @@ function parseBookRange(header, total) {
 }
 async function downloadBook(req, res, id) {
   if (!/^\d{1,12}$/.test(String(id || ''))) return json(res, 404, { error: 'الكتاب غير موجود' });
+  if (!bookDownloadAllowed(req, String(id)))
+    return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام أو سجل دخولك في التطبيق الأول' });
   booksCatalog();
   const book = cache.booksById && cache.booksById.get(String(id));
   if (!book) return json(res, 404, { error: 'الكتاب غير موجود' });
@@ -563,6 +565,8 @@ try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime 
   appLoginCodes: (r.appLoginCodes && typeof r.appLoginCodes === 'object' && !Array.isArray(r.appLoginCodes)) ? r.appLoginCodes : {},
   appLoginGuard: (r.appLoginGuard && typeof r.appLoginGuard === 'object' && !Array.isArray(r.appLoginGuard)) ? r.appLoginGuard : {},
   aiTeacherUsage: (r.aiTeacherUsage && typeof r.aiTeacherUsage === 'object' && !Array.isArray(r.aiTeacherUsage)) ? r.aiTeacherUsage : {},
+  contentPulls: (r.contentPulls && typeof r.contentPulls === 'object' && !Array.isArray(r.contentPulls)) ? r.contentPulls : {},
+  scrapeFlags: (r.scrapeFlags && typeof r.scrapeFlags === 'object' && !Array.isArray(r.scrapeFlags)) ? r.scrapeFlags : {},
   modeAgentAuth: (r.modeAgentAuth && typeof r.modeAgentAuth === 'object' && !Array.isArray(r.modeAgentAuth)) ? r.modeAgentAuth : {},
   customExams: (r.customExams && typeof r.customExams === 'object' && !Array.isArray(r.customExams)) ? r.customExams : { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} },
   settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
@@ -1009,6 +1013,11 @@ function panelOverview(actor) {
       summaries: p.summaries, protection: p.protection,
       platformLink: p.platformLink,
       aiTeacher: aiTeacherProfileView(),
+      scrapeFlags: Object.entries(runtime.scrapeFlags || {})
+        .map(([id, f]) => ({ id, name: f.name || '', username: f.username || '',
+          hits: f.hits || 0, lastAt: f.lastAt || 0, reason: f.reason || '',
+          dayCount: f.dayCount || 0 }))
+        .sort((a, b) => b.lastAt - a.lastAt).slice(0, 50),
       botConnected: !!process.env.BOT_TOKEN,
       sync: { botConnected: !!process.env.BOT_TOKEN, bankTotal: bankTotalEffective(),
         trash: p.bank.trash.length, added: p.bank.added.length,
@@ -1087,13 +1096,76 @@ function clientIp(req) {
    owner PIN) is required, banned accounts are refused, and each
    student has an hourly/daily pull budget so one account cannot drain
    the bank. Dev without BOT_TOKEN stays open for local tests. */
-const CONTENT_PULL_HOUR = 400, CONTENT_PULL_DAY = 2500;
+const CONTENT_PULL_HOUR = Math.min(2000, Math.max(50,
+  parseInt(process.env.CONTENT_PULL_HOUR, 10) || 300));
+const CONTENT_PULL_DAY = Math.min(10000, Math.max(100,
+  parseInt(process.env.CONTENT_PULL_DAY, 10) || 1500));
+/* Bulk-scrape detection: a normal student solves in bursts with pauses;
+   an automated drain pulls the max batch back-to-back. >150 questions in
+   any rolling 5 minutes, or repeated quota hits, flags the account in
+   runtime.scrapeFlags (visible in the developer panel overview), writes
+   an audit entry and notifies the owner once per account per day. The
+   flag never bans by itself: Seif reviews and bans from the panel. */
+const SCRAPE_BURST_COUNT = 150, SCRAPE_BURST_WINDOW_MS = 5 * 60000;
+function flagScrape(actor, reason, rec) {
+  if (!runtime.scrapeFlags || typeof runtime.scrapeFlags !== 'object')
+    runtime.scrapeFlags = {};
+  const now = Date.now(), day = cairoDay();
+  let f = runtime.scrapeFlags[actor.id];
+  if (!f || typeof f !== 'object') f = runtime.scrapeFlags[actor.id] = { hits: 0 };
+  f.hits = (f.hits || 0) + 1; f.lastAt = now; f.reason = reason;
+  f.name = actor.displayName || actor.name || '';
+  f.username = actor.username || '';
+  f.dayCount = rec ? rec.dayCount || 0 : 0;
+  if (f.notifiedDay !== day) {
+    f.notifiedDay = day;
+    try { panelAudit({ owner: false, id: actor.id, name: f.name },
+      'scrape-flag', reason + ' dayCount=' + f.dayCount); } catch {}
+    const ownerId = process.env.ADMIN_TELEGRAM_ID;
+    if (ownerId && process.env.BOT_TOKEN)
+      telegramCall('sendMessage', { chat_id: ownerId, protect_content: true,
+        text: '⚠️ اشتباه سحب جماعي للأسئلة من المنصة\nالطالب: ' +
+          (f.name || actor.id) + (f.username ? ' (@' + f.username + ')' : '') +
+          '\nالسبب: ' + reason + '\nسحب النهارده: ' + f.dayCount +
+          ' سؤال. راجع لوحة المطور واحظره لو تأكدت.' }).catch(() => {});
+  }
+}
 function contentActor(req) {
   if (!process.env.BOT_TOKEN) return { dev: true, id: 'dev' };
   if (isAdminRequest(req)) return { owner: true, id: 'owner' };
   const u = sessionUser(req);
   if (!u || runtime.bans[u.id]) return null;
   return u;
+}
+/* Book downloads cannot always carry the session header (Telegram native
+   downloadFile + browser download manager for >200MB), so the books list
+   (itself session-only now) issues a 2-hour HMAC token bound to the book
+   id + student; enumerating /api/books/:id/download without a session or
+   a token issued to a signed-in student is refused. */
+function bookDownloadToken(bookId, actorId) {
+  const exp = Date.now() + 2 * 3600 * 1000;
+  const payload = 'book:' + bookId + ':' + actorId + ':' + exp;
+  const sig = crypto.createHmac('sha256', SESSION_SECRET)
+    .update(payload).digest('base64url').slice(0, 32);
+  return exp + '.' + actorId + '.' + sig;
+}
+function bookDownloadAllowed(req, bookId) {
+  const actor = contentActor(req);
+  if (actor) return actor;
+  const t = String(new URL(req.url, 'http://x').searchParams.get('t') || '');
+  const parts = t.split('.');
+  const exp = +parts[0];
+  if (!exp || exp < Date.now() || exp > Date.now() + 3 * 3600 * 1000) return null;
+  if (parts.length !== 3) return null;
+  const actorId = parts[1];
+  if (!/^[\w-]{1,64}$/.test(actorId)) return null;
+  const expect = crypto.createHmac('sha256', SESSION_SECRET)
+    .update('book:' + bookId + ':' + actorId + ':' + exp)
+    .digest('base64url').slice(0, 32);
+  const a = Buffer.from(parts[2]), b = Buffer.from(expect);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (runtime.bans && runtime.bans[actorId]) return null;
+  return { id: actorId, viaBookToken: true };
 }
 function requireContent(req, res) {
   const actor = contentActor(req);
@@ -1108,14 +1180,23 @@ function contentPullAllowed(req, res, actor, count) {
   let rec = runtime.contentPulls[actor.id];
   if (!rec || typeof rec !== 'object') rec = runtime.contentPulls[actor.id] = {};
   if (!rec.hourStart || now - rec.hourStart >= 3600000) { rec.hourStart = now; rec.hourCount = 0; }
-  if (rec.day !== day) { rec.day = day; rec.dayCount = 0; }
+  if (rec.day !== day) { rec.day = day; rec.dayCount = 0; rec.quotaHits = 0; }
   if ((rec.hourCount || 0) + count > CONTENT_PULL_HOUR ||
       (rec.dayCount || 0) + count > CONTENT_PULL_DAY) {
+    rec.quotaHits = (rec.quotaHits || 0) + 1;
+    if (rec.quotaHits >= 3) flagScrape(actor, 'تجاوز حد السحب 3 مرات في اليوم', rec);
+    saveRuntime();
     json(res, 429, { error: 'وصلت لحد الأسئلة المسموح في الفترة دي، استنى شوية وكمل مذاكرة' });
     return false;
   }
   rec.hourCount = (rec.hourCount || 0) + count;
   rec.dayCount = (rec.dayCount || 0) + count;
+  rec.burst = (Array.isArray(rec.burst) ? rec.burst : [])
+    .filter(b => b && now - b[0] < SCRAPE_BURST_WINDOW_MS);
+  rec.burst.push([now, count]);
+  const burstTotal = rec.burst.reduce((n, b) => n + (+b[1] || 0), 0);
+  if (burstTotal > SCRAPE_BURST_COUNT)
+    flagScrape(actor, 'سحب ' + burstTotal + ' سؤال في 5 دقائق', rec);
   saveRuntime();
   return true;
 }
@@ -4801,6 +4882,8 @@ async function quranApi(req, res, url) {
       const j = crypto.randomInt(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]];
     }
     const count = clampInt(body.count, 10, 1, 50);
+    if (meUser && !contentPullAllowed(req, res, meUser,
+        Math.min(count, pool.length))) return true;
     return json(res, 200, { ok: true, total: pool.length,
       questions: pool.slice(0, count).map(q => ({ id: q.id, system: q.system,
         subject: q.subject, unit: q.unit, lesson: q.lesson, surah: q.surah,
@@ -5066,6 +5149,7 @@ async function api(req, res, url) {
     return json(res, 200, { subject: code, count: items.length, questions: items });
   }
   if (req.method === 'GET' && url.pathname === '/api/books') {
+    const actorB = requireContent(req, res); if (!actorB) return;
     if (!panelState().library.enabled && !panelActor(req))
       return json(res, 403, { error: 'مكتبة الكتب مقفولة من الإدارة حالياً' });
     const idx = booksIndex();
@@ -5087,7 +5171,8 @@ async function api(req, res, url) {
       i: b.i, t: b.t, s: b.s, c: b.c, y: b.y, z: b.z,
       size_mb: sizeMb || null, large, telegram_ok: telegramOk,
       file_name: bookFileName(b),
-      proxy_url: '/api/books/' + encodeURIComponent(String(b.i)) + '/download',
+      proxy_url: '/api/books/' + encodeURIComponent(String(b.i)) +
+        '/download?t=' + bookDownloadToken(String(b.i), actorB.id),
       telegram_url: telegramOk && panelState().library.telegramEnabled ? 'https://t.me/QuestionBank_1bot?start=book_' + b.i : null,
       /* upstream URL/token never leaves the server; proxy_url only */
       download_url: null };
@@ -5153,7 +5238,7 @@ async function api(req, res, url) {
     return json(res, 200, { ...idx, groups });
   }
   if (req.method === 'GET' && parts[1] === 'summaries' && parts[2]) {
-    if (!requireContent(req, res)) return;
+    const actorS = requireContent(req, res); if (!actorS) return;
     const code = safeCode(decodeURIComponent(parts[2]));
     if (!code) return json(res, 400, { error: 'مادة غير معروفة' });
     if ((!panelState().summaries.enabled ||
@@ -5161,7 +5246,10 @@ async function api(req, res, url) {
       return json(res, 403, { error: 'الملخصات مقفولة من الإدارة حالياً' });
     const dir = path.join(DATA, 'summaries');
     const d = readJSON(path.join(dir, code + '.json'));
-    if (d && Array.isArray(d.pages)) return json(res, 200, d);
+    if (d && Array.isArray(d.pages)) {
+      if (!contentPullAllowed(req, res, actorS, Math.max(1, Math.ceil(d.pages.length / 2)))) return;
+      return json(res, 200, d);
+    }
     // large subjects are split into <code>.partN.json shards (upload size limits)
     const pages = [];
     for (let n = 1; ; n++) {
@@ -5169,6 +5257,7 @@ async function api(req, res, url) {
       if (!part || !Array.isArray(part.pages)) break;
       pages.push(...part.pages);
     }
+    if (!contentPullAllowed(req, res, actorS, Math.max(1, Math.ceil(pages.length / 2)))) return;
     return json(res, 200, { subject: code, pages });
   }
   /* past-year exams: same structure as models; honest empty until data lands */
@@ -5275,7 +5364,7 @@ async function api(req, res, url) {
 
   /* duel */
   if (req.method === 'POST' && url.pathname === '/api/duel/create') {
-    if (!requireContent(req, res)) return;
+    const actorD = requireContent(req, res); if (!actorD) return;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
     const code2 = safeCode(body.subject);
     if (!code2 || !SUBJECTS[code2]) return json(res, 400, { error: 'مادة غير معروفة' });
@@ -5283,6 +5372,7 @@ async function api(req, res, url) {
     const dpath = body.path && /^[\w.]{1,16}$/.test(body.path) ? body.path : null;
     const questions = pickQuestions(code2, { count, path: dpath }).map(fullQ);
     if (!questions.length) return json(res, 503, { error: 'لا توجد أسئلة متاحة لهذه المادة بعد' });
+    if (!contentPullAllowed(req, res, actorD, questions.length)) return;
     let code; do { code = crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase(); } while (runtime.duels[code]);
     runtime.duels[code] = { code, subject: code2, questions, created: Date.now(),
       timer: { totalSec: clampTimer(body.totalSec, 10800),
@@ -5314,6 +5404,7 @@ async function api(req, res, url) {
     return json(res, 200, { code: d.code, duel: duelView(d) });
   }
   if (parts[1] === 'duel' && parts[2] && parts[2] !== 'random') {
+    if (!requireContent(req, res)) return;
     const d = runtime.duels[decodeURIComponent(parts[2]).toUpperCase()];
     if (!d) return json(res, 404, { error: 'الغرفة غير موجودة' });
     if (req.method === 'GET' && !parts[3]) return json(res, 200, { duel: duelView(d) });
