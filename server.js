@@ -25,7 +25,8 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bj-qbank-revert';
+const VERSION = 'qbank-altare-20261215bl-online-clean';
+const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -1355,7 +1356,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
   u.lastSeen = now; u.banned = !!runtime.bans[key];
   return u;
 }
-function onlineCount() { const t=Date.now()-75000; return Object.values(runtime.users).filter(u=>u.lastSeen>t).length; }
+function onlineCount() { const t=Date.now()-ONLINE_WINDOW_MS; return Object.values(runtime.users).filter(u=>u.lastSeen>t && !String(u.id).startsWith('anon-') && !runtime.bans[u.id]).length; }
 const avgScoreOf = (u) => (u && u.scoreCount > 0) ? Math.round((u.scoreSum / u.scoreCount) * 10) / 10 : 0;
 function sanitizeMeta(meta) {
   if (!meta || typeof meta !== 'object') return undefined;
@@ -1674,9 +1675,21 @@ function finishGame(g, winnerSide, reason) {
     const st = u.gameStats[g.game] || (u.gameStats[g.game] = { w: 0, l: 0, d: 0 });
     if (winnerSide === 'draw') st.d++; else if (p.side === winnerSide) st.w++; else st.l++;
   }
+  /* friend-game result goes to the challenge channel once (Seif asked
+     2026-12-15 and was told yes). Flag set only here, at finish time, so
+     matches finished before this deploy never post retroactively.
+     Vs-computer games are client-side and never reach this. */
+  if (g.players.length === 2) g.channelPostPending = true;
   saveRuntime();
+  if (g.channelPostPending) postGameResult(g).catch(() => {});
 }
 function tickGame(g, now) {
+  /* retry a failed channel post at most every 10 minutes */
+  if (g.channelPosting && now - (g.channelPostTriedAt || 0) > 2 * 60 * 1000)
+    g.channelPosting = false; /* stale in-flight flag from a restart */
+  if (g.status === 'finished' && g.channelPostPending && !g.channelPostedAt &&
+      now - (g.channelPostTriedAt || 0) > 10 * 60 * 1000)
+    postGameResult(g).catch(() => {});
   if (g.status === 'open' && now > g.expiresAt) {
     g.status = 'cancelled'; g.reason = 'expired'; g.finishedAt = now; saveRuntime();
   }
@@ -2197,7 +2210,7 @@ function onlinePlayers(meUser, now) {
       room.players.forEach(p => waiting.add(p.id));
   }
   return Object.values(runtime.users)
-    .filter(u => u.lastSeen > now - 75000 && !runtime.bans[u.id] && (!meUser || u.id !== meUser.id))
+    .filter(u => u.lastSeen > now - ONLINE_WINDOW_MS && !runtime.bans[u.id] && !String(u.id).startsWith('anon-') && (!meUser || u.id !== meUser.id))
     .sort((a, b) => (busy.has(a.id) - busy.has(b.id)) || (b.lastSeen - a.lastSeen))
     .slice(0, 50)
     .map(u => ({ pubId: ensurePub(u).pubId, name: u.displayName || u.name || 'طالب',
@@ -2254,7 +2267,7 @@ function parseFriendCode(raw) {
 }
 function friendView(u, now) {
   ensurePub(u);
-  const online = u.lastSeen > now - 75000;
+  const online = u.lastSeen > now - ONLINE_WINDOW_MS;
   return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
     photo: publicPhoto(u), online,
     status: online ? 'online' : 'offline',
@@ -2266,7 +2279,7 @@ function friendsPayload(meUser, now) {
   const byPub = new Map(Object.values(runtime.users).map(u => [ensurePub(u).pubId, u]));
   const friends = meUser.friends.map(pub => byPub.get(pub))
     .filter(u => u && !runtime.bans[u.id])
-    .sort((a, b) => (b.lastSeen > now - 75000) - (a.lastSeen > now - 75000) ||
+    .sort((a, b) => (b.lastSeen > now - ONLINE_WINDOW_MS) - (a.lastSeen > now - ONLINE_WINDOW_MS) ||
       b.lastSeen - a.lastSeen)
     .map(u => friendView(u, now));
   return { me: { name: meUser.displayName || meUser.name || 'طالب',
@@ -2354,7 +2367,7 @@ function followersOf(u) {
 function socialPersonView(u, now) {
   ensurePub(u);
   return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
-    photo: publicPhoto(u), online: u.lastSeen > (now || Date.now()) - 75000,
+    photo: publicPhoto(u), online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
     title: u.activeTitle || '' };
 }
 function lammLessonCounts(u) {
@@ -2488,7 +2501,7 @@ function publicProfileView(u, meUser, now) {
   return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
     photo: publicPhoto(u), cover: publicCover(u),
     bio: u.bio || '', branch: u.branch || '', track: u.track || '',
-    title: u.activeTitle || '', online: u.lastSeen > (now || Date.now()) - 75000,
+    title: u.activeTitle || '', online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
     acceptMessages: u.acceptMessages === true,
     isMe, isFriend: !isMe && areFriends(meUser, u),
     blockedByMe: !!(meUser && !isMe &&
@@ -2540,7 +2553,7 @@ function chatUnreadFor(meUser) {
 function chatPeerView(u, now) {
   ensurePub(u);
   return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
-    photo: publicPhoto(u), online: u.lastSeen > now - 75000 };
+    photo: publicPhoto(u), online: u.lastSeen > now - ONLINE_WINDOW_MS };
 }
 const cleanChatText = (v) => String(v || '')
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
@@ -2997,6 +3010,35 @@ async function postChallengeResult(room) {
   const r = await sendChannelMessage(text, spectateButton(room));
   if (r.sent) { room.channelResultPostedAt = Date.now(); room.channelResultMessageId = r.messageId; saveRuntime(); }
   return r;
+}
+/* Friend-game (XO/chess) result post — same channel, same dedupe idea.
+   Only matches flagged at finish time (channelPostPending) ever post, so
+   nothing old is announced after a deploy. Names only, never usernames. */
+const GAME_REASON_AR = { line: 'كسب بصف كامل', checkmate: 'كش ملك', resign: 'المنافس استسلم',
+  timeout: 'وقت المنافس خلص', agreement: 'اتفقوا على التعادل', draw: 'تعادل',
+  stalemate: 'تعادل — مفيش حركة قانونية', material: 'تعادل — قطع مش كفاية للمات',
+  fifty: 'تعادل — قاعدة الخمسين نقلة' };
+async function postGameResult(g) {
+  if (!g || g.players.length !== 2 || !g.channelPostPending || g.channelPostedAt ||
+      g.channelPosting) return { sent: false, reason: 'already-posted' };
+  g.channelPosting = true; g.channelPostTriedAt = Date.now();
+  try {
+    const [a, b] = g.players;
+    const winner = g.winnerPubId
+      ? g.players.find(p => p.pubId === g.winnerPubId) : null;
+    const text = '🎮 خلصت مباراة ' + (GAME_NAMES[g.game] || g.game) + ' في QBank!\n\n' +
+      (winner ? '🏆 الفائز: ' + winner.name + '\n' : '🤝 النتيجة: تعادل\n') +
+      a.name + ' ضد ' + b.name + '\n' +
+      (GAME_REASON_AR[g.reason] ? '📌 ' + GAME_REASON_AR[g.reason] + '\n' : '') +
+      '\n👏 عاش يا أبطال! العبوا بعد ما تخلصوا مهمات اليوم.';
+    const r = await sendChannelMessage(text,
+      [{ text: 'العب في QBank 🎮', url: 'https://t.me/QuestionBank_1bot/Quiz?startapp=g_' + g.code }]);
+    if (r.sent) { g.channelPostedAt = Date.now(); g.channelMessageId = r.messageId;
+      g.channelPostPending = false; }
+    g.channelPosting = false; /* clear before persisting, never save it stuck */
+    saveRuntime();
+    return r;
+  } finally { g.channelPosting = false; }
 }
 /* Daily honors from today's finished challenges (Cairo day, UTC+2
    convention used across the platform). بطل التحديات = most wins today;
@@ -4544,6 +4586,7 @@ setTimeout(() => { for (const s of [31, 24, 2]) quranSurahText(s).catch(() => {}
 /* ---------- routes ---------- */
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
+  try { const pu = sessionUser(req); if (pu) pu.lastSeen = Date.now(); } catch {}
   const q = url.searchParams;
   /* maintenance mode: students get a clear 503; admin + session + health stay up */
   const maint = maintenanceState();
@@ -5514,7 +5557,7 @@ async function api(req, res, url) {
           ensureChatFields(u).acceptMessages === true &&
           !areFriends(meUser, u) && !blockedBetween(meUser, u) &&
           !conversationPubs.has(ensurePub(u).pubId))
-        .sort((a, b) => ((b.lastSeen > now - 75000) - (a.lastSeen > now - 75000)) ||
+        .sort((a, b) => ((b.lastSeen > now - ONLINE_WINDOW_MS) - (a.lastSeen > now - ONLINE_WINDOW_MS)) ||
           (((b.points || 0) + (b.pomoPoints || 0)) - ((a.points || 0) + (a.pomoPoints || 0))) ||
           (b.lastSeen - a.lastSeen))
         .slice(0, 12)
@@ -5909,6 +5952,7 @@ async function api(req, res, url) {
         .sort((a,b)=>b.createdAt-a.createdAt).slice(0,30)
         .map(r => challengeRoomView(r, now, meUser.id, false));
       return json(res, 200, { online, open, count: online.length + 1, myShowOnline: true,
+        me: { pubId: ensurePub(meUser).pubId, name: meUser.displayName || meUser.name || 'أنت', photo: publicPhoto(meUser), status: 'online', isMe: true },
         pendingInvite: pendingInviteFor(meUser, now) });
     }
     if (req.method === 'GET' && parts[2] === 'live') {
@@ -6530,7 +6574,7 @@ async function api(req, res, url) {
         streak:u.streak||0, verified:!!u.verified, banned:!!runtime.bans[u.id],
         bio:u.bio||'', branch:u.branch||'', track:u.track||'',
         photo:(u.photo && u.photo.length <= 170000) ? u.photo : '',
-        avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - 75000,
+        avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - ONLINE_WINDOW_MS,
         challengeStats:u.challengeStats||{wins:0,losses:0,draws:0},
         displayName:u.displayName||'', tgName:u.tgName||'',
         friendsCount:Array.isArray(u.friends)?u.friends.length:0, package:u.package||null,

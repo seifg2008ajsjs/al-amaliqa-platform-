@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-qbank-revert-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bj-qbank-revert';
+const ASSET_V = '20261215-online-clean-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bl-online-clean';
 (function selfUpdate() {
   try {
     fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
@@ -1828,7 +1828,10 @@ window.__sessionTick = function (heartbeat) {
     }).catch(() => null);
 };
 window.__sessionTick(false);
-setInterval(() => window.__sessionTick(true), 30000);
+setInterval(() => window.__sessionTick(true), 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) window.__sessionTick(true); });
+window.addEventListener('focus', () => window.__sessionTick(true));
+window.addEventListener('pageshow', () => window.__sessionTick(true));
 const myId = () => me.id || me.anon || '';
 
 /* premium lesson picker: real lesson names grouped by chapter */
@@ -3953,27 +3956,26 @@ async function chOnline() {
   const draw = async () => {
     const d = await api('/api/challenge/online');
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
-    main.innerHTML = head('تحدي 1 ضد 1 مباشر',
-      'اتحدى طالب متصل دلوقتي — نفس الأسئلة للطرفين، سؤال بسؤال، ومن غير أي نقط: الفائز بيكسب المباراة وبس.') +
+    main.innerHTML = head('تحدي 1 ضد 1') +
       chTabs('online') +
-      '<h3 class="chapter-head">تحديات مفتوحة للكل (' + fmt((d.open||[]).length) + ')</h3>' +
-      ((d.open||[]).length ? d.open.map(room => { const host=room.players[0]; const mine=host.isMe;
-        return '<div class="panel live-card">' + chPlayerRow({pubId:host.pubId,name:host.name,photo:host.photo,status:'waiting'},
-        mine ? '<button class="btn small" data-myroom="'+esc(room.code)+'">غرفتي</button>'
-             : '<button class="btn small ch-challenge-btn" data-joinopen="'+esc(room.code)+'">ادخل التحدي</button>') +
-        '<p class="muted">' + chSettingsSummary(room) + ' • ينتهي خلال ' + fmt(Math.ceil(room.expiresInSec/60)) + ' دقيقة</p></div>'; }).join('')
-        : '<div class="panel center"><p class="muted">مفيش تحديات مفتوحة دلوقتي — اعمل واحد من «تحدي جديد» وهيظهر هنا لكل المتصلين.</p></div>') +
-      '<div class="panel"><div class="kv"><span>متصلون الآن</span><b>' + fmt(d.count) + ' طالب</b></div>' +
-      '<div class="row"><button class="btn ghost small" id="chOnlineRefresh">↻ تحديث القائمة</button></div>' +
-      '<p class="muted">كل المتصلين ظاهرين هنا بالاسم والصورة بس — اليوزرنيم والـ ID مش بيظهروا لحد، والرسائل مقفولة إلا لو فعّلتها بنفسك.</p>' +
+      '<h3 class="chapter-head">متصلون الآن (' + fmt(d.count) + ')</h3>' +
+      '<div class="panel">' +
+      (d.me ? chPlayerRow(d.me, '<span class="chip on">أنت</span>') : '') +
       (d.online.length ? d.online.map(p => chPlayerRow(p,
         '<button class="btn small ch-challenge-btn" data-challenge="' + esc(p.pubId) +
         '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
-        : '<p class="muted">مفيش طلاب تانيين متصلين دلوقتي. اعمل تحدي مفتوح أو ابعت رابط دعوة لصاحبك من «تحدي جديد».</p>') +
-      '</div></div>';
+        : '<p class="muted center">لسه مفيش حد غيرك متصل.</p>' +
+          '<button class="btn" data-chtab="create">اعمل تحدي جديد</button>') +
+      '</div>' +
+      '<h3 class="chapter-head">تحديات مفتوحة (' + fmt((d.open||[]).length) + ')</h3>' +
+      ((d.open||[]).length ? d.open.map(room => { const host=room.players[0]; const mine=host.isMe;
+        return '<div class="panel live-card">' + chPlayerRow({pubId:host.pubId,name:host.name,photo:host.photo,status:'waiting'},
+        mine ? '<button class="btn small" data-myroom="'+esc(room.code)+'">غرفتي</button>'
+             : '<button class="btn small ch-challenge-btn" data-joinopen="'+esc(room.code)+'">ادخل</button>') +
+        '<p class="muted">' + chSettingsSummary(room) + '</p></div>'; }).join('')
+        : '<div class="panel center"><p class="muted">مفيش تحديات مفتوحة دلوقتي.</p></div>') +
+      '</div>';
     wireChTabs();
-    const chRef = $('#chOnlineRefresh');
-    if (chRef) chRef.onclick = () => { chRef.disabled = true; draw().catch(() => { chRef.disabled = false; }); };
     main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
       chCreateForm({ pubId: b.dataset.challenge, name: b.dataset.name }));
     main.querySelectorAll('[data-joinopen]').forEach(b => b.onclick = async () => {
@@ -11168,7 +11170,7 @@ async function viewLeaderboardExact() {
   }
   const tabs = [['today', 'النهاردة', d.correctToday || [], 'إجابة صح'],
     ['month', 'الشهر', d.correctMonth || [], 'إجابة صح'],
-    ['points', 'الأكثر إجابات صح', d.top || [], 'نقطة']];
+    ['points', 'الأعلى نقاطًا', d.top || [], 'نقطة']];
   let active = 'today';
   const valueOf = (u, tab) => tab === 'today' ? (u.correctToday || 0)
     : tab === 'month' ? (u.correctMonth || 0) : (u.points || 0);
