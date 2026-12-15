@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-bot-code-only-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cb-bot-code-only';
+const ASSET_V = '20261215-quiz-expanded-fix-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cc-quiz-expanded-fix';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1021,7 +1021,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
         (marked.has(di) ? ' marked' : '') + '" data-exam-dot="' + di + '"' +
         ((timed && di !== i) ? ' disabled' : '') + '>' + fmt(di + 1) + '</button>').join('') + '</div>' +
       (timed ? '<p class="exact-timed-note">وضع وقت لكل سؤال: أول ما تدوس «التالي» أو الوقت يخلص، السؤال بيتقفل ومفيش رجوع ليه.</p>' : '') +
-      '</div>' + (expanded ? '' : exactDock('quiz'));
+      '</div>' + exactDock('quiz');
     { const el = $('#examTimer'); if (el) el.textContent = 'الوقت ' + fmtClock(left !== null ? Math.max(0, left) : Math.floor((Date.now() - startedAt) / 1000)); }
     armQuestionTimer();
     const optBtns = main.querySelectorAll('[data-opt]');
@@ -11262,7 +11262,7 @@ function gameVsComputer(game, tcKey) {
         '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button></div>' +
       (moves.length ? '<div class="exact-glass game-moves"><b>النقلات</b><p>' +
         moves.map(esc).join(' · ') + '</p></div>' : '') +
-      '</div>' + (expanded ? '' : exactDock('quiz'));
+      '</div>' + exactDock('quiz');
     main.querySelectorAll('[data-cell]').forEach(b => b.onclick = () => {
       const cell = +b.dataset.cell;
       if (over || thinking || board[cell]) return;
@@ -11477,7 +11477,7 @@ function gameTrivia(kind) {
         ? '<div class="exact-glass trivia-explain">' + esc(q.e) + '</div>' +
           '<button type="button" class="exact-btn grad trivia-next" id="triviaNext">' +
           (i + 1 >= qs.length ? 'شوف النتيجة' : 'السؤال اللي بعده') + '</button>' : '') +
-      '</div>' + (expanded ? '' : exactDock('quiz'));
+      '</div>' + exactDock('quiz');
     main.querySelectorAll('[data-trivia-opt]').forEach(b => b.onclick = () => answer(+b.dataset.triviaOpt));
     const nx = $('#triviaNext'); if (nx) nx.onclick = () => { i++; picked = null; left = 20; draw(); arm(); };
   }
