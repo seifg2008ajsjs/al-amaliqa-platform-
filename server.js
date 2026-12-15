@@ -25,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bq-ai-style-safe-render';
+const VERSION = 'qbank-altare-20261215br-teacher-chat-polish';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -1212,6 +1212,15 @@ function aiTeacherDailyAllowed(actor, isImage) {
     remainingText: Math.max(0, limits.text - rec.text),
     remainingImage: Math.max(0, limits.image - rec.image), limits };
 }
+function aiTeacherRemaining(actor) {
+  const limits = aiTeacherLimits();
+  if (!actor || actor.dev || actor.owner)
+    return { remainingText: null, remainingImage: null, limits };
+  const rec = runtime.aiTeacherUsage && runtime.aiTeacherUsage[actor.id];
+  const today = rec && rec.day === cairoDay() ? rec : { text: 0, image: 0 };
+  return { remainingText: Math.max(0, limits.text - (today.text || 0)),
+    remainingImage: Math.max(0, limits.image - (today.image || 0)), limits };
+}
 function aiTeacherDailyRefund(actor, daily) {
   if (!actor || !daily || !daily.counted) return;
   const rec = runtime.aiTeacherUsage && runtime.aiTeacherUsage[actor.id];
@@ -1524,7 +1533,8 @@ async function aiTeacherApi(req, res, url) {
       provider: aiTeacherProvider(),
       model: aiTeacherModel(),
       profile, name: profile.name, avatarUrl: profile.avatarUrl,
-      limits: aiTeacherLimits(), subjects: AI_TEACHER_SUBJECTS }), true;
+      ...aiTeacherRemaining(contentActor(req)),
+      subjects: AI_TEACHER_SUBJECTS }), true;
   }
   if (url.pathname !== '/api/ai-teacher/chat' || req.method !== 'POST') return false;
   const actor = requireContent(req, res); if (!actor) return true;

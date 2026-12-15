@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-ai-style-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bq-ai-style-safe-render';
+const ASSET_V = '20261215-teacher-chat-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215br-teacher-chat-polish';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -11376,43 +11376,103 @@ async function viewTeacher() {
   const subjects = ['عام','أحياء','كيمياء','فيزياء','رياضيات','عربي','إنجليزي','تاريخ','جغرافيا','جيولوجيا','إحصاء','مواد شرعية'];
   let subject = store.get('teacherSubject', 'عام');
   if (!subjects.includes(subject)) subject = 'عام';
-  let messages = store.get('teacherChat', []);
-  if (!Array.isArray(messages)) messages = [];
-  messages = messages.filter(m => m && ['user','model'].includes(m.role) && m.text).slice(-30);
+  /* persistent history PER SUBJECT (migrates the old single chat once) */
+  let chats = store.get('teacherChatsV2', null);
+  if (!chats || typeof chats !== 'object' || Array.isArray(chats)) {
+    chats = {};
+    const old = store.get('teacherChat', []);
+    if (Array.isArray(old) && old.length) chats[subject] = old;
+  }
+  const cleanMsgs = (arr) => (Array.isArray(arr) ? arr : [])
+    .filter(m => m && ['user','model'].includes(m.role) && typeof m.text === 'string' && m.text)
+    .map(m => ({ id: m.id || ('m' + Math.random().toString(36).slice(2, 9)), role: m.role,
+      text: String(m.text).slice(0, 12000), ts: +m.ts || 0,
+      imageName: m.imageName ? String(m.imageName).slice(0, 80) : '',
+      thumb: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(String(m.thumb || '')) &&
+        String(m.thumb).length < 90000 ? m.thumb : '',
+      error: !!m.error })).slice(-40);
+  for (const k of Object.keys(chats)) {
+    if (!subjects.includes(k)) { delete chats[k]; continue; }
+    chats[k] = cleanMsgs(chats[k]);
+  }
+  const msgs = () => chats[subject] || (chats[subject] = []);
   let pendingImage = null, sending = false, configured = null;
-  const suggestions = ['اشرح لي درس صعب بطريقة بسيطة','حل السؤال اللي في الصورة خطوة خطوة','اعمل لي خطة مذاكرة للنهارده','اختبرني بسؤال واحد وصحح لي'];
-  function draw() {
+  let limits = { text: 20, image: 10 }, remaining = { text: null, image: null };
+  let lastRequest = null; /* in-memory only: regenerate/retry with image */
+  let streamTimer = null;
+  const suggestionsBy = {
+    'عام': ['اشرح لي درس صعب بطريقة بسيطة','اعمل لي خطة مذاكرة للنهارده','اختبرني بسؤال واحد وصحح لي','لخّص لي أهم أفكار الدرس'],
+    'فيزياء': ['اشرح لي قانون أوم بمثال','حل مسألة كهربية خطوة خطوة','إيه الفرق بين الشغل والقدرة؟','اختبرني في الكهربية'],
+    'كيمياء': ['اشرح لي أعداد التأكسد ببساطة','حل مسألة اتزان كيميائي','إيه أهم تفاعلات العضوية؟','اختبرني في الكيمياء'],
+    'أحياء': ['اشرح لي الدعامة والحركة','قارن بين الهرمونات النباتية','إيه أهم أسئلة الهرمونات؟','اختبرني في الأحياء'],
+    'رياضيات': ['اشرح لي التفاضل بمثال','حل مسألة تكامل خطوة خطوة','إيه قوانين النهايات المهمة؟','اختبرني في الرياضيات'],
+  };
+  const suggestions = () => suggestionsBy[subject] || suggestionsBy['عام'];
+  const timeLabel = (ts) => ts ? new Date(ts).toLocaleTimeString('ar-EG',
+    { hour: 'numeric', minute: '2-digit' }) : '';
+  function save() {
+    for (const k of Object.keys(chats)) chats[k] = chats[k].slice(-40);
+    store.set('teacherChatsV2', chats); store.set('teacherSubject', subject);
+  }
+  function remainingHTML() {
+    const t = remaining.text === null ? limits.text : remaining.text;
+    const i = remaining.image === null ? limits.image : remaining.image;
+    return '<span class="teacher-limit' + (t <= 3 ? ' low' : '') + '">باقي كتابة <b>' + t + '</b> من ' + limits.text + '</span>' +
+      '<span class="teacher-limit' + (i <= 2 ? ' low' : '') + '">باقي صور <b>' + i + '</b> من ' + limits.image + '</span>';
+  }
+  function msgHTML(m, tp, isLastModel) {
+    const acts = m.role === 'model' && !m.error
+      ? '<div class="teacher-acts"><button type="button" data-teacher-copy="' + m.id + '">نسخ الرد</button>' +
+        (isLastModel && lastRequest && lastRequest.subject === subject
+          ? '<button type="button" data-teacher-regen="1">رد تاني</button>' : '') + '</div>'
+      : m.error
+        ? '<div class="teacher-acts"><button type="button" data-teacher-retry="' + m.id + '">حاول تاني</button></div>' : '';
+    const time = m.ts ? '<small class="teacher-time">' + timeLabel(m.ts) + '</small>' : '';
+    if (m.role === 'user')
+      return '<div class="teacher-row user"><div class="teacher-bubble user">' +
+        (m.thumb ? '<img class="teacher-msg-img" alt="صورة السؤال" src="' + m.thumb + '">' :
+          m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') +
+        teacherReplyHTML(m.text, false) + time + '</div></div>';
+    return '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '">' +
+      '<div class="teacher-bubble model' + (m.error ? ' err' : '') + '">' +
+      teacherReplyHTML(m.text, true) + time + acts + '</div></div>';
+  }
+  function draw(keepScroll) {
     const tp = teacherProfile();
+    const list = msgs();
+    const lastModelId = [...list].reverse().find(m => m.role === 'model' && !m.error)?.id;
+    const oldChat = $('#teacherChat');
+    const prevTop = oldChat ? oldChat.scrollTop : 0;
     main.innerHTML = '<div class="exact-screen teacher-screen">' +
       exactTop(tp.name, 'متخصص معاك في كل مادة') +
       '<section class="exact-glass teacher-hero">' +
         '<div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
         '<div class="teacher-hero-text"><b>أهلًا يا بطل، أنا ' + esc(tp.name) + '</b>' +
         '<small>اسألني في المنهج أو ابعت صورة سؤال/رسمة، وهشرح لك خطوة خطوة لحد ما توصل.</small>' +
-        '<span class="teacher-status" id="teacherStatus">' + (configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span></div>' +
+        '<span class="teacher-status" id="teacherStatus">' + (configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span>' +
+        '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></div>' +
         '<button type="button" class="teacher-clear" id="teacherClear">محادثة جديدة</button></section>' +
       '<div class="teacher-subjects" role="tablist" aria-label="تخصص المدرس">' + subjects.map(x =>
-        '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
+        '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) +
+        ((chats[x] || []).length ? '<i>' + chats[x].length + '</i>' : '') + '</button>').join('') + '</div>' +
       '<section class="teacher-chat exact-glass" id="teacherChat" aria-live="polite">' +
-        (messages.length ? messages.map(m => m.role === 'user'
-          ? '<div class="teacher-row user"><div class="teacher-bubble user">' + (m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') + teacherReplyHTML(m.text, false) + '</div></div>'
-          : '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model">' + teacherReplyHTML(m.text, true) + '</div></div>').join('')
-          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>ابدأ بسؤالك</b><small>اختار المادة من فوق، واكتب سؤالك أو صوّر السؤال وابعه.</small></div>') +
-        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span></div></div>' : '') +
+        (list.length ? list.map(m => msgHTML(m, tp, m.id === lastModelId)).join('')
+          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>ابدأ بسؤالك في ' + esc(subject) + '</b><small>اكتب سؤالك أو صوّر السؤال وابعه، ومحادثة كل مادة محفوظة لوحدها.</small></div>') +
+        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span><em>بيفكر وبيكتب…</em></div></div>' : '') +
       '</section>' +
-      '<div class="teacher-suggestions">' + suggestions.map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
+      '<div class="teacher-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
       '<div id="teacherPreview"></div><div id="teacherErr"></div>' +
       '<form class="teacher-composer exact-glass" id="teacherForm">' +
         '<label class="teacher-attach" title="إرفاق صورة سؤال">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
-        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="اسأل ' + esc(tp.name) + '…"></textarea>' +
-        '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال">' + icon('send') + '</button></form>' +
-      '<p class="teacher-note">المدرس بيشرح ويساعدك تفهم، ولو الصورة مش واضحة هيطلب صورة أوضح بدل ما يخمن.</p>' +
+        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…"></textarea>' +
+        '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form>' +
+      '<p class="teacher-note">الحد اليومي ' + limits.text + ' سؤال كتابة و' + limits.image + ' صور، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.</p>' +
       '</div>' + exactDock('quiz');
     wire();
-    const chat = $('#teacherChat'); if (chat) chat.scrollTop = chat.scrollHeight;
+    const chat = $('#teacherChat');
+    if (chat) chat.scrollTop = keepScroll ? prevTop : chat.scrollHeight;
   }
-  function save() { store.set('teacherChat', messages.slice(-30)); store.set('teacherSubject', subject); }
   function showPreview() {
     const box = $('#teacherPreview'); if (!box) return;
     box.innerHTML = pendingImage
@@ -11434,13 +11494,121 @@ async function viewTeacher() {
       let quality = 0.86, dataUrl = canvas.toDataURL('image/jpeg', quality);
       while (dataUrl.length > 3_400_000 && quality > 0.45) { quality -= 0.12; dataUrl = canvas.toDataURL('image/jpeg', quality); }
       if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
-      return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl, name: file.name || 'صورة سؤال' };
+      /* small thumbnail kept in history so the student sees what they sent */
+      const tScale = Math.min(1, 420 / Math.max(canvas.width, canvas.height));
+      const tc = document.createElement('canvas');
+      tc.width = Math.max(1, Math.round(canvas.width * tScale));
+      tc.height = Math.max(1, Math.round(canvas.height * tScale));
+      tc.getContext('2d').drawImage(canvas, 0, 0, tc.width, tc.height);
+      let thumb = tc.toDataURL('image/jpeg', 0.62);
+      if (thumb.length > 85000) thumb = '';
+      return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl, thumb, name: file.name || 'صورة سؤال' };
     } finally { URL.revokeObjectURL(url); }
   }
+  /* streaming feel: reveal the finished reply progressively (server reply
+     is one shot; this is presentation only, capped so long replies land fast) */
+  function streamIn(msg) {
+    const full = msg.text;
+    if (full.length < 120) { save(); draw(); return; }
+    const words = full.split(/(\s+)/);
+    let shown = 0;
+    msg.text = '';
+    save(); draw();
+    const step = Math.max(2, Math.ceil(words.length / 55));
+    clearInterval(streamTimer);
+    streamTimer = setInterval(() => {
+      if (current !== 'teacher') { clearInterval(streamTimer); msg.text = full; save(); return; }
+      shown = Math.min(words.length, shown + step);
+      msg.text = words.slice(0, shown).join('');
+      const chat = $('#teacherChat');
+      const bubble = chat && chat.querySelector('.teacher-row.model:last-of-type .teacher-bubble');
+      if (bubble) {
+        const acts = bubble.querySelector('.teacher-acts');
+        bubble.innerHTML = teacherReplyHTML(msg.text, true) +
+          '<small class="teacher-time">' + timeLabel(msg.ts) + '</small>';
+        chat.scrollTop = chat.scrollHeight;
+      }
+      if (shown >= words.length) { clearInterval(streamTimer); msg.text = full; save(); draw(); }
+    }, 42);
+  }
+  async function ask(req, replaceModelId) {
+    if (sending) return;
+    sending = true; draw();
+    const history = msgs().filter(m => !m.error).slice(-8)
+      .map(m => ({ role: m.role, text: m.text }));
+    try {
+      if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
+      const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, history,
+        image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null });
+      configured = true;
+      if (d.limits) limits = d.limits;
+      if (d.remainingText !== undefined) remaining.text = d.remainingText;
+      if (d.remainingImage !== undefined) remaining.image = d.remainingImage;
+      const reply = { id: 'm' + Date.now().toString(36), role: 'model',
+        text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.', ts: Date.now() };
+      const list = chats[req.subject] || (chats[req.subject] = []);
+      if (replaceModelId) {
+        const ix = list.findIndex(m => m.id === replaceModelId);
+        if (ix >= 0) list.splice(ix, 1);
+      }
+      list.push(reply);
+      sending = false; save();
+      if (subject === req.subject) streamIn(reply); else draw();
+    } catch (e) {
+      if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
+      if (e && e.data) {
+        if (e.data.limits) limits = e.data.limits;
+        if (e.data.remainingText !== undefined) remaining.text = e.data.remainingText;
+        if (e.data.remainingImage !== undefined) remaining.image = e.data.remainingImage;
+      }
+      const list = chats[req.subject] || (chats[req.subject] = []);
+      list.push({ id: 'e' + Date.now().toString(36), role: 'model', error: true, ts: Date.now(),
+        text: (e && e.message) || 'حصلت مشكلة، حاول تاني' });
+      sending = false; save(); draw();
+    }
+  }
   function wire() {
-    main.querySelectorAll('[data-teacher-subject]').forEach(b => b.onclick = () => { subject = b.dataset.teacherSubject; save(); draw(); });
-    main.querySelectorAll('[data-teacher-suggest]').forEach(b => b.onclick = () => { const i = $('#teacherInput'); i.value = b.dataset.teacherSuggest; i.focus(); });
-    const clear = $('#teacherClear'); if (clear) clear.onclick = () => { messages = []; pendingImage = null; save(); draw(); };
+    main.querySelectorAll('[data-teacher-subject]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      subject = b.dataset.teacherSubject; save(); draw();
+    });
+    main.querySelectorAll('[data-teacher-suggest]').forEach(b => b.onclick = () => {
+      const i = $('#teacherInput'); if (!i) return;
+      i.value = b.dataset.teacherSuggest; i.focus();
+      i.style.height = 'auto'; i.style.height = Math.min(120, i.scrollHeight) + 'px';
+    });
+    main.querySelectorAll('[data-teacher-copy]').forEach(b => b.onclick = async () => {
+      const m = msgs().find(x => x.id === b.dataset.teacherCopy); if (!m) return;
+      const plain = m.text.replace(/\*\*/g, '').replace(/^>\s?/gm, '');
+      try { await navigator.clipboard.writeText(plain); b.textContent = 'اتنسخ ✓'; }
+      catch {
+        const ta = document.createElement('textarea');
+        ta.value = plain; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); b.textContent = 'اتنسخ ✓'; } catch { b.textContent = 'معرفش أنسخ'; }
+        ta.remove();
+      }
+      setTimeout(() => { b.textContent = 'نسخ الرد'; }, 1600);
+    });
+    main.querySelectorAll('[data-teacher-regen]').forEach(b => b.onclick = () => {
+      if (!lastRequest || sending) return;
+      const lastModel = [...msgs()].reverse().find(m => m.role === 'model' && !m.error);
+      ask(lastRequest, lastModel && lastModel.id);
+    });
+    main.querySelectorAll('[data-teacher-retry]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      const list = msgs();
+      const ix = list.findIndex(m => m.id === b.dataset.teacherRetry);
+      if (ix >= 0) list.splice(ix, 1);
+      if (lastRequest && lastRequest.subject === subject) { save(); ask(lastRequest); }
+      else { save(); draw(); const i = $('#teacherInput'); if (i) i.focus(); }
+    });
+    const clear = $('#teacherClear');
+    if (clear) clear.onclick = () => {
+      if (sending) return;
+      chats[subject] = []; pendingImage = null;
+      if (lastRequest && lastRequest.subject === subject) lastRequest = null;
+      save(); draw();
+    };
     const file = $('#teacherImage');
     if (file) file.onchange = async () => {
       try { pendingImage = file.files[0] ? await compressImage(file.files[0]) : null; showPreview(); }
@@ -11455,35 +11623,24 @@ async function viewTeacher() {
       const text = input.value.trim();
       if (!text && !pendingImage) return;
       const image = pendingImage;
-      const history = messages.slice(-8).map(m => ({ role: m.role, text: m.text }));
-      messages.push({ role: 'user', text: text || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.', imageName: image ? image.name : '' });
-      pendingImage = null; sending = true; save(); draw();
-      try {
-        if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
-        const d = await post('/api/ai-teacher/chat', { message: text, subject, history,
-          image: image ? { mimeType: image.mimeType, data: image.data } : null });
-        configured = true;
-        messages.push({ role: 'model', text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.' });
-      } catch (e) {
-        if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
-        messages.push({ role: 'model', text: (e && e.message) || 'المدرس الذكي مش متاح دلوقتي، حاول تاني بعد شوية.' });
-      } finally { sending = false; save(); draw(); }
+      msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
+        text: text || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.',
+        imageName: image ? image.name : '', thumb: image ? image.thumb : '' });
+      lastRequest = { text, subject, image };
+      pendingImage = null; save();
+      ask(lastRequest);
     };
     showPreview();
   }
-  draw();
+  save(); draw();
   try {
     const d = await api('/api/ai-teacher/status');
     configured = !!d.configured;
-    if (d.profile) {
-      const before = teacherProfile();
-      setTeacherProfile(d.profile);
-      const after = teacherProfile();
-      if (current === 'teacher' && (before.name !== after.name ||
-          before.avatarUrl !== after.avatarUrl)) { draw(); return; }
-    }
-    const el = $('#teacherStatus');
-    if (el && current === 'teacher') el.textContent = configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة';
+    if (d.limits) limits = d.limits;
+    if (d.remainingText !== undefined) remaining.text = d.remainingText;
+    if (d.remainingImage !== undefined) remaining.image = d.remainingImage;
+    if (d.profile) setTeacherProfile(d.profile);
+    if (current === 'teacher' && !sending) draw(true);
   } catch {}
 }
 VIEWS.teacher = viewTeacher;
