@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-games-hourly-many-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cl-games-hourly-many';
+const ASSET_V = '20261215-back-navigation-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cm-back-navigation';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -463,7 +463,7 @@ let current = 'home';
    file, outside every other go() wrapper, so nothing (not even the
    exam-session invalidation) runs before the student decides. */
 let activeTest = null; /* { kind: 'exam'|'challenge', cancel } */
-let examGuard = null; /* { el, token, onLeave } */
+let examGuard = null; /* { el, token, onLeave, onStay } */
 function setActiveTest(kind, cancel) {
   const token = { kind, cancel };
   activeTest = token;
@@ -479,9 +479,9 @@ function closeExamGuard() {
   examGuard.el.remove();
   examGuard = null;
 }
-function showExamGuard(onLeave) {
+function showExamGuard(onLeave, onStay) {
   if (!activeTest) { onLeave(); return; }
-  if (examGuard) { examGuard.token = activeTest; examGuard.onLeave = onLeave; return; }
+  if (examGuard) { examGuard.token = activeTest; examGuard.onLeave = onLeave; examGuard.onStay = onStay; return; }
   const el = document.createElement('div');
   el.className = 'exam-guard-overlay';
   el.setAttribute('role', 'alertdialog');
@@ -495,9 +495,10 @@ function showExamGuard(onLeave) {
     '<button type="button" class="btn exam-guard-stay">ارجع أكمل</button>' +
     '<button type="button" class="btn ghost exam-guard-leave">إلغاء الاختبار والخروج</button></div>';
   document.body.appendChild(el);
-  examGuard = { el, token: activeTest, onLeave };
-  el.querySelector('.exam-guard-stay').onclick = () => closeExamGuard();
-  el.addEventListener('click', e => { if (e.target === el) closeExamGuard(); });
+  examGuard = { el, token: activeTest, onLeave, onStay };
+  const stay = () => { const g = examGuard; closeExamGuard(); if (g && g.onStay) g.onStay(); };
+  el.querySelector('.exam-guard-stay').onclick = stay;
+  el.addEventListener('click', e => { if (e.target === el) stay(); });
   el.querySelector('.exam-guard-leave').onclick = async (e) => {
     const g = examGuard; if (!g) return;
     e.target.disabled = true;
@@ -512,7 +513,9 @@ function showExamGuard(onLeave) {
   try { el.querySelector('.exam-guard-stay').focus({ preventScroll: true }); } catch {}
 }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && examGuard) closeExamGuard();
+  if (e.key === 'Escape' && examGuard) {
+    const g = examGuard; closeExamGuard(); if (g.onStay) g.onStay();
+  }
 });
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
@@ -12771,3 +12774,213 @@ async function viewTeacher() {
   } catch {}
 }
 VIEWS.teacher = viewTeacher;
+
+/* ================= back navigation (Telegram + APK + browser) =================
+   The SPA previously changed sections without creating history entries
+   and never enabled Telegram's BackButton, so Android/Telegram back
+   closed the whole Mini App/APK from challenges and every section.
+   Now home is the root history entry, each section gets its own entry,
+   and back walks the in-app stack (challenges opened from home returns
+   home; nested sections return to the previous section, then home).
+   Telegram's native back button is shown outside home and drives the
+   same stack. Overlays close first, and back during a running
+   quiz/challenge goes through the existing active-test guard: staying
+   restores the history position, leaving cancels then navigates. */
+(function backNavigation() {
+  const goInner = go;
+  const homeEntry = { view: 'home', arg: null };
+  let stack = [homeEntry];
+  let index = 0;
+  let currentEntry = homeEntry;
+  let suppressPop = 0;
+
+  const normalize = (view, arg) => ({
+    view: (view === 'support' || view === 'ai') ? 'teacher' : String(view || 'home'),
+    arg: arg == null ? null : String(arg),
+  });
+  const sameEntry = (a, b) => !!a && !!b && a.view === b.view && a.arg === b.arg;
+  const stateFor = (entry, i) => ({ qbankNav: 1, view: entry.view, arg: entry.arg, index: i });
+  const replaceEntry = (entry, i) => {
+    try { history.replaceState(stateFor(entry, i), '', location.href); } catch {}
+  };
+  const pushEntry = (entry, i) => {
+    try { history.pushState(stateFor(entry, i), '', location.href); } catch {}
+  };
+
+  /* Topmost transient layer, if any. Returns its close action. The
+     forced-subscribe overlay is intentionally not dismissible by back. */
+  function topOverlayClose() {
+    if (examGuard) return () => {
+      const g = examGuard; closeExamGuard(); if (g && g.onStay) g.onStay();
+    };
+    if (document.getElementById('fsubOverlay')) return () => {};
+    const img = document.querySelector('.img-zoom [data-z="close"]');
+    if (img) return () => img.click();
+    const calc = document.querySelector('#calcOverlay.on #calcClose');
+    if (calc) return () => calc.click();
+    const crop = document.querySelector('.crop-overlay #cropCancel');
+    if (crop) return () => crop.click();
+    const cert = document.querySelector('#certOverlay #certClose');
+    if (cert) return () => cert.click();
+    const onboarding = document.querySelector('.onboarding-overlay:not(#fsubOverlay) .onboarding-skip');
+    if (onboarding) return () => onboarding.click();
+    if (document.body.classList.contains('chess-immersive')) return () => {
+      const btn = document.getElementById('chessFull');
+      if (btn) btn.click();
+      else {
+        document.body.classList.remove('chess-immersive');
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }
+    };
+    return null;
+  }
+  function closeTransientOverlays(targetView) {
+    document.querySelectorAll('.img-zoom [data-z="close"]').forEach(b => b.click());
+    const calc = document.querySelector('#calcOverlay.on #calcClose');
+    if (calc) calc.click();
+    const crop = document.querySelector('.crop-overlay #cropCancel');
+    if (crop) crop.click();
+    const cert = document.querySelector('#certOverlay #certClose');
+    if (cert) cert.click();
+    const onboarding = document.querySelector('.onboarding-overlay:not(#fsubOverlay) .onboarding-skip');
+    if (onboarding) onboarding.click();
+    if (targetView !== 'games' && document.body.classList.contains('chess-immersive')) {
+      document.body.classList.remove('chess-immersive');
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  function syncTelegramBack() {
+    try {
+      if (!tg || !tg.BackButton) return;
+      if (current !== 'home' || topOverlayClose()) tg.BackButton.show();
+      else tg.BackButton.hide();
+    } catch {}
+  }
+
+  function commit(entry) {
+    currentEntry = entry;
+    if (sameEntry(stack[index], entry)) {
+      stack[index] = entry;
+      replaceEntry(entry, index);
+      return;
+    }
+    if (entry.view === 'home') {
+      /* Home is the root: tapping home/back-to-home collapses the stack
+         instead of stacking home on top of the section, so the next
+         back at home can exit normally. */
+      const steps = index;
+      stack = [entry];
+      index = 0;
+      if (steps > 0) {
+        suppressPop++;
+        try { history.go(-steps); } catch { replaceEntry(entry, 0); }
+      } else replaceEntry(entry, 0);
+      return;
+    }
+    stack = stack.slice(0, index + 1);
+    stack.push(entry);
+    index++;
+    pushEntry(entry, index);
+  }
+
+  function perform(view, arg, opts) {
+    opts = opts || {};
+    const entry = normalize(view, arg);
+    const blocked = (needsAppLogin() && entry.view !== 'admin') ||
+      (typeof maintenanceOn !== 'undefined' && maintenanceOn && entry.view !== 'admin');
+    const proceed = () => {
+      closeTransientOverlays(entry.view);
+      goInner(view, arg);
+      if (!blocked) {
+        if (opts.fromPop) {
+          stack[index] = entry;
+          currentEntry = entry;
+        } else commit(entry);
+      }
+      syncTelegramBack();
+    };
+    if (!blocked && activeTest && entry.view !== current) {
+      showExamGuard(proceed, opts.onStay);
+      syncTelegramBack();
+      return;
+    }
+    proceed();
+  }
+
+  go = function (view, arg) { perform(view, arg); };
+  window.go = go;
+  window.__qbankNavState = () => ({
+    current, index, stack: stack.map(e => ({ view: e.view, arg: e.arg })),
+  });
+
+  function handleBack() {
+    const close = topOverlayClose();
+    if (close) { close(); syncTelegramBack(); return; }
+    if (current === 'home') return;
+    if (index > 0) { try { history.back(); return; } catch {} }
+    perform('home');
+  }
+
+  window.addEventListener('popstate', (e) => {
+    if (suppressPop > 0) { suppressPop--; syncTelegramBack(); return; }
+    /* Back first dismisses a modal/immersive layer and stays in the
+       section underneath (restore the entry we just popped from). */
+    const close = topOverlayClose();
+    if (close) {
+      close();
+      suppressPop++;
+      try { history.forward(); } catch { suppressPop--; }
+      syncTelegramBack();
+      return;
+    }
+    const st = e.state;
+    if (!st || !st.qbankNav) {
+      if (current !== 'home') {
+        stack = [homeEntry]; index = 0; currentEntry = homeEntry;
+        replaceEntry(homeEntry, 0);
+        closeTransientOverlays('home');
+        goInner('home');
+      }
+      syncTelegramBack();
+      return;
+    }
+    const entry = normalize(st.view, st.arg);
+    const previousIndex = index;
+    const targetIndex = Number.isInteger(st.index) ? st.index : Math.max(0, index - 1);
+    index = targetIndex;
+    stack[index] = entry;
+    if (sameEntry(entry, currentEntry) && entry.view === current) {
+      syncTelegramBack();
+      return;
+    }
+    perform(entry.view, entry.arg, {
+      fromPop: true,
+      onStay: () => {
+        /* Student chose to keep solving: put the browser position back
+           on the test entry so the next back asks again instead of
+           silently exiting or skipping a section. */
+        index = previousIndex;
+        if (previousIndex === targetIndex) return;
+        suppressPop++;
+        try {
+          if (previousIndex > targetIndex) history.forward();
+          else history.back();
+        } catch { suppressPop--; }
+      },
+    });
+  });
+
+  /* Seed home as the root entry before the deferred start() navigation,
+     so even a deep link straight into challenges/games/chat has home
+     underneath it for the first back press. */
+  replaceEntry(homeEntry, 0);
+  try {
+    if (tg && tg.BackButton && tg.BackButton.onClick) tg.BackButton.onClick(handleBack);
+  } catch {}
+  syncTelegramBack();
+  window.addEventListener('pageshow', syncTelegramBack);
+  document.addEventListener('click', () => setTimeout(syncTelegramBack, 0), true);
+  new MutationObserver(() => syncTelegramBack())
+    .observe(document.body, { childList: true });
+})();
