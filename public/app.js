@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-games-missions-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bd-games-missions';
+const ASSET_V = '20261215-ai-teacher-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215be-ai-teacher';
 (function selfUpdate() {
   try {
     fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
@@ -214,7 +214,7 @@ const ICONS = {
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
 };
 /* Approved aurora design (mockups 43-47): vivid 3D icons, light WebP */
-const ICON3D = { quiz:'quiz3d', games:'gamepad', xo:'xo', chess:'chess', models:'exam', past:'clipboard', duel:'swords',
+const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', chess:'chess', models:'exam', past:'clipboard', duel:'swords',
   customexams:'customexams', mistakes:'mistakes', leaderboard:'trophy', lamm:'steps',
   summaries:'summaries', books:'bookshelf', pomodoro:'pomodoro', camp:'camp', schedule:'schedule',
   calculator:'calculator', azkar:'beads', quranlisten:'quranlisten', quranmem:'rehal', religion:'religion',
@@ -320,6 +320,7 @@ const GROUPS = [
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
+    ['teacher','teacher','المدرس الذكي','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
     ['games','games','الألعاب','شطرنج بوقت أو من غير وقت، إكس أوه، معلومات عامة وأعلام','#a78bfa',''],
     ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
     ['mistakes','mistakes','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
@@ -416,7 +417,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-missions-1">' +
+    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-ai-teacher-1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -459,8 +460,8 @@ function go(view, arg) {
   document.body.classList.remove('app-login-gate');
   document.body.classList.remove('exact45');
   current = view;
-  if (view === 'teacher' || view === 'support' || view === 'ai') view = 'home'; /* removed sections */
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
+  if (view === 'support' || view === 'ai') view = 'teacher';
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -521,6 +522,7 @@ async function viewHome() {
     if (kind === 'religion') return h && h.sectionAccess && h.sectionAccess.religion && !h.sectionAccess.religion.accessible ? '🔒 مقفول' : (h && h.religionQuestions ? fmt(h.religionQuestions) : 'قريباً');
     if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
     if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
+    if (kind === 'teacher') return h ? (h.aiTeacher ? 'متاح دلوقتي' : 'قريبًا') : 'اسأل بالصورة';
     if (kind === 'mistakes') return mistakes ? fmt(mistakes) : '';
     if (kind === 'days') return fmt(days) + ' يوم';
     if (kind === 'points') return st.points ? fmt(st.points) : '';
@@ -1636,6 +1638,7 @@ window.go = go;
   setTimeout(() => {
     if (param === 'certificates') go('certificates');
     else if (param === 'chat') go('chat');
+    else if (param === 'teacher') go('teacher');
     else if (/^ce_[A-Za-z0-9_-]{3,64}$/.test(param)) go('customexams', param.slice(3));
     else if (/^f_[A-Za-z0-9]{8}$/i.test(param)) go('friends', param.slice(2).toUpperCase());
     else if (/^g_[A-Za-z0-9]{6,10}$/i.test(param)) go('games', param);
@@ -1845,9 +1848,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-games-missions-1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' +
     '<div><b>امتحانك على مزاجك</b><span>نفس نظام امتحاناتي الخاصة: تنقّل برقم السؤال، وتصحيح وشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-games-missions-1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-ai-teacher-1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="quiz-step"><span class="quiz-step-n">١</span><label class="f">المجموعة</label></div>' +
     '<div class="chips quiz-grps" id="grpChips">' +
@@ -1866,7 +1869,7 @@ async function viewQuiz2() {
     [5,10,15,20,30,50].map(n => '<option' + (n===10?' selected':'') + '>' + n + '</option>').join('') + '</select>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz">' +
-    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-games-missions-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-ai-teacher-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -5976,7 +5979,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-games-missions-1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-ai-teacher-1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -6842,7 +6845,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-missions-1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-ai-teacher-1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -9727,7 +9730,7 @@ function adminChannelHTML(d) {
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-games-missions-1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-ai-teacher-1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -9829,7 +9832,7 @@ function adminChannelHTML(d) {
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-games-missions-1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
@@ -11219,3 +11222,118 @@ async function viewLeaderboardExact() {
   draw();
 }
 VIEWS.leaderboard = viewLeaderboardExact;
+
+
+/* ================= smart teacher (Gemma, image + specialist chat) ================= */
+function teacherReplyHTML(text) {
+  return esc(text).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>');
+}
+async function viewTeacher() {
+  document.body.classList.add('exact45');
+  const subjects = ['عام','أحياء','كيمياء','فيزياء','رياضيات','عربي','إنجليزي','تاريخ','جغرافيا','جيولوجيا','إحصاء','مواد شرعية'];
+  let subject = store.get('teacherSubject', 'عام');
+  if (!subjects.includes(subject)) subject = 'عام';
+  let messages = store.get('teacherChat', []);
+  if (!Array.isArray(messages)) messages = [];
+  messages = messages.filter(m => m && ['user','model'].includes(m.role) && m.text).slice(-30);
+  let pendingImage = null, sending = false, configured = null;
+  const suggestions = ['اشرح لي درس صعب بطريقة بسيطة','حل السؤال اللي في الصورة خطوة خطوة','اعمل لي خطة مذاكرة للنهارده','اختبرني بسؤال واحد وصحح لي'];
+  function draw() {
+    main.innerHTML = '<div class="exact-screen teacher-screen">' +
+      exactTop('المدرس الذكي', 'متخصص معاك في كل مادة') +
+      '<section class="exact-glass teacher-hero">' +
+        '<div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="المدرس الذكي" src="/icons3d/teacher.webp?v=' + ASSET_V + '"><i></i></div>' +
+        '<div class="teacher-hero-text"><b>أهلًا يا بطل، أنا مدرسك الذكي</b>' +
+        '<small>اسألني في المنهج أو ابعت صورة سؤال/رسمة، وهشرح لك خطوة خطوة لحد ما توصل.</small>' +
+        '<span class="teacher-status" id="teacherStatus">' + (configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span></div>' +
+        '<button type="button" class="teacher-clear" id="teacherClear">محادثة جديدة</button></section>' +
+      '<div class="teacher-subjects" role="tablist" aria-label="تخصص المدرس">' + subjects.map(x =>
+        '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
+      '<section class="teacher-chat exact-glass" id="teacherChat" aria-live="polite">' +
+        (messages.length ? messages.map(m => m.role === 'user'
+          ? '<div class="teacher-row user"><div class="teacher-bubble user">' + (m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') + teacherReplyHTML(m.text) + '</div></div>'
+          : '<div class="teacher-row model"><img class="teacher-mini" alt="" src="/icons3d/teacher.webp?v=' + ASSET_V + '"><div class="teacher-bubble model">' + teacherReplyHTML(m.text) + '</div></div>').join('')
+          : '<div class="teacher-empty"><img alt="" src="/icons3d/teacher.webp?v=' + ASSET_V + '"><b>ابدأ بسؤالك</b><small>اختار المادة من فوق، واكتب سؤالك أو صوّر السؤال وابعه.</small></div>') +
+        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="/icons3d/teacher.webp?v=' + ASSET_V + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span></div></div>' : '') +
+      '</section>' +
+      '<div class="teacher-suggestions">' + suggestions.map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' +
+      '<div id="teacherPreview"></div><div id="teacherErr"></div>' +
+      '<form class="teacher-composer exact-glass" id="teacherForm">' +
+        '<label class="teacher-attach" title="إرفاق صورة سؤال">' + icon('image') +
+          '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
+        '<textarea id="teacherInput" rows="1" maxlength="4000" placeholder="اسأل المدرس الذكي…"></textarea>' +
+        '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال">' + icon('send') + '</button></form>' +
+      '<p class="teacher-note">المدرس بيشرح ويساعدك تفهم، ولو الصورة مش واضحة هيطلب صورة أوضح بدل ما يخمن.</p>' +
+      '</div>' + exactDock('quiz');
+    wire();
+    const chat = $('#teacherChat'); if (chat) chat.scrollTop = chat.scrollHeight;
+  }
+  function save() { store.set('teacherChat', messages.slice(-30)); store.set('teacherSubject', subject); }
+  function showPreview() {
+    const box = $('#teacherPreview'); if (!box) return;
+    box.innerHTML = pendingImage
+      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" src="' + pendingImage.preview + '"><span>' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
+    const rm = $('#teacherRemoveImage');
+    if (rm) rm.onclick = () => { pendingImage = null; showPreview(); };
+  }
+  async function compressImage(file) {
+    if (!file || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error('اختار صورة PNG أو JPG أو WebP');
+    if (file.size > 12 * 1024 * 1024) throw new Error('الصورة كبيرة جدًا، اختار صورة أصغر');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      let quality = 0.86, dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 3_400_000 && quality > 0.45) { quality -= 0.12; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+      if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
+      return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl, name: file.name || 'صورة سؤال' };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function wire() {
+    main.querySelectorAll('[data-teacher-subject]').forEach(b => b.onclick = () => { subject = b.dataset.teacherSubject; save(); draw(); });
+    main.querySelectorAll('[data-teacher-suggest]').forEach(b => b.onclick = () => { const i = $('#teacherInput'); i.value = b.dataset.teacherSuggest; i.focus(); });
+    const clear = $('#teacherClear'); if (clear) clear.onclick = () => { messages = []; pendingImage = null; save(); draw(); };
+    const file = $('#teacherImage');
+    if (file) file.onchange = async () => {
+      try { pendingImage = file.files[0] ? await compressImage(file.files[0]) : null; showPreview(); }
+      catch (e) { const err = $('#teacherErr'); if (err) err.innerHTML = errBox(e); }
+      file.value = '';
+    };
+    const input = $('#teacherInput');
+    if (input) input.oninput = () => { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
+    const form = $('#teacherForm');
+    if (form) form.onsubmit = async (ev) => {
+      ev.preventDefault(); if (sending) return;
+      const text = input.value.trim();
+      if (!text && !pendingImage) return;
+      const image = pendingImage;
+      const history = messages.slice(-8).map(m => ({ role: m.role, text: m.text }));
+      messages.push({ role: 'user', text: text || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.', imageName: image ? image.name : '' });
+      pendingImage = null; sending = true; save(); draw();
+      try {
+        if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
+        const d = await post('/api/ai-teacher/chat', { message: text, subject, history,
+          image: image ? { mimeType: image.mimeType, data: image.data } : null });
+        configured = true;
+        messages.push({ role: 'model', text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.' });
+      } catch (e) {
+        if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
+        messages.push({ role: 'model', text: (e && e.message) || 'المدرس الذكي مش متاح دلوقتي، حاول تاني بعد شوية.' });
+      } finally { sending = false; save(); draw(); }
+    };
+    showPreview();
+  }
+  draw();
+  try {
+    const d = await api('/api/ai-teacher/status');
+    configured = !!d.configured;
+    const el = $('#teacherStatus');
+    if (el && current === 'teacher') el.textContent = configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة';
+  } catch {}
+}
+VIEWS.teacher = viewTeacher;

@@ -6,6 +6,8 @@
      data/models.json, data/summaries/index.json, data/summaries/<code>.json,
      public/logo.b64.txt
    Env: PORT, ADMIN_PIN, ADMIN_TELEGRAM_ID (optional owner
+        GEMINI_API_KEY or GEMINI_API_KEYS (optional smart teacher;
+        AI_TEACHER_MODEL optional, defaults to Gemma 3 27B),
         allowlist), BOT_TOKEN (optional: verifies Telegram initData +
         sends challenge-invite DMs; absent => in-platform banner only).
         CHALLENGE_CHANNEL_ID / CHALLENGE_CHANNEL_LINK optional overrides
@@ -23,7 +25,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bd-games-missions';
+const VERSION = 'qbank-altare-20261215be-ai-teacher';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -546,7 +548,7 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, games: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, aiTeacherUsage: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, games: (r.games && typeof r.games === 'object' && !Array.isArray(r.games)) ? r.games : {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
@@ -559,6 +561,7 @@ try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime 
   certificates: Array.isArray(r.certificates) ? r.certificates : [],
   appLoginCodes: (r.appLoginCodes && typeof r.appLoginCodes === 'object' && !Array.isArray(r.appLoginCodes)) ? r.appLoginCodes : {},
   appLoginGuard: (r.appLoginGuard && typeof r.appLoginGuard === 'object' && !Array.isArray(r.appLoginGuard)) ? r.appLoginGuard : {},
+  aiTeacherUsage: (r.aiTeacherUsage && typeof r.aiTeacherUsage === 'object' && !Array.isArray(r.aiTeacherUsage)) ? r.aiTeacherUsage : {},
   customExams: (r.customExams && typeof r.customExams === 'object' && !Array.isArray(r.customExams)) ? r.customExams : { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} },
   settings: (r.settings && typeof r.settings === 'object') ? r.settings : runtime.settings }; } catch {}
 if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
@@ -567,9 +570,8 @@ if (!runtime.settings.maintenance || typeof runtime.settings.maintenance !== 'ob
 runtime.settings.maintenance.enabled = !!runtime.settings.maintenance.enabled;
 runtime.settings.maintenance.message = String(runtime.settings.maintenance.message || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500);
 /* Section locks: models / past-year exams / lamm start LOCKED for
-   students (Seif 2026-12-13). The smart assistant was cancelled
-   completely on 2026-12-14: no assistant section, settings, chats,
-   provider code, or env requirement remains. */
+   students (Seif 2026-12-13). Smart teacher re-added 2026-12-15 at
+   Seif's request, env-key only (never a key in code/client). */
 delete runtime.settings.aiAssistant;
 if (!runtime.settings.sections || typeof runtime.settings.sections !== 'object')
   runtime.settings.sections = {};
@@ -628,8 +630,8 @@ if (!runtime.settings.challengeChannel || typeof runtime.settings.challengeChann
 /* ---------- developer panel (bot-panel parity, platform equivalents) ----------
    Structure/order/labels mirror get_admin_panel_markup in Seif's bot
    app.py (2026-12-14), with two deliberate deviations:
-   - AI extraction/generation buttons are replaced by manual import
-     (smart assistant cancelled, no keys, no AI dependency).
+   - AI extraction/generation buttons are replaced by manual import;
+     the student smart teacher is separate and env-key only.
    - Legacy sync pull/push is NOT implemented (it could wipe the bank);
      the panel shows sync status + manual backup export/import instead.
    Bot-only actions run through the Telegram Bot API when BOT_TOKEN is
@@ -1114,6 +1116,145 @@ function rateLimited(req, res, bucket, limit, keyOverride) {
     return true;
   }
   return false;
+}
+
+
+/* ---------- smart teacher (Gemma via Google AI API, env key only) ----------
+   Bot inspection 2026-12-15: Gemma 4 there used a Cloudflare Playground
+   websocket, which is NOT reused here. This uses the official Google
+   Generative Language API with Seif's own GEMINI_API_KEY(S) from host
+   env vars. No key => graceful setup state, never a fake answer. */
+const AI_TEACHER_SUBJECTS = ['عام','أحياء','كيمياء','فيزياء','رياضيات','عربي','إنجليزي','تاريخ','جغرافيا','جيولوجيا','إحصاء','مواد شرعية'];
+function aiTeacherKeys() {
+  const raw = [process.env.GEMINI_API_KEYS || '', process.env.GEMINI_API_KEY || '']
+    .join(',').split(/[\s,;]+/).map(x => x.trim()).filter(Boolean);
+  return [...new Set(raw)].slice(0, 8);
+}
+function aiTeacherModels() {
+  const preferred = String(process.env.AI_TEACHER_MODEL || '').trim();
+  const defaults = ['gemma-3-27b-it','gemma-3-12b-it','gemma-3-4b-it','gemma-3n-e4b-it'];
+  return [...new Set([preferred, ...defaults].filter(x => /^[A-Za-z0-9._-]{3,80}$/.test(x)))].slice(0, 5);
+}
+function aiTeacherConfigured() { return aiTeacherKeys().length > 0; }
+function aiTeacherDailyAllowed(actor) {
+  if (!actor || actor.dev || actor.owner) return { ok: true, remaining: null };
+  if (!runtime.aiTeacherUsage || typeof runtime.aiTeacherUsage !== 'object') runtime.aiTeacherUsage = {};
+  const day = cairoDay();
+  let rec = runtime.aiTeacherUsage[actor.id];
+  if (!rec || rec.day !== day) rec = runtime.aiTeacherUsage[actor.id] = { day, count: 0 };
+  const limit = Math.min(500, Math.max(5, parseInt(process.env.AI_TEACHER_DAILY_LIMIT, 10) || 60));
+  if ((rec.count || 0) >= limit) return { ok: false, remaining: 0, limit };
+  rec.count = (rec.count || 0) + 1;
+  saveRuntime();
+  return { ok: true, remaining: Math.max(0, limit - rec.count), limit };
+}
+async function aiTeacherGenerate({ message, subject, history, image }) {
+  const keys = aiTeacherKeys();
+  if (!keys.length) {
+    const e = new Error('المدرس الذكي لسه محتاج تفعيل من الإدارة');
+    e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
+  }
+  const specialist = AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام';
+  const system = [
+    'أنت «المدرس الذكي» في منصة QBank لطلاب تالتة ثانوي 2027 (عام وأزهر) في مصر.',
+    'تخصصك الحالي: ' + specialist + '. اتكلم بالعربي المصري البسيط الواضح، وكن صبور ومشجع.',
+    'اشرح خطوة خطوة، وابدأ بالفكرة الأساسية ثم مثال صغير، وبعدها اسأل سؤال متابعة قصير لو مناسب.',
+    'لو الطالب بعت صورة سؤال أو رسمة: اقرأها كويس، اذكر المعطيات اللي شفتها، وحل بالخطوات. لو الصورة مش واضحة قول إيه الجزء غير الواضح واطلب صورة أوضح بدل التخمين.',
+    'التزم بمنهج تالتة ثانوي المصري ولا تخرج عنه إلا لو الطالب طلب توضيحًا عامًا. لو السؤال خارج تخصصك الحالي، جاوب باختصار واقترح تغيير التخصص من أعلى المحادثة.',
+    'لا تدّعي أنك إنسان. لا تطلب بيانات شخصية أو كلمات سر أو أكواد. لا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
+    'نسّق الإجابة بعناوين قصيرة ونقاط عند الحاجة، ومن غير إيموجي. المعادلات اكتبها بوضوح سطرًا بسطر.'
+  ].join('\n');
+  const contents = [];
+  for (const h of (Array.isArray(history) ? history.slice(-8) : [])) {
+    const role = h && h.role === 'model' ? 'model' : 'user';
+    const text = String((h && h.text) || '').trim().slice(0, 3000);
+    if (text) contents.push({ role, parts: [{ text }] });
+  }
+  const parts = [{ text: system + '\n\nرسالة الطالب:\n' + (message || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.') }];
+  if (image) parts.push({ inline_data: { mime_type: image.mimeType, data: image.data } });
+  contents.push({ role: 'user', parts });
+  let lastError = null;
+  for (const model of aiTeacherModels()) {
+    for (const key of keys) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 50000);
+      try {
+        const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' +
+          encodeURIComponent(model) + ':generateContent', {
+          method: 'POST', signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents,
+            generationConfig: { temperature: 0.45, topP: 0.9, maxOutputTokens: 1400 } })
+        });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok) {
+          const msg = data && data.error && data.error.message ? String(data.error.message) : ('HTTP ' + resp.status);
+          const e = new Error(msg); e.status = resp.status; e.model = model;
+          lastError = e;
+          if ([400, 401, 403, 404, 429].includes(resp.status)) continue;
+          throw e;
+        }
+        const text = (((data || {}).candidates || [])[0] || {}).content?.parts
+          ?.map(x => x && x.text ? String(x.text) : '').join('').trim();
+        if (text) return { reply: text.slice(0, 12000), model };
+        lastError = new Error('EMPTY_AI_RESPONSE');
+      } catch (e) {
+        lastError = e;
+        if (e && e.name === 'AbortError') {
+          const timeout = new Error('المدرس أخد وقت طويل، حاول تاني');
+          timeout.code = 'AI_TIMEOUT'; timeout.status = 504; throw timeout;
+        }
+      } finally { clearTimeout(timer); }
+    }
+  }
+  const status = lastError && lastError.status;
+  const e = new Error(status === 429
+    ? 'المدرس الذكي وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
+    : 'المدرس الذكي مش متاح دلوقتي، حاول تاني بعد شوية');
+  e.code = status === 429 ? 'AI_QUOTA' : 'AI_UNAVAILABLE';
+  e.status = status === 429 ? 429 : 502;
+  throw e;
+}
+async function aiTeacherApi(req, res, url) {
+  if (url.pathname === '/api/ai-teacher/status' && req.method === 'GET') {
+    return json(res, 200, { ok: true, configured: aiTeacherConfigured(),
+      model: aiTeacherModels()[0], subjects: AI_TEACHER_SUBJECTS }), true;
+  }
+  if (url.pathname !== '/api/ai-teacher/chat' || req.method !== 'POST') return false;
+  const actor = requireContent(req, res); if (!actor) return true;
+  if (rateLimited(req, res, 'ai-teacher-user', 10, actor.id) ||
+      rateLimited(req, res, 'ai-teacher-ip', 40)) return true;
+  const body = await readBody(req, 4 * 1024 * 1024);
+  if (!body) return json(res, 400, { error: 'طلب غير صالح أو الصورة كبيرة جدًا' }), true;
+  const message = String(body.message || '').trim().slice(0, 4000);
+  let image = null;
+  if (body.image) {
+    const mimeType = String(body.image.mimeType || '');
+    const data = String(body.image.data || '').replace(/\s/g, '');
+    if (!['image/png','image/jpeg','image/webp'].includes(mimeType) ||
+        !/^[A-Za-z0-9+/=]+$/.test(data) || data.length < 100 || data.length > 3_600_000)
+      return json(res, 400, { error: 'الصورة غير صالحة أو أكبر من الحد المسموح' }), true;
+    image = { mimeType, data };
+  }
+  if (!message && !image)
+    return json(res, 400, { error: 'اكتب سؤالك أو ابعت صورة الأول' }), true;
+  if (!aiTeacherConfigured())
+    return json(res, 503, { error: 'المدرس الذكي لسه محتاج تفعيل من الإدارة',
+      code: 'AI_NOT_CONFIGURED', configured: false,
+      setup: 'أضف GEMINI_API_KEY في متغيرات بيئة سيرفر المنصة ثم أعد التشغيل' }), true;
+  const daily = aiTeacherDailyAllowed(actor);
+  if (!daily.ok)
+    return json(res, 429, { error: 'خلصت أسئلة المدرس الذكي لنهارده، ارجع بكرة وكمل مذاكرة',
+      code: 'AI_DAILY_LIMIT', remaining: 0 }), true;
+  try {
+    const out = await aiTeacherGenerate({ message, subject: body.subject,
+      history: body.history, image });
+    return json(res, 200, { ok: true, reply: out.reply, model: out.model,
+      remainingToday: daily.remaining }), true;
+  } catch (e) {
+    return json(res, e.status || 502, { error: e.message || 'المدرس الذكي مش متاح دلوقتي',
+      code: e.code || 'AI_UNAVAILABLE' }), true;
+  }
 }
 
 /* ---------- adhkar images (Seif's morning/evening cards, WebP) ----------
@@ -4435,6 +4576,7 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/profile' &&
       rateLimited(req, res, 'profile-save', 20)) return;
 
+  if (await aiTeacherApi(req, res, url)) return;
   if (await customExamsApi(req, res, url)) return;
   if (await quranApi(req, res, url)) return;
   if (req.method === 'GET' && url.pathname === '/api/health') {
@@ -4451,7 +4593,8 @@ async function api(req, res, url) {
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
-      certPhoto: !!loadCertCanvas() });
+      certPhoto: !!loadCertCanvas(), aiTeacher: aiTeacherConfigured(),
+      aiTeacherModel: aiTeacherModels()[0] });
   }
   if (req.method === 'GET' && url.pathname === '/api/section-access') {
     return json(res, 200, { sectionLocks: sectionLocksState(),
