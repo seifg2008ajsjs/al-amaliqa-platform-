@@ -1812,3 +1812,57 @@ body.teacher-keyboard-open .teacher-composer{position:sticky;z-index:80;bottom:c
 .tv-send{flex:none;width:48px;height:48px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:linear-gradient(135deg,#0284C7,#7C3AED 52%,#DB2777);color:#fff;box-shadow:0 10px 24px rgba(124,58,237,.5)}
 .tv-send svg{width:23px;height:23px;transform:scaleX(-1)}
 @media(max-width:480px){.tv-hint{display:none}.tv-cancel{width:40px;height:40px}.tv-send{width:44px;height:44px}}
+
+/* Abqarino full-screen chat, like a normal conversation (2026-12-15) */
+.teacher-screen.teacher-fullchat{padding:0;gap:0;background:radial-gradient(560px 360px at 105% -100px,rgba(219,39,119,.30),transparent 62%),radial-gradient(520px 380px at -12% 4%,rgba(8,145,178,.30),transparent 62%),linear-gradient(165deg,#0B1230,#120A2E 48%,#070714)}
+.teacher-chat-head{flex:none;display:flex;align-items:center;gap:10px;padding:calc(9px + env(safe-area-inset-top)) 12px 9px;border-bottom:1px solid rgba(167,139,250,.22);background:rgba(9,11,31,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);z-index:6}
+.teacher-head-btn{flex:none;width:42px;height:42px;border-radius:50%;border:1px solid rgba(167,139,250,.35);background:rgba(255,255,255,.06);color:#EDE9FE;font:inherit;font-size:28px;line-height:1;font-weight:800;cursor:pointer;display:grid;place-items:center}
+.teacher-new-head{font-size:24px;background:linear-gradient(135deg,rgba(2,132,199,.75),rgba(124,58,237,.75));border-color:transparent}
+.teacher-head-id{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
+.teacher-fullchat .teacher-avatar-wrap,.teacher-fullchat .teacher-avatar{width:46px;height:46px}
+.teacher-fullchat .teacher-avatar{border-radius:50%;border-width:1.5px;box-shadow:0 8px 22px rgba(124,58,237,.45)}
+.teacher-fullchat .teacher-avatar-wrap i{width:12px;height:12px;bottom:0;border-width:2px}
+.teacher-head-text{min-width:0}.teacher-head-text b{display:block;font-size:17px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.teacher-head-text small{display:flex;align-items:center;gap:7px;min-width:0;color:#A7F3D0;font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden}
+.teacher-head-text .teacher-limits{display:inline-flex;margin:0;gap:5px;overflow:hidden}
+.teacher-head-text .teacher-limit{padding:2px 7px;font-size:10px}
+.teacher-chat-tools{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px 2px;min-width:0}
+.teacher-mode-seg{flex:none;display:flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(167,139,250,.28)}
+.teacher-mode-seg button{border:0;background:transparent;color:#C4B5FD;border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap}
+.teacher-mode-seg button.on{background:linear-gradient(125deg,#0284C7,#6D28D9 55%,#DB2777);color:#fff}
+.teacher-fullchat .teacher-subjects{flex:1;min-width:0;padding:2px 1px;gap:6px}
+.teacher-fullchat .teacher-subject{padding:6px 11px;font-size:12.5px}
+.teacher-fullchat .teacher-chat{flex:1 1 auto;min-height:0;max-height:none;margin:0;padding:18px 14px 22px;border:0;border-radius:0;background:transparent;gap:18px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.teacher-fullchat .teacher-row{width:100%;max-width:820px;margin-inline:auto;align-items:flex-start}
+.teacher-fullchat .teacher-row.user{justify-content:flex-end}
+.teacher-fullchat .teacher-row.model{justify-content:flex-start}
+.teacher-fullchat .teacher-mini{width:34px;height:34px;border-radius:50%;margin-top:2px}
+.teacher-fullchat .teacher-bubble{max-width:min(82%,680px);font-size:15.5px;line-height:1.85}
+.teacher-fullchat .teacher-bubble.user{border-radius:22px 22px 7px 22px;padding:11px 15px;box-shadow:0 10px 26px rgba(124,58,237,.35)}
+.teacher-fullchat .teacher-bubble.model{flex:1;max-width:760px;background:transparent;border:0;border-radius:0;padding:2px 0;color:#F5F3FF}
+.teacher-fullchat .teacher-bubble.model.err{background:rgba(225,29,72,.13);border:1px solid rgba(251,113,133,.5);border-radius:16px;padding:11px 14px}
+.teacher-fullchat .teacher-typing{min-height:34px;padding-top:8px!important}
+.teacher-fullchat .teacher-empty{max-width:620px;width:100%;padding:22px 8px}
+.teacher-fullchat .teacher-empty img{width:92px;height:92px;border-radius:50%;border:2px solid rgba(103,232,249,.55);box-shadow:0 18px 42px rgba(124,58,237,.5)}
+.teacher-fullchat .teacher-empty b{font-size:23px;margin-top:14px}
+.teacher-fullchat .teacher-empty small{font-size:14px;color:#C4B5FD}
+.teacher-empty-suggestions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:22px;text-align:start}
+.teacher-empty-suggestions button{border:1px solid rgba(103,232,249,.35);background:rgba(255,255,255,.055);color:#E0F2FE;border-radius:16px;padding:13px 14px;font:inherit;font-size:13px;font-weight:800;line-height:1.6;cursor:pointer;text-align:start}
+.teacher-composer-wrap{flex:none;width:100%;max-width:860px;margin-inline:auto;padding:6px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,rgba(7,7,20,.88) 28%)}
+.teacher-fullchat .teacher-preview{margin:0 2px 8px}
+.teacher-fullchat .teacher-composer{margin:0;padding:7px;border:1px solid rgba(167,139,250,.38);border-radius:28px;background:rgba(18,20,48,.96);box-shadow:0 18px 44px rgba(0,0,0,.42);gap:6px}
+.teacher-fullchat .teacher-composer textarea{padding:10px 6px;line-height:1.55;max-height:132px}
+.teacher-fullchat .teacher-attach,.teacher-fullchat .teacher-mic,.teacher-fullchat .teacher-send{width:44px;height:44px;border-radius:50%}
+.teacher-fullchat .teacher-attach{background:rgba(255,255,255,.06);border-color:rgba(167,139,250,.32)}
+.teacher-fullchat .teacher-mic{background:rgba(255,255,255,.06);border-color:rgba(244,114,182,.38)}
+@media(max-width:560px){
+ .teacher-chat-head{padding-inline:9px}.teacher-head-btn{width:39px;height:39px}
+ .teacher-head-text .teacher-limits{display:none}
+ .teacher-chat-tools{padding-inline:9px}.teacher-mode-seg button{padding-inline:9px}
+ .teacher-fullchat .teacher-chat{padding-inline:11px}
+ .teacher-fullchat .teacher-bubble{max-width:88%;font-size:15px}
+ .teacher-empty-suggestions{grid-template-columns:1fr}
+ .teacher-composer-wrap{padding-inline:8px}
+ .teacher-fullchat .teacher-attach,.teacher-fullchat .teacher-mic,.teacher-fullchat .teacher-send{width:42px;height:42px}
+}
+@media(min-width:760px){.teacher-screen.teacher-fullchat{padding-inline:0}.teacher-chat-head,.teacher-chat-tools{padding-inline:max(16px,calc((100vw - 860px)/2))}}

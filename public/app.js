@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-abqarino-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215ch-abqarino';
+const ASSET_V = '20261215-abqarino-fullchat-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215ci-abqarino-fullchat';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -11870,7 +11870,7 @@ async function viewTeacher() {
   const bucket = () => mode === 'vent' ? 'فضفضة' : subject;
   const msgs = () => chats[bucket()] || (chats[bucket()] = []);
   let pendingImage = null, sending = false, configured = null;
-  let expanded = false, draft = '';
+  let expanded = true, draft = ''; /* Abqarino is always a full-screen chat */
   /* voice-note state (Muse-style tap/hold): stream is cached for the whole
      teacher visit so the browser asks for mic permission once, then every
      recording reuses it; tracks are disabled between notes and stopped on
@@ -11944,37 +11944,32 @@ async function viewTeacher() {
     const hadFocus = !!(oldInput && document.activeElement === oldInput);
     const selStart = hadFocus ? oldInput.selectionStart : null;
     const selEnd = hadFocus ? oldInput.selectionEnd : null;
-    document.body.classList.toggle('teacher-expanded-open', expanded);
-    main.innerHTML = '<div class="exact-screen teacher-screen' + (expanded ? ' teacher-expanded' : '') + '">' +
-      (expanded ? '' : exactTop(tp.name, 'متخصص معاك في كل مادة')) +
-      '<section class="exact-glass teacher-hero">' +
-        '<div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
-        '<div class="teacher-hero-text"><b>أهلًا يا بطل، أنا ' + esc(tp.name) + '</b>' +
-        '<small>' + (mode === 'vent' ? 'أنا هنا عشان أسمعك من غير أي أحكام، احكي براحتك يا بطل.' : 'اسألني في المنهج أو ابعت صورة سؤال/رسمة، وهشرح لك خطوة خطوة لحد ما توصل.') + '</small>' +
-        '<span class="teacher-status" id="teacherStatus">' + (aiBlocked ? (aiBlockReason === 'off' ? 'مقفول دلوقتي من الإدارة' : 'موقوف لحسابك من الإدارة') : configured === null ? 'بنجهّز المدرس…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة') + '</span>' +
-        '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></div>' +
-        '<div class="teacher-hero-actions">' +
-          (expanded
-            ? '<button type="button" class="teacher-expand-btn" id="teacherCollapse" aria-label="إغلاق الشاشة الكاملة">✕ إغلاق</button>'
-            : '<button type="button" class="teacher-expand-btn" id="teacherExpand" aria-label="تكبير الشات">⛶ كبّر الشات</button>') +
-          '<button type="button" class="teacher-clear" id="teacherClear">🆕 محادثة جديدة</button></div></section>' +
-      (mode === 'vent' ? '' : '<div class="teacher-subjects" role="tablist" aria-label="تخصص المدرس">' + subjects.map(x =>
-        '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) +
-        ((chats[x] || []).length ? '<i>' + chats[x].length + '</i>' : '') + '</button>').join('') + '</div>') +
-      '<section class="teacher-chat exact-glass" id="teacherChat" aria-live="polite">' +
+    document.body.classList.add('teacher-expanded-open');
+    const statusText = aiBlocked ? (aiBlockReason === 'off' ? 'مقفول دلوقتي من الإدارة' : 'موقوف لحسابك من الإدارة') : configured === null ? 'بنجهّز عبقرينو…' : configured ? 'متاح دلوقتي' : 'لسه محتاج تفعيل من الإدارة';
+    main.innerHTML = '<div class="exact-screen teacher-screen teacher-expanded teacher-fullchat">' +
+      '<header class="teacher-chat-head">' +
+        '<button type="button" class="teacher-head-btn" id="teacherHome" aria-label="رجوع للرئيسية" title="رجوع">‹</button>' +
+        '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
+        '<div class="teacher-head-text"><b>' + esc(tp.name) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
+        '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></small></div></div>' +
+        '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
+      '</header>' +
+      '<div class="teacher-chat-tools">' +
+        '<div class="teacher-mode-seg" role="tablist" aria-label="وضع عبقرينو">' +
+          '<button type="button" class="' + (mode === 'solve' ? 'on' : '') + '" data-teacher-mode="solve">حل المسائل</button>' +
+          '<button type="button" class="' + (mode === 'vent' ? 'on' : '') + '" data-teacher-mode="vent">فضفضة</button></div>' +
+        (mode === 'vent' ? '' : '<div class="teacher-subjects" role="tablist" aria-label="تخصص عبقرينو">' + subjects.map(x =>
+          '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) +
+          ((chats[x] || []).length ? '<i>' + chats[x].length + '</i>' : '') + '</button>').join('') + '</div>') +
+      '</div>' +
+      '<section class="teacher-chat" id="teacherChat" aria-live="polite">' +
         (list.length ? list.map(m => msgHTML(m, tp, m.id === lastModelId)).join('')
-          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? 'أهلاً بيك في ركن الفضفضة 🤍' : 'ابدأ بسؤالك في ' + esc(subject)) + '</b><small>' + (mode === 'vent' ? 'لو مخنوق من المذاكرة أو بس عايز تحكي، اكتب اللي حاسس بيه وأنا معاك.' : 'اكتب سؤالك أو صوّر السؤال وابعه، ومحادثة كل مادة محفوظة لوحدها.') + '</small></div>') +
+          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? 'أهلاً بيك، أنا سامعك 🤍' : 'أهلًا يا بطل، أنا ' + esc(tp.name)) + '</b><small>' + (mode === 'vent' ? 'احكي براحتك، كلامك هنا بينك وبيني.' : 'اسألني في ' + esc(subject) + ' أو ابعت صورة سؤال، وهشرح لك خطوة خطوة.') + '</small>' +
+            (mode === 'vent' ? '' : '<div class="teacher-empty-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') + '</div>') +
         (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span><em>بيفكر وبيكتب…</em></div></div>' : '') +
       '</section>' +
-      '<div class="teacher-mode-actions">' +
-        '<button type="button" class="tma-new" id="teacherNew">🆕 محادثة جديدة</button>' +
-        (mode === 'vent'
-          ? '<button type="button" class="tma-switch" id="teacherSwitch">🧮 حوّل لحل المسائل</button>'
-          : '<button type="button" class="tma-switch" id="teacherSwitch">💬 حوّل للفضفضة</button>') +
-        '<button type="button" class="tma-home" id="teacherHome">' + (expanded ? '🏠 الرئيسية' : '🏠 القائمة الرئيسية (خروج)') + '</button></div>' +
-      (mode === 'vent' ? '' : '<div class="teacher-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') +
-      '<div id="teacherPreview"></div><div id="teacherErr"></div>' +
-      '<form class="teacher-composer exact-glass' + (voice.state !== 'idle' ? ' recording' : '') + '" id="teacherForm">' +
+      '<div class="teacher-composer-wrap"><div id="teacherPreview"></div><div id="teacherErr"></div>' +
+      '<form class="teacher-composer' + (voice.state !== 'idle' ? ' recording' : '') + '" id="teacherForm">' +
         '<div class="teacher-voice-bar" id="teacherVoiceBar" role="group" aria-label="تسجيل رسالة صوتية">' +
           '<button type="button" class="tv-cancel" id="teacherVoiceCancel" aria-label="إلغاء التسجيل">✕</button>' +
           '<span class="tv-dot"></span><span class="tv-time" id="teacherVoiceTime">0:00</span>' +
@@ -11983,13 +11978,12 @@ async function viewTeacher() {
           '<span class="tv-hint">سيب للإرسال</span>' +
           '<button type="button" class="tv-send" id="teacherVoiceSend" aria-label="إرسال الرسالة الصوتية">' + icon('send') + '</button>' +
         '</div>' +
-        '<label class="teacher-attach" title="إرفاق صورة سؤال">' + icon('image') +
+        '<label class="teacher-attach" title="إرفاق صورة سؤال" aria-label="إرفاق صورة">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
-        '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…') + '">' + esc(draft) + '</textarea>' +
+        '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
         '<button type="button" class="teacher-mic" id="teacherMic" aria-label="تسجيل صوتي: دوس أو اضغط مطولًا" title="دوس للتسجيل أو اضغط مطولًا وسيب للإرسال"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
-        '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form>' +
-      '<p class="teacher-note">' + (aiBlocked ? 'عبقرينو مش متاح لحسابك دلوقتي، جرّب بعدين يا بطل.' : mode === 'vent' ? 'الفضفضة مفتوحة من غير حد ومش بتستهلك أسئلة الحل، وكلامك هنا بينك وبين المدرس.' : aiUnlimited || (limits.text === null && limits.image === null) ? 'أسئلة المدرس مفتوحة ليك النهارده من غير حد يومي. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.' : 'الحد اليومي ' + (limits.text === null ? 'مفتوح' : limits.text + ' سؤال كتابة') + ' و' + (limits.image === null ? 'صور مفتوحة' : limits.image + ' صور') + '، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.') + '</p>' +
-      '</div>' + (expanded ? '' : exactDock('quiz'));
+        '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
+      '</div>';
     wire();
     const chat = $('#teacherChat');
     if (chat) chat.scrollTop = keepScroll ? prevTop : chat.scrollHeight;
@@ -12290,6 +12284,7 @@ async function viewTeacher() {
     if (current === 'teacher') return;
     clearInterval(voiceGuard);
     document.body.classList.remove('teacher-keyboard-open');
+    document.body.classList.remove('teacher-expanded-open');
     if (voice.state === 'recording') finishVoice(false);
     stopVoiceStream();
   }, 800);
@@ -12341,6 +12336,10 @@ async function viewTeacher() {
     };
     const newBtn = $('#teacherNew');
     if (newBtn) newBtn.onclick = () => { const c = $('#teacherClear'); if (c) c.click(); };
+    main.querySelectorAll('[data-teacher-mode]').forEach(b => b.onclick = () => {
+      if (sending || mode === b.dataset.teacherMode) return;
+      mode = b.dataset.teacherMode; pendingImage = null; save(); draw();
+    });
     const switchBtn = $('#teacherSwitch');
     if (switchBtn) switchBtn.onclick = () => {
       if (sending) return;
