@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215cc-quiz-expanded-fix';
+const VERSION = 'qbank-altare-20261215cd-live-spectate-online-games';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -2855,7 +2855,14 @@ function challengeRoomView(room, now, viewerId, spectate) {
   if (room.status === 'playing' && qs[room.qIndex]) {
     v.question = strip(qs[room.qIndex]);
     if (v.revealing && v.reveal) v.reveal.explanation = qs[room.qIndex].e || '';
-    if (spectate && !v.revealing) delete v.question; /* current question hidden from spectators */
+    if (spectate) { /* Seif 2026-12-15: literal live spectating — current
+       question + each player's pick the moment they answer */
+      v.liveChoices = room.players.map(p => ({ pubId: p.pubId,
+        choice: (typeof p.answers[room.qIndex] === 'number' && p.answers[room.qIndex] >= 0 ? p.answers[room.qIndex] : null),
+        timedOut: p.answers[room.qIndex] === -1 }));
+      v.liveCorrectIndex = (room._correct && typeof room._correct[room.qIndex] === 'number')
+        ? room._correct[room.qIndex] : null;
+    }
   }
   if (spectate) {
     const upTo = v.revealedUpTo || 0;
@@ -5406,6 +5413,9 @@ async function api(req, res, url) {
       pastExams: pastExams().exams.length, version: VERSION,
       challengeChannel: challengeChannelConfig().postingReady,
       challengeChannelLink: challengeChannelPublic().inviteLink,
+      onlineCount: onlineCount(),
+      liveChallenges: Object.values(runtime.challenges).filter(r=>r.status==='playing'&&r.isPublic).length,
+      openChallenges: Object.values(runtime.challenges).filter(r=>r.status==='open'&&r.isPublic).length,
       maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
       sectionAccess: sectionAccessForUser(sessionUser(req), req),
       botNotify: !!process.env.BOT_TOKEN, pwa: false, appLogin: !!process.env.BOT_TOKEN,
@@ -6860,7 +6870,7 @@ async function api(req, res, url) {
       if (rl('spectate', 60)) return;
       /* targeted rooms stay private until they start; once playing/finished
          the s_ spectate link (channel button) works for any student —
-         current question stays hidden from spectators either way */
+         spectators see the current question + picks live (owner decision) */
       if (room.targetPubId && !isPlayer && !isTarget &&
           !['playing', 'finished'].includes(room.status))
         return json(res, 403, { error: 'المباراة دي خاصة' });

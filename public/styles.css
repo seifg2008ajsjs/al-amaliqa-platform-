@@ -1762,3 +1762,22 @@ body.teacher-expanded-open{overflow:hidden}
 .teacher-hero-text .teacher-limit b{display:inline;font-size:inherit;line-height:inherit}
 .teacher-expanded .teacher-mode-actions{grid-template-columns:1.05fr 1fr 1.2fr}
 .teacher-expanded .teacher-mode-actions button{font-size:11px}
+
+/* live spectate + online section + promo + mini games */
+.live-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b5c;box-shadow:0 0 0 4px rgba(255,59,92,.18);animation:livePulse 1.2s infinite;vertical-align:middle}
+@keyframes livePulse{50%{transform:scale(1.25)}}
+.promo-live{margin:14px 0;padding:16px;border-radius:20px;background:linear-gradient(135deg,rgba(124,58,237,.28),rgba(236,72,153,.18),rgba(34,211,238,.16));border:1px solid rgba(167,139,250,.45)}
+.promo-live-head{display:flex;flex-direction:column;gap:4px}.promo-live-head b{font-size:19px}.promo-live-head small{color:var(--muted,#aab)}
+.promo-live-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.promo-live-actions .exact-btn{flex:1;min-width:105px}
+.online-card{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0;padding:12px}
+.online-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.live-question{border:1px solid rgba(255,59,92,.45)}
+.mini-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.mini-card{aspect-ratio:1;border-radius:16px;border:1px solid rgba(167,139,250,.4);background:rgba(255,255,255,.06);color:inherit;font-size:24px;font-weight:900;cursor:pointer}
+.mini-card.open{background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff}.mini-card.done{background:rgba(34,197,94,.25);border-color:#22c55e}
+.c4-board{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;padding:12px;border-radius:20px;background:rgba(37,99,235,.25);margin:14px 0}
+.c4-cell{aspect-ratio:1;border-radius:50%;border:0;background:rgba(0,0,0,.35);cursor:pointer}
+.c4-cell.x{background:radial-gradient(circle at 35% 30%,#fde68a,#f59e0b)}.c4-cell.o{background:radial-gradient(circle at 35% 30%,#fda4af,#e11d48)}
+.reaction-pad{width:100%;min-height:260px;border:0;border-radius:24px;font-size:28px;font-weight:900;color:#fff;background:linear-gradient(135deg,#dc2626,#991b1b);cursor:pointer;margin:14px 0}
+.reaction-pad.ready{background:linear-gradient(135deg,#22c55e,#15803d)}.reaction-pad.done{background:linear-gradient(135deg,#7c3aed,#2563eb)}
+@media(max-width:520px){.online-card{align-items:flex-start;flex-direction:column}.online-actions{justify-content:flex-start}}

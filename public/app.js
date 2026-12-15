@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-quiz-expanded-fix-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cc-quiz-expanded-fix';
+const ASSET_V = '20261215-live-spectate-online-games-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cd-live-spectate-online-games';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -317,7 +317,7 @@ const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', che
   customexams:'customexams', mistakes:'mistakes', leaderboard:'trophy', lamm:'steps',
   summaries:'summaries', books:'bookshelf', pomodoro:'pomodoro', camp:'camp', schedule:'schedule',
   calculator:'calculator', azkar:'beads', quranlisten:'quranlisten', quranmem:'rehal', religion:'religion',
-  profilebadge:'profilebadge', friends:'friends', chat:'chat', invite:'invite', addbot:'addbot', guide:'guide',
+  profilebadge:'profilebadge', friends:'friends', online:'speech', chat:'chat', invite:'invite', addbot:'addbot', guide:'guide',
   notebook:'mistakes', scroll:'summaries', tent:'camp', calc:'calculator', moon:'beads',
   bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
@@ -420,7 +420,8 @@ const GROUPS = [
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
     ['teacher','teacher','المدرس الذكي','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
-    ['games','games','الألعاب','شطرنج بوقت أو من غير وقت، إكس أوه، معلومات عامة وأعلام','#a78bfa',''],
+    ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة كتير','#a78bfa',''],
+    ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه في البنك أو في اللعب','#3ddc84','online'],
     ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
     ['mistakes','mistakes','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
     ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
@@ -561,7 +562,7 @@ function go(view, arg) {
   document.body.classList.remove('teacher-expanded-open');
   current = view;
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -646,6 +647,7 @@ async function viewHome() {
     if (kind === 'mistakes') return mistakes ? fmt(mistakes) : '';
     if (kind === 'days') return fmt(days) + ' يوم';
     if (kind === 'points') return st.points ? fmt(st.points) : '';
+    if (kind === 'online') return h && h.onlineCount ? fmt(h.onlineCount) + ' متصل' : 'لايف';
     return '';
   };
   const examBanner = (() => {
@@ -673,6 +675,10 @@ async function viewHome() {
       '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon3d('play') + 'ابدأ اختبار دلوقتي</button>' +
       '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
     '</section>' +
+    '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>التحديات شغالة لايف</b><small id="promoLiveMeta">اتحدى طالب متصل دلوقتي أو اتفرج على مباراة مباشرة</small></div>' +
+      '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="online">المتصلون الآن</button>' +
+      '<button type="button" class="exact-btn glass" data-go="duel">مباريات مباشرة</button>' +
+      '<button type="button" class="exact-btn glass" data-join-channel="https://t.me/Vs_Ta1">قناة التحديات</button></div></section>' +
     pwaCardHTML() +
     '<section class="statstrip"><div class="statcells">' +
       '<div class="statcell"><b>' + fmt(st.points || 0) + '</b><span>نقطة</span></div>' +
@@ -701,6 +707,7 @@ async function viewHome() {
     const h = await api('/api/health'); healthCache = h;
     if (h.sectionAccess) sectionAccessCache = h.sectionAccess;
     const hb = $('#heroBank'); if (hb) hb.textContent = fmt(h.bankTotal);
+    const pm = $('#promoLiveMeta'); if (pm) pm.textContent = fmt(h.onlineCount||0) + ' متصل الآن • ' + fmt(h.liveChallenges||0) + ' مباراة مباشرة • ' + fmt(h.openChallenges||0) + ' تحدي مفتوح — وقناة التحديات بتنشر كل مباراة وتكريم اليوم';
     main.querySelectorAll('[data-badge]').forEach(el => { el.textContent = badge(el.dataset.badge, h); });
   } catch {}
 }
@@ -4128,7 +4135,7 @@ async function chOnline() {
     const d = await api('/api/challenge/online');
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
     main.innerHTML = head('تحدي 1 ضد 1') +
-      chTabs('online') +
+      chTabs('online') + channelJoinHTML('https://t.me/Vs_Ta1') +
       '<h3 class="chapter-head">متصلون الآن (' + fmt(d.count) + ')</h3>' +
       '<div class="panel">' +
       (d.me ? chPlayerRow(d.me, '<span class="chip on">أنت</span>') : '') +
@@ -4596,20 +4603,35 @@ async function chSpectate(code) {
     const room = (await api('/api/challenge/' + code + '/spectate')).room;
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
     const key = JSON.stringify([room.status, room.qIndex, room.revealing,
-      room.players.map(p => [p.score, p.answeredCurrent]), (room.revealedQuestions || []).length]);
+      room.players.map(p => [p.score, p.answeredCurrent]), room.liveChoices,
+      (room.revealedQuestions || []).length]);
     if (key === lastKey) return;
     lastKey = key;
     const [a, b] = room.players;
-    main.innerHTML = head('مشاهدة مباشرة', chSettingsSummary(room)) + chVsHead(room) +
+    const liveQ = room.status === 'playing' && room.question ? room.question : null;
+    const pickOf = (pl) => ((room.liveChoices || []).find(c => c.pubId === pl.pubId) || {});
+    const liveHTML = liveQ ? '<div class="panel live-question"><div class="qhead"><span><span class="live-dot"></span> السؤال الحالي لايف — سؤال ' +
+      fmt((room.qIndex || 0) + 1) + ' من ' + fmt(room.settings.count) + '</span></div>' +
+      '<div class="qtext">' + esc(liveQ.q) + '</div>' +
+      (liveQ.figure ? '<img class="qfig" src="' + liveQ.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
+      (liveQ.o || []).map((o, oi) => {
+        const pa = pickOf(a), pb = b ? pickOf(b) : {};
+        const isRight = oi === room.liveCorrectIndex;
+        const tags = (pa.choice === oi ? '<span class="opt-tag ' + (isRight ? 'good' : 'bad') + '">' + esc(a.name) + (isRight ? ' ✓ صح' : ' ✗ غلط') + '</span>' : '') +
+          (b && pb.choice === oi ? '<span class="opt-tag ' + (isRight ? 'good' : 'bad') + '">' + esc(b.name) + (isRight ? ' ✓ صح' : ' ✗ غلط') + '</span>' : '') +
+          ((pa.choice !== null && pa.choice !== undefined) || (pb.choice !== null && pb.choice !== undefined)
+            ? (isRight ? '<span class="opt-tag good">الإجابة الصحيحة ✓</span>' : '') : '');
+        return '<div class="opt' + (isRight && tags ? ' right' : ((pa.choice === oi || pb.choice === oi) ? ' wrong' : '')) + '">' +
+          optLetter(oi) + ') ' + esc(o) + tags + '</div>';
+      }).join('') +
+      '<p class="muted center">' + esc(a.name) + (a.answeredCurrent ? ' جاوب ✓' : ' لسه بيجاوب…') +
+      ' • ' + esc(b ? b.name : '') + (b && b.answeredCurrent ? ' جاوب ✓' : ' لسه بيجاوب…') + '</p></div>' : '';
+    main.innerHTML = head('مشاهدة مباشرة لايف', chSettingsSummary(room)) + chVsHead(room) +
       '<div class="panel center"><div class="big-score">' + fmt(a.score || 0) + ' — ' +
       fmt(b ? b.score || 0 : 0) + '</div>' +
       '<p class="muted">' + (room.status === 'finished' ? 'المباراة خلصت.'
-        : room.status === 'playing'
-          ? 'سؤال ' + fmt((room.qIndex || 0) + 1) + ' من ' + fmt(room.settings.count) +
-            ' • ' + esc(a.name) + (a.answeredCurrent ? ' جاوب ✓' : ' لسه بيجاوب') +
-            ' • ' + esc(b ? b.name : '') + (b && b.answeredCurrent ? ' جاوب ✓' : ' لسه بيجاوب')
-          : 'المباراة لسه مبدأتش.') + '</p>' +
-      '<p class="muted">السؤال الحالي بيظهر هنا بعد ما الطرفين يجاوبوا — عشان المشاهدة متبقاش باب غش.</p></div>' +
+        : room.status === 'playing' ? 'بتتفرج لايف حرفيًا — السؤال وإجابة كل واحد بتظهر أول ما يجاوب.'
+          : 'المباراة لسه مبدأتش.') + '</p></div>' + liveHTML +
       ((room.revealedQuestions || []).length
         ? '<h3 style="margin:14px 0 10px">الأسئلة اللي خلصت</h3>' +
           room.revealedQuestions.map(q => {
@@ -4619,6 +4641,7 @@ async function chSpectate(code) {
               opponent: b ? { name: b.name, answer: cb } : null });
           }).join('')
         : '') +
+      channelJoinHTML('https://t.me/Vs_Ta1') +
       '<button class="btn ghost" id="chBack">رجوع للمباريات المباشرة</button></div>';
     $('#chBack').onclick = () => viewChallengeTab('live');
   };
@@ -4628,7 +4651,7 @@ async function chSpectate(code) {
     $('#chBack').onclick = () => viewChallengeTab('live');
     return;
   }
-  chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 2500);
+  chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 1000);
 }
 async function chHistory() {
   const seq = chSeq;
@@ -10914,6 +10937,10 @@ async function viewGames(arg) {
     (access.unlockedUntil
       ? '<div class="games-countdown"><span>الألعاب مفتوحة — باقي</span>' +
         '<b id="gamesCountdown" data-until="' + access.unlockedUntil + '">--:--</b></div>' : '') +
+    '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>اتحدى طالب متصل</b><small>في البنك أو إكس أوه وشطرنج — والمباريات بتتنشر في قناة التحديات</small></div>' +
+      '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="online">المتصلون الآن</button>' +
+      '<button type="button" class="exact-btn glass" data-go="duel">تحدي البنك لايف</button>' +
+      '<button type="button" class="exact-btn glass" data-join-channel="https://t.me/Vs_Ta1">قناة التحديات</button></div></section>' +
     (d.invites.length ? '<div class="exact-section-head"><b>دعوات جايالك</b></div>' +
       d.invites.map(r => roomCard(r, 'العب')).join('') : '') +
     (d.mine.length ? '<div class="exact-section-head"><b>مبارياتك الشغالة</b></div>' +
@@ -10942,7 +10969,11 @@ async function viewGames(arg) {
       '<b>' + name + '</b><small>' + desc + '</small>' +
       '<button type="button" class="exact-btn grad" data-trivia="' + kind + '">العب دلوقتي</button></div>').join('') +
     '</div>' +
-    '<p class="exact-muted center games-next">اقتراحات جاية: لعبة ذاكرة، ترتيب كلمات، 4 في صف، وسباق أسئلة ضد صاحبك.</p>' +
+    '<div class="exact-section-head"><b>ألعاب سريعة جديدة</b><small>كلها جوه وقت الألعاب بعد المهام — من غير نقاط رهان</small></div>' +
+    '<div class="games-grid trivia-grid">' + MINI_GAMES.map(([kind, ic, name, desc]) =>
+      '<div class="exact-glass game-card trivia-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
+      '<b>' + name + '</b><small>' + desc + '</small>' +
+      '<button type="button" class="exact-btn grad" data-mini-game="' + kind + '">العب دلوقتي</button></div>').join('') + '</div>' +
     '<div class="exact-glass game-join"><b>عندك كود مباراة؟</b>' +
       '<div class="row"><input class="in" id="gameCode" dir="ltr" placeholder="CODE1234" maxlength="8">' +
       '<button type="button" class="exact-btn grad" id="gameJoinBtn">انضم</button></div>' +
@@ -10985,6 +11016,8 @@ async function viewGames(arg) {
     store.set('chessTimeControl', b.dataset.chessTc); viewGames(); });
   main.querySelectorAll('[data-trivia]').forEach(b =>
     b.onclick = () => gameTrivia(b.dataset.trivia));
+  main.querySelectorAll('[data-mini-game]').forEach(b =>
+    b.onclick = () => gameMini(b.dataset.miniGame));
   main.querySelectorAll('[data-game-open-room]').forEach(b =>
     b.onclick = () => create(b.dataset.gameOpenRoom, null, true));
   main.querySelectorAll('[data-game-invite]').forEach(b =>
@@ -11498,6 +11531,159 @@ function gameTrivia(kind) {
     }, 1000);
   }
   draw(); arm();
+}
+
+
+/* ===== standalone online section + extra mini games (missions-gated) ===== */
+let onlineSeq = 0, onlinePoll = null;
+async function viewOnline() {
+  document.body.classList.add('exact45');
+  const seq = ++onlineSeq;
+  if (onlinePoll) clearInterval(onlinePoll);
+  loading('بنجهّز المتصلين…');
+  const draw = async () => {
+    let d, access = null;
+    try { await ensureChallengeSession(); d = await api('/api/challenge/online'); }
+    catch (e) { if (seq === onlineSeq && current === 'online')
+      main.innerHTML = '<div class="exact-screen">' + exactTop('المتصلون الآن','اتحدى أي طالب موجود') + errBox(e) + '</div>' + exactDock('quiz'); return; }
+    try { access = (await api('/api/games/lobby')).access; } catch {}
+    if (seq !== onlineSeq || current !== 'online') return;
+    const row = (p, isMe) => '<div class="exact-glass online-card">' +
+      pubWrap(p.pubId, avatarHTML(p.photo, p.name, 'avatar-md') +
+        '<span class="player-info"><b>' + esc(p.name) + (isMe ? ' (أنت)' : '') + '</b>' +
+        '<span class="online-line"><i class="online-dot"></i>' + chStatusText(p.status) + '</span></span>', 'pub-row') +
+      (isMe ? '<span class="chip on">أنت</span>' :
+        '<span class="online-actions">' +
+        '<button type="button" class="chip grad-chip" data-online-bank="' + esc(p.pubId) + '" data-name="' + esc(p.name) + '"' + (p.status==='playing'?' disabled':'') + '>تحدي بنك</button>' +
+        '<button type="button" class="chip" data-online-game="xo" data-pub="' + esc(p.pubId) + '">إكس أوه</button>' +
+        '<button type="button" class="chip" data-online-game="chess" data-pub="' + esc(p.pubId) + '">شطرنج</button></span>') +
+      '</div>';
+    main.innerHTML = '<div class="exact-screen online-screen">' +
+      exactTop('المتصلون الآن', 'اتحدى في البنك أو العب — الاسم والصورة بس') +
+      '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>' +
+      fmt(d.count) + ' متصل دلوقتي</b><small>' +
+      (access && !access.unlocked ? 'تحدي البنك مفتوح للكل — ألعاب إكس أوه والشطرنج بتفتح بعد مهام النهارده 30 دقيقة.'
+        : 'الألعاب مفتوحة ليك دلوقتي — اختار أي طالب واتحداه.') + '</small></div>' +
+      '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="duel">مباريات مباشرة</button>' +
+      '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button>' +
+      '<button type="button" class="exact-btn glass" data-join-channel="https://t.me/Vs_Ta1">قناة التحديات</button></div></section>' +
+      (d.me ? row(d.me, true) : '') +
+      (d.online.length ? d.online.map(p => row(p, false)).join('')
+        : '<div class="exact-glass center" style="padding:26px"><b>لسه مفيش حد غيرك متصل</b><p class="exact-muted">اعمل تحدي مفتوح وهيتنشر في قناة التحديات، أو اتفرج على المباريات المباشرة.</p><button type="button" class="exact-btn grad" data-go="duel">روح للتحديات</button></div>') +
+      channelJoinHTML('https://t.me/Vs_Ta1') + '<div id="onlineErr"></div></div>' + exactDock('quiz');
+    main.querySelectorAll('[data-online-bank]').forEach(b => b.onclick = () => {
+      window.__pendingChallengeTarget = { pubId: b.dataset.onlineBank, name: b.dataset.name };
+      go('duel');
+    });
+    main.querySelectorAll('[data-online-game]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await post('/api/games/create', { game: b.dataset.onlineGame,
+          targetPubId: b.dataset.pub, timeControl: b.dataset.onlineGame === 'chess' ? chessTC() : undefined });
+        go('games', 'g_' + r.code);
+      } catch (e) {
+        b.disabled = false;
+        if (e.status === 403) { alert('الألعاب مقفولة — خلّص مهام النهارده الأول وافتحها 30 دقيقة.'); go('games'); }
+        else { const el = $('#onlineErr'); if (el) el.innerHTML = errBox(e); }
+      }
+    });
+  };
+  await draw();
+  onlinePoll = setInterval(() => { if (current !== 'online' || seq !== onlineSeq) { clearInterval(onlinePoll); onlinePoll = null; return; } draw().catch(()=>{}); }, 5000);
+}
+VIEWS.online = viewOnline;
+
+const MINI_GAMES = [
+  ['memory','dna','لعبة الذاكرة','طابق البطاقات في أقل محاولات'],
+  ['connect4','geometry','4 في صف','ضد الكمبيوتر — وصّل أربعة قبل ما يوصّل'],
+  ['math','atom','سباق الحساب','10 عمليات سريعة ضد الوقت'],
+  ['words','quill','رتّب الكلمة','حروف متلخبطة وانت ترتبها'],
+  ['guess','target','خمّن الرقم','رقم من 1 لـ100 في 7 محاولات'],
+  ['rps','bolt','حجر ورقة مقص','الأفضل من 5 جولات ضد الكمبيوتر'],
+  ['reaction','trivia','سرعة رد الفعل','دوس أول ما اللون يبقى أخضر'],
+  ['sequence','tubes','كمّل النمط','اكتشف الرقم اللي جاي في التسلسل'],
+];
+function miniShell(title, sub, body) {
+  main.innerHTML = '<div class="exact-screen games-screen">' + exactTop(title, sub) + body +
+    '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button></div>' + exactDock('quiz');
+}
+function gameMini(kind) {
+  stopGamesPoll(); document.body.classList.add('exact45'); ++gamesSeq;
+  if (kind === 'memory') {
+    const syms = shuffleArr(['أ','ب','ج','د','هـ','و','ز','ح'].flatMap(x=>[x,x]));
+    let open=[], done=new Set(), tries=0, lock=false;
+    const draw=()=>{ miniShell('لعبة الذاكرة','محاولات: '+numW(tries),
+      '<div class="mini-grid memory-grid">'+syms.map((s,i)=>'<button type="button" class="mini-card'+(done.has(i)?' done':open.includes(i)?' open':'')+'" data-mem="'+i+'">'+(done.has(i)||open.includes(i)?esc(s):'؟')+'</button>').join('')+'</div>'+
+      (done.size===16?'<div class="exact-glass trivia-result"><b>كسبت في '+numW(tries)+' محاولة</b><button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button></div>':''));
+      main.querySelectorAll('[data-mem]').forEach(b=>b.onclick=()=>{const i=+b.dataset.mem;if(lock||done.has(i)||open.includes(i))return;open.push(i);if(open.length===2){tries++;if(syms[open[0]]===syms[open[1]]){done.add(open[0]);done.add(open[1]);open=[];}else{lock=true;setTimeout(()=>{open=[];lock=false;draw();},650);}}draw();});
+      const ag=$('#miniAgain'); if(ag)ag.onclick=()=>gameMini('memory'); };
+    return draw();
+  }
+  if (kind === 'connect4') {
+    let board=Array(42).fill(''), over='';
+    const win=(bd,s)=>{for(let r=0;r<6;r++)for(let c=0;c<7;c++){if(bd[r*7+c]!==s)continue;for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){let ok=true;for(let k=1;k<4;k++){const rr=r+dr*k,cc=c+dc*k;if(rr<0||rr>5||cc<0||cc>6||bd[rr*7+cc]!==s)ok=false;}if(ok)return true;}}return false;};
+    const drop=(bd,c,s)=>{for(let r=5;r>=0;r--)if(!bd[r*7+c]){bd[r*7+c]=s;return true;}return false;};
+    const cpu=()=>{for(const s of['O','X'])for(let c=0;c<7;c++){const cp=board.slice();if(drop(cp,c,s)&&win(cp,s)){board=cp;return;}}
+      const cols=shuffleArr([3,2,4,1,5,0,6]);for(const c of cols)if(drop(board,c,'O'))return;};
+    const draw=()=>{miniShell('4 في صف',over||'دوس على عمود عشان تنزّل قطعتك',
+      '<div class="c4-board">'+board.map((v,i)=>'<button type="button" class="c4-cell '+v.toLowerCase()+'" data-c4="'+(i%7)+'" aria-label="عمود '+(i%7+1)+'"></button>').join('')+'</div>'+
+      (over?'<button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button>':''));
+      main.querySelectorAll('[data-c4]').forEach(b=>b.onclick=()=>{if(over)return;if(!drop(board,+b.dataset.c4,'X'))return;
+        if(win(board,'X'))over='كسبت يا بطل!';else if(board.every(Boolean))over='تعادل!';else{cpu();if(win(board,'O'))over='الكمبيوتر كسب — الجاية بتاعتك';else if(board.every(Boolean))over='تعادل!';}draw();});
+      const ag=$('#miniAgain');if(ag)ag.onclick=()=>gameMini('connect4');};
+    return draw();
+  }
+  if (kind === 'math' || kind === 'sequence' || kind === 'words') {
+    let i=0,score=0,picked=null,left=15,timer=null,qs=[];
+    if(kind==='math')for(let n=0;n<10;n++){const a=3+Math.floor(Math.random()*40),b=2+Math.floor(Math.random()*30),op=['+','−','×'][n%3];
+      const ans=op==='+'?a+b:op==='−'?a-b:a*b;const opts=shuffleArr([ans,ans+2,ans-3,ans+10]);qs.push({q:a+' '+op+' '+b+' = ؟',o:opts.map(String),c:opts.indexOf(ans)});}
+    if(kind==='sequence'){const seqs=[[2,4,8,16,32],[3,6,11,18,27],[5,10,20,35,55],[1,4,9,16,25],[100,90,81,73,66],[7,14,21,28,35],[2,3,5,8,13],[4,9,19,39,79],[1,2,6,24,120],[9,18,27,36,45]];
+      qs=shuffleArr(seqs).map(s=>{const ans=s[4],opts=shuffleArr([ans,ans+2,ans-2,ans+5]);return{q:s.slice(0,4).join(' ، ')+' ، ؟',o:opts.map(String),c:opts.indexOf(ans)};});}
+    if(kind==='words'){const words=['مدرسة','فيزياء','كيمياء','هندسة','تاريخ','جغرافيا','أحياء','رياضيات','قرآن','نجاح'];
+      qs=shuffleArr(words).map(w=>{let sh=shuffleArr(w.split('')).join('');if(sh===w)sh=w.split('').reverse().join('');
+        const opts=shuffleArr([w,...shuffleArr(words.filter(x=>x!==w)).slice(0,3)]);return{q:'رتّب الحروف: '+sh,o:opts,c:opts.indexOf(w)};});}
+    const titles={math:'سباق الحساب',sequence:'كمّل النمط',words:'رتّب الكلمة'};
+    const draw=()=>{if(i>=qs.length){clearInterval(timer);miniShell(titles[kind],'خلصت','<div class="exact-glass trivia-result"><b>'+numW(score)+' من '+numW(qs.length)+'</b><button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button></div>');
+        $('#miniAgain').onclick=()=>gameMini(kind);return;}
+      const q=qs[i];miniShell(titles[kind],'سؤال '+numW(i+1)+' من '+numW(qs.length)+' • نتيجتك '+numW(score)+' • باقي '+numW(left)+' ثانية',
+        '<div class="exact-glass trivia-q"><b>'+esc(q.q)+'</b></div><div class="trivia-opts">'+q.o.map((o,oi)=>'<button type="button" class="trivia-opt'+(picked!==null&&oi===q.c?' right':picked===oi?' wrong':'')+'" data-mini-opt="'+oi+'"'+(picked!==null?' disabled':'')+'>'+esc(o)+'</button>').join('')+'</div>'+
+        (picked!==null?'<button type="button" class="exact-btn grad trivia-next" id="miniNext">'+(i+1>=qs.length?'شوف النتيجة':'اللي بعده')+'</button>':''));
+      main.querySelectorAll('[data-mini-opt]').forEach(b=>b.onclick=()=>ans(+b.dataset.miniOpt));
+      const nx=$('#miniNext');if(nx)nx.onclick=()=>{i++;picked=null;left=15;draw();arm();};};
+    const ans=v=>{if(picked!==null)return;picked=v;clearInterval(timer);if(v===qs[i].c)score++;draw();};
+    const arm=()=>{clearInterval(timer);timer=setInterval(()=>{if(current!=='games'){clearInterval(timer);return;}left--;if(left<=0)ans(-1);else draw();},1000);};
+    draw();arm();return;
+  }
+  if (kind === 'guess') {
+    const target=1+Math.floor(Math.random()*100);let tries=0,msg='خمّن رقم من 1 لـ100 — عندك 7 محاولات',over=false;
+    const draw=()=>{miniShell('خمّن الرقم',msg,'<div class="exact-glass game-join"><div class="row"><input class="in" id="guessIn" type="number" min="1" max="100" placeholder="اكتب الرقم"><button type="button" class="exact-btn grad" id="guessBtn"'+(over?' disabled':'')+'>خمّن</button></div></div>'+(over?'<button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button>':''));
+      const goGuess=()=>{const v=+($('#guessIn').value||0);if(!v)return;tries++;if(v===target){msg='صح! الرقم '+target+' في '+tries+' محاولات';over=true;}
+        else if(tries>=7){msg='خلصت المحاولات — الرقم كان '+target;over=true;}else msg=(v<target?'أكبر من كده':'أصغر من كده')+' — باقي '+(7-tries)+' محاولات';draw();};
+      $('#guessBtn').onclick=goGuess;$('#guessIn').addEventListener('keydown',e=>{if(e.key==='Enter')goGuess();});
+      const ag=$('#miniAgain');if(ag)ag.onclick=()=>gameMini('guess');};
+    return draw();
+  }
+  if (kind === 'rps') {
+    let meS=0,cpuS=0,msg='اختار: حجر ولا ورقة ولا مقص؟ الأفضل من 5';
+    const names={rock:'حجر',paper:'ورقة',scissors:'مقص'};
+    const draw=()=>{const over=meS>=3||cpuS>=3;miniShell('حجر ورقة مقص',msg+' • أنت '+numW(meS)+' — الكمبيوتر '+numW(cpuS),
+      '<div class="trivia-opts">'+Object.keys(names).map(k=>'<button type="button" class="trivia-opt" data-rps="'+k+'"'+(over?' disabled':'')+'>'+names[k]+'</button>').join('')+'</div>'+
+      (over?'<div class="exact-glass trivia-result"><b>'+(meS>cpuS?'كسبت يا بطل!':'الكمبيوتر كسب — الجاية بتاعتك')+'</b><button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button></div>':''));
+      main.querySelectorAll('[data-rps]').forEach(b=>b.onclick=()=>{const mine=b.dataset.rps,cpu=Object.keys(names)[Math.floor(Math.random()*3)];
+        if(mine===cpu)msg='تعادل — انتوا الاتنين '+names[mine];
+        else if((mine==='rock'&&cpu==='scissors')||(mine==='paper'&&cpu==='rock')||(mine==='scissors'&&cpu==='paper')){meS++;msg='كسبت الجولة: '+names[mine]+' يكسب '+names[cpu];}
+        else{cpuS++;msg='خسرت الجولة: '+names[cpu]+' يكسب '+names[mine];}draw();});
+      const ag=$('#miniAgain');if(ag)ag.onclick=()=>gameMini('rps');};
+    return draw();
+  }
+  if (kind === 'reaction') {
+    let state='wait',t0=0,timer=null,msg='استنى اللون الأخضر…';
+    const draw=()=>{miniShell('سرعة رد الفعل',msg,'<button type="button" class="reaction-pad '+state+'" id="reactPad">'+(state==='ready'?'دوس دلوقتي!':state==='done'?'العب تاني':'استنى…')+'</button>');
+      $('#reactPad').onclick=()=>{if(state==='wait'){clearTimeout(timer);msg='بدري أوي! استنى الأخضر';state='done';draw();}
+        else if(state==='ready'){msg='رد فعلك '+Math.round(performance.now()-t0)+' مللي ثانية';state='done';draw();}
+        else gameMini('reaction');};};
+    draw();timer=setTimeout(()=>{if(current!=='games')return;state='ready';t0=performance.now();msg='دلوقتي!';draw();},1200+Math.random()*2800);return;
+  }
 }
 
 /* ================= leaderboard exact (mockup 44) ================= */
