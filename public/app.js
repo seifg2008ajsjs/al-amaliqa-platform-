@@ -12,21 +12,21 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-teacher-voice-stable-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cg-teacher-voice-stable';
+const ASSET_V = '20261215-abqarino-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215ch-abqarino';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
 function teacherProfile() {
   const p = (window.__panelConfig && window.__panelConfig.aiTeacher) || teacherProfileCache || {};
-  return { name: String(p.name || 'المدرس الذكي').slice(0, 60),
+  return { name: String(p.name || 'عبقرينو').slice(0, 60),
     avatarUrl: /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(String(p.avatarUrl || ''))
       ? p.avatarUrl : '/icons3d/teacher.webp?v=' + ASSET_V,
     hasCustomAvatar: !!p.hasCustomAvatar, updatedAt: +p.updatedAt || 0 };
 }
 function setTeacherProfile(p) {
   if (!p || typeof p !== 'object') return;
-  teacherProfileCache = { name: String(p.name || 'المدرس الذكي').slice(0, 60),
+  teacherProfileCache = { name: String(p.name || 'عبقرينو').slice(0, 60),
     avatarUrl: String(p.avatarUrl || ''), hasCustomAvatar: !!p.hasCustomAvatar,
     updatedAt: +p.updatedAt || 0 };
   store.set('teacherProfile', teacherProfileCache);
@@ -419,7 +419,7 @@ const GROUPS = [
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
-    ['teacher','teacher','المدرس الذكي','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
+    ['teacher','teacher','عبقرينو','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
     ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة كتير','#a78bfa',''],
     ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه في البنك أو في اللعب','#3ddc84','online'],
     ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
@@ -8398,7 +8398,7 @@ function adminChannelHTML(d) {
           const img = tile.querySelector('.tile-ic img');
           if (img && !img.src.endsWith(tp.avatarUrl)) {
             img.src = tp.avatarUrl;
-            img.classList.toggle('teacher-tile-avatar', tp.hasCustomAvatar);
+            img.classList.add('teacher-tile-avatar');
           }
         }
       }
@@ -8536,8 +8536,8 @@ function adminChannelHTML(d) {
         menuBtn('panel-library', '📚 لوحة تحكم المكتبة', 'danger') +
         menuBtn('panel-pomo', '⏱ لوحة تحكم البومودورو') + '</div>';
       h += menuBtn('panel-summaries', '📑 لوحة تحكم الملخصات (يدوي)', 'success');
-      h += menuBtn('panel-ai-teacher', '🤖 شكل المدرس الذكي (الاسم والصورة)', 'success');
-      h += menuBtn('panel-ai-limits', '🚦 حدود المدرس الذكي (عام + لكل طالب)', 'success');
+      h += menuBtn('panel-ai-teacher', '🤖 شكل عبقرينو (الاسم والصورة)', 'success');
+      h += menuBtn('panel-ai-limits', '🚦 حدود عبقرينو (عام + لكل طالب)', 'success');
       h += menuBtn('panel-maintenance', st.maintenance ? '🟢 إيقاف وضع الصيانة' : '🛠️ تفعيل وضع الصيانة', '');
       h += menuBtn('panel-protection', (p.protection && p.protection.enabled !== false)
         ? '🔒 حماية المحتوى (منع التحويل/الاسكرين): 🟢 مفعلة'
@@ -8809,14 +8809,14 @@ function adminChannelHTML(d) {
         '<input class="in" id="bpSumHidden" dir="ltr" value="' + esc((p.summaries.hiddenSubjects || []).join(',')) + '" placeholder="phys,chem">' +
         '<button class="btn cyan small" id="bpSumSave" type="button">حفظ الملخصات</button><div id="bpSumMsg"></div></div>';
       const tp = p.aiTeacher || {};
-      h += '<div class="panel panel-sub" id="panel-ai-teacher"><h3 class="admin-h">🤖 شكل المدرس الذكي</h3>' +
+      h += '<div class="panel panel-sub" id="panel-ai-teacher"><h3 class="admin-h">🤖 شكل عبقرينو</h3>' +
         '<div class="teacher-custom-preview"><img id="bpTeacherPreview" alt="" src="' +
         esc(tp.avatarUrl || '/icons3d/teacher.webp') + '">' +
-        '<div><b id="bpTeacherPreviewName">' + esc(tp.name || 'المدرس الذكي') + '</b>' +
+        '<div><b id="bpTeacherPreviewName">' + esc(tp.name || 'عبقرينو') + '</b>' +
         '<small>ده الاسم والصورة اللي الطلاب هيشوفوهم في الرئيسية وشاشة المدرس.</small></div></div>' +
         '<label class="f">اسم المدرس</label>' +
         '<input class="in" id="bpTeacherName" maxlength="60" value="' + esc(tp.customName || '') +
-        '" placeholder="المدرس الذكي">' +
+        '" placeholder="عبقرينو">' +
         '<label class="f">صورة المدرس</label>' +
         '<input class="in" id="bpTeacherAvatar" type="file" accept="image/png,image/jpeg,image/webp">' +
         '<div class="row"><button class="btn cyan small" id="bpTeacherSave" type="button">حفظ الاسم والصورة</button>' +
@@ -8826,7 +8826,7 @@ function adminChannelHTML(d) {
       const al = p.aiLimits || { mode: 'limited', textLimit: 20, imageLimit: 10, overrides: [] };
       const aiModeLabel = { limited: 'محدود', unlimited: 'مفتوح للكل', off: 'مقفول للكل' };
       const aiTypeLabel = { custom: 'حد مخصص', unlimited: 'مفتوح للطالب ده', blocked: 'محظور عنه المدرس' };
-      h += '<div class="panel panel-sub" id="panel-ai-limits"><h3 class="admin-h">🚦 حدود المدرس الذكي</h3>' +
+      h += '<div class="panel panel-sub" id="panel-ai-limits"><h3 class="admin-h">🚦 حدود عبقرينو</h3>' +
         note('<b>إزاي بتتحسب؟</b> الإعداد الخاص للطالب بيكسب الحد العام، والحد المخصص بيفضل شغال حتى لو العام مفتوح للكل، والمحظور ممنوع حتى لو العام مفتوح. ' +
           'القفل العام بيقفل المدرس عن الكل (حل وفضفضة) وبيكسب أي إعداد خاص، وانت مستثنى دايمًا عشان تجرّب وتفتح تاني. ' +
           'الفضفضة مش بتستهلك عداد الكتابة/الصور، وتغيير الحدود مش بيصفّر استخدام النهارده.') +
@@ -8941,7 +8941,7 @@ function adminChannelHTML(d) {
       const preview = document.getElementById('bpTeacherPreview');
       const previewName = document.getElementById('bpTeacherPreviewName');
       nameEl.oninput = () => { if (previewName)
-        previewName.textContent = nameEl.value.trim() || 'المدرس الذكي'; };
+        previewName.textContent = nameEl.value.trim() || 'عبقرينو'; };
       const fileEl = document.getElementById('bpTeacherAvatar');
       if (fileEl) fileEl.onchange = async () => {
         const f = fileEl.files && fileEl.files[0];
@@ -8984,7 +8984,7 @@ function adminChannelHTML(d) {
         const textLimit = val('bpAiTextLimit'), imageLimit = val('bpAiImageLimit');
         if (!intOk(textLimit) || !intOk(imageLimit))
           return msg('bpAiGlobalMsg', errBox('الحدود لازم أرقام صحيحة من 0 لحد 10000'));
-        if (mode === 'off' && !confirm('تقفل المدرس الذكي عن كل الطلاب؟ انت بس هتقدر تستخدمه لحد ما تفتحه تاني من هنا.')) return;
+        if (mode === 'off' && !confirm('تقفل عبقرينو عن كل الطلاب؟ انت بس هتقدر تستخدمه لحد ما تفتحه تاني من هنا.')) return;
         await act({ action: 'ai-limits-global-save', mode,
           textLimit: Number(textLimit), imageLimit: Number(imageLimit),
           confirm: mode === 'off' }, 'bpAiGlobalMsg', 'اتحفظت حدود المدرس العامة ✓');
@@ -11988,7 +11988,7 @@ async function viewTeacher() {
         '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + ' في ' + esc(subject) + '…') + '">' + esc(draft) + '</textarea>' +
         '<button type="button" class="teacher-mic" id="teacherMic" aria-label="تسجيل صوتي: دوس أو اضغط مطولًا" title="دوس للتسجيل أو اضغط مطولًا وسيب للإرسال"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form>' +
-      '<p class="teacher-note">' + (aiBlocked ? 'المدرس الذكي مش متاح لحسابك دلوقتي، جرّب بعدين يا بطل.' : mode === 'vent' ? 'الفضفضة مفتوحة من غير حد ومش بتستهلك أسئلة الحل، وكلامك هنا بينك وبين المدرس.' : aiUnlimited || (limits.text === null && limits.image === null) ? 'أسئلة المدرس مفتوحة ليك النهارده من غير حد يومي. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.' : 'الحد اليومي ' + (limits.text === null ? 'مفتوح' : limits.text + ' سؤال كتابة') + ' و' + (limits.image === null ? 'صور مفتوحة' : limits.image + ' صور') + '، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.') + '</p>' +
+      '<p class="teacher-note">' + (aiBlocked ? 'عبقرينو مش متاح لحسابك دلوقتي، جرّب بعدين يا بطل.' : mode === 'vent' ? 'الفضفضة مفتوحة من غير حد ومش بتستهلك أسئلة الحل، وكلامك هنا بينك وبين المدرس.' : aiUnlimited || (limits.text === null && limits.image === null) ? 'أسئلة المدرس مفتوحة ليك النهارده من غير حد يومي. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.' : 'الحد اليومي ' + (limits.text === null ? 'مفتوح' : limits.text + ' سؤال كتابة') + ' و' + (limits.image === null ? 'صور مفتوحة' : limits.image + ' صور') + '، وبيتجدد كل يوم. لو الصورة مش واضحة المدرس هيطلب أوضح بدل ما يخمن.') + '</p>' +
       '</div>' + (expanded ? '' : exactDock('quiz'));
     wire();
     const chat = $('#teacherChat');
