@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-back-navigation-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cm-back-navigation';
+const ASSET_V = '20261215-voice-text-only-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215cn-voice-text-only';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -12223,13 +12223,11 @@ async function viewTeacher() {
   const msgs = () => chats[bucket()] || (chats[bucket()] = []);
   let pendingImage = null, sending = false, configured = null;
   let expanded = true, draft = ''; /* Abqarino is always a full-screen chat */
-  /* voice-note state (Muse-style tap/hold): stream is cached for the whole
-     teacher visit so the browser asks for mic permission once, then every
-     recording reuses it; tracks are disabled between notes and stopped on
-     leaving the teacher screen or after 90s idle. */
-  const voice = { state: 'idle', stream: null, mr: null, chunks: [], t0: 0,
-    hold: false, downAt: 0, timer: null, raf: 0, analyser: null, audioCtx: null,
-    levels: [], idleTimer: null, starting: false, sr: null, transcript: '', releasedEarly: false };
+  /* Dictation only: speech is transcribed into the text input for review.
+     No audio is recorded into a file or sent to Abqarino/the server. */
+  const voice = { state: 'idle', t0: 0, hold: false, timer: null,
+    sr: null, baseDraft: '', finalTranscript: '', interimTranscript: '',
+    acceptResults: false, cancelled: false, error: '' };
   let limits = { text: 20, image: 10 }, remaining = { text: null, image: null };
   let aiBlocked = false, aiBlockReason = null, aiUnlimited = false;
   const applyLimitState = (d) => {
@@ -12322,18 +12320,18 @@ async function viewTeacher() {
       '</section>' +
       '<div class="teacher-composer-wrap"><div id="teacherPreview"></div><div id="teacherErr"></div>' +
       '<form class="teacher-composer' + (voice.state !== 'idle' ? ' recording' : '') + '" id="teacherForm">' +
-        '<div class="teacher-voice-bar" id="teacherVoiceBar" role="group" aria-label="تسجيل رسالة صوتية">' +
-          '<button type="button" class="tv-cancel" id="teacherVoiceCancel" aria-label="إلغاء التسجيل">✕</button>' +
+        '<div class="teacher-voice-bar" id="teacherVoiceBar" role="group" aria-label="تحويل الصوت إلى نص">' +
+          '<button type="button" class="tv-cancel" id="teacherVoiceCancel" aria-label="إلغاء تحويل الصوت إلى نص">✕</button>' +
           '<span class="tv-dot"></span><span class="tv-time" id="teacherVoiceTime">0:00</span>' +
           '<div class="tv-wave" id="teacherVoiceWave" aria-hidden="true">' +
             Array.from({ length: 28 }, () => '<i></i>').join('') + '</div>' +
-          '<span class="tv-hint">سيب للإرسال</span>' +
-          '<button type="button" class="tv-send" id="teacherVoiceSend" aria-label="إرسال الرسالة الصوتية">' + icon('send') + '</button>' +
+          '<span class="tv-hint">بيسمع… الكلام هيتكتب في الخانة</span>' +
+          '<button type="button" class="tv-send" id="teacherVoiceSend" aria-label="إنهاء تحويل الصوت إلى نص">' + icon('send') + '</button>' +
         '</div>' +
         '<label class="teacher-attach" title="إرفاق صورة سؤال" aria-label="إرفاق صورة">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
         '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
-        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="تسجيل صوتي: دوس أو اضغط مطولًا" title="دوس للتسجيل أو اضغط مطولًا وسيب للإرسال"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
+        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="تحويل الصوت إلى نص: دوس أو اضغط مطولًا" title="اتكلم والكلام هيتكتب في الخانة، من غير إرسال تسجيل صوتي"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
       '</div>';
     wire();
@@ -12413,8 +12411,7 @@ async function viewTeacher() {
     try {
       if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
       const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, mode: req.mode, history,
-        image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null,
-        audio: req.audio ? { mimeType: req.audio.mimeType, data: req.audio.data } : null });
+        image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null });
       configured = true;
       applyLimitState(d);
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
@@ -12469,176 +12466,149 @@ async function viewTeacher() {
   }
   syncTeacherViewport();
 
-  /* ---- Muse-style voice notes: tap = record until send/cancel,
-     press-and-hold = record, release to send. Live waveform + timer. ---- */
+  /* ---- Dictation only (tap or press-and-hold) ----
+     SpeechRecognition writes interim + final text straight into the input.
+     There is deliberately no MediaRecorder/audio-file fallback: unsupported
+     browsers get a clear message and nothing is sent. */
   function voiceTimeLabel(ms) {
-    const s = Math.floor(ms / 1000);
-    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    const sec = Math.floor(ms / 1000);
+    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   }
   function renderVoiceUI() {
     const form = $('#teacherForm'); if (!form) return;
     form.classList.toggle('recording', voice.state !== 'idle');
     const hint = form.querySelector('.tv-hint');
-    if (hint) hint.textContent = voice.hold ? 'سيب للإرسال' : 'دوس إرسال لما تخلص';
+    if (hint) hint.textContent = voice.hold
+      ? 'سيب عشان يوقف، والكلام هيفضل مكتوب'
+      : 'بيسمع… الكلام هيتكتب في الخانة';
     paintWave();
   }
   function paintWave() {
     const wave = $('#teacherVoiceWave'); if (!wave) return;
     const bars = wave.children;
+    const t = voice.state === 'recording' ? (Date.now() - voice.t0) / 180 : 0;
     for (let i = 0; i < bars.length; i++) {
-      const lv = voice.levels[voice.levels.length - bars.length + i] || 0;
+      const lv = voice.state === 'recording'
+        ? 0.25 + 0.55 * Math.abs(Math.sin(t + i * 0.72)) : 0;
       bars[i].style.height = Math.max(4, Math.min(34, 4 + lv * 34)) + 'px';
     }
-    const t = $('#teacherVoiceTime');
-    if (t && voice.state === 'recording') t.textContent = voiceTimeLabel(Date.now() - voice.t0);
+    const time = $('#teacherVoiceTime');
+    if (time && voice.state === 'recording')
+      time.textContent = voiceTimeLabel(Date.now() - voice.t0);
   }
-  function stopVoiceStream() {
-    clearTimeout(voice.idleTimer); voice.idleTimer = null;
-    if (voice.stream) voice.stream.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
-    voice.stream = null; voice.analyser = null;
-    if (voice.audioCtx) { try { voice.audioCtx.close(); } catch {} voice.audioCtx = null; }
-  }
-  function scheduleStreamIdleStop() {
-    clearTimeout(voice.idleTimer);
-    voice.idleTimer = setTimeout(() => { if (voice.state === 'idle') stopVoiceStream(); }, 90000);
-  }
-  async function ensureMicStream() {
-    if (voice.stream && voice.stream.getAudioTracks().some(tr => tr.readyState === 'live')) {
-      voice.stream.getAudioTracks().forEach(tr => { tr.enabled = true; });
-      return voice.stream;
+  function setVoiceInput(text, focus) {
+    draft = String(text || '').slice(0, 4000);
+    const input = $('#teacherInput');
+    if (!input) return;
+    input.value = draft;
+    input.style.height = 'auto';
+    input.style.height = Math.min(120, input.scrollHeight) + 'px';
+    if (focus) {
+      input.focus({ preventScroll: true });
+      try { input.setSelectionRange(input.value.length, input.value.length); } catch {}
     }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder)
-      throw new Error('التسجيل الصوتي مش متاح في المتصفح ده، اكتب سؤالك');
-    /* one permission prompt per origin as the browser allows; the granted
-       stream is then cached above so later notes never re-ask */
-    voice.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true } });
-    store.set('teacherMicGranted', 1);
-    return voice.stream;
   }
-  function startWaveform(stream) {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!voice.audioCtx) voice.audioCtx = new AC();
-      if (voice.audioCtx.state === 'suspended') voice.audioCtx.resume();
-      const src = voice.audioCtx.createMediaStreamSource(stream);
-      voice.analyser = voice.audioCtx.createAnalyser();
-      voice.analyser.fftSize = 512;
-      src.connect(voice.analyser);
-      const data = new Uint8Array(voice.analyser.fftSize);
-      let last = 0;
-      const tick = (now) => {
-        if (voice.state !== 'recording') return;
-        voice.raf = requestAnimationFrame(tick);
-        if (now - last < 55) return;
-        last = now;
-        voice.analyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
-        const rms = Math.sqrt(sum / data.length);
-        voice.levels.push(Math.min(1, rms * 3.2));
-        if (voice.levels.length > 90) voice.levels.shift();
-        paintWave();
-      };
-      voice.raf = requestAnimationFrame(tick);
-    } catch {}
+  function voiceDraftText() {
+    const spoken = (voice.finalTranscript + ' ' + voice.interimTranscript)
+      .replace(/\s+/g, ' ').trim();
+    if (!spoken) return voice.baseDraft;
+    return (voice.baseDraft ? voice.baseDraft.replace(/\s+$/, '') + ' ' : '') + spoken;
   }
-  function startTranscript() {
-    /* best-effort live transcript alongside the recording; if it produces
-       text we send the text (more reliable), otherwise the audio itself */
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    voice.transcript = '';
-    if (!SR) return;
-    try {
-      const rec = new SR();
-      rec.lang = 'ar-EG'; rec.interimResults = false; rec.continuous = true;
-      rec.onresult = (ev) => {
-        for (let i = ev.resultIndex; i < ev.results.length; i++)
-          if (ev.results[i].isFinal) voice.transcript += ev.results[i][0].transcript + ' ';
-      };
-      rec.onerror = () => {};
-      rec.onend = () => { if (voice.sr === rec) voice.sr = null; };
-      voice.sr = rec; rec.start();
-    } catch { voice.sr = null; }
+  function showVoiceError(message) {
+    const err = $('#teacherErr');
+    if (err) err.innerHTML = errBox(new Error(message));
   }
-  async function startVoice(hold) {
-    if (sending || voice.state !== 'idle' || voice.starting) return;
-    voice.starting = true; voice.hold = !!hold; voice.downAt = Date.now(); voice.releasedEarly = false;
+  function startVoice(hold) {
+    if (sending || voice.state !== 'idle') return;
     const err = $('#teacherErr'); if (err) err.innerHTML = '';
-    const input = $('#teacherInput'); if (input) input.blur();
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      showVoiceError('تحويل الصوت لنص مش متاح في المتصفح أو التطبيق ده. اكتب سؤالك، أو افتح المنصة من Chrome. مش هنبعت أي تسجيل صوتي لعبقرينو.');
+      return;
+    }
+    const input = $('#teacherInput');
+    voice.baseDraft = input ? input.value : draft;
+    voice.finalTranscript = ''; voice.interimTranscript = '';
+    voice.cancelled = false; voice.error = ''; voice.acceptResults = true;
+    voice.hold = !!hold; voice.t0 = Date.now();
+    let rec;
     try {
-      const stream = await ensureMicStream();
-      if (current !== 'teacher') { stopVoiceStream(); return; }
-      const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg']
-        .find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || '';
-      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      voice.mr = mr; voice.chunks = []; voice.levels = [];
-      mr.ondataavailable = (e) => { if (e.data && e.data.size) voice.chunks.push(e.data); };
-      voice.state = 'recording'; voice.t0 = Date.now();
-      mr.start(200);
-      if (voice.releasedEarly) voice.hold = false; /* tapped before mic opened: stay recording */
-      startWaveform(stream); startTranscript(); renderVoiceUI();
-      clearInterval(voice.timer);
-      voice.timer = setInterval(() => {
-        paintWave();
-        if (Date.now() - voice.t0 >= 60000) finishVoice(true);
-      }, 250);
-    } catch (e) {
-      voice.state = 'idle'; renderVoiceUI();
-      if (err) err.innerHTML = errBox(new Error(
-        e && /متاح/.test(e.message || '') ? e.message
-        : 'اسمح باستخدام المايك مرة واحدة من إعدادات المتصفح، وبعدها التسجيل هيشتغل على طول'));
-    } finally { voice.starting = false; }
-  }
-  function finishVoice(send) {
-    if (voice.state !== 'recording') return;
-    const secs = Math.max(1, Math.round((Date.now() - voice.t0) / 1000));
-    const tooShort = Date.now() - voice.t0 < 450;
-    voice.state = 'idle';
-    clearInterval(voice.timer); cancelAnimationFrame(voice.raf);
-    if (voice.sr) { try { voice.sr.stop(); } catch {} }
-    const mr = voice.mr; voice.mr = null;
+      rec = new SR();
+      rec.lang = 'ar-EG';
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.maxAlternatives = 1;
+      rec.onresult = (ev) => {
+        if (voice.sr !== rec || voice.cancelled || !voice.acceptResults) return;
+        let finalText = '', interimText = '';
+        for (let i = 0; i < ev.results.length; i++) {
+          const text = String(ev.results[i][0]?.transcript || '').trim();
+          if (!text) continue;
+          if (ev.results[i].isFinal) finalText += text + ' ';
+          else interimText += text + ' ';
+        }
+        voice.finalTranscript = finalText.trim();
+        voice.interimTranscript = interimText.trim();
+        setVoiceInput(voiceDraftText(), false);
+      };
+      rec.onerror = (ev) => {
+        if (voice.sr !== rec || voice.cancelled) return;
+        const code = String(ev?.error || '');
+        if (code === 'aborted') return;
+        voice.error = code === 'not-allowed' || code === 'service-not-allowed'
+          ? 'اسمح باستخدام المايك من إعدادات المتصفح عشان الصوت يتحول لنص. مفيش تسجيل صوتي هيتبعت.'
+          : code === 'no-speech'
+            ? 'ما سمعتش كلام واضح. جرّب تاني واتكلم قريب من المايك، أو اكتب سؤالك.'
+            : 'تحويل الصوت لنص وقف في المتصفح ده. اكتب سؤالك، ومفيش أي تسجيل صوتي اتبعت.';
+        finishVoice(true);
+      };
+      rec.onend = () => {
+        if (voice.sr !== rec) return;
+        voice.sr = null; voice.acceptResults = false;
+        if (voice.state === 'recording' && !voice.cancelled) finishVoice(true);
+      };
+      voice.sr = rec;
+      voice.state = 'recording';
+      rec.start();
+    } catch {
+      voice.sr = null; voice.state = 'idle'; voice.acceptResults = false;
+      renderVoiceUI();
+      showVoiceError('تحويل الصوت لنص مش متاح هنا دلوقتي. اكتب سؤالك، ومفيش أي تسجيل صوتي هيتبعت لعبقرينو.');
+      return;
+    }
+    if (input) input.blur();
     renderVoiceUI();
-    if (!mr) { scheduleStreamIdleStop(); return; }
-    mr.onstop = async () => {
-      if (voice.stream) voice.stream.getAudioTracks().forEach(tr => { tr.enabled = false; });
-      scheduleStreamIdleStop();
-      if (!send || tooShort) return;
-      const transcript = voice.transcript.trim();
-      if (transcript) {
-        msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
-          text: transcript, imageName: '', thumb: '' });
-        lastRequest = { text: transcript, subject, mode, bucket: bucket(), image: null };
-        save(); ask(lastRequest); return;
-      }
-      const blob = new Blob(voice.chunks,
-        { type: (mr.mimeType || 'audio/webm').split(';')[0] });
-      if (blob.size < 1000) return;
-      if (blob.size > 2600000) {
-        const err = $('#teacherErr');
-        if (err) err.innerHTML = errBox(new Error('التسجيل طويل، خليه أقل من دقيقة'));
-        return;
-      }
-      const dataUrl = await new Promise((res2, rej) => {
-        const r = new FileReader(); r.onload = () => res2(r.result); r.onerror = rej;
-        r.readAsDataURL(blob); });
-      msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
-        text: 'رسالة صوتية (' + secs + ' ثانية)', imageName: '', thumb: '' });
-      lastRequest = { text: '', subject, mode, bucket: bucket(), image: null,
-        audio: { mimeType: blob.type, data: String(dataUrl).split(',')[1] } };
-      save(); ask(lastRequest);
-    };
-    try { mr.stop(); } catch { scheduleStreamIdleStop(); }
+    clearInterval(voice.timer);
+    voice.timer = setInterval(() => {
+      paintWave();
+      if (Date.now() - voice.t0 >= 60000) finishVoice(true);
+    }, 250);
   }
-  /* leaving the teacher screen: cancel any note and release the mic */
+  function finishVoice(keep) {
+    if (voice.state !== 'recording') return;
+    const hadSpeech = !!(voice.finalTranscript || voice.interimTranscript);
+    voice.state = 'idle';
+    voice.cancelled = !keep;
+    voice.acceptResults = !!keep; /* keep a late final result, never audio */
+    clearInterval(voice.timer);
+    const rec = voice.sr;
+    if (rec) { try { rec.stop(); } catch {} }
+    if (!keep) setVoiceInput(voice.baseDraft, true);
+    else {
+      setVoiceInput(voiceDraftText(), true);
+      if (voice.error) showVoiceError(voice.error);
+      else if (!hadSpeech)
+        showVoiceError('ما سمعتش كلام واضح. جرّب تاني، أو اكتب سؤالك في الخانة.');
+    }
+    renderVoiceUI();
+  }
+  /* Leaving the teacher screen stops dictation and keeps only its text. */
   const voiceGuard = setInterval(() => {
     if (current === 'teacher') return;
     clearInterval(voiceGuard);
     document.body.classList.remove('teacher-keyboard-open');
     document.body.classList.remove('teacher-expanded-open');
-    if (voice.state === 'recording') finishVoice(false);
-    stopVoiceStream();
+    if (voice.state === 'recording') finishVoice(true);
   }, 800);
   function wire() {
     main.querySelectorAll('[data-teacher-subject]').forEach(b => b.onclick = () => {
@@ -12708,8 +12678,8 @@ async function viewTeacher() {
     };
     const input = $('#teacherInput');
     if (input) input.oninput = () => { draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
-    /* voice note: tap mic = record until send/cancel in the bar;
-       press-and-hold = record, release to send (like Muse) */
+    /* dictation: tap = listen until Done/cancel; hold = listen, release to
+       stop. Either way the transcript stays in the input for review. */
     const mic = $('#teacherMic');
     if (mic) {
       mic.oncontextmenu = (ev) => ev.preventDefault();
@@ -12720,7 +12690,6 @@ async function viewTeacher() {
         startVoice(true);
       };
       const release = () => {
-        if (voice.starting) { voice.releasedEarly = true; return; }
         if (voice.state !== 'recording' || !voice.hold) return;
         if (Date.now() - voice.t0 >= 380) finishVoice(true);
         else { voice.hold = false; renderVoiceUI(); } /* quick tap: stay recording */
