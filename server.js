@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215ax-first-cert-photo';
+const VERSION = 'qbank-altare-20261215ay-aurora-3d-design';
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
 const QC = require('./quran-core');
@@ -6822,6 +6822,14 @@ const server = http.createServer(async (req, res) => {
       try {
         const buf = Buffer.from(fs.readFileSync(path.join(PUBLIC, 'icons', iconMatch[1] + '.png.b64.txt'), 'utf8').trim(), 'base64');
         return send(res, 200, buf, 'image/png', { 'Cache-Control': 'public, max-age=2592000, immutable' });
+      } catch { return json(res, 404, { error: 'غير موجود' }); }
+    }
+    /* 3D design icons ship as base64 text (text-only deploy), served as WebP */
+    const icon3dMatch = rel.match(/^\/icons3d\/([a-z0-9-]+)\.webp$/);
+    if (icon3dMatch) {
+      try {
+        const buf = Buffer.from(fs.readFileSync(path.join(PUBLIC, 'icons3d', icon3dMatch[1] + '.webp.b64.txt'), 'utf8').trim(), 'base64');
+        return send(res, 200, buf, 'image/webp', { 'Cache-Control': 'public, max-age=2592000, immutable' });
       } catch { return json(res, 404, { error: 'غير موجود' }); }
     }
     const relSegs = rel.split('/').filter(Boolean);

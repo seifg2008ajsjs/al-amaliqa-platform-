@@ -148,6 +148,15 @@ const ICONS = {
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.5 2.9.7a2 2 0 0 1 1.6 1.9z"/>',
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
 };
+/* Approved aurora design (mockups 43-47): vivid 3D icons, light WebP */
+const ICON3D = { quiz:'clipboard', models:'exam', past:'clipboard', duel:'swords',
+  notebook:'target', leaderboard:'trophy', lamm:'steps', scroll:'bookshelf',
+  books:'bookshelf', pomodoro:'bolt', tent:'target', schedule:'exam', calc:'geometry',
+  moon:'beads', guide:'rehal', bookmark:'rehal', profile:'trophy', users:'speech',
+  chat:'chat', invite:'speech', crown:'trophy', flame:'bolt', play:'bolt' };
+const icon3d = (n) => ICON3D[n]
+  ? '<img class="ic3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + ICON3D[n] + '.webp">'
+  : icon(n);
 const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
 /* Same groups/tiles/order/colors as the Muse QBank home, plus newest sections. */
 const GROUPS = [
@@ -397,7 +406,7 @@ async function viewHome() {
       '<div class="grid">' + g[1].map(t =>
         '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
-        '<span class="tile-ic">' + icon(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
+        '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
       '</div></section>').join('');
   updatePointsPill();
   wirePwaCard();
@@ -5762,6 +5771,29 @@ function wireProfileTabs(root) {
     });
   });
 }
+
+/* Profile analytics (mockup 47): real device/server stats only, no invented data */
+function profileAnalyticsHTML(prof, s, localPct) {
+  const answered = s.answered || 0, correct = s.correct || 0;
+  const wrong = Math.max(0, answered - correct);
+  const cs = prof.challengeStats || { wins: 0, losses: 0 };
+  const games = (cs.wins || 0) + (cs.losses || 0);
+  const winPct = games ? Math.round(cs.wins / games * 100) : 0;
+  const mistakes = store.get('mistakes', []);
+  const bar = (label, val, max, cls) =>
+    '<div class="an-row"><span>' + label + '</span><div class="an-bar"><i class="' + cls +
+    '" style="width:' + (max ? Math.max(3, Math.round(val / max * 100)) : 0) + '%"></i></div><b>' + fmt(val) + '</b></div>';
+  const ring = (pct, label) =>
+    '<div class="an-ring" style="--p:' + pct + '"><b>' + fmt(pct) + '٪</b><span>' + label + '</span></div>';
+  return '<div class="panel analytics-panel"><h3 class="admin-h">تحليلاتي ومستواي</h3>' +
+    '<div class="an-rings">' + ring(localPct, 'دقة إجاباتك') + ring(winPct, 'نسبة فوز التحديات') + '</div>' +
+    bar('أسئلة اتحلت', answered, answered, 'cyan') +
+    bar('إجابات صح', correct, answered, 'green') +
+    bar('إجابات غلط', wrong, answered, 'pink') +
+    bar('أخطاء للمراجعة', mistakes.length, Math.max(answered, mistakes.length), 'gold') +
+    bar('فوز تحديات', cs.wins || 0, Math.max(games, 1), 'violet') +
+    '<p class="muted">كل ما تحل أكتر، التحليلات دي هتوضح مستواك ونقاط ضعفك بدقة.</p></div>';
+}
 async function viewProfile4() {
   stopChallengePoll();
   const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
@@ -5856,6 +5888,7 @@ async function viewProfile4() {
     '<div class="statcell"><b>' + fmt(store.get('mistakes', []).length) + '</b><span>أخطاء للمراجعة</span></div>' +
     '<div class="statcell"><b>' + (lammPct === null ? '—' : fmt(lammPct) + '٪') + '</b><span>لمّ المتراكم' +
     (lammPlan ? ' (' + esc(lammPlan.subjectName) + ')' : '') + '</span></div></div>' +
+    profileAnalyticsHTML(prof, s, localPct) +
     '<div class="panel cert-panel"><h3 class="admin-h">🌟 شهادة التكريم وقناة التحديات</h3>' +
     '<p class="muted">لو كسبت لقب «بطل التحديات» أو «نجم الأبطال» النهارده، شهادتك هتطلع باللقب وإحصائياتك. ' +
     'وتقدر تنزّلها صورة أو تشاركها. وقناة التحديات بينزل عليها كل تحدي مباشر وتكريم اليوم.</p>' +
