@@ -60,7 +60,7 @@ input,select,textarea{font-family:inherit}
 /* ---------- header (Muse QBank) ---------- */
 header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:2px;animation:fadeUp .38s ease both}
 .brand{display:flex;align-items:center;gap:10px;text-align:right;min-height:44px}
-.logo-box{width:44px;height:44px;border-radius:16px;overflow:hidden;flex:none;display:block;animation:glowPulse 3.6s ease-in-out infinite;background:var(--surface2)}
+.logo-box{width:44px;height:44px;border-radius:16px;overflow:hidden;flex:none;display:block;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation;animation:glowPulse 3.6s ease-in-out infinite;background:var(--surface2)}
 .logo-box img.logo{width:100%;height:100%;object-fit:cover;display:block}
 .logo-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;color:var(--on-accent);background:var(--gold-grad)}
 .brand-name{font-size:15px;font-weight:800;line-height:1.35}

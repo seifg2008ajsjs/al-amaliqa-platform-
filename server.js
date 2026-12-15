@@ -5,10 +5,11 @@
      data/books-index.json, data/books.json.gz.b64,
      data/models.json, data/summaries/index.json, data/summaries/<code>.json,
      public/logo.b64.txt
-   Env: PORT, ADMIN_PIN, ADMIN_TELEGRAM_ID (optional owner
+   Env: PORT, ADMIN_PIN (owner panel PIN, sent once at unlock),
+        ADMIN_TELEGRAM_ID (required owner ID for panel unlock),
+        ADMIN_PANEL_SESSION_MINUTES (optional 5-60, default 15),
         MODEAGENT_SERVER (smart teacher, server-side only;
-        optional MODEAGENT_DEVICE_ID/PASSWORD/JWT seeds),
-        allowlist), BOT_TOKEN (optional: verifies Telegram initData +
+        optional MODEAGENT_DEVICE_ID/PASSWORD/JWT seeds), BOT_TOKEN (optional: verifies Telegram initData +
         sends challenge-invite DMs; absent => in-platform banner only).
         CHALLENGE_CHANNEL_ID / CHALLENGE_CHANNEL_LINK optional overrides
         for the challenge channel (default @Vs_Ta1 / https://t.me/Vs_Ta1;
@@ -25,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261215bw-anti-scrape';
+const VERSION = 'qbank-altare-20261215bx-panel-hardening';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -684,7 +685,7 @@ const PANEL_MAIN_BUTTONS = [
 ];
 function panelDefaults() {
   return {
-    admins: [], audit: [], backups: [],
+    admins: [], audit: [], backups: [], security: { epoch: 0, revoked: {} },
     bank: { added: [], trash: [], purged: [], hiddenAll: false },
     chats: [],
     publish: {
@@ -722,6 +723,18 @@ function panelState() {
   if (!Array.isArray(p.bank.trash)) p.bank.trash = [];
   if (!Array.isArray(p.bank.purged)) p.bank.purged = [];
   if (!QUIZ_STYLES[p.quizStyle]) p.quizStyle = 'card_classic';
+  if (!p.security || typeof p.security !== 'object' || Array.isArray(p.security))
+    p.security = { epoch: 0, revoked: {} };
+  p.security.epoch = Math.max(0, parseInt(p.security.epoch, 10) || 0);
+  if (!p.security.revoked || typeof p.security.revoked !== 'object' ||
+      Array.isArray(p.security.revoked)) p.security.revoked = {};
+  const secNow = Date.now();
+  for (const [jtiHash, exp] of Object.entries(p.security.revoked))
+    if (!(+exp > secNow)) delete p.security.revoked[jtiHash];
+  const revokedKeys = Object.keys(p.security.revoked);
+  if (revokedKeys.length > 500)
+    for (const jtiHash of revokedKeys.slice(0, revokedKeys.length - 500))
+      delete p.security.revoked[jtiHash];
   p.admins = p.admins.filter(a => a && a.id).map(a => ({
     id: String(a.id).slice(0, 64), name: String(a.name || 'أدمن').slice(0, 80),
     username: String(a.username || '').slice(0, 64),
@@ -730,18 +743,68 @@ function panelState() {
     addedAt: +a.addedAt || 0, addedBy: String(a.addedBy || '').slice(0, 64) }));
   return p;
 }
-function panelActor(req) {
-  if (isAdminRequest(req))
-    return { owner: true, id: String(process.env.ADMIN_TELEGRAM_ID ||
-      req.headers['x-admin-tg'] || 'owner'), name: 'المطور (المالك)',
-      permissions: Object.keys(PANEL_PERMISSIONS) };
+/* Developer-panel sessions are deliberately separate from the normal student
+   session. The PIN is checked once at unlock and is never accepted as a
+   reusable request header. A short-lived signed token is bound to the
+   verified platform account + device; permissions are re-read on every
+   request so removing a delegated admin takes effect immediately. */
+const PANEL_SESSION_TTL_MS = Math.min(60, Math.max(5,
+  parseInt(process.env.ADMIN_PANEL_SESSION_MINUTES || '15', 10) || 15)) * 60000;
+function panelDeviceHash(req) {
+  const device = String((req.headers && (req.headers['x-qbank-device'] || req.headers['x-device-id'])) || '').slice(0, 200);
+  return crypto.createHmac('sha256', SESSION_SECRET)
+    .update('qbank-panel-device:' + device).digest('hex').slice(0, 32);
+}
+function panelJtiHash(jti) {
+  return crypto.createHmac('sha256', SESSION_SECRET)
+    .update('qbank-panel-jti:' + String(jti || '')).digest('hex').slice(0, 32);
+}
+function issuePanelSession(actor, req) {
+  const now = Date.now();
+  const payload = { v: 1, sub: String(actor.id), owner: !!actor.owner,
+    iat: now, exp: now + PANEL_SESSION_TTL_MS,
+    epoch: panelState().security.epoch, dev: panelDeviceHash(req),
+    jti: crypto.randomBytes(18).toString('base64url') };
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET)
+    .update('qbank-panel-session:' + body).digest('base64url');
+  return { token: body + '.' + sig, expiresAt: payload.exp,
+    ttlSec: Math.round(PANEL_SESSION_TTL_MS / 1000) };
+}
+function panelSessionActor(req) {
+  const raw = String((req.headers && req.headers['x-admin-session']) || '');
+  if (!raw || raw.length > 2048) return null;
+  const dot = raw.lastIndexOf('.');
+  if (dot < 1) return null;
+  const body = raw.slice(0, dot), sig = raw.slice(dot + 1);
+  const expected = crypto.createHmac('sha256', SESSION_SECRET)
+    .update('qbank-panel-session:' + body).digest('base64url');
+  const a = Buffer.from(sig), b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  let payload;
+  try { payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); }
+  catch { return null; }
+  const now = Date.now(), sec = panelState().security;
+  if (!payload || payload.v !== 1 || !(+payload.exp > now) ||
+      +payload.iat > now + 60000 || +payload.epoch !== sec.epoch ||
+      payload.dev !== panelDeviceHash(req) ||
+      sec.revoked[panelJtiHash(payload.jti)] > now) return null;
   const u = sessionUser(req);
-  if (!u || runtime.bans[u.id]) return null;
-  const rec = panelState().admins.find(a => a.id === String(u.id));
+  if (!u || runtime.bans[u.id] || String(u.id) !== String(payload.sub)) return null;
+  if (payload.owner) {
+    const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
+    if (!ownerId || String(u.id) !== ownerId) return null;
+    return { owner: true, id: String(u.id), name: 'المطور (المالك)',
+      username: u.username || '', permissions: Object.keys(PANEL_PERMISSIONS),
+      sessionExpiresAt: +payload.exp, sessionJti: String(payload.jti || '') };
+  }
+  const rec = panelState().admins.find(x => x.id === String(u.id));
   if (!rec) return null;
   return { owner: false, id: String(u.id), name: displayNameOf(u),
-    username: u.username || '', permissions: rec.permissions.slice() };
+    username: u.username || '', permissions: rec.permissions.slice(),
+    sessionExpiresAt: +payload.exp, sessionJti: String(payload.jti || '') };
 }
+function panelActor(req) { return panelSessionActor(req); }
 const panelCan = (actor, perm) => !!actor && (actor.owner || actor.permissions.includes(perm));
 function panelAudit(actor, action, detail) {
   const p = panelState();
@@ -758,7 +821,7 @@ function panelBackup(actor, reason) {
     by: actor ? actor.id : '', reason: String(reason || '').slice(0, 120),
     bank: JSON.parse(JSON.stringify(p.bank)),
     settings: JSON.parse(JSON.stringify({ ...runtime.settings, panel: undefined })),
-    panelSettings: JSON.parse(JSON.stringify({ ...p, bank: undefined, audit: undefined, backups: undefined })),
+    panelSettings: JSON.parse(JSON.stringify({ ...p, bank: undefined, audit: undefined, backups: undefined, security: undefined })),
     bans: JSON.parse(JSON.stringify(runtime.bans)),
     usersCount: Object.keys(runtime.users).length,
     bankTotal: bankTotalEffective() };
@@ -994,6 +1057,10 @@ function panelOverview(actor) {
   return {
     actor: { owner: actor.owner, id: actor.id, name: actor.name,
       permissions: actor.permissions },
+    panelSession: { expiresAt: actor.sessionExpiresAt || 0,
+      ttlSec: Math.round(PANEL_SESSION_TTL_MS / 1000),
+      ownerIdConfigured: !!process.env.ADMIN_TELEGRAM_ID,
+      pinConfigured: !!process.env.ADMIN_PIN },
     permissionsCatalog: PANEL_PERMISSIONS,
     stats: { questions: bankTotalEffective(), trash: p.bank.trash.length,
       added: p.bank.added.length, students: Object.keys(runtime.users).length,
@@ -1001,19 +1068,37 @@ function panelOverview(actor) {
       channels: p.chats.filter(c => c.type === 'channel').length,
       maintenance: maintenanceState().enabled },
     panel: {
-      admins: p.admins, audit: p.audit.slice(-100).reverse(),
-      backups: p.backups.map(b => ({ id: b.id, at: b.at, reason: b.reason,
-        bankTotal: b.bankTotal, usersCount: b.usersCount })),
+      admins: (actor.owner || panelCan(actor, 'admins')) ? p.admins : [],
+      audit: actor.owner ? p.audit.slice(-100).reverse() : [],
+      backups: actor.owner ? p.backups.map(b => ({ id: b.id, at: b.at,
+        reason: b.reason, bankTotal: b.bankTotal,
+        usersCount: b.usersCount })) : [],
       bank: { addedCount: p.bank.added.length, trashCount: p.bank.trash.length,
         purgedCount: p.bank.purged.length, hiddenAll: p.bank.hiddenAll },
-      chats: p.chats, publish: { ...p.publish, pendingReplies: p.publish.pendingReplies.length },
-      buttons: p.buttons, mainButtons: PANEL_MAIN_BUTTONS,
+      chats: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
+        ? p.chats : [],
+      publish: (actor.owner || panelCan(actor, 'pub'))
+        ? { ...p.publish, pendingReplies: p.publish.pendingReplies.length }
+        : { auto: { enabled: false, intervalMin: 60, count: 1, subject: 'ALL',
+            path: '', difficulty: 'mix', target: 'all', targetIds: [],
+            lastRunAt: 0, historyResetAt: 0 },
+            explanationReply: { enabled: false, delaySec: 60 }, scheduled: [],
+            pendingReplies: 0, publishedKeys: [],
+            vote: { subjectMinutes: 5, questionMinutes: 5, targetIds: [] } },
+      buttons: (actor.owner || panelCan(actor, 'buttons')) ? p.buttons
+        : { labels: {}, hidden: {}, custom: [] },
+      mainButtons: PANEL_MAIN_BUTTONS,
       quizStyle: p.quizStyle, quizStyles: QUIZ_STYLES,
-      fsub: p.fsub, library: p.library, pomodoro: p.pomodoro,
-      summaries: p.summaries, protection: p.protection,
-      platformLink: p.platformLink,
+      fsub: actor.owner ? p.fsub : { enabled: false, chats: [],
+        requiredCount: 0, message: '', verifyLabel: '' },
+      library: actor.owner ? p.library : { enabled: true, telegramEnabled: true },
+      pomodoro: actor.owner ? p.pomodoro
+        : { enabled: true, focusMinutes: 25, breakMinutes: 5, groupsEnabled: true },
+      summaries: actor.owner ? p.summaries : { enabled: true, hiddenSubjects: [] },
+      protection: actor.owner ? p.protection : { enabled: true },
+      platformLink: actor.owner ? p.platformLink : { url: '', updatedAt: 0 },
       aiTeacher: aiTeacherProfileView(),
-      scrapeFlags: Object.entries(runtime.scrapeFlags || {})
+      scrapeFlags: !actor.owner ? [] : Object.entries(runtime.scrapeFlags || {})
         .map(([id, f]) => ({ id, name: f.name || '', username: f.username || '',
           hits: f.hits || 0, lastAt: f.lastAt || 0, reason: f.reason || '',
           dayCount: f.dayCount || 0 }))
@@ -1021,7 +1106,8 @@ function panelOverview(actor) {
       botConnected: !!process.env.BOT_TOKEN,
       sync: { botConnected: !!process.env.BOT_TOKEN, bankTotal: bankTotalEffective(),
         trash: p.bank.trash.length, added: p.bank.added.length,
-        lastBackupAt: p.backups.length ? p.backups[p.backups.length - 1].at : 0,
+        lastBackupAt: actor.owner && p.backups.length
+          ? p.backups[p.backups.length - 1].at : 0,
         legacySync: 'disabled' },
     },
   };
@@ -1093,7 +1179,7 @@ function clientIp(req) {
    Question/model/past/religion payloads carry answers+explanations for
    instant review, so they are never served anonymously in production
    (BOT_TOKEN set): a Telegram-verified or app-login session (or the
-   owner PIN) is required, banned accounts are refused, and each
+   unlocked owner panel session) is required, banned accounts are refused, and each
    student has an hourly/daily pull budget so one account cannot drain
    the bank. Dev without BOT_TOKEN stays open for local tests. */
 const CONTENT_PULL_HOUR = Math.min(2000, Math.max(50,
@@ -1132,8 +1218,9 @@ function flagScrape(actor, reason, rec) {
 }
 function contentActor(req) {
   if (!process.env.BOT_TOKEN) return { dev: true, id: 'dev' };
-  if (isAdminRequest(req)) return { owner: true, id: 'owner' };
+  const panel = panelSessionActor(req);
   const u = sessionUser(req);
+  if (panel && panel.owner && u) return { ...u, owner: true };
   if (!u || runtime.bans[u.id]) return null;
   return u;
 }
@@ -2280,34 +2367,11 @@ const sectionLocksState = () => Object.fromEntries(SECTION_KEYS.map(k => [k, {
     ? runtime.settings.sections[k].locked : !!SECTION_DEFAULT_LOCKED[k],
   updatedAt: (runtime.settings.sections[k] && runtime.settings.sections[k].updatedAt) || 0 }]));
 const sectionLocked = (k) => sectionLocksState()[k].locked;
-/* developer preview: a correct ADMIN_PIN (and owner id when configured)
-   in headers bypasses section locks; wrong PINs count toward the same
-   lockout as the admin panel so this cannot be used to brute-force. */
+/* Developer preview bypasses section locks only with a valid short-lived
+   owner panel session; the PIN itself is never a reusable header. */
 function isAdminRequest(req) {
-  if (!process.env.ADMIN_PIN) return false;
-  const pin = String(req.headers['x-admin-pin'] || '');
-  if (!pin) return false;
-  const ip = clientIp(req);
-  const failRec = adminFails.get(ip);
-  if (failRec && failRec.lockUntil > Date.now()) return false;
-  const a = Buffer.from(pin), b = Buffer.from(process.env.ADMIN_PIN);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    const now = Date.now();
-    let rec = adminFails.get(ip);
-    if (!rec || now - rec.windowStart > 10 * 60 * 1000) rec = { fails: 0, windowStart: now, lockUntil: 0 };
-    rec.fails++;
-    if (rec.fails >= 5) rec.lockUntil = now + 10 * 60 * 1000;
-    adminFails.set(ip, rec);
-    return false;
-  }
-  adminFails.delete(ip);
-  if (process.env.ADMIN_TELEGRAM_ID) {
-    const claimed = String(req.headers['x-admin-tg'] || '');
-    const vUser = verifyInitData(String(req.headers['x-admin-init'] || ''));
-    const who = process.env.BOT_TOKEN ? (vUser && vUser.id) : ((vUser && vUser.id) || claimed);
-    if (who !== String(process.env.ADMIN_TELEGRAM_ID)) return false;
-  }
-  return true;
+  const actor = panelSessionActor(req);
+  return !!(actor && actor.owner);
 }
 /* Per-student grants override a global lock for that student only.
    Identity comes from the signed session token (Telegram-verified in
@@ -3983,8 +4047,8 @@ function examMatchesUser(exam, u) {
   if (!branch) return true; /* unknown branch: show, student chose no track yet */
   return (exam.track === 'amma' && branch === 'عام') || (exam.track === 'azhar' && branch === 'أزهر');
 }
-/* Developer-only preview: owner PIN (isAdminRequest, with owner-id check
-   when configured) or a delegated admin holding the exams permission.
+/* Developer-only preview: an unlocked owner/delegated panel session
+   holding the exams permission.
    Students never pass this, so a scheduled exam stays locked for them. */
 function canDeveloperPreviewExam(req) {
   const actor = panelActor(req);
@@ -4316,7 +4380,7 @@ async function customExamsApi(req, res, url) {
 
   if (isAdmin) {
     const actor = panelActor(req);
-    if (!actor) return json(res, 401, { error: 'لوحة المطور مقفولة — ادخل بالـ PIN أو بحساب أدمن' }), true;
+    if (!actor) return json(res, 401, { error: 'جلسة لوحة المطور مقفولة أو خلصت', panelSessionExpired: true }), true;
     if (!panelCan(actor, 'exams'))
       return json(res, 403, { error: 'مفيش صلاحية امتحاناتي الخاصة لحسابك' }), true;
     const adminExamView = (e) => ({ ...e, phase: CE.phaseOf(e, now),
@@ -4328,6 +4392,7 @@ async function customExamsApi(req, res, url) {
         seedVersion: customExamsSeed().version }), true;
     }
     if (req.method === 'GET' && pathName === '/api/admin/custom-exams/export.json') {
+      if (!actor.owner) return json(res, 403, { error: 'تصدير الامتحانات والطلاب للمالك بس' }), true;
       const exam = st.exams.find(e => e.id === url.searchParams.get('examId'));
       if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
       const attempts = st.attempts.filter(a => a.examId === exam.id && !a.developerPreview).map(a => {
@@ -4335,11 +4400,13 @@ async function customExamsApi(req, res, url) {
         return { ...a, studentName: u ? displayNameOf(u) : '', username: u ? (u.username || '') : '',
           review: a.submittedAt ? CE.gradeAttempt(exam, a, a.answers || {}).review : undefined };
       });
+      panelAudit(actor, 'custom-exams-export', 'json ' + exam.id); saveRuntime();
       return send(res, 200, JSON.stringify({ exam, attempts }, null, 2),
         'application/json; charset=utf-8',
         { 'Content-Disposition': 'attachment; filename="qbank-custom-exam-' + exam.id + '.json"' }), true;
     }
     if (req.method === 'GET' && pathName === '/api/admin/custom-exams/export.csv') {
+      if (!actor.owner) return json(res, 403, { error: 'تصدير الامتحانات والطلاب للمالك بس' }), true;
       const exam = st.exams.find(e => e.id === url.searchParams.get('examId'));
       if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
       const rows = [['exam', 'student', 'username', 'userId', 'attempt', 'startedAt', 'submittedAt',
@@ -4356,6 +4423,7 @@ async function customExamsApi(req, res, url) {
           new Date(a.submittedAt).toISOString(), a.score, a.maxScore, a.pct,
           a.correctCount, a.mcqCount, a.timeSec, essays]);
       }
+      panelAudit(actor, 'custom-exams-export', 'csv ' + exam.id); saveRuntime();
       return send(res, 200, '﻿' + rows.map(r => r.map(CE.csvEscape).join(',')).join('\n'),
         'text/csv; charset=utf-8',
         { 'Content-Disposition': 'attachment; filename="qbank-custom-exam-' + exam.id + '.csv"' }), true;
@@ -4386,6 +4454,7 @@ async function customExamsApi(req, res, url) {
         attempts }), true;
     }
     if (req.method === 'GET' && pathName === '/api/admin/custom-exams/attempts') {
+      if (!actor.owner) return json(res, 403, { error: 'محاولات الطلاب للمالك بس' }), true;
       const exam = st.exams.find(e => e.id === url.searchParams.get('examId')) ||
         st.trash.find(e => e.id === url.searchParams.get('examId'));
       if (!exam) return json(res, 404, { error: 'الامتحان مش موجود' }), true;
@@ -4945,6 +5014,9 @@ async function quranApi(req, res, url) {
           religionAttempts: users.reduce((n, u) => n + ((u.religion || {}).attempts || 0), 0) } }), true;
     }
     if (req.method === 'GET' && pathName === '/api/admin/quran-religion/export.json') {
+      if (!actor.owner && !panelCan(actor, 'add') && !panelCan(actor, 'del'))
+        return json(res, 403, { error: 'تصدير القرآن والدين للمالك أو صلاحية إضافة/حذف بس' }), true;
+      panelAudit(actor, 'quran-export', ''); saveRuntime();
       return send(res, 200, JSON.stringify({ exportedAt: new Date().toISOString(),
         questions: rel.questions }, null, 2), 'application/json; charset=utf-8',
         { 'Content-Disposition': 'attachment; filename="qbank-religion-questions.json"' }), true;
@@ -5049,7 +5121,7 @@ async function api(req, res, url) {
       !url.pathname.startsWith('/api/notifications'))
     return json(res, 503, { error: maint.message, maintenance: true, message: maint.message });
   /* section locks: no student data at all from locked sections (403),
-     developer preview with PIN headers passes through */
+     an unlocked developer-panel session passes through */
   const lockedSection = url.pathname.startsWith('/api/models') ? 'models'
     : url.pathname.startsWith('/api/past-exams') ? 'past' : null;
   if (lockedSection && !canAccessSection(req, lockedSection))
@@ -5074,6 +5146,100 @@ async function api(req, res, url) {
   if (await aiTeacherApi(req, res, url)) return;
   if (await customExamsApi(req, res, url)) return;
   if (await quranApi(req, res, url)) return;
+  /* ---- developer-panel unlock/session (no visible entry in the UI) ---- */
+  if (url.pathname === '/api/admin/session' ||
+      url.pathname === '/api/admin/session/logout' ||
+      url.pathname === '/api/admin/session/revoke-all') {
+    const ipHash = crypto.createHmac('sha256', SESSION_SECRET)
+      .update('qbank-panel-ip:' + clientIp(req)).digest('hex').slice(0, 12);
+    if (req.method === 'GET' && url.pathname === '/api/admin/session') {
+      const actor = panelSessionActor(req);
+      if (!actor) return json(res, 401, { error: 'جلسة اللوحة مقفولة',
+        panelSessionExpired: true });
+      return json(res, 200, { ok: true, expiresAt: actor.sessionExpiresAt,
+        ttlSec: Math.round(PANEL_SESSION_TTL_MS / 1000),
+        actor: { owner: actor.owner, id: actor.id, name: actor.name,
+          permissions: actor.permissions } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/session/logout') {
+      const actor = panelSessionActor(req);
+      if (actor && actor.sessionJti) {
+        panelState().security.revoked[panelJtiHash(actor.sessionJti)] =
+          actor.sessionExpiresAt;
+        panelAudit(actor, 'panel-logout', 'ip:' + ipHash); saveRuntime();
+      }
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/session/revoke-all') {
+      const actor = panelSessionActor(req);
+      if (!actor || !actor.owner)
+        return json(res, 403, { error: 'إلغاء كل جلسات اللوحة للمالك بس' });
+      const sec = panelState().security;
+      sec.epoch = (parseInt(sec.epoch, 10) || 0) + 1;
+      sec.revoked = {};
+      panelAudit(actor, 'panel-revoke-all', 'ip:' + ipHash); saveRuntime();
+      return json(res, 200, { ok: true });
+    }
+    if (req.method !== 'POST' || url.pathname !== '/api/admin/session')
+      return json(res, 404, { error: 'غير موجود' });
+    const u = sessionUser(req);
+    if (!u || runtime.bans[u.id])
+      return json(res, 401, { error: 'لازم تدخل بحسابك الأول' });
+    const body = await readBody(req);
+    if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
+    const isOwner = !!ownerId && String(u.id) === ownerId;
+    const rec = panelState().admins.find(a => a.id === String(u.id));
+    const auditActor = { owner: isOwner, id: String(u.id),
+      name: isOwner ? 'المطور (المالك)' : displayNameOf(u) };
+    if (!isOwner && !rec) {
+      panelAudit(auditActor, 'panel-login-denied', 'ip:' + ipHash);
+      saveRuntime();
+      return json(res, 403, { error: 'الحساب ده مالوش صلاحية لوحة المطور',
+        panelAccessDenied: true });
+    }
+    if (isOwner) {
+      if (!process.env.ADMIN_PIN)
+        return json(res, 503, { error: 'لوحة المطور لسه مش مفعّلة من السيرفر' });
+      const pin = String(body.pin || '');
+      if (!pin) return json(res, 401, { error: 'اكتب كلمة مرور المطور',
+        pinRequired: true });
+      const key = clientIp(req) + ':' + String(u.id);
+      const failRec = adminFails.get(key);
+      if (failRec && failRec.lockUntil > Date.now()) {
+        panelAudit(auditActor, 'panel-login-locked', 'ip:' + ipHash);
+        saveRuntime();
+        return json(res, 429, { error: 'محاولات كتير غلط — استنى شوية وحاول تاني',
+          pinRequired: true,
+          retryAfterSec: Math.ceil((failRec.lockUntil - Date.now()) / 1000) });
+      }
+      const given = crypto.createHash('sha256').update(pin).digest();
+      const expectedPin = crypto.createHash('sha256')
+        .update(String(process.env.ADMIN_PIN)).digest();
+      if (!crypto.timingSafeEqual(given, expectedPin)) {
+        const recFail = failRec && Date.now() - failRec.windowStart < 600000
+          ? failRec : { fails: 0, windowStart: Date.now(), lockUntil: 0 };
+        recFail.fails++;
+        if (recFail.fails >= 5) recFail.lockUntil = Date.now() + 600000;
+        adminFails.set(key, recFail);
+        panelAudit(auditActor, 'panel-login-failed', 'ip:' + ipHash);
+        saveRuntime();
+        return json(res, 401, { error: 'كلمة المرور غلط', pinRequired: true });
+      }
+      adminFails.delete(key);
+    }
+    const actor = isOwner
+      ? { owner: true, id: String(u.id), name: 'المطور (المالك)',
+          username: u.username || '', permissions: Object.keys(PANEL_PERMISSIONS) }
+      : { owner: false, id: String(u.id), name: displayNameOf(u),
+          username: u.username || '', permissions: rec.permissions.slice() };
+    const issued = issuePanelSession(actor, req);
+    panelAudit(actor, 'panel-login', 'ip:' + ipHash); saveRuntime();
+    return json(res, 200, { ok: true, token: issued.token,
+      expiresAt: issued.expiresAt, ttlSec: issued.ttlSec,
+      actor: { owner: actor.owner, id: actor.id, name: actor.name,
+        permissions: actor.permissions } });
+  }
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return json(res, 200, { ok: true, bankTotal: bankTotalEffective(),
       books: booksIndex().total || 0, summaries: summariesIndex().total || 0,
@@ -6975,13 +7141,8 @@ async function api(req, res, url) {
   }
   if (parts[1] === 'admin') {
     const actor = panelActor(req);
-    if (!actor) {
-      if (!process.env.ADMIN_PIN)
-        return json(res, 503, { error: 'لوحة الأدمن مقفلة: عيّن ADMIN_PIN في إعدادات الخادم لتفعيلها.' });
-      return json(res, 401, { error: req.headers['x-admin-pin']
-        ? 'رقم PIN غير صحيح أو الحساب مش صاحب المنصة'
-        : 'رقم PIN مطلوب — أو ادخل بحساب أدمن له صلاحيات' });
-    }
+    if (!actor) return json(res, 401, { error: 'جلسة لوحة المطور مقفولة أو خلصت',
+      panelSessionExpired: true });
     const need = (perm, ownerOnly) => {
       const ok = ownerOnly ? actor.owner : panelCan(actor, perm);
       if (!ok) json(res, 403, { error: ownerOnly
@@ -7003,6 +7164,7 @@ async function api(req, res, url) {
           (u.points || 0) + (u.pomoPoints || 0),
           !!runtime.bans[u.id], !!u.verified, u.branch || '']);
       }
+      panelAudit(actor, 'students-export-csv', String(rows.length - 1)); saveRuntime();
       const csv = '﻿' + rows.map(r => r.map(esc).join(',')).join('\r\n') + '\r\n';
       return send(res, 200, csv, 'text/csv; charset=utf-8',
         { 'Content-Disposition': 'attachment; filename="qbank-users.csv"' });
@@ -7106,21 +7268,32 @@ async function api(req, res, url) {
         challengeChannel: challengeChannelConfig(),
         note: 'مجموعات تيليجرام الخارجية مش ظاهرة للمنصة؛ اللي ظاهر هنا غرف التحدي وقائمة الانتظار وجلسات بومودورو داخل المنصة بس.' };
       return json(res, 200, { ...panelOverview(actor),
-        users: (actor.owner || panelCan(actor, 'users') || panelCan(actor, 'admins') || panelCan(actor, 'broadcast')) ? users : [], totalUsers: stats.totalUsers, todayUsers: stats.todayUsers,
+        users: (actor.owner || panelCan(actor, 'users')) ? users : [], totalUsers: stats.totalUsers, todayUsers: stats.todayUsers,
         online: stats.online, waiting: stats.waiting,
         signatureChecked: !!process.env.BOT_TOKEN, allowlist: !!process.env.ADMIN_TELEGRAM_ID,
-        recent: runtime.activity.slice(-200).reverse(), bans: Object.keys(runtime.bans),
-        maintenance: maintenanceState(), sectionLocks: sectionLocksState(), sectionGrants: sectionGrantsList(), botNotify: !!process.env.BOT_TOKEN,
-        challengeChannel: challengeChannelConfig(),
-        honors: (() => { const h = honorsToday(null);
-          return { day: h.day, matches: h.matches, champion: h.champion, star: h.star }; })(),
-        chatReports: runtime.chatReports.slice(-100).reverse().map(r => {
+        recent: (actor.owner || panelCan(actor, 'users'))
+          ? runtime.activity.slice(-200).reverse() : [],
+        bans: (actor.owner || panelCan(actor, 'users')) ? Object.keys(runtime.bans) : [],
+        maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
+        sectionGrants: actor.owner ? sectionGrantsList() : [],
+        botNotify: !!process.env.BOT_TOKEN,
+        challengeChannel: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
+          ? challengeChannelConfig() : { id: '', inviteLink: '', enabled: false },
+        honors: (actor.owner || panelCan(actor, 'pub') || panelCan(actor, 'users'))
+          ? (() => { const h = honorsToday(null);
+              return { day: h.day, matches: h.matches, champion: h.champion,
+                star: h.star }; })()
+          : { day: '', matches: 0, champion: null, star: null },
+        chatReports: !(actor.owner || panelCan(actor, 'users')) ? []
+          : runtime.chatReports.slice(-100).reverse().map(r => {
           const rep2 = userByPub(r.reporterPub), repd = userByPub(r.reportedPub);
           const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
           return { id: r.id, at: r.at, status: r.status, reason: r.reason || '',
             messageText: r.messageText || '', reporter: who(rep2), reported: who(repd) }; }),
-        broadcasts: runtime.broadcasts.slice(-30).reverse(),
-        postReports: (runtime.postReports || []).filter(r => !r.resolvedAt)
+        broadcasts: (actor.owner || panelCan(actor, 'broadcast'))
+          ? runtime.broadcasts.slice(-30).reverse() : [],
+        postReports: !(actor.owner || panelCan(actor, 'users')) ? []
+          : (runtime.postReports || []).filter(r => !r.resolvedAt)
           .slice(-100).reverse().map(r => {
             const post = (runtime.posts || []).find(x => x.id === r.postId);
             const comment = post && r.commentId
@@ -7132,11 +7305,20 @@ async function api(req, res, url) {
               reason: r.reason || '', text: comment ? comment.text : (post ? post.text : ''),
               hidden: !!(comment ? comment.hiddenAt : (post && post.hiddenAt)),
               author: who(author), reporter: who(reporter) }; }),
-        pointTransactions: (runtime.pointTransactions || []).slice(-50).reverse().map(t => {
+        pointTransactions: !(actor.owner || panelCan(actor, 'users')) ? []
+          : (runtime.pointTransactions || []).slice(-50).reverse().map(t => {
           const from = userByPub(t.fromPub), to = userByPub(t.toPub);
           const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
           return { id: t.id, amount: t.amount, at: t.at, from: who(from), to: who(to) }; }),
-        duels: Object.keys(runtime.duels).length, stats, panelStats: panelOverview(actor).stats, charts, groups });
+        duels: Object.keys(runtime.duels).length, stats,
+        panelStats: panelOverview(actor).stats,
+        charts: (actor.owner || panelCan(actor, 'users')) ? charts
+          : { entries14: [], quizzesBySubject: [], activityByHour: [],
+              newVsReturning: { newToday: 0, returningToday: 0 } },
+        groups: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
+          ? groups : { duelRooms: [], queue: [], pomoGroups: [], challenges: [],
+              challengeChannel: { id: '', inviteLink: '', enabled: false },
+              note: '' } });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/maintenance') {
       if (!need(null, true)) return;
@@ -7145,7 +7327,7 @@ async function api(req, res, url) {
       const msg = String(body.message || '').trim().slice(0, 500);
       runtime.settings.maintenance = { enabled: !!body.enabled,
         message: msg || DEFAULT_MAINTENANCE_MESSAGE, updatedAt: Date.now() };
-      saveRuntime();
+      saveRuntime(); panelAudit(actor, body.enabled ? 'maintenance-on' : 'maintenance-off', '');
       logEvent({ id: '', name: 'admin', action: body.enabled ? 'admin:maintenance-on' : 'admin:maintenance-off',
         meta: { detail: runtime.settings.maintenance.message.slice(0, 120) } });
       return json(res, 200, { ok: true, maintenance: maintenanceState() });
@@ -7158,7 +7340,7 @@ async function api(req, res, url) {
       if (!SECTION_NAMES[section]) return json(res, 400, { error: 'قسم غير معروف' });
       const locked = !!body.locked;
       runtime.settings.sections[section] = { locked, updatedAt: Date.now() };
-      saveRuntime();
+      saveRuntime(); panelAudit(actor, locked ? 'section-lock' : 'section-unlock', section);
       logEvent({ id: '', name: 'admin', action: locked ? 'admin:section-lock' : 'admin:section-unlock',
         meta: { detail: section } });
       let broadcast = null;
@@ -7206,7 +7388,7 @@ async function api(req, res, url) {
           title: '🔒 اتقفل قسم ' + SECTION_NAMES[section],
           body: 'صلاحية الدخول الخاصة للقسم ده اتلغت من الإدارة.', link: { view: 'home' } });
       }
-      saveRuntime();
+      saveRuntime(); panelAudit(actor, body.granted ? 'section-grant' : 'section-revoke', section + ' -> ' + target.id);
       logEvent({ id: target.id, name: target.name, username: target.username,
         action: body.granted ? 'admin:section-grant' : 'admin:section-revoke',
         meta: { detail: section } });
@@ -7223,6 +7405,7 @@ async function api(req, res, url) {
       if (!title) return json(res, 400, { error: 'اكتب عنوان الإشعار' });
       const rec = await broadcastToAll({ type: 'broadcast', title, body: text,
         bot: body.bot !== false, link: { view: 'notifications' }, buttonText: 'افتح QBank' });
+      panelAudit(actor, 'broadcast', title + ' (' + rec.recipients + ')'); saveRuntime();
       logEvent({ id: '', name: 'admin', action: 'admin:broadcast',
         meta: { detail: title.slice(0, 120), total: String(rec.recipients) } });
       return json(res, 200, { ok: true, broadcast: rec, botNotify: !!process.env.BOT_TOKEN });
@@ -7242,6 +7425,7 @@ async function api(req, res, url) {
         'ضفنا محتوى جديد في QBank — ادخل شوفه وحل دلوقتي.';
       const rec = await broadcastToAll({ type: 'content_' + kind, title, body: text,
         bot: body.bot !== false, link: { view: KINDS[kind][1] }, buttonText: 'شوف الجديد' });
+      panelAudit(actor, 'announce-content', kind + ': ' + title); saveRuntime();
       logEvent({ id: '', name: 'admin', action: 'admin:announce-content',
         meta: { detail: kind + ': ' + title.slice(0, 100), total: String(rec.recipients) } });
       return json(res, 200, { ok: true, broadcast: rec, botNotify: !!process.env.BOT_TOKEN });
@@ -7270,7 +7454,7 @@ async function api(req, res, url) {
           if (post.reactions) delete post.reactions[gone.pubId];
         }
       }
-      saveRuntime();
+      saveRuntime(); panelAudit(actor, 'delete-user', id);
       logEvent({ id: '', name: 'admin', action: 'admin:delete-user',
         meta: { detail: id + (gone ? ' ' + gone.name : '') } });
       return json(res, 200, { ok:true });
@@ -7286,6 +7470,7 @@ async function api(req, res, url) {
         room.finishReason = 'cancelled'; room.finishedAt = Date.now();
         finalizeChallenge(room); saveRuntime();
       }
+      panelAudit(actor, 'challenge-cancel', room.code); saveRuntime();
       logEvent({ id: '', name: 'admin', action: 'admin:challenge-cancel',
         meta: { detail: room.code } });
       return json(res, 200, { ok: true });
@@ -7297,7 +7482,7 @@ async function api(req, res, url) {
       const r = runtime.chatReports.find(x => x.id === String(body.id || ''));
       if (!r) return json(res, 404, { error: 'البلاغ غير موجود' });
       r.status = 'resolved'; r.resolvedAt = Date.now();
-      saveRuntime();
+      saveRuntime(); panelAudit(actor, 'chat-report-resolve', r.id);
       logEvent({ id: '', name: 'admin', action: 'admin:chat-report-resolve',
         meta: { detail: r.id } });
       return json(res, 200, { ok: true });
@@ -7322,7 +7507,7 @@ async function api(req, res, url) {
       for (const r of runtime.postReports)
         if (r.postId === report.postId && r.commentId === report.commentId && !r.resolvedAt)
           r.resolvedAt = Date.now();
-      saveRuntime();
+      saveRuntime(); panelAudit(actor, 'social-moderation', action + ' ' + report.id);
       logEvent({ id: '', name: 'admin', action: 'admin:social-moderation',
         meta: { detail: action + ' ' + report.id } });
       return json(res, 200, { ok: true, action });
@@ -7338,7 +7523,7 @@ async function api(req, res, url) {
       runtime.settings.challengeChannel = Object.assign({},
         runtime.settings.challengeChannel,
         { id, inviteLink: link, enabled: body.enabled !== false, updatedAt: Date.now() });
-      saveRuntime();
+      saveRuntime(); panelAudit(actor, 'challenge-channel', id || '(default/env)');
       logEvent({ id: '', name: 'admin', action: 'admin:challenge-channel',
         meta: { detail: (id || '(default/env)') + ' ' + (link || '') } });
       return json(res, 200, { ok: true, challengeChannel: challengeChannelConfig() });
@@ -7347,6 +7532,7 @@ async function api(req, res, url) {
       if (!need('pub')) return;
 
       const r = await postDailyHonors(true);
+      panelAudit(actor, 'honors-post', r.sent ? 'sent' : (r.reason || 'failed')); saveRuntime();
       const reasons = { 'no-matches-today': 'مفيش مباريات تحديات خلصت النهارده لسه — مفيش تكريم يتنشر',
         'no-bot-token': 'BOT_TOKEN مش متعين على السيرفر — المنشور مش هيتبعت',
         'channel-disabled': 'قناة التحديات مقفولة من لوحة المطور',
@@ -7370,6 +7556,7 @@ async function api(req, res, url) {
       const statsText = String(body.statsText || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
         .replace(/\s+/g, ' ').trim().slice(0, 160) ||
         ('فاز في ' + (cs.wins || 0) + ' مباراة تحديات في منصة QBank');
+      panelAudit(actor, 'certificate', displayNameOf(u) + ' — ' + title); saveRuntime();
       logEvent({ id: '', name: 'admin', action: 'admin:certificate',
         meta: { detail: displayNameOf(u) + ' — ' + title } });
       const cleanField = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
@@ -7914,7 +8101,7 @@ async function api(req, res, url) {
       const tgId = String(body.tg_id || '').slice(0, 64);
       if (!tgId) return json(res, 400, { error: 'tg_id مطلوب' });
       if (body.banned) runtime.bans[tgId] = true; else delete runtime.bans[tgId];
-      saveRuntime();
+      saveRuntime(); panelAudit(actor, body.banned ? 'ban' : 'unban', tgId);
       logEvent({ id: '', name: 'admin', action: body.banned ? 'admin:ban' : 'admin:unban',
         meta: { detail: tgId } });
       return json(res, 200, { ok: true, tg_id: tgId, banned: !!runtime.bans[tgId] });

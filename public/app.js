@@ -12,8 +12,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-equation-format-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215bv-equation-format';
+const ASSET_V = '20261215-panel-hardening-1';
+const EXPECTED_VERSION = 'qbank-altare-20261215bx-panel-hardening';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -102,13 +102,91 @@ fetch('/logo.b64.txt?v=' + ASSET_V).then(r => r.ok ? r.text() : '').then(t => {
   }
 }).catch(() => {});
 
-let adminPinSession = ''; /* set only after developer PIN verified in panel */
+/* Developer-panel session: memory only, never local/session storage.
+   The PIN is sent once to /api/admin/session; afterwards only this
+   short-lived token is used. Entry requires the secret long-press gesture
+   below, so there is no visible panel entry anywhere in the UI. */
+let panelSessionToken = '';
+let panelSessionExpiresAt = 0;
+let panelSessionActor = null;
+let panelGestureArmed = false;
+let panelGestureTimer = null;
+let panelIdleTimer = null;
+let panelExpiryTimer = null;
+let panelCountdownTimer = null;
+const PANEL_IDLE_MS = 5 * 60000;
+const panelSessionActive = () => !!panelSessionToken &&
+  panelSessionExpiresAt > Date.now();
+const panelIsOwner = () => panelSessionActive() &&
+  !!(panelSessionActor && panelSessionActor.owner);
+function panelHeaders(extra) {
+  return Object.assign(panelSessionToken
+    ? { 'x-admin-session': panelSessionToken } : {}, extra || {});
+}
+function adminFetchHeaders(extra) {
+  const tok = store.get('sessionToken', '');
+  return Object.assign({ 'x-qbank-device': deviceId },
+    tok ? { 'x-qbank-session': tok } : {}, panelHeaders(), extra || {});
+}
+function clearPanelSessionState() {
+  panelSessionToken = '';
+  panelSessionExpiresAt = 0;
+  panelSessionActor = null;
+  panelGestureArmed = false;
+  clearTimeout(panelGestureTimer); panelGestureTimer = null;
+  clearTimeout(panelIdleTimer); panelIdleTimer = null;
+  clearTimeout(panelExpiryTimer); panelExpiryTimer = null;
+  clearInterval(panelCountdownTimer); panelCountdownTimer = null;
+}
+async function lockPanelSession(reason) {
+  const token = panelSessionToken;
+  clearPanelSessionState();
+  if (token) {
+    try {
+      await fetch('/api/admin/session/logout', { method: 'POST',
+        headers: adminFetchHeaders({ 'Content-Type': 'application/json',
+          'x-admin-session': token }), body: '{}' });
+    } catch {}
+  }
+  if (typeof current !== 'undefined' && current === 'admin') go('home');
+  if (reason && typeof toast === 'function') toast(reason);
+}
+function touchPanelSession() {
+  if (!panelSessionActive()) return;
+  clearTimeout(panelIdleTimer);
+  panelIdleTimer = setTimeout(() => {
+    lockPanelSession('اتقفلت لوحة المطور لعدم الاستخدام');
+  }, PANEL_IDLE_MS);
+}
+function armPanelSessionTimers() {
+  clearTimeout(panelExpiryTimer);
+  clearInterval(panelCountdownTimer);
+  const left = panelSessionExpiresAt - Date.now();
+  if (left <= 0) { lockPanelSession('خلصت جلسة لوحة المطور واتقفلت'); return; }
+  panelExpiryTimer = setTimeout(() => {
+    lockPanelSession('خلصت جلسة لوحة المطور واتقفلت');
+  }, left);
+  panelCountdownTimer = setInterval(() => {
+    const el = document.getElementById('aSessionLeft');
+    if (!panelSessionActive()) { clearInterval(panelCountdownTimer); return; }
+    if (el) {
+      const sec = Math.max(0, Math.ceil((panelSessionExpiresAt - Date.now()) / 1000));
+      el.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    }
+  }, 1000);
+  touchPanelSession();
+}
+['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
+  document.addEventListener(ev, touchPanelSession, { passive: true }));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && panelSessionToken && !panelSessionActive())
+    lockPanelSession('خلصت جلسة لوحة المطور واتقفلت');
+});
 const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
 async function api(path, opts) {
   opts = opts || {};
-  if (adminPinSession && /^\/api\/(models|past-exams|profile|quran-mem|religion|custom-exams|admin\/quran-religion)/.test(path))
-    opts.headers = Object.assign({ 'x-admin-pin': adminPinSession, 'x-admin-tg': me.id || '',
-      'x-admin-init': (tg && tg.initData) || '' }, opts.headers || {});
+  if (panelSessionToken && /^\/api\/(admin\/|models|past-exams|profile|quran-mem|religion|custom-exams|section-access)/.test(path))
+    opts.headers = Object.assign({ 'x-admin-session': panelSessionToken }, opts.headers || {});
   const tok = store.get('sessionToken', '');
   if (tok) opts.headers = Object.assign({ 'x-qbank-session': tok }, opts.headers || {});
   opts.headers = Object.assign({ 'x-qbank-device': deviceId }, opts.headers || {});
@@ -126,7 +204,11 @@ async function api(path, opts) {
       data = null; try { data = await r.json(); } catch {}
     }
   }
-  if (!r.ok) throw Object.assign(new Error((data && data.error) || 'حصلت مشكلة، حاول تاني'), { status: r.status, data });
+  if (!r.ok) {
+    if (data && data.panelSessionExpired && path !== '/api/admin/session')
+      clearPanelSessionState();
+    throw Object.assign(new Error((data && data.error) || 'حصلت مشكلة، حاول تاني'), { status: r.status, data });
+  }
   return data;
 }
 const post = (path, body, headers) => api(path, { method: 'POST',
@@ -442,7 +524,7 @@ function viewSectionLocked(section) {
 }
 let sectionAccessCache = null;
 async function fetchSectionAccess() {
-  if (adminPinSession) return null;
+  if (panelIsOwner()) return null;
   try {
     if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
     const d = await api('/api/section-access');
@@ -451,12 +533,12 @@ async function fetchSectionAccess() {
   } catch { return sectionAccessCache; }
 }
 function sectionAccessible(section, access) {
-  if (adminPinSession) return true;
+  if (panelIsOwner()) return true;
   const a = access && access[section];
   return !!(a && a.accessible);
 }
 async function sectionIsLocked(section) {
-  if (adminPinSession) return false;
+  if (panelIsOwner()) return false;
   const access = await fetchSectionAccess();
   if (access && access[section]) return !access[section].accessible;
   try { const h = await api('/api/health');
@@ -494,18 +576,38 @@ function go(view, arg) {
 }
 document.querySelectorAll('#bottomNav button').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
-/* hidden owner entry: 3 quick taps on the header logo open the developer panel (PIN still required) */
+/* Hidden developer entry: long-press the header logo for ~1.2s.
+   There is intentionally no visible button/menu item for the panel. */
 (function () {
   const slot = document.getElementById('logoSlot');
   if (!slot) return;
-  let taps = 0, timer = null;
-  slot.addEventListener('click', e => {
-    e.preventDefault(); e.stopPropagation();
-    taps++;
-    clearTimeout(timer);
-    if (taps >= 3) { taps = 0; go('admin'); return; }
-    timer = setTimeout(() => { taps = 0; }, 1000);
+  let timer = null, startX = 0, startY = 0, suppressClick = false;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  slot.addEventListener('pointerdown', e => {
+    cancel();
+    startX = e.clientX || 0; startY = e.clientY || 0;
+    timer = setTimeout(() => {
+      timer = null;
+      suppressClick = true;
+      panelGestureArmed = true;
+      clearTimeout(panelGestureTimer);
+      panelGestureTimer = setTimeout(() => { panelGestureArmed = false; }, 30000);
+      if (navigator.vibrate) navigator.vibrate(35);
+      go('admin');
+    }, 1200);
   });
+  slot.addEventListener('pointermove', e => {
+    if (Math.abs((e.clientX || 0) - startX) > 14 ||
+        Math.abs((e.clientY || 0) - startY) > 14) cancel();
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
+    slot.addEventListener(ev, cancel));
+  slot.addEventListener('contextmenu', e => e.preventDefault());
+  slot.addEventListener('click', e => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
 })();
 const backBtn = () => '<button class="back" data-go="home">→ الرئيسية</button>';
 const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' + title + '</h2>' +
@@ -1610,33 +1712,11 @@ function viewProfile() {
 })(); viewProfile(); };
 }
 function viewAdmin() {
-  main.innerHTML = head('لوحة الأدمن', 'لإدارة المنصة: نشاط الطلاب والحظر. أدخل رقم PIN الخاص بالإدارة.') +
-    '<div class="panel"><label class="f">رقم PIN</label>' +
-    '<input class="in" id="aPin" type="password" inputmode="numeric" placeholder="••••">' +
-    '<button class="btn" id="aLoad">عرض النشاط</button><div id="aErr" style="margin-top:10px"></div></div>' +
-    '<div id="aBody"></div></div>';
-  $('#aLoad').onclick = async () => {
-    const pin = $('#aPin').value;
-    try {
-      const d = await api('/api/admin/overview', { headers: { 'x-admin-pin': pin } });
-      $('#aErr').innerHTML = '';
-      $('#aBody').innerHTML = '<div class="panel"><p class="muted">غرف تحدي: ' + fmt(d.duels) +
-        ' • محظورون: ' + fmt(d.bans.length) + ' • طلاب نشطون: ' + fmt(d.users.length) + '</p></div>' +
-        '<div class="panel" style="overflow-x:auto"><table class="admin"><tr><th>الطالب</th><th>المعرف</th><th>نشاط</th><th>آخر ظهور</th><th>الحظر</th></tr>' +
-        d.users.map(u => '<tr><td>' + esc(u.name) + '</td><td style="direction:ltr">' + esc(u.tg_id || '—') + '</td><td>' +
-          fmt(u.events) + '</td><td>' + new Date(u.last).toLocaleString('ar-EG') + '</td>' +
-          '<td>' + (u.tg_id ? '<button class="chip" data-ban="' + esc(u.tg_id) + '" data-state="' + (u.banned ? '1' : '0') + '">' +
-            (u.banned ? 'فك الحظر' : 'حظر') + '</button>' : '—') + '</td></tr>').join('') + '</table></div>' +
-        '<div class="panel"><h3 style="margin-bottom:8px">أحدث النشاط</h3>' +
-        d.recent.slice(0, 30).map(ev => '<div class="kv"><span>' + esc(ev.name) + ' — ' + esc(ev.action) +
-          (ev.score !== null && ev.score !== undefined ? ' (' + ev.score + ')' : '') + '</span><span>' +
-          new Date(ev.at).toLocaleString('ar-EG') + '</span></div>').join('') + '</div>';
-      main.querySelectorAll('[data-ban]').forEach(b => b.onclick = async () => {
-        try { await post('/api/admin/ban', { tg_id: b.dataset.ban, banned: b.dataset.state !== '1' }, { 'x-admin-pin': pin });
-          $('#aLoad').click(); } catch (e) { $('#aErr').innerHTML = errBox(e); }
-      });
-    } catch (e) { $('#aErr').innerHTML = errBox(e); }
-  };
+  /* Replaced by viewAdmin3 below; kept only so the initial VIEWS map is
+     valid before the hardened panel definition loads. */
+  main.innerHTML = head('لوحة المطور') +
+    '<div class="panel center"><p class="sub">اللوحة مقفولة.</p>' +
+    '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div></div>';
 }
 
 const VIEWS = { home: viewHome, quiz: viewQuiz, duel: viewDuel, summaries: viewSummaries,
@@ -2283,55 +2363,6 @@ async function viewPomodoro2() {
   show();
 }
 
-/* developer panel: owner only */
-function viewAdmin2() {
-  main.innerHTML = head('لوحة المطور', 'لصاحب المنصة فقط: كل من دخل المنصة باسمه ويوزره ومعرفه، مع الحظر والحذف.') +
-    '<div class="panel"><label class="f">رقم PIN الخاص بالمطور</label>' +
-    '<input class="in" id="aPin" type="password" inputmode="numeric" placeholder="••••">' +
-    '<label class="f">بحث بالاسم أو اليوزر أو المعرف</label><input class="in" id="aSearch" placeholder="ابحث…">' +
-    '<button class="btn" id="aLoad">عرض من دخل المنصة</button><div id="aErr" style="margin-top:10px"></div></div>' +
-    '<div id="aBody"></div></div>';
-  const headers = pin => ({ 'x-admin-pin': pin, 'x-admin-tg': me.id || '', 'x-admin-init': (tg && tg.initData) || '' });
-  $('#aLoad').onclick = async () => {
-    const pin = $('#aPin').value;
-    try {
-      const d = await api('/api/admin/overview?q=' + encodeURIComponent($('#aSearch').value.trim()), { headers: headers(pin) });
-      $('#aErr').innerHTML = '';
-      $('#aBody').innerHTML =
-        '<div class="panel"><div class="kv"><span>إجمالي من دخل</span><b>' + fmt(d.totalUsers) + '</b></div>' +
-        '<div class="kv"><span>دخلوا اليوم</span><b>' + fmt(d.todayUsers) + '</b></div>' +
-        '<div class="kv"><span>متصلون الآن</span><b>' + fmt(d.online) + '</b></div>' +
-        '<div class="kv"><span>منتظرون تحدي عشوائي</span><b>' + fmt(d.waiting) + '</b></div>' +
-        '<div class="kv"><span>محظورون</span><b>' + fmt(d.bans.length) + '</b></div>' +
-        '<p class="muted">' + (d.signatureChecked ? 'توقيع تليجرام موثق بمفتاح البوت.' :
-          'تنبيه: توقيع تليجرام غير موثق بعد — ضع BOT_TOKEN في أسرار الخادم للتحقق الكامل.') +
-        (d.allowlist ? ' قائمة السماح مفعلة: اللوحة لمعرفك فقط.' : ' ضع ADMIN_TELEGRAM_ID في الأسرار لقصر اللوحة على معرفك.') + '</p></div>' +
-        '<div class="panel" style="overflow-x:auto"><table class="admin"><tr><th>الاسم</th><th>اليوزر</th><th>المعرف</th>' +
-        '<th>أول دخول</th><th>آخر نشاط</th><th>دخول</th><th>اختبارات</th><th>نقاط</th><th>إجراءات</th></tr>' +
-        d.users.map(u => '<tr><td>' + esc(u.name) + (u.verified ? ' ✓' : '') + '</td>' +
-          '<td style="direction:ltr">' + (u.username ? '@' + esc(u.username) : '—') + '</td>' +
-          '<td style="direction:ltr">' + esc(u.id) + '</td>' +
-          '<td>' + new Date(u.firstSeen).toLocaleString('ar-EG') + '</td>' +
-          '<td>' + new Date(u.lastSeen).toLocaleString('ar-EG') + '</td>' +
-          '<td>' + fmt(u.logins) + '</td><td>' + fmt(u.exams) + '</td><td>' + fmt(u.points + u.pomoPoints) + '</td>' +
-          '<td><button class="chip" data-ban="' + esc(u.id) + '" data-state="' + (u.banned?'1':'0') + '">' + (u.banned?'فك الحظر':'حظر') + '</button> ' +
-          '<button class="chip" data-deluser="' + esc(u.id) + '">حذف السجل</button></td></tr>').join('') + '</table></div>' +
-        '<div class="panel"><h3 style="margin-bottom:8px">أحدث النشاط</h3>' +
-        d.recent.slice(0,30).map(ev => '<div class="kv"><span>' + esc(ev.name) +
-          (ev.username ? ' (@' + esc(ev.username) + ')' : '') + ' — ' + esc(ev.action) +
-          (ev.score !== null && ev.score !== undefined ? ' (' + ev.score + ')' : '') + '</span><span>' +
-          new Date(ev.at).toLocaleString('ar-EG') + '</span></div>').join('') + '</div>';
-      main.querySelectorAll('[data-ban]').forEach(b => b.onclick = async () => {
-        await post('/api/admin/ban', { tg_id: b.dataset.ban, banned: b.dataset.state !== '1' }, headers(pin)).catch(e => { $('#aErr').innerHTML = errBox(e); });
-        $('#aLoad').click(); });
-      main.querySelectorAll('[data-deluser]').forEach(b => b.onclick = async () => {
-        if (!confirm('تحذف سجل الطالب ده من اللوحة؟')) return;
-        await post('/api/admin/delete-user', { id: b.dataset.deluser }, headers(pin)).catch(e => { $('#aErr').innerHTML = errBox(e); });
-        $('#aLoad').click(); });
-    } catch (e) { $('#aErr').innerHTML = errBox(e); }
-  };
-}
-
 /* exam countdown + azkar + quran audio (bot parity) */
 function viewCountdown() {
   const target = new Date('2027-06-26T09:00:00+02:00').getTime();
@@ -2376,7 +2407,7 @@ async function viewQuran() {
   } catch { $('#qErr').innerHTML = errBox('خدمة التلاوة غير متاحة دلوقتي، حاول تاني بعد شوية.'); }
 }
 
-VIEWS.quiz = viewQuiz2; VIEWS.duel = viewDuel2; VIEWS.pomodoro = viewPomodoro2; VIEWS.admin = viewAdmin2;
+VIEWS.quiz = viewQuiz2; VIEWS.duel = viewDuel2; VIEWS.pomodoro = viewPomodoro2;
 VIEWS.countdown = viewCountdown; VIEWS.azkar = viewAzkar; VIEWS.quran = viewQuran;
 VIEWS.addbot = function () {
   main.innerHTML = head('أضف البوت لجروبك', 'شغّل بوت QBank في جروبك أو قناتك على تليجرام.') +
@@ -2818,26 +2849,141 @@ function actionLabel(ev) {
   return a;
 }
 function viewAdmin3() {
-  let pin = '', data = null, filter = 'all', sort = 'last', query = '', selectedId = null;
+  let data = null, filter = 'all', sort = 'last', query = '', selectedId = null;
   let chFilter = 'all', maintDraft = null, bcTitle = '', bcBody = '', bcBot = true;
   let contentKind = 'questions', contentTitle = '', contentBody = '', contentBot = true, adminNotice = '';
   let grantQuery = '', grantUserId = '', grantDuration = '0', grantExpiry = '';
   let autoTimer = null;
-  main.innerHTML = head('لوحة المطور', 'لصاحب المنصة فقط: إحصائيات ورسوم ونشاط مباشر وكل من دخل المنصة.') +
-    '<div class="panel"><label class="f">رقم PIN الخاص بالمطور</label>' +
-    '<input class="in" id="aPin" type="password" inputmode="numeric" placeholder="••••">' +
-    '<button class="btn" id="aLoad">عرض اللوحة</button><div id="aErr" style="margin-top:10px"></div></div>' +
+  let gateState = panelSessionActive() ? 'open'
+    : panelGestureArmed ? 'checking' : 'locked';
+  let gateError = '';
+  main.innerHTML = head('لوحة المطور', 'لصاحب المنصة فقط.') +
+    '<div id="aGate"></div><div id="aErr" style="margin:10px 0"></div>' +
     '<div id="aBody"></div></div>';
-  const headers = () => ({ 'x-admin-pin': pin, 'x-admin-tg': me.id || '', 'x-admin-init': (tg && tg.initData) || '' });
+  const headers = () => adminFetchHeaders();
   const stopAuto = () => { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } };
+  const actorCan = (perm) => !!(data && data.actor &&
+    (data.actor.owner || (data.actor.permissions || []).includes(perm)));
+  const actorOwner = () => !!(data && data.actor && data.actor.owner);
+
+  function drawGate() {
+    const gate = $('#aGate');
+    if (!gate) return;
+    if (gateState === 'open' && panelSessionActive()) {
+      const left = Math.max(0, Math.ceil((panelSessionExpiresAt - Date.now()) / 1000));
+      gate.innerHTML = '<div class="panel"><div class="row admin-tools">' +
+        '<span class="muted">جلسة اللوحة شغالة — بتتقفل لوحدها بعد <b id="aSessionLeft">' +
+        Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '</b>' +
+        ' أو بعد 5 دقايق من غير استخدام.</span>' +
+        '<button class="btn ghost small" id="aLockNow" style="margin:0">اقفل اللوحة دلوقتي</button>' +
+        (panelSessionActor && panelSessionActor.owner
+          ? '<button class="btn ghost small" id="aRevokeAll" style="margin:0">إلغاء كل جلسات اللوحة</button>'
+          : '') +
+        '</div></div>';
+      const lockBtn = $('#aLockNow');
+      if (lockBtn) lockBtn.onclick = () => lockPanelSession('اتقفلت لوحة المطور');
+      const revokeBtn = $('#aRevokeAll');
+      if (revokeBtn) revokeBtn.onclick = async () => {
+        if (!confirm('تلغي كل جلسات لوحة المطور على كل الأجهزة؟ هتحتاج تدخل من جديد.')) return;
+        revokeBtn.disabled = true;
+        try {
+          await post('/api/admin/session/revoke-all', {}, headers());
+          clearPanelSessionState();
+          go('home');
+          if (typeof toast === 'function') toast('اتلغت كل جلسات لوحة المطور');
+        } catch (e) {
+          revokeBtn.disabled = false;
+          $('#aErr').innerHTML = errBox(e);
+        }
+      };
+      return;
+    }
+    if (gateState === 'checking') {
+      gate.innerHTML = '<div class="panel center"><span class="spin"></span> ' +
+        '<span class="muted">بنفتح اللوحة…</span></div>';
+      return;
+    }
+    if (gateState === 'pin') {
+      gate.innerHTML = '<div class="panel">' +
+        '<label class="f">كلمة مرور المطور</label>' +
+        '<input class="in" id="aPin" type="password" autocomplete="off" ' +
+        'autocapitalize="off" spellcheck="false" placeholder="كلمة المرور">' +
+        '<button class="btn" id="aLoad">فتح اللوحة</button>' +
+        (gateError ? '<div style="margin-top:10px">' + errBox(gateError) + '</div>' : '') +
+        '<p class="muted" style="margin-top:10px">حتى لو كلمة المرور اتعرفت، اللوحة مش هتفتح غير من حسابك انت.</p></div>';
+      const pinInput = $('#aPin');
+      const submit = () => {
+        const pin = pinInput.value;
+        pinInput.value = '';
+        unlock(pin);
+      };
+      $('#aLoad').onclick = submit;
+      pinInput.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+      setTimeout(() => { try { pinInput.focus(); } catch {} }, 50);
+      return;
+    }
+    gate.innerHTML = '<div class="panel center">' +
+      '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=' + ASSET_V + '">' +
+      '<h3 class="admin-h" style="margin-top:12px">اللوحة مقفولة</h3>' +
+      '<p class="sub">' + esc(gateError || 'الحساب ده مالوش صلاحية لوحة المطور.') + '</p>' +
+      '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
+  }
+
+  async function unlock(pin) {
+    gateState = 'checking'; gateError = ''; drawGate();
+    try {
+      if (!store.get('sessionToken', '') && window.__sessionTick)
+        await window.__sessionTick(false);
+      const d = await post('/api/admin/session', { pin: pin || '' });
+      panelSessionToken = d.token;
+      panelSessionExpiresAt = +d.expiresAt || (Date.now() + 15 * 60000);
+      panelSessionActor = d.actor || null;
+      panelGestureArmed = false;
+      clearTimeout(panelGestureTimer); panelGestureTimer = null;
+      armPanelSessionTimers();
+      gateState = 'open';
+      drawGate();
+      await load(false);
+    } catch (e) {
+      panelGestureArmed = false;
+      if (e && e.data && e.data.pinRequired) {
+        gateState = 'pin';
+        gateError = pin ? (e.message || 'كلمة المرور غلط') : '';
+      } else {
+        gateState = 'locked';
+        gateError = (e && e.message) || 'اللوحة مقفولة';
+      }
+      drawGate();
+    }
+  }
 
   async function load(silent) {
+    if (!panelSessionActive()) {
+      stopAuto();
+      data = null;
+      const body = $('#aBody'); if (body) body.innerHTML = '';
+      if (panelGestureArmed) return unlock('');
+      gateState = 'locked'; drawGate();
+      return;
+    }
     try {
       data = await api('/api/admin/overview?q=', { headers: headers() });
-      adminPinSession = pin;
+      if (data && data.panelSession && data.panelSession.expiresAt)
+        panelSessionExpiresAt = +data.panelSession.expiresAt;
+      if (data && data.actor) panelSessionActor = data.actor;
+      gateState = 'open';
       $('#aErr').innerHTML = '';
+      drawGate();
       draw();
     } catch (e) {
+      if (e && e.data && e.data.panelSessionExpired) {
+        stopAuto(); data = null;
+        const body = $('#aBody'); if (body) body.innerHTML = '';
+        gateState = 'locked';
+        gateError = 'خلصت جلسة اللوحة واتقفلت.';
+        drawGate();
+        return;
+      }
       if (!silent) $('#aErr').innerHTML = errBox(e);
       if (e && (e.status === 401 || e.status === 403)) stopAuto();
     }
@@ -2970,18 +3116,18 @@ function viewAdmin3() {
       '<button class="btn cyan small" id="aRefresh" style="margin:0">تحديث الآن</button>' +
       '<button class="btn ghost small" id="aAuto" style="margin:0" aria-pressed="' + (autoTimer ? 'true' : 'false') + '">' +
       (autoTimer ? 'إيقاف التحديث التلقائي' : 'تحديث تلقائي كل 15 ثانية') + '</button>' +
-      '<button class="btn ghost small" id="aCsv" style="margin:0">تصدير CSV</button></div>' +
+      (actorOwner() ? '<button class="btn ghost small" id="aCsv" style="margin:0">تصدير CSV</button>' : '') + '</div>' +
       '<p class="muted" style="margin-top:10px">' +
       (d.signatureChecked ? 'توقيع تليجرام موثق بمفتاح البوت.' :
         'تنبيه: توقيع تليجرام غير موثق بعد — ضع BOT_TOKEN في أسرار الخادم للتحقق الكامل.') +
-      (d.allowlist ? ' قائمة السماح مفعلة: اللوحة لمعرفك فقط.' :
-        ' ضع ADMIN_TELEGRAM_ID في الأسرار لقصر اللوحة على معرفك.') + '</p></div>' +
+      (d.allowlist ? ' اللوحة مربوطة بحساب المالك + كلمة المرور.' :
+        ' تنبيه: حساب المالك مش مربوط على السيرفر.') + '</p></div>' +
       window.__botPanelMenuHTML(d) +
       window.__botPanelHTML(d) +
-      '<div class="panel" id="panel-maintenance"><h3 class="admin-h">التحكم والإشعارات</h3>' +
+      ((actorOwner() || actorCan('broadcast')) ? '<div class="panel" id="panel-maintenance"><h3 class="admin-h">التحكم والإشعارات</h3>' +
       (adminNotice ? '<div class="okbox">' + esc(adminNotice) + '</div>' : '') +
-      '<div class="admin-control-grid"><div>' +
-      '<h4 class="admin-sub">وضع الصيانة</h4>' +
+      '<div class="admin-control-grid">' +
+      (actorOwner() ? '<div><h4 class="admin-sub">وضع الصيانة</h4>' +
       '<div class="switch-row"><span>' + ((d.maintenance && d.maintenance.enabled)
         ? 'الصيانة شغالة — الطلاب شايفين شاشة الصيانة' : 'الصيانة مقفولة — المنصة شغالة للطلاب') +
       '</span><input type="checkbox" id="aMaintOn"' +
@@ -2990,9 +3136,9 @@ function viewAdmin3() {
       '<textarea class="in" id="aMaintMsg" rows="3" maxlength="500">' +
       esc(maintDraft ? maintDraft.message : ((d.maintenance && d.maintenance.message) || '')) + '</textarea>' +
       '<button class="btn small" id="aMaintSave" style="margin-top:10px">حفظ وضع الصيانة</button>' +
-      '<p class="muted" style="margin-top:8px">انت تقدر تدخل لوحة المطور عادي بـ 3 دوسات على اللوجو والـ PIN حتى والصيانة شغالة.</p></div>' +
+      '<p class="muted" style="margin-top:8px">تقدر تدخل اللوحة حتى والصيانة شغالة.</p></div>' +
       '<div><h4 class="admin-sub">قفل الأقسام 🔒</h4>' +
-      '<p class="muted">الأقسام المقفولة الطالب يشوف شاشة «القسم ده مقفول حالياً» وبياناتها مش بتطلع من السيرفر أصلاً. انت تقدر تعاينها من هنا بعد إدخال الـ PIN.</p>' +
+      '<p class="muted">الأقسام المقفولة الطالب يشوف شاشة «القسم ده مقفول حالياً» وبياناتها مش بتطلع من السيرفر أصلاً. انت تقدر تعاينها من هنا طول ما جلسة اللوحة مفتوحة.</p>' +
       [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم'],['quranmem','تحفيظ القرآن'],['religion','أسئلة الدين']].map(([k, label]) => {
         const locked = d.sectionLocks && d.sectionLocks[k] ? d.sectionLocks[k].locked === true : ['models','past','lamm'].includes(k);
         return '<div class="switch-row"><span>' + (locked ? '🔒 ' : '🔓 ') + label + ' — ' +
@@ -3001,14 +3147,14 @@ function viewAdmin3() {
           '<button class="btn ghost small" data-section-preview="' + k + '" style="margin:2px 0 10px">معاينة القسم</button>';
       }).join('') +
       '<div class="switch-row"><span>ابعت إشعار للطلاب عند القفل/الفتح</span>' +
-      '<input type="checkbox" id="aSectionBroadcast"></div></div>' +
-      '<div><h4 class="admin-sub">بث إشعار لكل الطلاب</h4>' +
+      '<input type="checkbox" id="aSectionBroadcast"></div></div>' : '') +
+      (actorCan('broadcast') ? '<div><h4 class="admin-sub">بث إشعار لكل الطلاب</h4>' +
       '<label class="f">العنوان</label><input class="in" id="aBcTitle" maxlength="160" value="' + esc(bcTitle) + '" placeholder="مثال: مراجعة ليلة الامتحان نزلت">' +
       '<label class="f">نص الإشعار</label><textarea class="in" id="aBcBody" rows="3" maxlength="700" placeholder="اكتب اللي عايز توصله للطلاب…">' + esc(bcBody) + '</textarea>' +
       '<div class="switch-row"><span>إرسال على البوت كمان' + (d.botNotify ? '' : ' (BOT_TOKEN مش متعين — جوه المنصة بس)') +
       '</span><input type="checkbox" id="aBcBot"' + (bcBot ? ' checked' : '') + '></div>' +
-      '<button class="btn cyan small" id="aBcSend" style="margin-top:10px">ابعت البث</button></div></div>' +
-      '<h4 class="admin-sub" style="margin-top:16px">إعلان محتوى جديد</h4>' +
+      '<button class="btn cyan small" id="aBcSend" style="margin-top:10px">ابعت البث</button></div>' : '') + '</div>' +
+      (actorCan('broadcast') ? '<h4 class="admin-sub" style="margin-top:16px">إعلان محتوى جديد</h4>' +
       '<div class="row"><div><label class="f">نوع المحتوى</label><select class="in" id="aContentKind">' +
       [['questions','أسئلة جديدة'],['models','نماذج استرشادية'],['past','امتحانات سنين سابقة'],['books','كتب'],['summaries','ملخصات']]
         .map(o => '<option value="' + o[0] + '"' + (contentKind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
@@ -3022,12 +3168,12 @@ function viewAdmin3() {
           '<div class="kv"><span>' + esc(b.title) + '</span><b>' + fmt(b.recipients) + ' طالب' +
           (b.bot ? ' • بوت: ' + fmt(b.botSent) + '/' + fmt(b.botAttempted) : '') +
           ' • ' + fmtDate(b.at) + '</b></div>').join('')
-        : '') +
-      '</div>' +
+        : '') : '') +
+      '</div>' : '') +
 
-      sectionGrantsHTML(d) +
-      adminChannelHTML(d) +
-      '<div class="panel"><h3 class="admin-h">بلاغات الرسائل (' +
+      (actorOwner() ? sectionGrantsHTML(d) : '') +
+      ((actorOwner() || actorCan('chats') || actorCan('pub')) ? adminChannelHTML(d) : '') +
+      ((actorOwner() || actorCan('users')) ? '<div class="panel"><h3 class="admin-h">بلاغات الرسائل (' +
       fmt((d.chatReports || []).filter(r => r.status === 'open').length) + ' مفتوح)</h3>' +
       ((d.chatReports && d.chatReports.length) ? d.chatReports.slice(0, 30).map(r =>
         '<div class="kv" style="align-items:flex-start"><span>' +
@@ -3068,9 +3214,9 @@ function viewAdmin3() {
             '<div class="kv"><span>' + esc(t.from ? t.from.name : 'طالب') + ' ← ' +
             esc(t.to ? t.to.name : 'طالب') + '</span><b>' + fmt(t.amount) + ' نقطة • ' +
             fmtDate(t.at) + '</b></div>').join('') : '') +
-      '</div>' +
+      '</div>' : '') +
 
-      '<div class="admin-stats">' +
+      ((actorOwner() || actorCan('users')) ? '<div class="admin-stats">' +
       statCard('إجمالي الداخلين', st.totalUsers) +
       statCard('دخلوا اليوم', st.todayUsers) +
       statCard('متصلون الآن', st.online) +
@@ -3142,9 +3288,9 @@ function viewAdmin3() {
         '<td>' + (u.online ? '<span class="online-dot" title="متصل الآن"></span> متصل' : '<span class="offline-dot"></span> غير متصل') +
         (u.banned ? ' <span class="banned-tag">محظور</span>' : '') + '</td></tr>').join('')
         : '<tr><td colspan="10" class="muted">لا يوجد طلاب مطابقون للبحث أو الفلتر.</td></tr>') +
-      '</table></div>' +
+      '</table></div>' : '') +
 
-      groupsHTML(groups);
+      ((actorOwner() || actorCan('chats') || actorCan('pub')) ? groupsHTML(groups) : '');
 
     countUp();
     window.__wireBotPanel(d, { headers, load });
@@ -3461,9 +3607,9 @@ function viewAdmin3() {
       } catch (e) { $('#aErr').innerHTML = errBox(e); }
     };
   }
-  $('#aLoad').onclick = () => { pin = $('#aPin').value; load(false); };
-  $('#aPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('#aLoad').click(); });
-  load(true); // delegated admins enter by signed session; owner still uses PIN
+  drawGate();
+  if (panelSessionActive()) load(false);
+  else if (panelGestureArmed) unlock('');
 }
 VIEWS.admin = viewAdmin3;
 
@@ -8047,7 +8193,7 @@ function adminChannelHTML(d) {
   };
   function safeMoment() {
     if (openEl || activeTest || examGuard) return false;
-    if (adminPinSession) { developerPreviewSeen = true; return false; }
+    if (panelSessionActive()) { developerPreviewSeen = true; return false; }
     if (developerPreviewSeen) return false;
     if (current === 'admin' || current === 'maintenance' || current === 'duel' || current === 'applogin') return false;
     if (typeof maintenanceOn !== 'undefined' && maintenanceOn) return false;
@@ -8059,7 +8205,7 @@ function adminChannelHTML(d) {
     if (!pendingCards || pendingTimer) return;
     pendingTimer = setInterval(() => {
       if (!pendingCards) { clearInterval(pendingTimer); pendingTimer = null; return; }
-      if (adminPinSession) developerPreviewSeen = true;
+      if (panelSessionActive()) developerPreviewSeen = true;
       if (developerPreviewSeen) {
         pendingCards = null;
         clearInterval(pendingTimer); pendingTimer = null;
@@ -8159,7 +8305,7 @@ function adminChannelHTML(d) {
   window.__onSessionData = function (d) {
     if (previousOnSessionData) previousOnSessionData(d);
     if (!d || d.banned || !d.session) return; /* authenticated students only */
-    if (adminPinSession) { developerPreviewSeen = true; return; }
+    if (panelSessionActive()) { developerPreviewSeen = true; return; }
     const server = d.onboarding || {};
     const serverSeen = Math.max(0, parseInt(server.seenVersion, 10) || 0);
     const seen = Math.max(serverSeen, localSeen());
@@ -8259,7 +8405,7 @@ function adminChannelHTML(d) {
   }
   async function maybeFsub() {
     if (!cfg || !cfg.fsub || !cfg.fsub.enabled || fsubChecked) return;
-    if (adminPinSession || activeTest || current === 'admin' || current === 'duel') {
+    if (panelSessionActive() || activeTest || current === 'admin' || current === 'duel') {
       setTimeout(maybeFsub, 3000); return;
     }
     fsubChecked = true;
@@ -10050,10 +10196,7 @@ function adminChannelHTML(d) {
   VIEWS.customexams = viewCustomExams;
 
   /* ---------- developer panel section ---------- */
-  const adminHeaders = () => adminPinSession
-    ? { 'x-admin-pin': adminPinSession, 'x-admin-tg': me.id || '',
-        'x-admin-init': (tg && tg.initData) || '' }
-    : {};
+  const adminHeaders = () => adminFetchHeaders();
   const toLocalInput = (ts) => {
     if (!ts) return '';
     const d = new Date(ts - new Date(ts).getTimezoneOffset() * 60000);
