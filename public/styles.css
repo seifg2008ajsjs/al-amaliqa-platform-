@@ -2711,3 +2711,29 @@ a:hover{text-decoration:underline}
 .owner-badge-chooser-options .owner-crown-mini{width:28px;height:25px;min-width:28px;min-height:25px;grid-row:1/3;justify-self:center}
 .owner-badge-choice .owner-crown-mini{width:18px;height:16px;min-width:18px;min-height:16px}
 .verified-label-owner .owner-crown-mini{width:18px;height:16px;min-width:18px;min-height:16px}
+/* ===== Student themes 2026-12-16: exact preview depth, not faded =====
+   X dark / premium gold / neon aurora / royal violet / emerald / rose.
+   Organization, sections, icons and verification unchanged. */
+html[data-skin="gold"]{--bg:#0d0b08;--surface:#17130d;--surface2:#241c11;--text:#fff8ea;--dim:#b8a888;--border:#4a3a1c;--accent:#d4af37;--accent-strong:#e8c65a;--accent2:#d4af37;--violet:#d4af37;--skin-glow:rgba(212,175,55,.28);--skin-grad:linear-gradient(135deg,#f3d27a,#d4af37 55%,#9c7a1e)}
+html[data-skin="neon"]{--bg:#040714;--surface:#0b1030;--surface2:#141b45;--text:#f2f7ff;--dim:#9fb4d8;--border:#27356e;--accent:#22d3ee;--accent-strong:#38e1ff;--accent2:#a855f7;--violet:#a855f7;--skin-glow:rgba(34,211,238,.30);--skin-grad:linear-gradient(135deg,#22d3ee,#6366f1 55%,#d946ef)}
+html[data-skin="violet"]{--bg:#0d0618;--surface:#1b0f33;--surface2:#28174d;--text:#f7f1ff;--dim:#bda9dd;--border:#432a75;--accent:#a855f7;--accent-strong:#c084fc;--accent2:#ec4899;--violet:#a855f7;--skin-glow:rgba(168,85,247,.32);--skin-grad:linear-gradient(135deg,#c084fc,#a855f7 55%,#ec4899)}
+html[data-skin="emerald"]{--bg:#03120c;--surface:#0a2118;--surface2:#103324;--text:#effff6;--dim:#9fc9b4;--border:#1d4d36;--accent:#10b981;--accent-strong:#34d399;--accent2:#22d3ee;--violet:#10b981;--skin-glow:rgba(16,185,129,.30);--skin-grad:linear-gradient(135deg,#34d399,#10b981 55%,#0ea5a4)}
+html[data-skin="rose"]{--bg:#160510;--surface:#2a0d1e;--surface2:#3d142c;--text:#fff1f7;--dim:#d8a9bf;--border:#5c2444;--accent:#f43f5e;--accent-strong:#fb7185;--accent2:#f59e0b;--violet:#f43f5e;--skin-glow:rgba(244,63,94,.30);--skin-grad:linear-gradient(135deg,#fb7185,#f43f5e 55%,#f59e0b)}
+html[data-skin]:not([data-skin="x"]) body{background:radial-gradient(900px 500px at 85% -10%,var(--skin-glow),transparent 60%),radial-gradient(700px 420px at 0% 110%,var(--skin-glow),transparent 55%),var(--bg)!important;background-attachment:fixed!important}
+html[data-skin]:not([data-skin="x"]) .panel,html[data-skin]:not([data-skin="x"]) .tile,html[data-skin]:not([data-skin="x"]) .card,html[data-skin]:not([data-skin="x"]) .list-item,html[data-skin]:not([data-skin="x"]) .statstrip{background:linear-gradient(160deg,var(--surface2),var(--surface) 55%)!important;border:1px solid var(--border)!important;box-shadow:0 14px 34px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08)!important}
+html[data-skin]:not([data-skin="x"]) .btn,html[data-skin]:not([data-skin="x"]) .btn-primary,html[data-skin]:not([data-skin="x"]) .x-rail-post{background:var(--skin-grad)!important;box-shadow:0 8px 22px var(--skin-glow)!important}
+html[data-skin]:not([data-skin="x"]) .top,html[data-skin]:not([data-skin="x"]) .bottom,html[data-skin]:not([data-skin="x"]) .exact-dock{background:color-mix(in srgb,var(--bg) 82%,transparent)!important}
+html[data-skin]:not([data-skin="x"]) .hero{background:linear-gradient(150deg,var(--surface2),var(--bg) 70%)!important;border:1px solid var(--border);border-radius:20px;box-shadow:0 18px 40px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.03) inset}
+html[data-skin]:not([data-skin="x"]) .x-prof-head .exact-cover,html[data-skin]:not([data-skin="x"]) .x-prof-head .profile-cover{background:var(--skin-grad)!important}
+html[data-skin]:not([data-skin="x"]) .x-profile .profile-tabs button.on:after{background:var(--accent)}
+html[data-skin]:not([data-skin="x"]) .opt.sel{border-color:var(--accent)!important;background:color-mix(in srgb,var(--accent) 14%,transparent)!important}
+html[data-skin]:not([data-skin="x"]) a,html[data-skin]:not([data-skin="x"]) .x-meta a{color:var(--accent)}
+.skin-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.skin-opt{border:2px solid var(--border);border-radius:16px;padding:10px 6px;background:var(--surface2);color:var(--text);cursor:pointer;font:inherit;font-weight:800;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.skin-opt .skin-swatch{width:44px;height:44px;border-radius:50%;box-shadow:0 8px 18px rgba(0,0,0,.45),inset 0 2px 3px rgba(255,255,255,.35)}
+.skin-opt.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--skin-glow,rgba(29,155,240,.35))}
+/* challenge speed: no transitions/flicker, instant next question */
+.opt{transition:none!important;animation:none!important}
+.ch-score,.qtext{animation:none!important}
+.timer .ch-timer-num{font-variant-numeric:tabular-nums}
+

@@ -10,7 +10,7 @@
    this module only needs correctIndex per question to grade). */
 
 const INVITE_TTL_MS = 15 * 60 * 1000;      // invite/open room lifetime
-const REVEAL_MS = 2500;                    // correct-answer reveal between questions
+const REVEAL_MS = 1600;                    // correct-answer reveal between questions
 const FORFEIT_ABSENT_MS = 60 * 1000;       // disconnect during play => forfeit
 const COUNTS = [5, 10, 15, 20];
 const PER_QUESTION_SEC = [10, 15, 20, 30, 45, 60];

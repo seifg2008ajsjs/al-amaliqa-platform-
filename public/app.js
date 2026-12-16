@@ -394,7 +394,7 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-owner-badge-choice-1';
+const ASSET_V = '20261216-themes-fast-challenge-1';
 const EXPECTED_VERSION = 'qbank-altare-20261216ec-official-questions';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -474,6 +474,32 @@ const helloEl = $('#hello'); if (helloEl) helloEl.textContent = 'أهلاً بي
   if (btn) btn.addEventListener('click', () =>
     apply(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
 })();
+/* Student themes: every student picks freely, saved on account device.
+   Verification is NOT part of themes (owner/subscription controlled). */
+window.QB_SKINS = [
+  ['x','X غامق','linear-gradient(135deg,#1d9bf0,#000)'],
+  ['gold','بريميوم ذهبي','linear-gradient(135deg,#f3d27a,#9c7a1e)'],
+  ['neon','نيون أورورا','linear-gradient(135deg,#22d3ee,#d946ef)'],
+  ['violet','بنفسجي ملكي','linear-gradient(135deg,#c084fc,#ec4899)'],
+  ['emerald','زمردي','linear-gradient(135deg,#34d399,#0ea5a4)'],
+  ['rose','وردي ناري','linear-gradient(135deg,#fb7185,#f59e0b)']];
+window.applySkin = (s) => {
+  if (!window.QB_SKINS.some(k => k[0] === s)) s = 'x';
+  document.documentElement.dataset.skin = s; store.set('skin', s);
+  document.querySelectorAll('[data-skin-opt]').forEach(b =>
+    b.classList.toggle('on', b.dataset.skinOpt === s));
+};
+window.applySkin(store.get('skin', 'x'));
+window.skinPickerHTML = () => '<div class="panel"><h3 class="admin-h">شكل المنصة</h3>' +
+  '<p class="muted">اختار الشكل اللي يعجبك — بيتحفظ على حسابك وجهازك، والأقسام والتنظيم زي ما هي.</p>' +
+  '<div class="skin-picker">' + window.QB_SKINS.map(k =>
+    '<button type="button" class="skin-opt' + (document.documentElement.dataset.skin === k[0] ? ' on' : '') +
+    '" data-skin-opt="' + k[0] + '"><span class="skin-swatch" style="background:' + k[2] + '"></span>' + k[1] + '</button>').join('') +
+  '</div></div>';
+window.wireSkinPicker = (scope) => {
+  (scope || document).querySelectorAll('[data-skin-opt]').forEach(b =>
+    b.onclick = () => window.applySkin(b.dataset.skinOpt));
+};
 
 /* logo (data URI text file, injected as image; graceful fallback) */
 fetch('/logo.b64.txt?v=' + ASSET_V).then(r => r.ok ? r.text() : '').then(t => {
@@ -5091,7 +5117,7 @@ async function chPlay(code) {
           /* session may have rotated across a deploy: refresh + retry */
           if (window.__sessionTick) { try { await window.__sessionTick(true); } catch {} }
         }
-        if (attempt < 2) await new Promise(r => setTimeout(r, 700 * (attempt + 1)));
+        if (attempt < 2) await new Promise(r => setTimeout(r, 300 * (attempt + 1)));
         if (seq !== chSeq || current !== 'duel') { sending = false; return; }
       }
       /* never freeze on a failed send: unlock and let them tap again */
@@ -5132,7 +5158,7 @@ async function chPlay(code) {
   chPoll = setInterval(() => {
     if (current !== 'duel' || seq !== chSeq) return stopChallengePoll();
     poll();
-  }, 1200);
+  }, 700);
   /* Stable countdown: rAF-aligned, writes only the fixed-width number
      node and only when the second actually changes. The question DOM
      is never re-rendered by the timer, and the pill has a fixed
@@ -5145,25 +5171,12 @@ async function chPlay(code) {
       if (String(left) !== lastTimerText) {
         lastTimerText = String(left);
         num.textContent = String(left).padStart(2, '0');
+        if (left <= 0) poll();
       }
     }
     chTimerRaf = requestAnimationFrame(paintTimer);
   };
   chTimerRaf = requestAnimationFrame(paintTimer);
-  clearInterval(chTimer);
-  chTimer = setInterval(() => {
-    if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
-    const num = $('#chQTimerNum');
-    if (room && num && !room.revealing && room.questionDeadline) {
-      const left = Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000));
-      if (String(left) !== lastTimerText) {
-        lastTimerText = String(left);
-        num.textContent = String(left).padStart(2, '0');
-      }
-      /* deadline passed but state has not moved: force a resync */
-      if (left <= 0) poll();
-    }
-  }, 500);
 }
 function chResult(code, room) {
   stopChallengePoll();
@@ -7362,6 +7375,7 @@ async function viewProfile4() {
     '<button class="btn ghost small" data-go="notifications" type="button">الإشعارات</button>' +
     '<button class="btn ghost small" data-go="chat" type="button">المحادثات</button>' +
     '<button class="btn cyan small" id="pOnboardingReplay" type="button">شرح المنصة</button></div></div>' +
+    window.skinPickerHTML() +
     '<div class="panel"><h3 class="admin-h">الصورة والغلاف</h3><div class="row">' +
     '<label class="btn cyan small" for="pPhoto">رفع صورة شخصية</label>' +
     (uploadedPhoto ? '<button class="chip" id="pPhotoAdjust" type="button">ضبط الصورة</button>' +
@@ -7439,6 +7453,7 @@ async function viewProfile4() {
   if (onboardingBtn) onboardingBtn.onclick = () => {
     if (window.__openOnboarding) window.__openOnboarding(true);
   };
+  window.wireSkinPicker(main);
   const themeBtn = $('#pTheme');
   if (themeBtn) themeBtn.onclick = () => {
     const topTheme = document.getElementById('themeBtn');
