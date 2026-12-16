@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216cv-real-telegram-name';
+const VERSION = 'qbank-altare-20261216cw-owner-kick-anonymous';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -789,6 +789,39 @@ for (const u of Object.values(runtime.users || {})) normalizeStoredUserName(u);
     if (g && Array.isArray(g.participants)) g.participants = g.participants.map(n => realName(n) || 'طالب');
     if (g && 'owner' in g) g.owner = realName(g.owner) || 'طالب';
   }
+}
+/* One-time owner-ordered kick (2026-12-16 06:58 Cairo): the account shown
+   online as Anonymous participant/«طالب», level 1 with exactly 10 points,
+   no photo and no followers/following. Ban only if that full fingerprint
+   matches exactly one non-owner account seen around the screenshot; if it
+   is ambiguous or absent, ban nobody. The marker prevents any repeat on
+   restart and deliberately stores no account ID/username. */
+if (!runtime.settings.ownerKickAnonymous20261216) {
+  const seenFrom = 1797396300000; /* 2026-12-16 06:45 Africa/Cairo */
+  const seenUntil = 1797398100000; /* 2026-12-16 07:15 Africa/Cairo */
+  const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
+  const allUsers = Object.values(runtime.users || {}).filter(u => u && typeof u === 'object');
+  const candidates = allUsers.filter(u => {
+    const pubId = String(u.pubId || '');
+    const followers = pubId ? allUsers.filter(x => Array.isArray(x.following) &&
+      x.following.map(String).includes(pubId)).length : -1;
+    return /^\d+$/.test(String(u.id || '')) && String(u.id) !== ownerId &&
+      !runtime.bans[u.id] && bestDisplayName(u) === 'طالب' &&
+      Number(u.points || 0) === 10 && !u.photo && !u.tgPhoto && !u.cover &&
+      Array.isArray(u.following) && u.following.length === 0 && followers === 0 &&
+      +u.lastSeen >= seenFrom && +u.lastSeen <= seenUntil;
+  });
+  let status = candidates.length === 1 ? 'banned' :
+    (candidates.length === 0 ? 'not-found' : 'ambiguous');
+  if (candidates.length === 1) {
+    const target = candidates[0];
+    runtime.bans[target.id] = true;
+    target.banned = true;
+    target.lastSeen = 0; /* kick from the online list immediately */
+    target.appSessionEpoch = (parseInt(target.appSessionEpoch, 10) || 0) + 1;
+  }
+  runtime.settings.ownerKickAnonymous20261216 = {
+    status, candidates: candidates.length, at: Date.now() };
 }
 function verificationOf(u) {
   if (!u || runtime.bans[u.id]) return null;
@@ -5845,6 +5878,7 @@ async function api(req, res, url) {
       sectionAccess: sectionAccessForUser(sessionUser(req), req),
       botNotify: !!process.env.BOT_TOKEN, pwa: false, appLogin: !!process.env.BOT_TOKEN,
       onboardingVersion: ONBOARDING_VERSION,
+      ownerKickAnonymous: runtime.settings.ownerKickAnonymous20261216 || null,
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
@@ -8964,6 +8998,7 @@ const server = http.createServer(async (req, res) => {
   } catch { try { json(res, 500, { error: 'خطأ في الخادم' }); } catch {} }
 });
 server.listen(PORT, () => {
+  flushRuntime(); /* persist startup migrations/bans before serving traffic */
   console.log('[qbank] listening on ' + PORT + ' bank=' + (bankIndex().total || 0));
   if (modeAgentConfigured() && runtime.modeAgentAuth && runtime.modeAgentAuth.jwt)
     setTimeout(maWarmConversationPool, 2000);
