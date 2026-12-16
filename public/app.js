@@ -7425,13 +7425,20 @@ async function viewProfile4() {
       '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
     storyRailHTML(prof, true) +
     (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
-    '<button type="button" class="all-sections-btn profile-more-btn" id="pMoreBtn">' +
-      '<span class="qb-sheet-ic">' + exactIcon('trophy') + '</span>' +
-      '<span class="qb-sheet-copy"><b>تحليلاتي وشهاداتي</b><small>' +
-        numW(myCertificates.length) + ' شهادات · ' + numW(cs.wins || 0) + ' فوز في التحديات' +
-        (prof.rank ? ' · ترتيبك #' + numW(prof.rank) : '') + '</small></span>' +
-      '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>' +
-    profileTabsHTML('posts', [['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج']]) +
+    profileTabsHTML('analytics', [['analytics','تحليلاتي وشهاداتي'],['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج']]) +
+    '<section data-profile-tab="analytics">' +
+      profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
+        streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
+      exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, false) +
+      profileAnalyticsHTML(prof, s, localPct, { certificates: myCertificates }) +
+      '<div class="panel"><h3 class="admin-h">شهاداتي — ' + numW(myCertificates.length) + '</h3>' +
+      (myCertificates.length
+        ? myCertificates.map(c => '<div class="kv"><span>' + esc(c.title || 'شهادة تكريم') +
+            '</span><b>' + esc(c.date || '') + '</b></div>').join('')
+        : '<p class="muted">لسه مفيش شهادات — اكسب تحدي أو ادخل تكريم اليوم وهتظهر هنا.</p>') +
+      '<button type="button" class="btn cyan small" id="pCertTab">اعمل شهادتي</button> ' +
+      '<button type="button" class="btn ghost small" data-go="certificates">افتح شهاداتي</button>' +
+      '<div id="pCertMsg" style="margin-top:8px"></div></div></section>' +
     profileSpecSectionsHTML(prof, true) +
     '<section data-profile-tab="challenges" hidden>' +
     '<div class="panel stat-grid">' +
@@ -7444,7 +7451,7 @@ async function viewProfile4() {
     '٪</b><span>نسبة الفوز</span></div></div>' +
     challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.') +
     '<button class="btn cyan" data-go="duel">روح للتحديات</button></section>' +
-    '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], true) + '</section>' +
+    '<section data-profile-tab="posts" hidden>' + postsHTML(prof.posts || [], true) + '</section>' +
     '<section data-profile-tab="replies" hidden>' + xRepliesHTML(prof) + '</section>' +
     '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + ratingHTML(prof.rating) + '</section>' +
     '<section data-profile-tab="certificates" hidden>' + (myCertificates.length ? '<div class="panel">' + myCertificates.map(c => '<div class="kv"><span>' + esc(c.title || 'شهادة تكريم') + '</span><b>' + esc(c.date || '') + '</b></div>').join('') + '<button class="btn cyan small" data-go="certificates">افتح شهاداتي</button></div>' : '<div class="panel center"><p class="muted">لسه مفيش شهادات — اكسب تحدي أو ادخل تكريم اليوم وهتظهر هنا.</p></div>') + '</section>' +
@@ -7512,31 +7519,12 @@ async function viewProfile4() {
     if (topTheme) topTheme.click();
   };
   const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
-  const moreBtn = $('#pMoreBtn');
-  if (moreBtn) moreBtn.onclick = () => {
-    const body =
-      profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
-        streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
-      exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, false) +
-      profileAnalyticsHTML(prof, s, localPct, { certificates: myCertificates }) +
-      '<div class="qb-sheet-group">شهادة التكريم وقناة التحديات</div>' +
-      '<p class="muted qb-sheet-note">لو كسبت لقب «بطل التحديات» أو «نجم الأبطال» النهارده، شهادتك هتطلع باللقب وإحصائياتك وتقدر تنزّلها صورة أو تشاركها.</p>' +
-      sheetRow('id="pCertSheet"', exactIcon('trophy'), 'اعمل شهادتي', '') +
-      sheetRow('data-go="certificates"', exactIcon('trophy'), 'شهاداتي', numW(myCertificates.length) + ' شهادات') +
-      sheetRow('data-go="duel"', exactIcon('swords'), 'التحديات', numW(cs.wins || 0) + ' فوز · ' + numW(winPct) + '%') +
-      sheetRow('id="pJoinChannelSheet"', icon3d('duel'), 'قناة التحديات', 'كل مباراة وتكريم اليوم') +
-      '<div id="pCertMsg" style="margin-top:8px"></div>';
-    openBottomSheet('تحليلاتي وشهاداتي', body, el => {
-      const certBtn = el.querySelector('#pCertSheet');
-      if (certBtn) certBtn.onclick = async () => {
-        certBtn.disabled = true;
-        try { await makeMyCertificate(); }
-        catch (e) { const m = el.querySelector('#pCertMsg'); if (m) m.innerHTML = errBox(e); }
-        certBtn.disabled = false;
-      };
-      const joinBtn = el.querySelector('#pJoinChannelSheet');
-      if (joinBtn) joinBtn.onclick = () => { closeBottomSheet(); openChannelLink(); };
-    });
+  const certTabBtn = $('#pCertTab');
+  if (certTabBtn) certTabBtn.onclick = async () => {
+    certTabBtn.disabled = true;
+    try { await makeMyCertificate(); }
+    catch (e) { const m = $('#pCertMsg'); if (m) m.innerHTML = errBox(e); }
+    certTabBtn.disabled = false;
   };
   const drawAvatar = () => { const slot = $('#pAvatarSlot');
     if (slot) slot.innerHTML = avatarHTML(photo, prof.name, 'avatar-lg'); };
