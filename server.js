@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dd-stories-light-profile';
+const VERSION = 'qbank-altare-20261216de-story-likes-owner-insights';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -3662,11 +3662,51 @@ function storyVisibleTo(story,viewer){ if(!story||story.deletedAt||story.expires
   const author=userByPub(story.authorPub); if(!author||runtime.bans[author.id])return false;
   if(story.hiddenAt&&!(viewer&&viewer.id===author.id))return false;
   if(viewer&&blockedBetween(viewer,author)&&viewer.id!==author.id)return false; return true; }
+/* Story interactions are stored as {pub,at}. Older stories stored view
+   pubIds as plain strings, so normalize at every read/write boundary.
+   Public/author payloads expose counts only; identities (name, username,
+   Telegram ID and time) are assembled solely for the owner panel below. */
+function storyInteractions(list){
+  const byPub=new Map();
+  for(const item of Array.isArray(list)?list:[]){
+    const pub=String(item&&typeof item==='object'?item.pub||'':item||'').slice(0,32);
+    if(!pub||byPub.has(pub))continue;
+    const at=item&&typeof item==='object'?Number(item.at)||0:0;
+    byPub.set(pub,{pub,at});
+  }
+  return [...byPub.values()].slice(-1000);
+}
+const storyInteractionPubs=(list)=>storyInteractions(list).map(x=>x.pub);
 function storyView(story,viewer,now){ const author=userByPub(story.authorPub);
+  const views=storyInteractions(story.views), likes=storyInteractions(story.likes);
+  const viewerPub=viewer?ensurePub(viewer).pubId:'';
+  const mine=!!(viewer&&author&&viewer.id===author.id);
   return {id:story.id,text:story.text||'',image:story.image||'',at:story.at,expiresAt:story.expiresAt,
-    author:socialPersonView(author,now||Date.now()),mine:!!(viewer&&viewer.id===author.id),
-    seen:!!(viewer&&(story.views||[]).includes(ensurePub(viewer).pubId)),
-    views:viewer&&viewer.id===author.id?(story.views||[]).length:undefined}; }
+    author:socialPersonView(author,now||Date.now()),mine,
+    seen:!!(viewerPub&&views.some(x=>x.pub===viewerPub)),
+    liked:!!(viewerPub&&likes.some(x=>x.pub===viewerPub)),likes:likes.length,
+    views:mine?views.length:undefined}; }
+function storyOwnerIdentity(pub,at){
+  const u=userByPub(pub);
+  if(!u)return {name:'حساب محذوف',username:'',id:'',photo:'',verification:null,at:at||0,banned:false};
+  return {name:displayNameOf(u),username:u.username||'',id:String(u.id),
+    photo:publicPhoto(u),verification:verificationOf(u),at:at||0,
+    banned:!!runtime.bans[u.id],online:u.lastSeen>Date.now()-ONLINE_WINDOW_MS};
+}
+function storyInsightsOwner(now){
+  now=now||Date.now(); pruneStories(now);
+  return (runtime.stories||[]).filter(x=>x&&!x.deletedAt&&x.expiresAt>now)
+    .sort((a,b)=>b.at-a.at).slice(0,100).map(story=>{
+      const views=storyInteractions(story.views).sort((a,b)=>b.at-a.at);
+      const likes=storyInteractions(story.likes).sort((a,b)=>b.at-a.at);
+      return {id:story.id,text:String(story.text||'').slice(0,180),hasImage:!!story.image,
+        at:story.at,expiresAt:story.expiresAt,hidden:!!story.hiddenAt,
+        author:storyOwnerIdentity(story.authorPub,story.at),
+        viewsCount:views.length,likesCount:likes.length,
+        views:views.map(x=>storyOwnerIdentity(x.pub,x.at)),
+        likes:likes.map(x=>storyOwnerIdentity(x.pub,x.at))};
+    });
+}
 function storiesForAuthor(author,viewer,now){ pruneStories(now);
   return (runtime.stories||[]).filter(x=>x.authorPub===ensurePub(author).pubId&&storyVisibleTo(x,viewer))
    .sort((a,b)=>a.at-b.at).slice(-20).map(x=>storyView(x,viewer,now)); }
@@ -6604,7 +6644,7 @@ async function api(req, res, url) {
         }
         const list=[...groups.values()].map(items=>({author:socialPersonView(userByPub(items[0].authorPub),now),
           stories:items.sort((a,b)=>a.at-b.at).map(x=>storyView(x,meUser,now)),
-          unseen:items.some(x=>!(x.views||[]).includes(meUser.pubId))}))
+          unseen:items.some(x=>!storyInteractionPubs(x.views).includes(meUser.pubId))}))
           .sort((a,b)=>(b.unseen-a.unseen)||(b.stories.at(-1).at-a.stories.at(-1).at)).slice(0,60);
         return json(res,200,{ok:true,groups:list});
       }
@@ -6621,7 +6661,7 @@ async function api(req, res, url) {
         const last=mine.sort((a,b)=>b.at-a.at)[0];
         if(last&&now-last.at<60000)return json(res,429,{error:'استنى دقيقة بين كل استوري والتانية'});
         const story={id:'story'+now.toString(36)+crypto.randomBytes(5).toString('base64url'),
-          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],hiddenAt:0,deletedAt:0};
+          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],hiddenAt:0,deletedAt:0};
         runtime.stories.push(story); if(runtime.stories.length>2000)runtime.stories=runtime.stories.slice(-2000);
         saveRuntime(); logEvent({id:meUser.id,name:meUser.name,username:meUser.username,action:'story:create'});
         return json(res,200,{ok:true,story:storyView(story,meUser,now)});
@@ -6629,9 +6669,25 @@ async function api(req, res, url) {
       const story=(runtime.stories||[]).find(x=>x.id===String(parts[3]||''));
       if(!story||!storyVisibleTo(story,meUser))return json(res,404,{error:'الاستوري مش موجودة أو خلصت'});
       if(req.method==='POST'&&parts[4]==='view'&&!parts[5]){
-        if(story.authorPub!==meUser.pubId&&!(story.views||[]).includes(meUser.pubId)){
-          story.views=[...(story.views||[]),meUser.pubId].slice(-1000);saveRuntime();}
-        return json(res,200,{ok:true});
+        story.views=storyInteractions(story.views);
+        if(story.authorPub!==meUser.pubId&&!story.views.some(x=>x.pub===meUser.pubId)){
+          story.views.push({pub:meUser.pubId,at:now});story.views=story.views.slice(-1000);saveRuntime();}
+        return json(res,200,{ok:true,story:storyView(story,meUser,now)});
+      }
+      if(req.method==='POST'&&parts[4]==='like'&&!parts[5]){
+        if(rlS('story-like',60))return;
+        story.likes=storyInteractions(story.likes);
+        const existing=story.likes.findIndex(x=>x.pub===meUser.pubId);
+        let liked;
+        if(existing>=0){story.likes.splice(existing,1);liked=false;}
+        else{story.likes.push({pub:meUser.pubId,at:now});story.likes=story.likes.slice(-1000);liked=true;}
+        saveRuntime();
+        const author=userByPub(story.authorPub);
+        if(liked&&author&&author.id!==meUser.id)notifyUserLater(author,{type:'story_like',
+          title:displayNameOf(meUser)+' عمل لايك على الاستوري بتاعتك',
+          body:'افتح الاستوري من ملفك وشوف عدد اللايكات والمشاهدات.',actorUser:meUser,
+          link:{view:'profile'},bot:false});
+        return json(res,200,{ok:true,liked,likes:story.likes.length,story:storyView(story,meUser,now)});
       }
       if(req.method==='POST'&&parts[4]==='delete'&&!parts[5]){
         if(story.authorPub!==meUser.pubId)return json(res,403,{error:'تقدر تحذف استوريهاتك بس'});
@@ -8088,6 +8144,7 @@ async function api(req, res, url) {
         bans: (actor.owner || panelCan(actor, 'users')) ? Object.keys(runtime.bans) : [],
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
         sectionGrants: actor.owner ? sectionGrantsList() : [],
+        storyInsights: actor.owner ? storyInsightsOwner(now) : [],
         verifiedUsers: (actor.owner || panelCan(actor, 'verify')) ? allUsers.filter(u => verificationOf(u)).map(u => ({ id:u.id, name:displayNameOf(u), username:u.username||'', verification:verificationOf(u), record:cleanVerification(u.verification) })) : [],
         botNotify: !!process.env.BOT_TOKEN,
         challengeChannel: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))

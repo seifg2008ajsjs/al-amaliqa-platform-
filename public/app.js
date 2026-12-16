@@ -18,14 +18,7 @@ function verifiedBadgeHTML(personOrType, extraClass) {
     '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
     '<path class="verified-seal" fill="' + (type === 'gold' ? '#f5b301' : '#0095f6') + '" d="' + seal + '"/>' +
-    (owner
-      ? '<defs><linearGradient id="owner-crown-shine" x1="0" y1="0" x2="1" y2="1">' +
-        '<stop offset="0" stop-color="#fff7ae"/><stop offset=".45" stop-color="#ffd21f"/>' +
-        '<stop offset=".72" stop-color="#ff9d00"/><stop offset="1" stop-color="#fff0a0"/></linearGradient></defs>' +
-        '<g class="verified-owner-crown-wrap"><path class="verified-owner-crown" fill="url(#owner-crown-shine)" ' +
-        'd="M6.7 15.2 5.9 9.4l3.15 2.05L12 7.55l2.95 3.9L18.1 9.4l-.8 5.8H6.7Zm.25 1.55h10.1v1.35H6.95v-1.35Z"/>' +
-        '<path class="verified-owner-shine" d="M7.2 15.8 13.5 8.2l1.15 1.15-6.3 7.6H7.2Z"/></g>'
-      : '<path class="verified-check" d="m8.15 12.35 2.5 2.5 5.2-5.45"/>') +
+    '<path class="verified-check" d="m8.15 12.35 2.5 2.5 5.2-5.45"/>' +
     '</svg></span>';
 }
 function verifiedLabelHTML(person) {
@@ -68,9 +61,11 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
   const rawName = displayNameOrStudent(name);
   const firstStrong = (rawName.match(/[A-Za-z\u0600-\u06FF]/) || [''])[0];
   const ltr = /[A-Za-z]/.test(firstStrong) && !/[\u0600-\u06FF]/.test(rawName);
+  const crown = owner ? '<span class="owner-crown-mini" role="img" aria-label="مؤسس العمالقة" title="مؤسس العمالقة">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 17.4 3.7 8.6l5 3.2L12 6.2l3.3 5.6 5-3.2-1.1 8.8H4.8Zm.2 1.8h14v1.7H5v-1.7Z"/></svg></span>' : '';
   return '<span class="verified-name' + (owner ? ' verified-name-owner' : '') +
     (ltr ? ' verified-name-ltr' : '') + '">' +
-    '<span class="verified-name-text">' + text + '</span>' + badge + '</span>' + (suffix || '');
+    '<span class="verified-name-text">' + text + '</span>' + badge + crown + '</span>' + (suffix || '');
 };
 const nameWithBadge = (person, suffix) =>
   nameBadgeHTML(person && person.name, person, '', suffix);
@@ -139,12 +134,28 @@ function wireStories(prof, own, redraw) {
         '<button type="button" data-story-close aria-label="إغلاق">×</button></div>' +
         (st.image ? '<img class="story-view-img" alt="" src="' + esc(st.image) + '">' : '') +
         (st.text ? '<p class="story-view-text">' + esc(st.text) + '</p>' : '') +
+        '<div class="story-view-stats"><span>المشاهدات: <b>' +
+        (st.mine ? fmt(st.views || 0) : 'لصاحب الاستوري') + '</b></span><span>اللايكات: <b>' +
+        fmt(st.likes || 0) + '</b></span></div>' +
         '<div class="story-view-actions"><button type="button" data-story-prev>اللي قبلها</button>' +
+        '<button type="button" class="story-like' + (st.liked ? ' liked' : '') + '" data-story-like aria-pressed="' +
+        (st.liked ? 'true' : 'false') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>' +
+        (st.liked ? 'عجبك' : 'لايك') + ' · ' + fmt(st.likes || 0) + '</span></button>' +
         (st.mine ? '<button type="button" data-story-delete>حذف</button>' : '<button type="button" data-story-report>بلاغ</button>') +
         '<button type="button" data-story-next>اللي بعدها</button></div></div>';
       box.querySelector('[data-story-close]').onclick = () => { box.remove(); if (redraw) redraw(); };
       box.querySelector('[data-story-prev]').onclick = () => { i = Math.max(0, i - 1); draw(); };
       box.querySelector('[data-story-next]').onclick = () => { i++; if (i >= prof.stories.length) { box.remove(); if (redraw) redraw(); } else draw(); };
+      const like = box.querySelector('[data-story-like]');
+      if (like) like.onclick = async () => {
+        like.disabled = true;
+        try {
+          const d = await post('/api/social/stories/' + encodeURIComponent(st.id) + '/like', {});
+          st.liked = !!d.liked; st.likes = Number(d.likes || 0);
+          if (d.story && typeof d.story.views === 'number') st.views = d.story.views;
+          draw();
+        } catch { like.disabled = false; }
+      };
       const del = box.querySelector('[data-story-delete]');
       if (del) del.onclick = async () => { await post('/api/social/stories/' + encodeURIComponent(st.id) + '/delete', {});
         prof.stories.splice(i,1); if (prof.stories.length) draw(); else { box.remove(); if (redraw) redraw(); } };
@@ -240,8 +251,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-stories-light-profile-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216dd-stories-light-profile';
+const ASSET_V = '20261216-story-likes-owner-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216de-story-likes-owner-insights';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3422,6 +3433,36 @@ function viewAdmin3() {
         (u.record ? '<button class="btn ghost small" data-verify-revoke="' + esc(u.id) + '">سحب</button>' : '<span class="muted">تلقائي</span>') +
         '</div>').join('') : '<p class="muted">مفيش حسابات موثقة لسه.</p>') + '</div>';
   }
+  function storyInsightsHTML(d) {
+    const stories = Array.isArray(d.storyInsights) ? d.storyInsights : [];
+    const identity = (person, action) => {
+      if (!person) return '';
+      return '<div class="story-insight-person">' + avatarHTML(person.photo, person.name, 'avatar-sm') +
+        '<span><b>' + nameWithBadge(person) + '</b>' +
+        (person.username ? ' <span class="muted" style="direction:ltr">@' + esc(person.username) + '</span>' : ' <span class="muted">من غير يوزر</span>') +
+        (person.id ? ' <span class="muted">ID: ' + esc(person.id) + '</span>' : '') +
+        (person.banned ? ' <span class="banned-tag">محظور</span>' : '') +
+        '<br><span class="muted">' + action + (person.at ? ' • ' + fmtDate(person.at) : ' • الوقت مش متسجل في النسخة القديمة') + '</span></span></div>';
+    };
+    const peopleList = (people, action, empty) => people && people.length
+      ? people.map(person => identity(person, action)).join('')
+      : '<p class="muted">' + empty + '</p>';
+    return '<div class="panel" id="panel-story-insights"><h3 class="admin-h">تفاصيل الاستوريهات — ليك بس</h3>' +
+      '<p class="muted">مين شاف ومين عمل لايك، بالاسم واليوزر والـ ID والوقت. القسم ده بيظهر لصاحب المنصة بس، ومش بيظهر لصاحب الاستوري ولا للأدمنز.</p>' +
+      (stories.length ? stories.map(st =>
+        '<details class="story-insight"><summary><span><b>' + nameWithBadge(st.author || {}) + '</b>' +
+        (st.author && st.author.username ? ' <span class="muted" style="direction:ltr">@' + esc(st.author.username) + '</span>' : '') +
+        (st.author && st.author.id ? ' <span class="muted">ID: ' + esc(st.author.id) + '</span>' : '') +
+        '<br><span class="muted">' + esc(st.text || (st.hasImage ? 'استوري صورة' : 'استوري')) +
+        ' • ' + fmtDate(st.at) + (st.hidden ? ' • مخفية بالبلاغات' : '') + '</span></span>' +
+        '<b>مشاهدات ' + fmt(st.viewsCount || 0) + ' · لايكات ' + fmt(st.likesCount || 0) + '</b></summary>' +
+        '<div class="story-insight-grid"><section><h4 class="admin-sub">اللي شافوا (' + fmt(st.viewsCount || 0) + ')</h4>' +
+        peopleList(st.views, 'شاف الاستوري', 'لسه محدش شافها.') +
+        '</section><section><h4 class="admin-sub">اللي عملوا لايك (' + fmt(st.likesCount || 0) + ')</h4>' +
+        peopleList(st.likes, 'عمل لايك', 'لسه مفيش لايكات.') +
+        '</section></div></details>').join('')
+        : '<p class="muted">مفيش استوريهات نشطة دلوقتي.</p>') + '</div>';
+  }
   function draw() {
     const body = $('#aBody'); if (!body || !data) return;
     const activeId = document.activeElement && document.activeElement.id;
@@ -3533,6 +3574,7 @@ function viewAdmin3() {
 
       (actorOwner() ? sectionGrantsHTML(d) : '') +
       ((actorOwner() || actorCan('verify')) ? verificationHTML(d) : '') +
+      (actorOwner() ? storyInsightsHTML(d) : '') +
       ((actorOwner() || actorCan('chats') || actorCan('pub')) ? adminChannelHTML(d) : '') +
       ((actorOwner() || actorCan('users')) ? '<div class="panel"><h3 class="admin-h">بلاغات الرسائل (' +
       fmt((d.chatReports || []).filter(r => r.status === 'open').length) + ' مفتوح)</h3>' +
