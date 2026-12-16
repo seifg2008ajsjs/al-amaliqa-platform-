@@ -3526,3 +3526,13 @@ img{max-width:100%}
 }
 
 .x-meta span{display:inline-flex;align-items:center;gap:4px}
+
+/* 2026-12-17 Seif: bold prominent text everywhere, clean avatar, calm profile */
+body{font-weight:650}
+h1,h2,h3,h4,b,strong,button,.btn,.tile-name,.section-title{font-weight:900!important}
+p,span,small,label,input,textarea,select{font-weight:650}
+.muted,small{font-weight:600}
+.qb-avatar-default img{transform:scale(1.24);background:linear-gradient(135deg,#38bdf8,#a855f7)}
+.ic-inline{display:inline-flex;vertical-align:-3px;width:1.15em;height:1.15em}
+.ic-inline svg{width:100%;height:100%}
+.ic-inline3d{width:1.25em;height:1.25em;vertical-align:-4px;object-fit:contain}

@@ -812,7 +812,7 @@ const EMOJI_ICON = {
   '🟠':'dot-orange','⏹️':'stop','⏹':'stop','👤':'profile','🚫':'ban','🔢':'calc','🔘':'target',
   '🏦':'bank','🧾':'receipt','🗂️':'layers','🗂':'layers','🧹':'broom','🗳️':'inbox','🗳':'inbox',
   '👏':'thumb','⏸️':'pause','⏸':'pause','↩️':'refresh','↩':'refresh','↻':'refresh','⟲':'refresh',
-  '🟢':'dot-green','🔴':'dot-red'
+  '🟢':'dot-green','🔴':'dot-red','⚡':'3d:bolt','✨':'sparkles','🤍':'heart2','🧮':'3d:calculator','🆕':'sparkles','💭':'3d:chat','📌':'bookmark','🖼️':'palette','🖼':'palette','📊':'target','📘':'3d:bookshelf','🌙':'3d:beads','🌈':'palette','🫧':'sparkles','🔠':'pencil','📏':'pencil','🪟':'layers','🃏':'layers','⚪':'dot-green','🟦':'dot-green','🟨':'dot-orange','❓':'search','🤝':'thumb','🎮':'3d:gamepad','⛔':'ban','🔍':'search'
 };
 const emojiIconHTML = (spec) => {
   if (!spec) return '';
@@ -8210,9 +8210,6 @@ async function viewPublicProfile(pubId) {
       '</div></div>' +
       storyRailHTML(prof, false) +
       (ownerProf ? ownerFounderHTML(prof, {wins:st.wins, points:st.points}, false) : '') +
-      profileSignatureHTML(prof, { level: st.level && st.level.level,
-        accuracy: st.avgScore, wins: st.wins, points: st.points }) +
-      achievementsHTML(prof.achievements) +
       profileTabsHTML('files', [['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم']]) +
       profileSpecSectionsHTML(prof, false) +
       '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
