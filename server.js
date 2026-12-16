@@ -26,7 +26,12 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216do-exact-file-ai-identity';
+const VERSION = 'qbank-altare-20261216dp-abqarino-removed';
+/* Abqarino removed from the platform at the owner's order (2026-12-16).
+   UI entry points are gone and every /api/ai-teacher/* route is disabled.
+   Stored conversations/usage are intentionally kept so this can be
+   reversed later by flipping this flag and restoring the UI entries. */
+const ABQARINO_ENABLED = false;
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -1312,7 +1317,7 @@ function panelPublicConfig() {
       chats: p.fsub.chats.map(c => ({ title: c.title, link: c.link,
         buttonLabel: c.buttonLabel || c.title })) },
     platformLink: p.platformLink.url,
-    aiTeacher: aiTeacherProfileView() };
+    aiTeacher: null };
 }
 function panelOverview(actor) {
   const p = panelState();
@@ -1359,8 +1364,8 @@ function panelOverview(actor) {
       summaries: actor.owner ? p.summaries : { enabled: true, hiddenSubjects: [] },
       protection: actor.owner ? p.protection : { enabled: true },
       platformLink: actor.owner ? p.platformLink : { url: '', updatedAt: 0 },
-      aiTeacher: aiTeacherProfileView(),
-      aiLimits: actor.owner ? aiLimitsView() : null,
+      aiTeacher: null,
+      aiLimits: null,
       scrapeFlags: !actor.owner ? [] : Object.entries(runtime.scrapeFlags || {})
         .map(([id, f]) => ({ id, name: f.name || '', username: f.username || '',
           hits: f.hits || 0, lastAt: f.lastAt || 0, reason: f.reason || '',
@@ -2305,6 +2310,8 @@ async function aiTeacherGenerate({ message, subject, history, image, audio, mode
 }
 
 async function aiTeacherApi(req, res, url) {
+  if (!ABQARINO_ENABLED && url.pathname.startsWith('/api/ai-teacher/'))
+    return json(res, 410, { error: 'غير موجود', abqarinoRemoved: true }), true;
   if (url.pathname === '/api/ai-teacher/avatar' &&
       (req.method === 'GET' || req.method === 'HEAD')) {
     const t = aiTeacherProfileState();
@@ -3720,7 +3727,7 @@ function abqarinoReactionFor(text,seed){const x=String(text||'').toLowerCase();
  if(/(شكرا|شكرًا|بحب|حب|جميل|حلو|سعيد|فرحان|مبسوط)/.test(x))return'love';
  if(/(ذاكرت|مذاكرة|درس|امتحان|سؤال|حل|راجعت|مراجعة|حفظت|فهمت)/.test(x))return'clap';
  const h=[...String(seed||x)].reduce((a,c)=>a+c.charCodeAt(0),0);return ABQARINO_REACTIONS[h%3];}
-function cleanAbqarinoReaction(v,text,seed){return ABQARINO_REACTIONS.includes(v)?v:abqarinoReactionFor(text,seed);}
+function cleanAbqarinoReaction(v,text,seed){return ABQARINO_ENABLED ? (ABQARINO_REACTIONS.includes(v)?v:abqarinoReactionFor(text,seed)) : '';}
 function postView(post, viewer, now) {
   const author = userByPub(post.authorPub);
   const reactions = post.reactions && typeof post.reactions === 'object' ? post.reactions : {};
@@ -6064,7 +6071,7 @@ async function api(req, res, url) {
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
-      certPhoto: !!loadCertCanvas(), aiTeacher: aiTeacherConfigured(),
+      certPhoto: !!loadCertCanvas(), aiTeacher: false,
       aiTeacherModel: aiTeacherModel() });
   }
   if (req.method === 'GET' && url.pathname === '/api/section-access') {
@@ -6779,7 +6786,7 @@ async function api(req, res, url) {
         const last=mine.sort((a,b)=>b.at-a.at)[0];
         if(last&&now-last.at<60000)return json(res,429,{error:'استنى دقيقة بين كل استوري والتانية'});
         const story={id:'story'+now.toString(36)+crypto.randomBytes(5).toString('base64url'),
-          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],abqarinoReaction:abqarinoReactionFor(text,meUser.pubId+now),hiddenAt:0,deletedAt:0};
+          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],abqarinoReaction: ABQARINO_ENABLED ? abqarinoReactionFor(text,meUser.pubId+now) : '',hiddenAt:0,deletedAt:0};
         runtime.stories.push(story); if(runtime.stories.length>2000)runtime.stories=runtime.stories.slice(-2000);
         saveRuntime(); logEvent({id:meUser.id,name:meUser.name,username:meUser.username,action:'story:create'});
         return json(res,200,{ok:true,story:storyView(story,meUser,now)});
@@ -9048,6 +9055,7 @@ async function api(req, res, url) {
         'summaries-save', 'protection-toggle', 'platform-link', 'backup-create',
         'backup-restore', 'ai-teacher-profile-save', 'ai-limits-global-save',
         'ai-limits-user-save', 'ai-limits-user-remove'];
+      if (!ABQARINO_ENABLED && action.startsWith('ai-')) return fail(410, 'غير موجود');
       if (ownerActions.includes(action)) {
         if (!need(null, true)) return;
         if (action === 'quiz-style') {
