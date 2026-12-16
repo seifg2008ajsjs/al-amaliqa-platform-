@@ -3477,7 +3477,7 @@ body.qb-immersive .xchat-compose{border:1px solid var(--border);border-radius:99
 .qb-avatar-default{border:0;color:#fff}
 .qb-avatar-default .avatar-initial{display:flex;align-items:center;justify-content:center}
 .qb-avatar-default .avatar-initial svg{width:62%;height:62%;fill:rgba(255,255,255,.92)}
-.qb-avatar-default .avatar-initial i{position:absolute;inset-inline-end:6%;bottom:2%;font-style:normal;font-weight:900;
+.qb-avatar-default .avatar-initial i{position:absolute;inset-inline-end:10%;bottom:9%;font-style:normal;font-weight:900;
   font-size:.42em;line-height:1;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.45)}
 .xchat-presence{display:block;text-align:center;font-size:12px;color:var(--muted,#8b949e);margin-top:2px}
 .xchat.has-wallpaper{background-image:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--chat-bg);
@@ -3524,3 +3524,5 @@ img{max-width:100%}
   .exact-profile-progress{margin-inline:14px}
   .x-avatar-row{padding:0 14px}
 }
+
+.x-meta span{display:inline-flex;align-items:center;gap:4px}
