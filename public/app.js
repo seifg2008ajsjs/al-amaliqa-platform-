@@ -394,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-settings-onepage-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216el-settings-onepage';
+const ASSET_V = '20261216-settings-profile-clean-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216em-settings-profile-clean';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3423,8 +3423,8 @@ async function viewProfile2() {
     '<p class="muted" style="margin-top:10px">الصورة والبيانات بتتحفظ على سيرفر المنصة ونسخة على جهازك. لو السيرفر اتصفّر أو اتنقل، ممكن تحتاج ترفع الصورة من جديد.</p>' +
     '</div></div>';
   const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
-  const drawAvatar = () => { const slot = $('#pAvatarSlot'); if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
-  $('#pPhoto').addEventListener('change', async e => {
+  const drawAvatar = () => { const slot = $('#pAvatarSlot'); if (slot) slot.innerHTML = avatarHTML(photo, prof.name, 'avatar-lg'); };
+  const pPhotoIn = $('#pPhoto'); if (pPhotoIn) pPhotoIn.addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     msg('<p class="muted"><span class="spin"></span> بنجهّز الصورة…</p>');
@@ -3437,7 +3437,7 @@ async function viewProfile2() {
   });
   const rm = $('#pPhotoRemove');
   if (rm) rm.onclick = () => { photo = ''; drawAvatar(); msg('<p class="muted">اتشالت الصورة من المعاينة — دوس حفظ للتثبيت.</p>'); };
-  $('#pSave').onclick = async () => {
+  const pSaveBtn = $('#pSave'); if (pSaveBtn) pSaveBtn.onclick = async () => {
     const name = $('#pName').value.trim() || me.name;
     const payload = { tg_id: me.id, anon_id: me.anon || '', name,
       username: me.username || prof.username || '',
@@ -5569,7 +5569,7 @@ async function viewProfile3() {
     const slot = $('#pAvatarSlot'); if (slot) slot.innerHTML = html;
     const slot2 = $('#pAvatarSlotAnalytics'); if (slot2) slot2.innerHTML = html;
   };
-  $('#pPhoto').addEventListener('change', async e => {
+  const pPhotoIn = $('#pPhoto'); if (pPhotoIn) pPhotoIn.addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     msg('<p class="muted"><span class="spin"></span> بنجهّز الصورة…</p>');
@@ -5582,7 +5582,7 @@ async function viewProfile3() {
   const rm = $('#pPhotoRemove');
   if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = ''; drawAvatar();
     msg('<p class="muted">اتشالت الصورة المرفوعة من المعاينة — دوس حفظ للتثبيت، وهترجع صورة تيليجرام أو حرف اسمك.</p>'); };
-  $('#pSave').onclick = async () => {
+  const pSaveBtn = $('#pSave'); if (pSaveBtn) pSaveBtn.onclick = async () => {
     const name = $('#pName').value.trim() || me.name;
     const payload = { tg_id: me.id, anon_id: me.anon || '', name,
       username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
@@ -7468,57 +7468,8 @@ async function viewProfile4() {
           ' • ' + esc(notifTime(t.at)) + '</span><b>' + (t.sent ? '-' : '+') + fmt(t.amount) + '</b></div>').join('') +
         '</div>' : '') +
     '</section>' +
-    '<section data-profile-tab="settings" hidden>' + accountPanelHTML() +
-    '<div class="panel"><h3 class="admin-h">المظهر والإشعارات</h3>' +
-    '<div class="row"><button class="btn ghost small" id="pTheme" type="button">تبديل الوضع النهاري / الليلي</button>' +
-    '<button class="btn ghost small" data-go="notifications" type="button">الإشعارات</button>' +
-    '<button class="btn ghost small" data-go="chat" type="button">المحادثات</button>' +
-    '<button class="btn cyan small" id="pOnboardingReplay" type="button">شرح المنصة</button></div></div>' +
-    window.skinPickerHTML() +
-    '<div class="panel"><h3 class="admin-h">الصورة والغلاف</h3><div class="row">' +
-    '<label class="btn cyan small" for="pPhoto">رفع صورة شخصية</label>' +
-    (uploadedPhoto ? '<button class="chip" id="pPhotoAdjust" type="button">ضبط الصورة</button>' +
-      '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
-    '<label class="btn ghost small" for="pCover">تغيير الغلاف</label>' +
-    (uploadedCover ? '<button class="chip" id="pCoverAdjust" type="button">ضبط الغلاف</button>' +
-      '<button class="chip" id="pCoverRemove" type="button">حذف الغلاف</button>' : '') +
-    '</div></div>' +
-    '<div class="panel"><label class="f">اسم العرض (اللي بيظهر في المنصة)</label>' +
-    '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
-    '<p class="muted" style="margin-top:6px">تقدر تغيّره لأي اسم يعجبك — مش مربوط باسم تيليجرام، ' +
-    'وهو اللي هيظهر في التحديات ولوحة الشرف وعند أصدقائك. سيبه فاضي عشان ترجع لاسم تيليجرام.</p>' +
-    '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
-    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="اكتب نبذة عنك">' + esc(prof.bio || '') + '</textarea>' +
-    (ownerProf ? '<div class="qb-owner-identity-note">هويتك ثابتة: مؤسس العمالقة — من غير شعبة أو مسار طلاب.</div>'
-      : '<label class="f">النظام</label><select class="in" id="pBranch">' +
-    '<option value=""' + (!prof.branch ? ' selected' : '') + '>اختر…</option>' +
-    '<option value="عام"' + (prof.branch === 'عام' ? ' selected' : '') + '>عام</option>' +
-    '<option value="أزهر"' + (prof.branch === 'أزهر' ? ' selected' : '') + '>أزهر</option></select>' +
-    '<label class="f">الشعبة / المسار</label>' +
-    '<input class="in" id="pTrack" maxlength="60" placeholder="مثال: علمي علوم / علمي رياضة / أدبي" value="' + esc(prof.track || '') + '">') +
-    '<div class="switch-row" style="margin-top:14px"><span><b>استقبال الرسائل</b><br>' +
-    '<span class="muted">لو مقفولة، أصدقائك بس يقدروا يبعتولك. لو مفعّلة، أي طالب يقدر يبعتلك رسالة جوه المنصة. ' +
-    'اليوزرنيم والـ ID مش بيظهروا لحد في الحالتين.</span></span>' +
-    '<input type="checkbox" id="pAcceptMsg"' + (prof.acceptMessages ? ' checked' : '') + '></div>' +
-    '<div id="pMsg" style="margin-top:10px"></div>' +
-    '<button class="btn" id="pSave">حفظ الملف</button>' +
-    '<p class="muted" style="margin-top:10px">اللي بيظهر للطلاب في التحديات ولوحة الشرف: اسمك وصورتك بس. ' +
-    'اليوزرنيم والـ ID مش بيظهروا لحد — لوحة المطور بس هي اللي تشوفهم.</p>' +
-    '<div class="row"><button class="btn cyan small" data-go="chat">المحادثات</button>' +
-    '<button class="btn cyan small" data-go="lamm">خطة لمّ المتراكم</button>' +
-    '<button class="btn ghost small" data-go="duel">التحديات المباشرة</button>' +
-    '<button class="btn ghost small" data-go="friends">أصدقائي' +
-    ((prof.friendCode || store.get('friendCode', ''))
-      ? ' — كودي: <span dir="ltr">' + esc(prof.friendCode || store.get('friendCode', '')) + '</span>' : '') +
-    '</button></div>' +
-    '</div></section></div>' + exactDock('profile');
+    '</div>' + exactDock('profile');
   wireProfileTabs(main); wireOwnerFounder(); wireStories(prof, true, () => viewProfile4());
-  const openSettings = () => {
-    main.querySelectorAll('[data-profile-tab]').forEach(sec =>
-      sec.hidden = sec.dataset.profileTab !== 'settings');
-    const sec = main.querySelector('[data-profile-tab="settings"]');
-    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
   const editBtn = $('#pEditProfile'); if (editBtn) editBtn.onclick = () => go('settings');
   const settingsBtn = $('#pOpenSettings'); if (settingsBtn) settingsBtn.onclick = () => go('settings');
   const shareBtn = $('#pShareProfile');
@@ -7588,12 +7539,7 @@ async function viewProfile4() {
     });
   };
   const drawAvatar = () => { const slot = $('#pAvatarSlot');
-    if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
-  $('#pName').addEventListener('input', () => {
-
-    const h = $('#pHeadName');
-    if (h) h.textContent = $('#pName').value.trim() || prof.name;
-  });
+    if (slot) slot.innerHTML = avatarHTML(photo, prof.name, 'avatar-lg'); };
   const drawCover = () => { const slot = $('#pCoverSlot');
     if (!slot) return;
     const img = slot.querySelector('.profile-cover-img, .profile-cover-empty');
@@ -7625,7 +7571,7 @@ async function viewProfile4() {
     photo = cropped; uploadedPhoto = cropped; photoChanged = true; photoClear = false; setProfileImgBackup('photo', cropped); drawAvatar();
     await savePhotoNow({ photo: cropped }, 'اتغيرت صورة البروفايل واتحفظت على طول ✓');
   };
-  $('#pPhoto').addEventListener('change', async e => {
+  const pPhotoIn = $('#pPhoto'); if (pPhotoIn) pPhotoIn.addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (file) pickPhoto(file);
@@ -7679,9 +7625,9 @@ async function viewProfile4() {
     });
   };
   const camBtn = $('#pPhotoCam');
-  if (camBtn) camBtn.onclick = openPhotoSheet;
+  if (camBtn) camBtn.onclick = () => go('settings');
   const avatarSlotEl = $('#pAvatarSlot');
-  if (avatarSlotEl) { avatarSlotEl.style.cursor = 'pointer'; avatarSlotEl.onclick = openPhotoSheet; }
+  if (avatarSlotEl) { avatarSlotEl.style.cursor = 'pointer'; avatarSlotEl.onclick = () => go('settings'); }
   const acceptMsgEl = $('#pAcceptMsg');
   if (acceptMsgEl) acceptMsgEl.onchange = async () => {
     try {
@@ -7696,7 +7642,7 @@ async function viewProfile4() {
   if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = '';
     coverChanged = false; coverClear = true; setProfileImgBackup('cover', ''); drawCover();
     msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>'); };
-  $('#pSave').onclick = async () => {
+  const pSaveBtn = $('#pSave'); if (pSaveBtn) pSaveBtn.onclick = async () => {
     const name = realDisplayName($('#pName').value);
     const payload = { tg_id: me.id, anon_id: me.anon || '', name, displayName: name,
       username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
@@ -14222,6 +14168,11 @@ VIEWS.teacher = viewTeacher;
       '<label class="qb-field"><span class="qb-field-top">نبذة <em id="qbBioCount"></em></span>' +
       '<textarea id="qbEditBio" maxlength="200" rows="3">' + esc(prof.bio||'') + '</textarea></label>' +
       (prof.username || me.username ? '<div class="qb-username-row" dir="ltr">@' + esc(prof.username||me.username) + ' ' + svg('user') + '</div>' : '') +
+      '<label class="qb-field"><span>النظام</span><select id="qbEditBranch">' +
+      '<option value=""' + (!prof.branch?' selected':'') + '>اختر…</option>' +
+      '<option value="عام"' + (prof.branch==='عام'?' selected':'') + '>عام</option>' +
+      '<option value="أزهر"' + (prof.branch==='أزهر'?' selected':'') + '>أزهر</option></select></label>' +
+      '<label class="qb-field"><span>الشعبة / المسار</span><input id="qbEditTrack" maxlength="40" value="' + esc(prof.track||'') + '"></label>' +
       '<div id="qbEditMsg"></div></section>' +
       /* appearance */
       '<section class="qb-set-sec" data-set-search="المظهر ثيمات ثيماتي الوضع التلقائي فقاعات خط">' +
@@ -14287,7 +14238,7 @@ VIEWS.teacher = viewTeacher;
       try {
         const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '', name,
           displayName: name, username: me.username || '', bio: bio.value.trim().slice(0,200),
-          branch: prof.branch || '', track: prof.track || '',
+          branch: ($('#qbEditBranch')||{}).value || '', track: (($('#qbEditTrack')||{}).value||'').trim(),
           photo: newPhoto || undefined, privacyPrefs: priv,
           initData: (tg && tg.initData) || '' });
         profileCache = Object.assign({}, profileCache || {}, { name, bio: bio.value.trim(),

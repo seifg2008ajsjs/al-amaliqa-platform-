@@ -3308,3 +3308,5 @@ body:has(.qb-onepage) #channelBanner{display:none!important}
 .xchat .chat-meta{font-size:11px}
 #qbEditPhotoBtn .avatar{background:linear-gradient(135deg,#1d9bf0,#7c3aed);color:#fff;position:relative}
 #qbEditPhotoBtn i{z-index:2}
+.qb-field select{width:100%;background:var(--surface)!important;border:1.5px solid var(--border)!important;
+ border-radius:16px;color:var(--text)!important;font-size:17px;padding:15px 16px}
