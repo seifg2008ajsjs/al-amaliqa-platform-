@@ -13,11 +13,23 @@ function verifiedBadgeHTML(personOrType, extraClass) {
   const type = v && typeof v === 'object' ? v.type : v;
   if (type !== 'blue' && type !== 'gold') return '';
   const label = (v && v.label) || (type === 'gold' ? 'حساب رسمي' : 'حساب موثق');
+  const gid = 'vb-' + type;
+  const stops = type === 'gold'
+    ? '<stop offset="0" stop-color="#ffe9a8"/><stop offset=".38" stop-color="#f5c542"/><stop offset=".72" stop-color="#d9930d"/><stop offset="1" stop-color="#b96f00"/>'
+    : '<stop offset="0" stop-color="#4fc3ff"/><stop offset=".42" stop-color="#0095f6"/><stop offset="1" stop-color="#0067d6"/>';
   return '<span class="verified-badge verified-' + type + (extraClass ? ' ' + extraClass : '') +
     '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
-    '<path class="verified-seal" d="M12 1.7l2.15 1.72 2.68-.48 1.13 2.5 2.58.82-.28 2.72 1.86 2.02-1.62 2.2.62 2.66-2.45 1.22-.72 2.64-2.72-.18L12 23.2l-2.23-1.66-2.72.18-.72-2.64-2.45-1.22.62-2.66L2.88 13.5l1.86-2.02-.28-2.72 2.58-.82 1.13-2.5 2.68.48L12 1.7z"/>' +
-    '<path class="verified-check" d="m8.35 12.35 2.35 2.35 4.95-5.15"/></svg></span>';
+    '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1">' + stops + '</linearGradient></defs>' +
+    '<path class="verified-seal" fill="url(#' + gid + ')" d="M12 1.55l1.95 1.62 2.5-.35.95 2.35 2.42.72-.32 2.52 1.75 1.84-1.5 2.05.58 2.47-2.3 1.08-.62 2.46-2.54-.2L12 22.45l-1.87-1.34-2.54.2-.62-2.46-2.3-1.08.58-2.47-1.5-2.05L3.5 11.4l-.32-2.52 2.42-.72.95-2.35 2.5.35L12 1.55z"/>' +
+    '<ellipse class="verified-shine" cx="8.6" cy="6.4" rx="4.6" ry="2.5" transform="rotate(-24 8.6 6.4)"/>' +
+    '<path class="verified-check" d="m8.15 12.45 2.55 2.55 5.25-5.55"/></svg></span>';
+}
+function verifiedLabelHTML(person) {
+  const v = person && person.verification;
+  if (!v || (v.type !== 'blue' && v.type !== 'gold')) return '';
+  return '<span class="verified-label verified-label-' + v.type + '">' +
+    verifiedBadgeHTML(person) + esc(v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق')) + '</span>';
 }
 const PLACEHOLDER_NAMES = new Set(['anonymous participant','anonymous user','anonymous','participant','unknown user','unknown','telegram user','user','مشارك مجهول','مستخدم مجهول','مجهول','طالب']);
 const realDisplayName = (value) => {
@@ -35,8 +47,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-real-telegram-name-2';
-const EXPECTED_VERSION = 'qbank-altare-20261216cv-real-telegram-name';
+const ASSET_V = '20261216-realistic-profile-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216cx-realistic-profile';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -6701,7 +6713,7 @@ async function viewProfile4() {
         '<div class="exact-profile-id">' +
           '<div class="exact-name-row"><h1 id="pHeadName">' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</h1>' +
             '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
-          '<p>' + esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي</p>' +
+          '<p>' + esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي</p>' + verifiedLabelHTML(prof) +
           '<div class="exact-follow-line"><span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span>' +
             '<span><b>' + numW(prof.followingCount || 0) + '</b> بيتابع</span>' +
             '<span class="online">متصل الآن</span></div></div></div>' +
@@ -7441,7 +7453,7 @@ async function viewPublicProfile(pubId) {
         : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
       '</div><div class="profile-premium-body">' +
       '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
-      '<div class="profile-head-info"><b>' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</b>' +
+      '<div class="profile-head-info"><b>' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</b>' + verifiedLabelHTML(prof) +
       (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
       '<span class="online-line"><i class="' + (prof.online ? 'online-dot' : 'offline-dot') + '"></i>' +
       (prof.online ? 'متصل الآن' : 'مش متصل دلوقتي') + '</span>' +

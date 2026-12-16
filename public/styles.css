@@ -1907,3 +1907,93 @@ body.teacher-keyboard-open .teacher-composer{position:sticky;z-index:80;bottom:c
 .verified-gold .verified-seal{fill:#e8a91c}
 .verified-lg{width:1.02em;height:1.02em}
 .conversation-title .verified-badge,.lb-row-name .verified-badge,.lb-pod .verified-badge{margin-inline-start:.18em}
+
+/* ===== 2026-12-16 realistic social profile + verification (IG/X/FB polish) ===== */
+.verified-badge{width:1.12em;height:1.12em;vertical-align:-.18em;margin-inline-start:.24em;
+  filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35)) drop-shadow(0 0 5px rgba(0,149,246,.18))}
+.verified-gold{filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35)) drop-shadow(0 0 6px rgba(245,197,66,.35))}
+.verified-badge .verified-seal{stroke:rgba(255,255,255,.9);stroke-width:.5;stroke-linejoin:round}
+.verified-badge .verified-shine{fill:rgba(255,255,255,.34);pointer-events:none}
+.verified-badge .verified-check{stroke-width:2.5;filter:drop-shadow(0 1px 1px rgba(0,0,0,.28))}
+.verified-lg{width:22px;height:22px;vertical-align:-4px}
+.exact-name-row .verified-lg,.profile-head-info .verified-lg{width:23px;height:23px}
+.verified-label{display:inline-flex;align-items:center;gap:2px;width:max-content;max-width:100%;
+  margin-top:5px;padding:3px 10px 3px 8px;border-radius:999px;font-size:11.5px;font-weight:900;line-height:1.5}
+.verified-label .verified-badge{width:15px;height:15px;margin:0;vertical-align:-3px}
+.verified-label-blue{color:#7dd3fc;background:rgba(0,149,246,.13);border:1px solid rgba(0,149,246,.42);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.verified-label-gold{color:#fde68a;background:linear-gradient(110deg,rgba(245,197,66,.18),rgba(185,111,0,.14));
+  border:1px solid rgba(245,197,66,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+html[data-theme="light"] .verified-label-blue{color:#0067b8}
+html[data-theme="light"] .verified-label-gold{color:#8a5a00}
+
+/* own profile: cover, IG story ring, crisp identity block */
+.exact-profile-card{border-radius:24px;border:1px solid rgba(148,163,184,.22);
+  box-shadow:0 22px 48px rgba(2,6,23,.42),inset 0 1px 0 rgba(255,255,255,.08)}
+.exact-cover{height:118px;background:
+  radial-gradient(320px 150px at 88% -20%,rgba(255,214,102,.55),transparent 62%),
+  radial-gradient(300px 160px at 8% 115%,rgba(34,211,238,.55),transparent 62%),
+  linear-gradient(122deg,#0369a1,#4f46e5 42%,#9333ea 72%,#db2777)}
+.exact-cover:before{background:
+  radial-gradient(240px 110px at 85% 0%,rgba(255,255,255,.38),transparent 60%),
+  linear-gradient(180deg,transparent 55%,rgba(2,6,23,.34))}
+.exact-cover .profile-cover-img{filter:saturate(1.12) contrast(1.04)}
+.exact-cover-chip{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:0 6px 18px rgba(2,6,23,.3),inset 0 1px 0 rgba(255,255,255,.35)}
+.exact-profile-main{align-items:flex-start;margin-top:-46px;padding:0 18px}
+.exact-avatar-ring{width:96px;height:96px;padding:3.5px;
+  background:conic-gradient(from 210deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5,#feda75);
+  box-shadow:0 16px 34px rgba(2,6,23,.5),0 0 0 1px rgba(255,255,255,.14)}
+.exact-avatar-inner{border:3.5px solid #0b1226}
+html[data-theme="light"] .exact-avatar-inner{border-color:#fff}
+.exact-avatar-inner .avatar{font-weight:900;letter-spacing:.02em}
+.exact-online-dot{width:18px;height:18px;box-shadow:0 0 0 1px rgba(255,255,255,.25),0 3px 8px rgba(2,6,23,.4)}
+.exact-profile-id{padding-top:50px}
+.exact-name-row{gap:6px}
+.exact-name-row h1{font-size:22px;font-weight:900;letter-spacing:-.01em;text-shadow:0 1px 2px rgba(2,6,23,.25)}
+.exact-level-badge{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 5px 14px rgba(124,58,237,.35)}
+.exact-profile-id p{font-size:13px;font-weight:700;color:#aebbd6}
+html[data-theme="light"] .exact-profile-id p{color:#52627d}
+.exact-follow-line{margin-top:9px;gap:16px;font-size:13px}
+.exact-follow-line b{font-size:15px;font-weight:900}
+.exact-profile-progress{padding:15px 18px 17px}
+.exact-profile-actions{gap:10px}
+.exact-profile-actions .exact-btn{border-radius:13px;padding:12px;font-size:15px}
+.exact-stats>div{border-radius:18px;border:1px solid rgba(148,163,184,.18);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 12px 26px rgba(2,6,23,.24)}
+.exact-stats b{font-size:18px;font-weight:900}
+@media(max-width:480px){
+  .exact-cover{height:104px}
+  .exact-avatar-ring{width:86px;height:86px}
+  .exact-profile-main{margin-top:-40px;padding:0 14px}
+  .exact-profile-id{padding-top:44px}
+  .exact-name-row h1{font-size:20px}
+}
+
+/* public profile: same social identity treatment */
+.profile-premium{border-radius:24px;border:1px solid rgba(148,163,184,.22);
+  box-shadow:0 22px 48px rgba(2,6,23,.42),inset 0 1px 0 rgba(255,255,255,.08)}
+.profile-cover{height:150px}
+.profile-cover-empty{background:
+  radial-gradient(320px 150px at 88% -20%,rgba(255,214,102,.5),transparent 62%),
+  radial-gradient(300px 160px at 8% 115%,rgba(34,211,238,.5),transparent 62%),
+  linear-gradient(122deg,#0369a1,#4f46e5 42%,#9333ea 72%,#db2777)}
+.profile-cover-img{filter:saturate(1.12) contrast(1.04)}
+.profile-avatar-overlap{margin-top:-48px}
+.profile-avatar-overlap .avatar-lg{width:96px;height:96px;border:3.5px solid #0b1226;
+  box-shadow:0 0 0 3.5px #d62976,0 0 0 6px rgba(250,126,30,.75),0 16px 34px rgba(2,6,23,.5)}
+html[data-theme="light"] .profile-avatar-overlap .avatar-lg{border-color:#fff}
+.profile-premium-body{padding:0 18px 18px}
+.profile-premium-body .profile-head-info{padding-top:54px}
+.profile-head-info>b{font-size:22px;font-weight:900;letter-spacing:-.01em}
+.profile-title{font-weight:800;color:#c4b5fd}
+html[data-theme="light"] .profile-title{color:#6d28d9}
+.profile-main-actions .btn{border-radius:12px;font-weight:900;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 20px rgba(2,6,23,.28)}
+@media(max-width:480px){
+  .profile-cover{height:124px}
+  .profile-avatar-overlap{margin-top:-42px}
+  .profile-avatar-overlap .avatar-lg{width:86px;height:86px}
+  .profile-premium-body .profile-head-info{padding-top:48px}
+  .profile-head-info>b{font-size:20px}
+}
