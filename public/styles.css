@@ -3372,3 +3372,19 @@ body:has(.qb-onepage) #channelBanner{display:none!important}
  width:68px;height:68px;border-radius:50%;border:0;background:#1d9bf0;color:#fff;cursor:pointer;
  display:grid;place-items:center;box-shadow:0 14px 34px rgba(29,155,240,.45);z-index:60}
 .qb-convs-fab svg{width:32px;height:32px}
+
+/* ===== chat composer pinned to screen bottom 2026-12-16 =====
+   Telegram WebView 100dvh can report a shorter height than the visible
+   screen, leaving a big empty gap under the composer. Pin the whole
+   chat to the viewport instead: floating header, messages fill the
+   middle, composer flush with the bottom above the safe area. */
+body.qb-immersive .xchat{position:fixed;inset:0;height:auto;max-height:none;
+  min-height:0;display:flex;flex-direction:column;z-index:40;
+  padding:calc(8px + env(safe-area-inset-top)) 12px 0}
+body.qb-immersive .xchat-head{flex:none;background:transparent!important;
+  border-bottom:0!important;box-shadow:none!important}
+body.qb-immersive .xchat-thread{flex:1 1 auto;min-height:0;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+body.qb-immersive .xchat-compose-wrap{flex:none;position:relative;bottom:auto!important;
+  margin-top:auto;background:transparent!important;border:0!important;box-shadow:none!important;
+  padding:6px 0 calc(8px + env(safe-area-inset-bottom))}
