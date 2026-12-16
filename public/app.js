@@ -122,8 +122,8 @@ fetch('/logo.b64.txt?v=' + ASSET_V).then(r => r.ok ? r.text() : '').then(t => {
 
 /* Developer-panel session: memory only, never local/session storage.
    The PIN is sent once to /api/admin/session; afterwards only this
-   short-lived token is used. Entry requires the secret long-press gesture
-   below, so there is no visible panel entry anywhere in the UI. */
+   short-lived token is used. Entry is by triple-tapping the QBank logo/name (or long-pressing
+   the logo), then the owner-account + PIN check on the server. */
 let panelSessionToken = '';
 let panelSessionExpiresAt = 0;
 let panelSessionActor = null;
@@ -598,11 +598,34 @@ function go(view, arg) {
 }
 document.querySelectorAll('#bottomNav button').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
-/* Hidden developer entry: long-press the header logo for ~1.2s.
-   There is intentionally no visible button/menu item for the panel. */
+/* Developer entry for the owner: triple-tap the QBank logo or name
+   (long-pressing the logo still works too). This only opens the PIN
+   gate — the server still requires the owner account + correct PIN,
+   with lockout after repeated wrong attempts. */
 (function () {
   const slot = document.getElementById('logoSlot');
+  const brand = document.querySelector('.brand');
   if (!slot) return;
+  const openPanelGate = () => {
+    panelGestureArmed = true;
+    clearTimeout(panelGestureTimer);
+    panelGestureTimer = setTimeout(() => { panelGestureArmed = false; }, 30000);
+    if (navigator.vibrate) navigator.vibrate(35);
+    go('admin');
+  };
+  if (brand) {
+    let taps = [];
+    brand.addEventListener('click', e => {
+      const now = Date.now();
+      taps = taps.filter(t => now - t < 1200);
+      taps.push(now);
+      if (taps.length >= 3) {
+        taps = [];
+        e.preventDefault(); e.stopPropagation();
+        openPanelGate();
+      }
+    }, true);
+  }
   let timer = null, startX = 0, startY = 0, suppressClick = false;
   const cancel = () => { clearTimeout(timer); timer = null; };
   slot.addEventListener('pointerdown', e => {
@@ -611,11 +634,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
     timer = setTimeout(() => {
       timer = null;
       suppressClick = true;
-      panelGestureArmed = true;
-      clearTimeout(panelGestureTimer);
-      panelGestureTimer = setTimeout(() => { panelGestureArmed = false; }, 30000);
-      if (navigator.vibrate) navigator.vibrate(35);
-      go('admin');
+      openPanelGate();
     }, 1200);
   });
   slot.addEventListener('pointermove', e => {
