@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216cx-owner-kick-anonymous-v2';
+const VERSION = 'qbank-altare-20261216cy-owner-kick-anonymous-v3';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -796,7 +796,7 @@ for (const u of Object.values(runtime.users || {})) normalizeStoredUserName(u);
    matches exactly one non-owner account seen around the screenshot; if it
    is ambiguous or absent, ban nobody. The marker prevents any repeat on
    restart and deliberately stores no account ID/username. */
-if (!runtime.settings.ownerKickAnonymous20261216V2) {
+if (!runtime.settings.ownerKickAnonymous20261216V3) {
   const seenFrom = 1797396300000; /* 2026-12-16 06:45 Africa/Cairo */
   const seenUntil = 1797398100000; /* 2026-12-16 07:15 Africa/Cairo */
   const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
@@ -807,8 +807,7 @@ if (!runtime.settings.ownerKickAnonymous20261216V2) {
       x.following.map(String).includes(pubId)).length : -1;
     return /^\d+$/.test(String(u.id || '')) && String(u.id) !== ownerId &&
       !runtime.bans[u.id] && bestDisplayName(u) === 'طالب' &&
-      Number(u.points || 0) + Number(u.pomoPoints || 0) === 10 && !u.photo && !u.tgPhoto && !u.cover &&
-      (!Array.isArray(u.following) || u.following.length === 0) && followers === 0 &&
+      Number(u.points || 0) + Number(u.pomoPoints || 0) === 10 &&
       +u.lastSeen >= seenFrom && +u.lastSeen <= seenUntil;
   });
   let status = candidates.length === 1 ? 'banned' :
@@ -823,7 +822,7 @@ if (!runtime.settings.ownerKickAnonymous20261216V2) {
   const placeholderWindow = allUsers.filter(u => /^\d+$/.test(String(u.id || '')) &&
     String(u.id) !== ownerId && !runtime.bans[u.id] && bestDisplayName(u) === 'طالب' &&
     +u.lastSeen >= seenFrom && +u.lastSeen <= seenUntil);
-  runtime.settings.ownerKickAnonymous20261216V2 = {
+  runtime.settings.ownerKickAnonymous20261216V3 = {
     status, candidates: candidates.length, at: Date.now(),
     placeholderWindow: placeholderWindow.length,
     placeholderPoints10: placeholderWindow.filter(u =>
@@ -5884,7 +5883,7 @@ async function api(req, res, url) {
       sectionAccess: sectionAccessForUser(sessionUser(req), req),
       botNotify: !!process.env.BOT_TOKEN, pwa: false, appLogin: !!process.env.BOT_TOKEN,
       onboardingVersion: ONBOARDING_VERSION,
-      ownerKickAnonymous: runtime.settings.ownerKickAnonymous20261216V2 || null,
+      ownerKickAnonymous: runtime.settings.ownerKickAnonymous20261216V3 || null,
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
