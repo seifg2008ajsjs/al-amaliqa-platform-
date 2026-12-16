@@ -23,6 +23,15 @@ function verifiedBadgeHTML(personOrType, extraClass) {
 }
 function verifiedLabelHTML(person) {
   const v = person && person.verification;
+  if (v && v.owner) {
+    const bt = ['crown','blue','gold','none'].includes(v.badgeType) ? v.badgeType : 'crown';
+    const marker = bt === 'crown' ? ownerCrownHTML(person)
+      : (bt === 'blue' || bt === 'gold') ? verifiedBadgeHTML(person) : '';
+    const open = window.__qbOwnerSelf ? ' data-owner-badge-open="' + bt + '" title="دوس عشان تغيّر علامتك"' : '';
+    return '<button type="button" class="verified-label verified-label-owner"' + open +
+      ' data-verification-detail="ده الحساب الرسمي لمؤسس العمالقة." aria-label="مؤسس العمالقة">' +
+      marker + 'مؤسس العمالقة</button>';
+  }
   if (!v || (v.type !== 'blue' && v.type !== 'gold')) return '';
   const label = v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق');
   const detail = v.owner ? 'ده الحساب الرسمي لمؤسس العمالقة.'
@@ -98,17 +107,18 @@ function closeOwnerBadgeChooser() {
 function openOwnerBadgeChooser(current) {
   if (!window.__qbOwnerSelf) return;
   closeOwnerBadgeChooser();
-  const cur = ['blue','gold'].includes(current) ? current :
-    (['blue','gold'].includes(window.__qbOwnerBadgeType) ? window.__qbOwnerBadgeType : 'none');
+  const cur = ['crown','blue','gold','none'].includes(current) ? current :
+    (['crown','blue','gold','none'].includes(window.__qbOwnerBadgeType) ? window.__qbOwnerBadgeType : 'crown');
   const wrap = document.createElement('div');
   wrap.className = 'owner-badge-chooser-backdrop';
   wrap.innerHTML = '<section class="owner-badge-chooser" role="dialog" aria-modal="true" aria-label="اختيار علامة التوثيق">' +
     '<button type="button" class="owner-badge-chooser-close" data-owner-badge-close aria-label="اقفل">×</button>' +
-    '<h3>علامة التوثيق بتاعتك</h3><p>اسمك المنور والتاج ثابتين، اختار العلامة اللي تظهر جنبهم.</p>' +
+    '<h3>علامة التوثيق بتاعتك</h3><p>اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.</p>' +
     '<div class="owner-badge-chooser-options">' +
-    '<button type="button" data-owner-badge-pick="none" class="' + (cur === 'none' ? 'on' : '') + '"><span class="owner-badge-none-mark">—</span><b>من غير علامة</b><small>التاج والاسم المنور بس</small></button>' +
+    '<button type="button" data-owner-badge-pick="crown" class="' + (cur === 'crown' ? 'on' : '') + '">' + ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true) + '<b>التاج</b><small>علامة مؤسس العمالقة</small></button>' +
     '<button type="button" data-owner-badge-pick="blue" class="' + (cur === 'blue' ? 'on' : '') + '">' + verifiedBadgeHTML('blue') + '<b>زرقا</b><small>حساب موثق</small></button>' +
     '<button type="button" data-owner-badge-pick="gold" class="' + (cur === 'gold' ? 'on' : '') + '">' + verifiedBadgeHTML('gold') + '<b>صفرا</b><small>حساب رسمي</small></button>' +
+    '<button type="button" data-owner-badge-pick="none" class="' + (cur === 'none' ? 'on' : '') + '"><span class="owner-badge-none-mark">—</span><b>من غير علامة</b><small>الاسم الأبيض بس</small></button>' +
     '</div><p class="owner-badge-chooser-msg" role="status"></p></section>';
   document.body.appendChild(wrap);
   wrap.addEventListener('click', async e => {
@@ -126,8 +136,8 @@ function openOwnerBadgeChooser(current) {
       closeOwnerBadgeChooser();
       let box = document.querySelector('.verification-detail-box');
       if (!box) { box = document.createElement('div'); box.className = 'verification-detail-box'; document.body.appendChild(box); }
-      box.textContent = type === 'none' ? 'اتشالت علامة التوثيق، والتاج والاسم المنور ثابتين.' :
-        'بقت علامتك ' + (type === 'gold' ? 'صفرا' : 'زرقا') + '.';
+      box.textContent = type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' :
+        'بقت علامتك ' + (type === 'crown' ? 'التاج' : type === 'gold' ? 'صفرا' : 'زرقا') + '.';
       box.classList.add('show');
       clearTimeout(box._hideTimer);
       box._hideTimer = setTimeout(() => box.classList.remove('show'), 4200);
@@ -139,15 +149,15 @@ function openOwnerBadgeChooser(current) {
   });
 }
 document.addEventListener('click', e => {
-  const crown = e.target.closest && e.target.closest('[data-owner-crown]');
+  const crown = e.target.closest && e.target.closest('[data-owner-crown],[data-owner-badge-open]');
   if (!crown || !window.__qbOwnerSelf) return;
   e.preventDefault(); e.stopPropagation();
-  openOwnerBadgeChooser(crown.dataset.ownerBadgeCurrent);
+  openOwnerBadgeChooser(crown.dataset.ownerBadgeCurrent || crown.dataset.ownerBadgeOpen);
 }, true);
 document.addEventListener('keydown', e => {
-  const crown = e.target.closest && e.target.closest('[data-owner-crown]');
+  const crown = e.target.closest && e.target.closest('[data-owner-crown],[data-owner-badge-open]');
   if (!crown || !window.__qbOwnerSelf || (e.key !== 'Enter' && e.key !== ' ')) return;
-  e.preventDefault(); openOwnerBadgeChooser(crown.dataset.ownerBadgeCurrent);
+  e.preventDefault(); openOwnerBadgeChooser(crown.dataset.ownerBadgeCurrent || crown.dataset.ownerBadgeOpen);
 });
 const PLACEHOLDER_NAMES = new Set(['anonymous participant','anonymous user','anonymous','participant','unknown user','unknown','telegram user','user','مشارك مجهول','مستخدم مجهول','مجهول','طالب']);
 const realDisplayName = (value) => {
@@ -156,8 +166,8 @@ const realDisplayName = (value) => {
 };
 const displayNameOrStudent = (value) => realDisplayName(value) || 'طالب';
 window.__qbOwnerSelf = false;
-window.__qbOwnerBadgeType = 'none';
-function ownerCrownHTML(person, extraClass) {
+window.__qbOwnerBadgeType = 'crown';
+function ownerCrownHTML(person, extraClass, plain) {
   const badgeType = (person && person.verification && person.verification.badgeType) ||
     (person && person.verification && person.verification.type) || 'none';
   const inner = '<svg viewBox="0 0 32 28" aria-hidden="true" focusable="false">' +
@@ -172,23 +182,31 @@ function ownerCrownHTML(person, extraClass) {
     '<circle class="owner-crown-tip" cx="4.6" cy="8.4" r="1.7"/><circle class="owner-crown-tip" cx="16" cy="4.9" r="1.9"/><circle class="owner-crown-tip" cx="27.4" cy="8.4" r="1.7"/>' +
     '</svg>';
   const cls = 'owner-crown-mini' + (extraClass ? ' ' + extraClass : '');
-  if (window.__qbOwnerSelf)
+  if (window.__qbOwnerSelf && !plain)
     return '<span class="' + cls + ' owner-crown-button" data-owner-crown data-owner-badge-current="' +
-      esc(badgeType) + '" role="button" tabindex="0" aria-label="غيّر علامة التوثيق" title="دوس على التاج عشان تغيّر علامة التوثيق">' + inner + '</span>';
+      esc(badgeType) + '" role="button" tabindex="0" aria-label="غيّر علامة التوثيق" title="دوس على العلامة عشان تغيّرها">' + inner + '</span>';
   return '<span class="' + cls + '" role="img" aria-label="مؤسس العمالقة" title="مؤسس العمالقة">' + inner + '</span>';
 }
 const nameBadgeHTML = (name, person, extraClass, suffix) => {
-  const badge = verifiedBadgeHTML(person, extraClass);
   const text = esc(displayNameOrStudent(name));
   const owner = !!(person && person.verification && person.verification.owner);
-  if (!badge && !owner) return text + (suffix || '');
+  let badge = verifiedBadgeHTML(person, extraClass);
+  if (owner) {
+    const bt = ['crown','blue','gold','none'].includes(person.verification.badgeType)
+      ? person.verification.badgeType : 'crown';
+    if (bt === 'crown') badge = ownerCrownHTML(person);
+    else if (bt === 'none') badge = '';
+    else if (window.__qbOwnerSelf)
+      badge = '<span class="owner-badge-button" data-owner-crown data-owner-badge-current="' + bt +
+        '" role="button" tabindex="0" aria-label="غيّر علامة التوثيق" title="دوس على العلامة عشان تغيّرها">' + badge + '</span>';
+  }
+  if (!badge) return text + (suffix || '');
   const rawName = displayNameOrStudent(name);
   const firstStrong = (rawName.match(/[A-Za-z\u0600-\u06FF]/) || [''])[0];
   const ltr = /[A-Za-z]/.test(firstStrong) && !/[\u0600-\u06FF]/.test(rawName);
-  const crown = owner ? ownerCrownHTML(person) : '';
   return '<span class="verified-name' + (owner ? ' verified-name-owner' : '') +
     (ltr ? ' verified-name-ltr' : '') + '">' +
-    '<span class="verified-name-text">' + text + '</span>' + badge + crown + '</span>' + (suffix || '');
+    '<span class="verified-name-text">' + text + '</span>' + badge + '</span>' + (suffix || '');
 };
 const nameWithBadge = (person, suffix) =>
   nameBadgeHTML(person && person.name, person, '', suffix);
@@ -310,7 +328,7 @@ function profileSignatureHTML(prof, stats) {
   return '<button type="button" class="qb-signature qb-signature-' + aura + (owner ? ' is-owner' : '') +
     '" data-qb-signature aria-expanded="false" title="دوس عشان تشوف سر البصمة">' +
     '<span class="qb-signature-orbit" aria-hidden="true"><i></i><i></i><i></i>' +
-      '<span class="qb-signature-core">' + (owner ? verifiedBadgeHTML(prof,'verified-lg') : esc(initials)) + '</span></span>' +
+      '<span class="qb-signature-core">' + (owner ? (prof.verification.badgeType === 'crown' ? ownerCrownHTML(prof,'',true) : verifiedBadgeHTML(prof,'verified-lg') || esc(initials)) : esc(initials)) + '</span></span>' +
     '<span class="qb-signature-copy"><small>' + (owner ? 'QBank' : 'بصمة QBank الحية') + '</small>' +
       '<b>' + esc(trait) + '</b><span class="qb-signature-secret">' +
       (owner ? 'حساب مؤسس العمالقة موثق من QBank.'
@@ -334,7 +352,8 @@ function ownerFounderHTML(prof, stats, own) {
   return '<section class="qb-founder qb-founder-simple" aria-label="مؤسس العمالقة">' +
     '<div class="qb-founder-aurora" aria-hidden="true"><i></i><i></i><i></i></div>' +
     '<div class="qb-founder-top"><div class="qb-founder-seal">' +
-      ownerCrownHTML(prof, 'owner-crown-founder') + verifiedBadgeHTML(prof,'verified-xl') + '</div>' +
+      (prof.verification.badgeType === 'crown' ? ownerCrownHTML(prof, 'owner-crown-founder')
+        : verifiedBadgeHTML(prof,'verified-xl')) + '</div>' +
       '<div class="qb-founder-copy"><small>QBank</small>' +
       '<h2>مؤسس العمالقة</h2>' +
       '<p>الحساب الرسمي لمؤسس العمالقة · <span dir="ltr">@S_v_i_f</span></p></div></div>' +
@@ -375,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-x-spec-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216ea-x-spec-home-normal';
+const ASSET_V = '20261216-owner-badge-choice-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216eb-owner-badge-choice';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3602,10 +3621,11 @@ function viewAdmin3() {
     return '<div class="panel" id="panel-verification"><h3 class="admin-h">توثيق الحسابات ' +
       verifiedBadgeHTML('blue') + verifiedBadgeHTML('gold') + '</h3>' +
       '<p class="muted">الأزرق للحساب الموثق، والذهبي للرسمي. التوثيق بيظهر في البروفايل والشات والمنشورات ولوحة الشرف والتحديات، والسحب بيشتغل فوراً.</p>' +
-      (actorOwner() ? '<div class="owner-badge-choice"><b>علامة التوثيق بتاعتك إنت</b><span class="muted">اختار من غير علامة أو صفرا أو زرقا، واسمك المنور والتاج الـ3D هيفضلوا ثابتين. تقدر تغيّرها كمان بدوسة على التاج جنب اسمك.</span><div class="row">' +
-        '<button type="button" class="btn small ' + ((d.ownerBadgeType || 'none') === 'none' ? 'cyan' : 'ghost') + '" data-owner-badge="none">من غير علامة</button>' +
-        '<button type="button" class="btn small ' + (d.ownerBadgeType === 'gold' ? 'cyan' : 'ghost') + '" data-owner-badge="gold">' + verifiedBadgeHTML('gold') + ' صفرا</button>' +
+      (actorOwner() ? '<div class="owner-badge-choice"><b>علامة التوثيق بتاعتك إنت</b><span class="muted">اختار التاج أو زرقا أو صفرا أو من غير علامة، واسمك أبيض عادي. تقدر تغيّرها كمان بدوسة على العلامة جنب اسمك.</span><div class="row">' +
+        '<button type="button" class="btn small ' + ((d.ownerBadgeType || 'crown') === 'crown' ? 'cyan' : 'ghost') + '" data-owner-badge="crown">' + ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true) + ' التاج</button>' +
         '<button type="button" class="btn small ' + (d.ownerBadgeType === 'blue' ? 'cyan' : 'ghost') + '" data-owner-badge="blue">' + verifiedBadgeHTML('blue') + ' زرقا</button>' +
+        '<button type="button" class="btn small ' + (d.ownerBadgeType === 'gold' ? 'cyan' : 'ghost') + '" data-owner-badge="gold">' + verifiedBadgeHTML('gold') + ' صفرا</button>' +
+        '<button type="button" class="btn small ' + (d.ownerBadgeType === 'none' ? 'cyan' : 'ghost') + '" data-owner-badge="none">من غير علامة</button>' +
         '</div></div>' : '') +
       '<label class="f">ابحث بالاسم أو اليوزر أو الـ ID</label>' +
       '<input class="in" id="aVerifySearch" placeholder="ابحث عن طالب…" value="' + esc(verifyQuery) + '">' +
@@ -4024,12 +4044,12 @@ function viewAdmin3() {
     });
     main.querySelectorAll('[data-owner-badge]').forEach(b => b.onclick = async () => {
       const type = b.dataset.ownerBadge;
-      if ((data.ownerBadgeType || 'none') === type) return;
-      if (!confirm(type === 'none' ? 'تشيل علامة التوثيق وتخلي التاج والاسم المنور بس؟' :
-        'تخلي علامة التوثيق بتاعتك ' + (type === 'gold' ? 'صفرا' : 'زرقا') + '؟')) return;
+      if ((data.ownerBadgeType || 'crown') === type) return;
+      if (!confirm(type === 'none' ? 'تشيل العلامة خالص وتخلي اسمك الأبيض بس؟' :
+        'تخلي علامتك ' + (type === 'crown' ? 'التاج' : type === 'gold' ? 'صفرا' : 'زرقا') + '؟')) return;
       b.disabled = true;
       try { await saveVerification(data.actor.id, type);
-        adminNotice = type === 'none' ? 'اتشالت علامة التوثيق، والتاج والاسم المنور ثابتين.' : 'بقت علامتك ' + (type === 'gold' ? 'صفرا' : 'زرقا') + '، والتاج المنور ثابت جنب اسمك.';
+        adminNotice = type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + (type === 'crown' ? 'التاج' : type === 'gold' ? 'صفرا' : 'زرقا') + '.';
         await load(false);
       } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
     });
