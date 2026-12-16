@@ -331,8 +331,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-abqarino-focuscamp-2';
-const EXPECTED_VERSION = 'qbank-altare-20261216dt-abqarino-focuscamp-full';
+const ASSET_V = '20261216-perf-smooth-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216du-perf-smooth';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -353,7 +353,8 @@ function setTeacherProfile(p) {
 }
 (function selfUpdate() {
   try {
-    fetch('/api/health', { cache: 'no-store' }).then(r => r.json()).then(h => {
+    window.__healthPromise = fetch('/api/health', { cache: 'no-store' }).then(r => r.json());
+    window.__healthPromise.then(h => {
       if (!h || !h.version || h.version === EXPECTED_VERSION) return;
       const key = 'qbank_reloaded_for_' + h.version;
       if (sessionStorage.getItem(key)) return;
@@ -1046,7 +1047,7 @@ async function viewHome() {
   };
   try {
     if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
-    const h = await api('/api/health'); healthCache = h;
+    const h = healthCache || await (window.__healthPromise || api('/api/health')); healthCache = h;
     if (h.sectionAccess) sectionAccessCache = h.sectionAccess;
     const hb = $('#heroBank'); if (hb) hb.textContent = fmt(h.bankTotal);
     const pm = $('#promoLiveMeta'); if (pm) pm.textContent = fmt(h.onlineCount||0) + ' متصل الآن • ' + fmt(h.liveChallenges||0) + ' مباراة مباشرة • ' + fmt(h.openChallenges||0) + ' تحدي مفتوح — وقناة التحديات بتنشر كل مباراة وتكريم اليوم';
@@ -2374,7 +2375,7 @@ window.__sessionTick = function (heartbeat) {
     }).catch(() => null);
 };
 window.__sessionTick(false);
-setInterval(() => window.__sessionTick(true), 15000);
+setInterval(() => { if (!document.hidden) window.__sessionTick(true); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) window.__sessionTick(true); });
 window.addEventListener('focus', () => window.__sessionTick(true));
 window.addEventListener('pageshow', () => window.__sessionTick(true));
@@ -7801,7 +7802,7 @@ function showDeviceNotification(title, body, id) {
     } catch {}
   }
   setTimeout(tick, 2000);
-  setInterval(tick, 15000);
+  setInterval(() => { if (!document.hidden) tick(); }, 45000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   window.addEventListener('focus', tick);
 })();

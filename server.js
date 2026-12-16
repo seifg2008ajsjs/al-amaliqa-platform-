@@ -26,7 +26,29 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dt-abqarino-focuscamp-full';
+const VERSION = 'qbank-altare-20261216du-perf-smooth';
+/* perf: decoded icons + static buffers/gzip cached in memory instead of
+   re-reading, base64-decoding and re-gzipping on every request */
+const __iconBufCache = new Map();
+function cachedIconBuf(file) {
+  let buf = __iconBufCache.get(file);
+  if (!buf) { buf = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'base64');
+    if (__iconBufCache.size > 200) __iconBufCache.clear();
+    __iconBufCache.set(file, buf); }
+  return buf;
+}
+const __staticCache = new Map();
+function cachedStatic(file) {
+  const st = fs.statSync(file);
+  const hit = __staticCache.get(file);
+  if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit;
+  const buf = fs.readFileSync(file);
+  const entry = { mtimeMs: st.mtimeMs, size: st.size, buf,
+    gz: /\.(js|css|html)$/.test(file) ? zlib.gzipSync(buf, { level: 9 }) : null };
+  if (__staticCache.size > 300) __staticCache.clear();
+  __staticCache.set(file, entry);
+  return entry;
+}
 /* Abqarino restored at the owner's order (2026-12-16), exactly as it was
    before the same-day removal: home tile, full chat section, reactions on
    posts/stories/chat, developer-panel shape/limits sections and the
@@ -9348,7 +9370,7 @@ const server = http.createServer(async (req, res) => {
     const iconMatch = rel.match(/^\/icons\/(icon-192|icon-512|maskable-512|apple-touch-icon)\.png$/);
     if (iconMatch) {
       try {
-        const buf = Buffer.from(fs.readFileSync(path.join(PUBLIC, 'icons', iconMatch[1] + '.png.b64.txt'), 'utf8').trim(), 'base64');
+        const buf = cachedIconBuf(path.join(PUBLIC, 'icons', iconMatch[1] + '.png.b64.txt'));
         return send(res, 200, buf, 'image/png', { 'Cache-Control': 'public, max-age=2592000, immutable' });
       } catch { return json(res, 404, { error: 'غير موجود' }); }
     }
@@ -9356,7 +9378,7 @@ const server = http.createServer(async (req, res) => {
     const icon3dMatch = rel.match(/^\/icons3d\/([a-z0-9-]+)\.webp$/);
     if (icon3dMatch) {
       try {
-        const buf = Buffer.from(fs.readFileSync(path.join(PUBLIC, 'icons3d', icon3dMatch[1] + '.webp.b64.txt'), 'utf8').trim(), 'base64');
+        const buf = cachedIconBuf(path.join(PUBLIC, 'icons3d', icon3dMatch[1] + '.webp.b64.txt'));
         return send(res, 200, buf, 'image/webp', { 'Cache-Control': 'public, max-age=2592000, immutable' });
       } catch { return json(res, 404, { error: 'غير موجود' }); }
     }
@@ -9366,6 +9388,23 @@ const server = http.createServer(async (req, res) => {
       return json(res, 404, { error: 'غير موجود' });
     const file = path.normalize(path.join(PUBLIC, rel));
     if (!file.startsWith(PUBLIC + path.sep) && file !== PUBLIC) return json(res, 404, { error: 'غير موجود' });
+    let __entry = null;
+    try { __entry = cachedStatic(file); } catch {}
+    if (__entry) {
+      const buf = __entry.buf;
+      const ext = path.extname(file).toLowerCase();
+      const type = MIME[ext] || 'application/octet-stream';
+      if (req.method === 'HEAD') return send(res, 200, '', type);
+      if (__entry.gz && /gzip/.test(req.headers['accept-encoding'] || '')) {
+        return send(res, 200, __entry.gz, type, { 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding',
+          'Cache-Control': (ext === '.html' || rel === '/sw.js' || !url.searchParams.get('v'))
+            ? 'no-cache, no-store, must-revalidate' : 'public, max-age=31536000, immutable' });
+      }
+      return send(res, 200, buf, type, (ext === '.html' || rel === '/sw.js' || rel === '/manifest.webmanifest'
+          || (['.js', '.css'].includes(ext) && !url.searchParams.get('v')))
+        ? { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' }
+        : ext === '.woff2' || ['.js', '.css'].includes(ext) ? { 'Cache-Control': 'public, max-age=31536000, immutable' } : {});
+    }
     fs.readFile(file, (err, buf) => {
       if (err) {
         /* SPA fallback for extensionless paths */
