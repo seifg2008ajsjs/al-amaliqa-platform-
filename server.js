@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216de-story-likes-owner-insights';
+const VERSION = 'qbank-altare-20261216df-owner-3d-crown-badge-choice';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -833,8 +833,10 @@ if (!runtime.settings.ownerKickAnonymous20261216V3) {
 function verificationOf(u) {
   if (!u || runtime.bans[u.id]) return null;
   const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
-  if (ownerId && String(u.id) === ownerId)
-    return { type:'gold', label:'مؤسس العمالقة', official:true, owner:true };
+  if (ownerId && String(u.id) === ownerId) {
+    const type = runtime.settings && runtime.settings.ownerBadgeType === 'blue' ? 'blue' : 'gold';
+    return { type, label:'مؤسس العمالقة', official:true, owner:true };
+  }
   const v = cleanVerification(u.verification);
   if (v && (!v.expiresAt || v.expiresAt > Date.now()))
     return { type:v.type, label:v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق'),
@@ -8144,7 +8146,7 @@ async function api(req, res, url) {
         bans: (actor.owner || panelCan(actor, 'users')) ? Object.keys(runtime.bans) : [],
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
         sectionGrants: actor.owner ? sectionGrantsList() : [],
-        storyInsights: actor.owner ? storyInsightsOwner(now) : [],
+        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (runtime.settings.ownerBadgeType === 'blue' ? 'blue' : 'gold') : null,
         verifiedUsers: (actor.owner || panelCan(actor, 'verify')) ? allUsers.filter(u => verificationOf(u)).map(u => ({ id:u.id, name:displayNameOf(u), username:u.username||'', verification:verificationOf(u), record:cleanVerification(u.verification) })) : [],
         botNotify: !!process.env.BOT_TOKEN,
         challengeChannel: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
@@ -8272,9 +8274,16 @@ async function api(req, res, url) {
       const target = runtime.users[String(body.id || '').slice(0, 64)];
       if (!target) return json(res, 404, { error: 'الطالب ده مش موجود في المنصة لسه' });
       const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
-      if (ownerId && String(target.id) === ownerId)
-        return json(res, 400, { error: 'حساب صاحب QBank موثق ذهبي تلقائياً ومينفعش يتسحب' });
       const type = String(body.type || 'none');
+      if (ownerId && String(target.id) === ownerId) {
+        if (!actor.owner) return json(res, 403, { error: 'علامة صاحب QBank يقدر يغيرها صاحب المنصة بس' });
+        if (!['blue','gold'].includes(type))
+          return json(res, 400, { error: 'اختار علامة صفرا أو زرقا لحسابك' });
+        runtime.settings.ownerBadgeType = type;
+        saveRuntime(); panelAudit(actor, 'owner-badge-' + type, String(target.id));
+        return json(res, 200, { ok:true, id:target.id, ownerBadgeType:type,
+          verification:verificationOf(target), record:null });
+      }
       if (!['none','blue','gold'].includes(type)) return json(res, 400, { error: 'نوع توثيق غير معروف' });
       if (type === 'gold' && !actor.owner)
         return json(res, 403, { error: 'التوثيق الذهبي لصاحب QBank بس' });

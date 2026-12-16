@@ -2307,3 +2307,23 @@ html[data-theme="light"] .story-add,html[data-theme="light"] .story-thumb{backgr
 html[data-theme="light"] .verified-label-blue{color:#005f9e;background:linear-gradient(110deg,#e0f2fe,#bae6fd)}
 html[data-theme="light"] .verified-label-gold,html[data-theme="light"] .verified-label-owner{color:#7a4d00;background:linear-gradient(110deg,#fff3c4,#fde68a)}
 @media(prefers-reduced-motion:reduce){.owner-crown-mini{animation:none}}
+
+
+/* Owner-only 3D glowing crown + badge choice */
+.owner-crown-mini{width:1.22em;height:1.08em;min-width:19px;min-height:17px;margin-inline-start:1px;vertical-align:-.18em;animation:qb-owner-crown-turn 3.2s ease-in-out infinite;filter:drop-shadow(0 0 5px rgba(255,193,7,.85)) drop-shadow(0 2px 2px rgba(120,53,15,.45))}
+.owner-crown-mini svg{overflow:visible;fill:none;stroke:none}
+.owner-crown-glow{fill:rgba(255,204,0,.34);animation:qb-owner-crown-light 1.8s ease-in-out infinite}
+.owner-crown-depth{fill:url(#qbCrownSide);stroke:#7c2d12;stroke-width:.8;stroke-linejoin:round;transform:translateY(1.4px)}
+.owner-crown-face{fill:url(#qbCrownGold);stroke:#92400e;stroke-width:.75;stroke-linejoin:round}
+.owner-crown-shine{fill:rgba(255,255,255,.48)}
+.owner-crown-band{fill:url(#qbCrownGold);stroke:#92400e;stroke-width:.7;stroke-linejoin:round}
+.owner-crown-band-light{stroke:rgba(255,255,255,.8);stroke-width:1;stroke-linecap:round}
+.owner-crown-tip{fill:#ffe45e;stroke:#b45309;stroke-width:.65}
+.owner-crown-gem{stroke:rgba(255,255,255,.9);stroke-width:.55}
+.gem-red{fill:#ef4444}.gem-blue{fill:#38bdf8}.gem-violet{fill:#a855f7}
+@keyframes qb-owner-crown-light{0%,100%{opacity:.45;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
+.owner-crown-glow{transform-origin:16px 15px}
+.owner-badge-choice{display:grid;gap:8px;padding:14px;margin:12px 0;border:1px solid rgba(247,201,72,.5);border-radius:16px;background:linear-gradient(135deg,rgba(247,201,72,.14),rgba(0,149,246,.10))}
+.owner-badge-choice .row{gap:10px;flex-wrap:wrap}
+.owner-badge-choice button{display:inline-flex;align-items:center;gap:6px}
+@media(prefers-reduced-motion:reduce){.owner-crown-mini,.owner-crown-glow{animation:none}}
