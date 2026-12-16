@@ -217,52 +217,14 @@ const REACTION_EMOJI={like:'👍',love:'❤️',fire:'🔥',clap:'👏'};
 
 function storyRailHTML(prof, own) {
   const stories = Array.isArray(prof && prof.stories) ? prof.stories : [];
+  if (!stories.length) return '';
   return '<section class="story-rail" aria-label="الاستوريهات">' +
-    (own ? '<button type="button" class="story-add" data-story-add><span>+</span><b>استوري</b><small>صورة أو كلام · ٢٤ ساعة</small></button>' : '') +
     stories.map((st,i) => '<button type="button" class="story-thumb' + (st.seen ? ' seen' : '') +
       '" data-story-open="' + i + '">' + avatarHTML(prof.photo, prof.name, 'avatar-md') +
       '<b>' + esc(displayNameOrStudent(prof.name)) + '</b><small>' + (st.text ? esc(st.text.slice(0,28)) : 'استوري') + '</small></button>').join('') +
-    (!own && !stories.length ? '<p class="muted story-empty">مفيش استوري نشطة دلوقتي.</p>' : '') + '</section>';
-}
-async function compressStoryImage(file) {
-  const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(bmp.width * scale));
-  canvas.height = Math.max(1, Math.round(bmp.height * scale));
-  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  let out = canvas.toDataURL('image/jpeg', .78);
-  if (out.length > 240000) out = canvas.toDataURL('image/jpeg', .58);
-  return out;
+    '</section>';
 }
 function wireStories(prof, own, redraw) {
-  const add = main.querySelector('[data-story-add]');
-  if (add) add.onclick = () => {
-    const box = document.createElement('div'); box.className = 'story-editor';
-    box.innerHTML = '<div class="story-editor-card"><button type="button" class="story-close" aria-label="إغلاق">×</button>' +
-      '<h3>استوري جديدة</h3><p>هتفضل ظاهرة ٢٤ ساعة.</p>' +
-      '<textarea class="in" maxlength="180" rows="3" placeholder="اكتب حاجة…"></textarea>' +
-      '<label class="btn ghost small">اختار صورة<input type="file" accept="image/*" hidden></label>' +
-      '<img alt="" hidden><div class="story-msg"></div><button type="button" class="btn cyan">انشر الاستوري</button></div>';
-    document.body.appendChild(box);
-    let image = '';
-    const close = () => box.remove();
-    box.querySelector('.story-close').onclick = close;
-    box.addEventListener('click', e => { if (e.target === box) close(); });
-    box.querySelector('input[type=file]').onchange = async e => {
-      const file = e.target.files[0]; if (!file) return;
-      try { image = await compressStoryImage(file); const img = box.querySelector('img'); img.src = image; img.hidden = false; }
-      catch { box.querySelector('.story-msg').textContent = 'الصورة دي مقدرناش نقراها.'; }
-    };
-    box.querySelector('.btn.cyan').onclick = async e => {
-      const btn = e.currentTarget, text = box.querySelector('textarea').value.trim();
-      if (!text && !image) { box.querySelector('.story-msg').textContent = 'اكتب كلام أو اختار صورة.'; return; }
-      btn.disabled = true;
-      try { const d = await post('/api/social/stories', { text, image });
-        prof.stories = [...(prof.stories || []), d.story]; close(); if (redraw) redraw(); }
-      catch (err) { btn.disabled = false; box.querySelector('.story-msg').textContent = err.message; }
-    };
-  };
   main.querySelectorAll('[data-story-open]').forEach(btn => btn.onclick = () => {
     let i = Number(btn.dataset.storyOpen || 0);
     const box = document.createElement('div'); box.className = 'story-viewer';
@@ -1109,7 +1071,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
     e.preventDefault(); e.stopPropagation();
   }, true);
 })();
-const backBtn = () => '<button class="back" data-go="home">→ الرئيسية</button>';
+const backBtn = () => '<button class="back" data-back-step="1">→ رجوع</button>';
 const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' + title + '</h2>' +
   (sub ? '<p class="sub">' + sub + '</p>' : '');
 
@@ -1945,7 +1907,7 @@ async function summarySubject(code, name) {
   loading('بنحمّل ملخصات ' + name + '…');
   const d = await api('/api/summaries/' + encodeURIComponent(code));
   const pages = d.pages || [];
-  main.innerHTML = '<button class="back" data-go="summaries">→ الملخصات</button>' +
+  main.innerHTML = '<button class="back" data-back-step="1">→ رجوع</button>' +
     '<div class="view"><h2 class="title">' + esc(name) + '</h2><p class="sub">' + fmt(pages.length) + ' صفحة — اضغط الدرس للعرض.</p>' +
     (pages.length ? pages.map((p, i) => '<button class="list-item" data-page="' + i + '"><b>' + esc(p.title || ('صفحة ' + (i + 1))) +
       '</b><span>' + (p.own ? 'ملخصك' : '') + ' عرض ←</span></button>').join('')
@@ -7387,7 +7349,7 @@ async function viewProfile4() {
   const ownerProf = isOwnerProfile(prof);
   const trackChip = ownerProf ? 'مؤسس العمالقة' : [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
   main.innerHTML = '<div class="exact-screen exact-profile-screen x-profile">' +
-    '<div class="x-prof-topbar"><button type="button" class="x-back" data-go="home" aria-label="رجوع">→</button>' +
+    '<div class="x-prof-topbar"><button type="button" class="x-back" data-back-step="1" aria-label="رجوع">→</button>' +
       '<div class="x-prof-topbar-id"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' +
       '<small>' + numW((prof.posts || []).length) + ' منشور</small></div>' +
       '<button type="button" class="exact-round" data-go="chat" aria-label="المحادثات">' + exactIcon('chat') + '</button>' +
@@ -8135,7 +8097,7 @@ async function viewPublicProfile(pubId) {
   } catch (e) {
     main.innerHTML = head('الملف الشخصي') + errBox(e) +
       '<button class="btn ghost" id="ppBack">رجوع</button></div>';
-    $('#ppBack').onclick = () => go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom);
+    $('#ppBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom); };
     wireStories(prof, false, draw);
     return;
   }
@@ -8223,7 +8185,7 @@ async function viewPublicProfile(pubId) {
       '</div></div>';
     wireProfileTabs(main); wireOwnerFounder();
     wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية عند الطالب ده.');
-    $('#ppBack').onclick = () => go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom);
+    $('#ppBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom); };
     const err = (e) => { const el = $('#ppErr') || $('#ppTopErr'); if (el) el.innerHTML = errBox(e); };
     const followBtn = $('#ppFollow');
     if (followBtn) followBtn.onclick = async () => {
@@ -8567,7 +8529,7 @@ async function chatThread(peerPub, seq) {
       '</div>';
     const thread = $('#chatThread');
     if (thread) thread.scrollTop = thread.scrollHeight;
-    $('#chatBack').onclick = () => go('chat');
+    $('#chatBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('chat'); };
     const err = (e) => { const el = $('#chatErr'); if (el) el.innerHTML = errBox(e); };
     const goProfile = () => go('pubprofile', peer.pubId);
     $('#chatAvatarBtn').onclick = goProfile;
@@ -11133,7 +11095,7 @@ function adminChannelHTML(d) {
     }
     const e = d.exam;
     const last = d.myAttempts.find(a => a.submittedAt);
-    main.innerHTML = '<button class="back" data-go="customexams">→ امتحاناتي الخاصة</button>' +
+    main.innerHTML = '<button class="back" data-back-step="1">→ رجوع</button>' +
       '<div class="view"><h2 class="title">📝 ' + esc(e.title) + '</h2>' +
       (e.description ? '<p class="sub">' + esc(e.description) + '</p>' : '') +
       '<div class="panel"><div class="ce-meta">' +
@@ -11367,7 +11329,7 @@ function adminChannelHTML(d) {
 
   function showCustomResult(exam, attempt, leaderboard) {
     if (attempt.resultsHidden) {
-      main.innerHTML = '<button class="back" data-go="customexams">→ امتحاناتي الخاصة</button>' +
+      main.innerHTML = '<button class="back" data-back-step="1">→ رجوع</button>' +
         '<div class="view"><div class="panel center"><div style="font-size:48px">✅</div>' +
         '<h2 class="title">اتسلّم الامتحان</h2>' +
         '<p class="muted">استنى درجتك بعد قفل الامتحان' +
@@ -11378,7 +11340,7 @@ function adminChannelHTML(d) {
       return;
     }
     const review = attempt.review || null;
-    main.innerHTML = '<button class="back" data-go="customexams">→ امتحاناتي الخاصة</button>' +
+    main.innerHTML = '<button class="back" data-back-step="1">→ رجوع</button>' +
       '<div class="view"><div class="panel center"><h2 class="title">' +
       (attempt.developerPreview ? 'نتيجة معاينة المطور في ' : 'نتيجتك في ') + esc(exam.title) + '</h2>' +
       (attempt.developerPreview ? '<p class="muted">👁️ دي معاينة مطور ومش محسوبة في الترتيب</p>' : '') +
@@ -13776,7 +13738,7 @@ async function viewTeacher() {
       pendingImage = null; save(); draw(); touchSession(false);
     };
     const homeBtn = $('#teacherHome');
-    if (homeBtn) homeBtn.onclick = () => go('home');
+    if (homeBtn) homeBtn.onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('home'); };
     const file = $('#teacherImage');
     if (file) file.onchange = async () => {
       try { pendingImage = file.files[0] ? await compressImage(file.files[0]) : null; showPreview(); }
@@ -13930,7 +13892,7 @@ VIEWS.teacher = viewTeacher;
   function syncTelegramBack() {
     try {
       if (!tg || !tg.BackButton) return;
-      if (current !== 'home' || topOverlayClose()) tg.BackButton.show();
+      if (index > 0 || current !== 'home' || topOverlayClose()) tg.BackButton.show();
       else tg.BackButton.hide();
     } catch {}
   }
@@ -13940,19 +13902,6 @@ VIEWS.teacher = viewTeacher;
     if (sameEntry(stack[index], entry)) {
       stack[index] = entry;
       replaceEntry(entry, index);
-      return;
-    }
-    if (entry.view === 'home') {
-      /* Home is the root: tapping home/back-to-home collapses the stack
-         instead of stacking home on top of the section, so the next
-         back at home can exit normally. */
-      const steps = index;
-      stack = [entry];
-      index = 0;
-      if (steps > 0) {
-        suppressPop++;
-        try { history.go(-steps); } catch { replaceEntry(entry, 0); }
-      } else replaceEntry(entry, 0);
       return;
     }
     stack = stack.slice(0, index + 1);
@@ -13994,10 +13943,17 @@ VIEWS.teacher = viewTeacher;
   function handleBack() {
     const close = topOverlayClose();
     if (close) { close(); syncTelegramBack(); return; }
-    if (current === 'home') return;
+    /* Exactly one step back to the previous page, even from home when
+       home was reached from a section. Only the root home (index 0)
+       has nowhere to go back to inside the platform. */
     if (index > 0) { try { history.back(); return; } catch {} }
-    perform('home');
+    if (current !== 'home') perform('home');
   }
+  window.__qbankBack = handleBack;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-back-step]');
+    if (b) { e.preventDefault(); handleBack(); }
+  });
 
   window.addEventListener('popstate', (e) => {
     if (suppressPop > 0) { suppressPop--; syncTelegramBack(); return; }
@@ -14261,7 +14217,7 @@ VIEWS.teacher = viewTeacher;
       '<button type="button" class="btn ghost small" id="qbSettingsOnboarding">شرح المنصة</button></div>' +
       '</section></div>';
     wireAccountPanel();
-    const back = $('#qbSettingsBack'); if (back) back.onclick = () => go('profile');
+    const back = $('#qbSettingsBack'); if (back) back.onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('profile'); };
     const cancel = $('#qbEditCancel'); if (cancel) cancel.onclick = () => go('profile');
     const bio = $('#qbEditBio'), bioCount = $('#qbBioCount');
     const updCount = () => { if (bioCount) bioCount.textContent = (bio.value.length) + ' / ٢٠٠'; };
