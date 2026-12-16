@@ -8524,7 +8524,15 @@ async function chatThread(peerPub, seq) {
     if (!force && key === lastKey) return;
     lastKey = key;
     const peer = data.peer;
-    const draft = ($('#chatInput') && $('#chatInput').value) || '';
+    const oldInput = $('#chatInput');
+    const draft = (oldInput && oldInput.value) || '';
+    /* Keyboard stability: a redraw (new message arriving, send, read
+       receipt) must never steal focus, or the phone keyboard drops and
+       pops back up on its own. Remember focus + caret and restore them
+       on the fresh input below. */
+    const wasFocused = !!oldInput && document.activeElement === oldInput;
+    const caretStart = wasFocused ? oldInput.selectionStart : null;
+    const caretEnd = wasFocused ? oldInput.selectionEnd : null;
     /* X DM look exactly as Seif's screenshots (2026-12-16, kept in
        workspace/user/media_library/image/IMG-ba7c37ae.png +
        IMG-ecab56bd.png): pure black, centred round avatar, name pill
@@ -8662,6 +8670,16 @@ async function chatThread(peerPub, seq) {
         input.style.height = Math.min(input.scrollHeight, 110) + 'px';
       };
       input.addEventListener('input', syncCompose); syncCompose();
+      if (wasFocused) {
+        input.focus({ preventScroll: true });
+        try { input.setSelectionRange(caretStart, caretEnd); } catch {}
+      }
+      /* Tapping send must not blur the field first (that drops the
+         keyboard, then refocus pops it back). Keep focus on the input
+         through the tap; the click still fires and sends. */
+      if (sendBtn) sendBtn.addEventListener('pointerdown', e => {
+        if (input.value.trim()) e.preventDefault();
+      });
       const send = async (attachment) => {
         const text = input.value.trim();
         if (!text && !attachment) return;
@@ -8672,8 +8690,9 @@ async function chatThread(peerPub, seq) {
           data.messages.push(d.message);
           data.canChat = d.canChat;
           input.value = '';
+          /* draw() restores focus+caret itself when the field had focus,
+             so the keyboard stays up after sending until Seif closes it. */
           draw(true);
-          const ni = $('#chatInput'); if (ni) ni.focus();
         } catch (e) { err(e); sendBtn.disabled = false; }
       };
       sendBtn.onclick = () => send(null);
