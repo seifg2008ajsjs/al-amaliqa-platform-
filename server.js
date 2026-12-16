@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fe-icons-bold-clean';
+const VERSION = 'qbank-altare-20261217ff-ig-stories';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3987,15 +3987,32 @@ function storyInteractions(list){
   return [...byPub.values()].slice(-1000);
 }
 const storyInteractionPubs=(list)=>storyInteractions(list).map(x=>x.pub);
+function storyReactions(list){ const byPub=new Map();
+  for(const item of Array.isArray(list)?list:[]){ const pub=String(item&&item.pub||'').slice(0,32);
+    const emoji=String(item&&item.emoji||'').slice(0,16); if(!pub||!emoji)continue;
+    byPub.set(pub,{pub,emoji,at:Number(item.at)||0}); }
+  return [...byPub.values()].slice(-1000); }
+function storyAudiencePerson(pub,at,extra){ const u=userByPub(pub);
+  if(!u)return {name:'حساب محذوف',photo:'',verification:null,at:at||0,...(extra||{})};
+  return {pubId:u.pubId,name:displayNameOf(u),photo:publicPhoto(u),verification:verificationOf(u),at:at||0,...(extra||{})}; }
 function storyView(story,viewer,now){ const author=userByPub(story.authorPub);
-  const views=storyInteractions(story.views), likes=storyInteractions(story.likes);
+  const views=storyInteractions(story.views), likes=storyInteractions(story.likes), reactions=storyReactions(story.reactions);
   const viewerPub=viewer?ensurePub(viewer).pubId:'';
   const mine=!!(viewer&&author&&viewer.id===author.id);
+  const summary={}; reactions.forEach(r=>{summary[r.emoji]=(summary[r.emoji]||0)+1;});
+  const likePubs=new Set(likes.map(x=>x.pub)); const reactByPub=new Map(reactions.map(r=>[r.pub,r.emoji]));
   return {id:story.id,text:story.text||'',image:story.image||'',at:story.at,expiresAt:story.expiresAt,
     author:socialPersonView(author,now||Date.now()),mine,
     seen:!!(viewerPub&&views.some(x=>x.pub===viewerPub)),
-    liked:!!(viewerPub&&likes.some(x=>x.pub===viewerPub)),likes:likes.length,abqarinoReaction:cleanAbqarinoReaction(story.abqarinoReaction,story.text,story.id),
-    views:mine?views.length:undefined}; }
+    liked:!!(viewerPub&&likePubs.has(viewerPub)),likes:likes.length,
+    myReaction:viewerPub?(reactByPub.get(viewerPub)||''):'',
+    reactionsCount:reactions.length,
+    reactionSummary:Object.entries(summary).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([emoji,count])=>({emoji,count})),
+    abqarinoReaction:cleanAbqarinoReaction(story.abqarinoReaction,story.text,story.id),
+    views:mine?views.length:undefined,
+    audience:mine?views.slice().sort((a,b)=>b.at-a.at).map(v=>storyAudiencePerson(v.pub,v.at,{liked:likePubs.has(v.pub),reaction:reactByPub.get(v.pub)||''})):undefined,
+    likers:mine?likes.slice().sort((a,b)=>b.at-a.at).map(v=>storyAudiencePerson(v.pub,v.at,{reaction:reactByPub.get(v.pub)||''})):undefined,
+    reactors:mine?reactions.slice().sort((a,b)=>b.at-a.at).map(r=>storyAudiencePerson(r.pub,r.at,{emoji:r.emoji,liked:likePubs.has(r.pub)})):undefined}; }
 function storyOwnerIdentity(pub,at){
   const u=userByPub(pub);
   if(!u)return {name:'حساب محذوف',username:'',id:'',photo:'',verification:null,at:at||0,banned:false};
@@ -4009,12 +4026,13 @@ function storyInsightsOwner(now){
     .sort((a,b)=>b.at-a.at).slice(0,100).map(story=>{
       const views=storyInteractions(story.views).sort((a,b)=>b.at-a.at);
       const likes=storyInteractions(story.likes).sort((a,b)=>b.at-a.at);
+      const reactions=storyReactions(story.reactions).sort((a,b)=>b.at-a.at);
       return {id:story.id,text:String(story.text||'').slice(0,180),hasImage:!!story.image,
         at:story.at,expiresAt:story.expiresAt,hidden:!!story.hiddenAt,
         author:storyOwnerIdentity(story.authorPub,story.at),
-        viewsCount:views.length,likesCount:likes.length,
+        viewsCount:views.length,likesCount:likes.length,reactionsCount:reactions.length,
         views:views.map(x=>storyOwnerIdentity(x.pub,x.at)),
-        likes:likes.map(x=>storyOwnerIdentity(x.pub,x.at))};
+        likes:likes.map(x=>storyOwnerIdentity(x.pub,x.at)),reactions:reactions.map(x=>({...storyOwnerIdentity(x.pub,x.at),emoji:x.emoji}))};
     });
 }
 function storiesForAuthor(author,viewer,now){ pruneStories(now);
@@ -6996,7 +7014,7 @@ async function api(req, res, url) {
         const last=mine.sort((a,b)=>b.at-a.at)[0];
         if(last&&now-last.at<60000)return json(res,429,{error:'استنى دقيقة بين كل استوري والتانية'});
         const story={id:'story'+now.toString(36)+crypto.randomBytes(5).toString('base64url'),
-          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],abqarinoReaction: ABQARINO_ENABLED ? abqarinoReactionFor(text,meUser.pubId+now) : '',hiddenAt:0,deletedAt:0};
+          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],reactions:[],abqarinoReaction: ABQARINO_ENABLED ? abqarinoReactionFor(text,meUser.pubId+now) : '',hiddenAt:0,deletedAt:0};
         runtime.stories.push(story); if(runtime.stories.length>2000)runtime.stories=runtime.stories.slice(-2000);
         saveRuntime(); logEvent({id:meUser.id,name:meUser.name,username:meUser.username,action:'story:create'});
         return json(res,200,{ok:true,story:storyView(story,meUser,now)});
@@ -7023,6 +7041,26 @@ async function api(req, res, url) {
           body:'افتح الاستوري من ملفك وشوف عدد اللايكات والمشاهدات.',actorUser:meUser,
           link:{view:'profile'},bot:false});
         return json(res,200,{ok:true,liked,likes:story.likes.length,story:storyView(story,meUser,now)});
+      }
+      if(req.method==='POST'&&parts[4]==='react'&&!parts[5]){
+        if(rlS('story-react',60))return;
+        const body=await readBody(req); if(!body)return json(res,400,{error:'طلب غير صالح'});
+        const emoji=String(body.emoji||'').trim().slice(0,16);
+        if(emoji&&!/^[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}][\uFE0F\u{1F3FB}-\u{1F3FF}\u200D\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]*$/u.test(emoji))
+          return json(res,400,{error:'اختار رياكت صحيح'});
+        story.reactions=storyReactions(story.reactions);
+        const idx=story.reactions.findIndex(x=>x.pub===meUser.pubId);
+        const prev=idx>=0?story.reactions[idx].emoji:'';
+        if(idx>=0)story.reactions.splice(idx,1);
+        let myReaction='';
+        if(emoji&&emoji!==prev){story.reactions.push({pub:meUser.pubId,emoji,at:now});myReaction=emoji;}
+        story.reactions=story.reactions.slice(-1000);saveRuntime();
+        const author=userByPub(story.authorPub);
+        if(myReaction&&author&&author.id!==meUser.id)notifyUserLater(author,{type:'story_reaction',
+          title:displayNameOf(meUser)+' عمل رياكت على الاستوري بتاعتك',
+          body:'افتح الاستوري من ملفك وشوف مين شاف وعمل رياكت.',actorUser:meUser,
+          link:{view:'profile'},bot:false});
+        return json(res,200,{ok:true,myReaction,story:storyView(story,meUser,now)});
       }
       if(req.method==='POST'&&parts[4]==='delete'&&!parts[5]){
         if(story.authorPub!==meUser.pubId)return json(res,403,{error:'تقدر تحذف استوريهاتك بس'});

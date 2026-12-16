@@ -3536,3 +3536,62 @@ p,span,small,label,input,textarea,select{font-weight:650}
 .ic-inline{display:inline-flex;vertical-align:-3px;width:1.15em;height:1.15em}
 .ic-inline svg{width:100%;height:100%}
 .ic-inline3d{width:1.25em;height:1.25em;vertical-align:-4px;object-fit:contain}
+
+/* Instagram-exact story viewer 2026-12-17 */
+.ig-story{position:fixed;inset:0;z-index:10000;background:#000;padding:0;display:block}
+.ig-story-card{position:relative;width:min(480px,100vw);height:100dvh;margin:0 auto;overflow:hidden;background:#111;color:#fff}
+.ig-story-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ig-story-bg{position:absolute;inset:0;background:linear-gradient(160deg,#7c3aed,#db2777 55%,#f59e0b)}
+.ig-story-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent 22%,transparent 68%,rgba(0,0,0,.65));pointer-events:none}
+.ig-story-progress{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);inset-inline:10px;display:flex;gap:4px;z-index:5}
+.ig-seg{flex:1;height:3px;border-radius:99px;background:rgba(255,255,255,.35);overflow:hidden}
+.ig-seg i{display:block;height:100%;width:0;background:#fff;border-radius:99px}
+.ig-seg i.done{width:100%}
+.ig-seg i.run{animation:igStoryRun 6s linear forwards}
+.ig-story-card.paused .ig-seg i.run{animation-play-state:paused}
+@keyframes igStoryRun{from{width:0}to{width:100%}}
+.ig-story-head{position:absolute;top:calc(env(safe-area-inset-top,0px) + 22px);inset-inline:12px;display:flex;align-items:center;gap:9px;z-index:5}
+.ig-story-head b{font-size:16px;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.ig-story-time{color:rgba(255,255,255,.85);font-size:14px}
+.ig-story-menu,.ig-story-x{margin-inline-start:auto;background:none;border:0;color:#fff;font-size:26px;line-height:1;padding:6px;cursor:pointer}
+.ig-story-x{margin-inline-start:0;font-size:34px}
+.ig-story-text{position:absolute;inset-inline:24px;top:38%;z-index:4;text-align:center;font-size:27px;line-height:1.65;font-weight:900;text-shadow:0 2px 14px rgba(0,0,0,.65);white-space:pre-wrap;pointer-events:none}
+.ig-tap{position:absolute;top:70px;bottom:120px;width:34%;z-index:3;background:none;border:0;cursor:pointer}
+.ig-tap-prev{inset-inline-start:0}.ig-tap-next{inset-inline-end:0;width:66%}
+.ig-story-bottom{position:absolute;inset-inline:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:6;display:flex;align-items:center;gap:10px}
+.ig-story-reply{flex:1;display:flex;align-items:center;border:1.5px solid rgba(255,255,255,.75);border-radius:999px;padding:4px 6px 4px 14px;background:rgba(0,0,0,.18)}
+.ig-story-reply input{flex:1;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:16px;min-width:0}
+.ig-story-reply input::placeholder{color:rgba(255,255,255,.9)}
+.ig-story-reply button{background:none;border:0;color:#fff;font:inherit;font-weight:900;cursor:pointer;padding:8px 10px}
+.ig-story-heart{background:none;border:0;cursor:pointer;padding:4px}
+.ig-story-heart svg{width:34px;height:34px;fill:none;stroke:#fff;stroke-width:1.8;filter:drop-shadow(0 1px 5px rgba(0,0,0,.6))}
+.ig-story-heart.liked svg{fill:#ff3040;stroke:#ff3040}
+.ig-story-reacts{position:absolute;inset-inline:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 78px);z-index:6;display:flex;gap:2px;justify-content:space-between}
+.ig-story-reacts button,.ig-story-more button{background:none;border:0;font-size:30px;cursor:pointer;padding:4px;transition:transform .15s}
+.ig-story-reacts button:active,.ig-story-more button:active{transform:scale(1.45)}
+.ig-story-reacts button.on,.ig-story-more button.on{background:rgba(255,255,255,.25);border-radius:50%}
+.ig-story-more{position:absolute;inset-inline:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 128px);z-index:6;display:grid;grid-template-columns:repeat(8,1fr);background:rgba(20,20,20,.92);border-radius:20px;padding:10px}
+.ig-story-more[hidden]{display:none}
+.ig-story-audience{flex:1;display:flex;align-items:center;gap:9px;background:none;border:0;color:#fff;font:inherit;cursor:pointer;text-align:start;padding:6px 2px}
+.ig-aud-avatars{display:flex}.ig-aud-avatars .avatar{margin-inline-start:-10px;border:2px solid #000}
+.ig-aud-avatars .avatar:first-child{margin-inline-start:0}
+.ig-aud-up{margin-inline-start:auto;font-size:22px}
+.ig-story-sheet{position:absolute;inset-inline:0;bottom:0;z-index:8;background:#1c1c1e;color:#fff;border-radius:22px 22px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom,0px) + 18px);max-height:72dvh;overflow:auto}
+.ig-story-sheet[hidden]{display:none}
+.ig-story-sheet>button{display:block;width:100%;background:none;border:0;border-top:1px solid rgba(255,255,255,.12);color:#fff;font:inherit;font-weight:800;font-size:17px;padding:16px;cursor:pointer}
+.ig-story-sheet>button.danger{color:#ff453a}
+.ig-sheet-grab{width:42px;height:5px;border-radius:99px;background:rgba(255,255,255,.35);margin:2px auto 12px}
+.ig-aud-head{display:flex;align-items:center;gap:9px;font-size:16px}
+.ig-aud-eye svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:1.8;vertical-align:middle}
+.ig-aud-head button{margin-inline-start:auto;background:none;border:0;color:#fff;font-size:28px;cursor:pointer}
+.ig-aud-tabs{display:flex;gap:8px;margin:14px 0}
+.ig-aud-tabs button{flex:1;background:rgba(255,255,255,.1);border:0;color:#fff;border-radius:999px;padding:10px;font:inherit;font-weight:900;cursor:pointer}
+.ig-aud-tabs button.on{background:#fff;color:#000}
+.ig-aud-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
+.ig-aud-row span{display:flex;flex-direction:column}
+.ig-aud-row small{color:rgba(255,255,255,.65)}
+.ig-aud-marks{margin-inline-start:auto!important;flex-direction:row!important;gap:6px;font-size:24px}
+.ig-aud-marks i{font-style:normal}
+.ig-aud-empty{color:rgba(255,255,255,.65);text-align:center;padding:22px}
+.ig-story-toast{position:absolute;top:18%;inset-inline:0;margin:auto;width:fit-content;max-width:86%;z-index:9;background:rgba(0,0,0,.78);color:#fff;border-radius:999px;padding:10px 18px;font-weight:900}
+.ig-story-toast[hidden]{display:none}

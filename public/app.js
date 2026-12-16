@@ -227,49 +227,142 @@ function storyRailHTML(prof, own) {
 function wireStories(prof, own, redraw) {
   main.querySelectorAll('[data-story-open]').forEach(btn => btn.onclick = () => {
     let i = Number(btn.dataset.storyOpen || 0);
-    const box = document.createElement('div'); box.className = 'story-viewer';
+    const box = document.createElement('div'); box.className = 'story-viewer ig-story';
     document.body.appendChild(box);
+    let timer = null;
+    const close = () => { clearTimeout(timer); box.remove(); if (redraw) redraw(); };
+    const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000));
+      return m < 1 ? 'دلوقتي' : m < 60 ? 'من ' + m + ' د' : m < 1440 ? 'من ' + Math.round(m/60) + ' س' : 'من ' + Math.round(m/1440) + ' يوم'; };
+    const QUICK = ['❤️','😂','😮','😢','😡','👍','🔥'];
+    const MORE = ['🥰','😍','🤩','😎','🥳','😭','🤯','🫡','👏','🙏','💪','🎉','⭐','💯','🫶','😴','🤔','👀','💔','🌹','⚡','🏆','📚','✨'];
     const draw = () => {
-      const st = (prof.stories || [])[i]; if (!st) { box.remove(); return; }
-      st.seen = true; post('/api/social/stories/' + encodeURIComponent(st.id) + '/view', {}).catch(() => {});
-      box.innerHTML = '<div class="story-view-card">' +
-        '<div class="story-progress">' + prof.stories.map((x,j) => '<i class="' + (j <= i ? 'on' : '') + '"></i>').join('') + '</div>' +
-        '<div class="story-view-head">' + avatarHTML(prof.photo, prof.name, 'avatar-sm') + '<b>' + nameWithBadge(prof) + '</b>' +
-        '<button type="button" data-story-close aria-label="إغلاق">×</button></div>' +
-        (st.image ? '<img class="story-view-img" alt="" src="' + esc(st.image) + '">' : '') +
-        (st.text ? '<p class="story-view-text">' + esc(st.text) + '</p>' : '') +
-        '<div class="story-view-stats"><span>المشاهدات: <b>' +
-        (st.mine ? fmt(st.views || 0) : 'لصاحب الاستوري') + '</b></span><span>اللايكات: <b>' +
-        fmt(st.likes || 0) + '</b></span>' + '</div>' +
-        '<div class="story-view-actions"><button type="button" data-story-prev>اللي قبلها</button>' +
-        '<button type="button" class="story-like' + (st.liked ? ' liked' : '') + '" data-story-like aria-pressed="' +
-        (st.liked ? 'true' : 'false') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>' +
-        (st.liked ? 'عجبك' : 'لايك') + ' · ' + fmt(st.likes || 0) + '</span></button>' +
-        (st.mine ? '<button type="button" data-story-delete>حذف</button>' : '<button type="button" data-story-report>بلاغ</button>') +
-        '<button type="button" data-story-next>اللي بعدها</button></div></div>';
-      box.querySelector('[data-story-close]').onclick = () => { box.remove(); if (redraw) redraw(); };
-      box.querySelector('[data-story-prev]').onclick = () => { i = Math.max(0, i - 1); draw(); };
-      box.querySelector('[data-story-next]').onclick = () => { i++; if (i >= prof.stories.length) { box.remove(); if (redraw) redraw(); } else draw(); };
+      clearTimeout(timer);
+      const st = (prof.stories || [])[i]; if (!st) { close(); return; }
+      st.seen = true;
+      post('/api/social/stories/' + encodeURIComponent(st.id) + '/view', {})
+        .then(d => { if (d.story) Object.assign(st, d.story); }).catch(() => {});
+      const authorPub = (st.author && st.author.pubId) || prof.pubId || '';
+      box.innerHTML = '<div class="ig-story-card">' +
+        (st.image ? '<img class="ig-story-img" alt="" src="' + esc(st.image) + '">' : '<div class="ig-story-bg"></div>') +
+        '<div class="ig-story-shade"></div>' +
+        '<div class="ig-story-progress">' + prof.stories.map((x,j) =>
+          '<span class="ig-seg"><i class="' + (j < i ? 'done' : j === i ? 'run' : '') + '"></i></span>').join('') + '</div>' +
+        '<div class="ig-story-head">' + avatarHTML(prof.photo, prof.name, 'avatar-sm') +
+          '<b>' + nameWithBadge(prof) + '</b><span class="ig-story-time">' + ago(st.at) + '</span>' +
+          '<button type="button" class="ig-story-menu" data-story-menu aria-label="خيارات">•••</button>' +
+          '<button type="button" class="ig-story-x" data-story-close aria-label="إغلاق">×</button></div>' +
+        (st.text ? '<p class="ig-story-text" data-keep-emoji>' + esc(st.text) + '</p>' : '') +
+        '<button type="button" class="ig-tap ig-tap-prev" data-story-prev aria-label="اللي قبلها"></button>' +
+        '<button type="button" class="ig-tap ig-tap-next" data-story-next aria-label="اللي بعدها"></button>' +
+        '<div class="ig-story-bottom">' +
+        (st.mine
+          ? '<button type="button" class="ig-story-audience" data-story-audience>' +
+            '<span class="ig-aud-avatars">' + (st.audience || []).slice(0,3).map(a => avatarHTML(a.photo, a.name, 'avatar-sm')).join('') + '</span>' +
+            '<b>شافها ' + fmt(st.views || 0) + '</b><span>· لاف ' + fmt(st.likes || 0) + ' · رياكت ' + fmt(st.reactionsCount || 0) + '</span>' +
+            '<span class="ig-aud-up">⌃</span></button>'
+          : '<div class="ig-story-reply"><input type="text" data-story-reply maxlength="300" placeholder="رد على ' + esc(displayNameOrStudent(prof.name)) + '…">' +
+            '<button type="button" data-story-send hidden>إرسال</button></div>' +
+            '<button type="button" class="ig-story-heart' + (st.liked ? ' liked' : '') + '" data-story-like aria-label="لاف">' +
+            '<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>') +
+        '</div>' +
+        (!st.mine ? '<div class="ig-story-reacts" data-keep-emoji>' +
+          QUICK.map(e => '<button type="button" data-story-react="' + e + '" class="' + (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') +
+          '<button type="button" data-story-react-more aria-label="رياكتات أكتر">+</button></div>' +
+          '<div class="ig-story-more" data-keep-emoji hidden>' +
+          MORE.map(e => '<button type="button" data-story-react="' + e + '" class="' + (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') + '</div>' : '') +
+        '<div class="ig-story-sheet" data-story-sheet hidden></div>' +
+        '<div class="ig-story-toast" data-story-toast hidden></div>' +
+        '</div>';
+      const toast = (msg) => { const el = box.querySelector('[data-story-toast]');
+        el.textContent = msg; el.hidden = false; setTimeout(() => { el.hidden = true; }, 2200); };
+      const next = () => { i++; if (i >= prof.stories.length) close(); else draw(); };
+      timer = setTimeout(next, 6000);
+      box.querySelector('[data-story-close]').onclick = close;
+      box.querySelector('[data-story-prev]').onclick = () => { if (i > 0) { i--; draw(); } };
+      box.querySelector('[data-story-next]').onclick = next;
+      const card = box.querySelector('.ig-story-card');
+      card.addEventListener('pointerdown', e => { if (e.target.closest('button,input,.ig-story-sheet')) return;
+        clearTimeout(timer); card.classList.add('paused'); });
+      card.addEventListener('pointerup', () => { card.classList.remove('paused');
+        clearTimeout(timer); timer = setTimeout(next, 6000); });
+      const menu = box.querySelector('[data-story-menu]');
+      menu.onclick = () => {
+        const sheet = box.querySelector('[data-story-sheet]'); clearTimeout(timer);
+        sheet.hidden = false;
+        sheet.innerHTML = '<div class="ig-sheet-grab"></div>' +
+          (st.mine ? '<button type="button" class="danger" data-story-delete>حذف الاستوري</button>'
+                   : '<button type="button" class="danger" data-story-report>إبلاغ</button>') +
+          '<button type="button" data-sheet-close>إلغاء</button>';
+        sheet.querySelector('[data-sheet-close]').onclick = () => { sheet.hidden = true; timer = setTimeout(next, 6000); };
+        const del = sheet.querySelector('[data-story-delete]');
+        if (del) del.onclick = async () => { await post('/api/social/stories/' + encodeURIComponent(st.id) + '/delete', {});
+          prof.stories.splice(i,1); if (prof.stories.length) draw(); else close(); };
+        const rep = sheet.querySelector('[data-story-report]');
+        if (rep) rep.onclick = async () => { await post('/api/social/stories/' + encodeURIComponent(st.id) + '/report', { reason: '' });
+          sheet.hidden = true; toast('وصل البلاغ'); };
+      };
       const like = box.querySelector('[data-story-like]');
       if (like) like.onclick = async () => {
-        like.disabled = true;
-        try {
-          const d = await post('/api/social/stories/' + encodeURIComponent(st.id) + '/like', {});
-          st.liked = !!d.liked; st.likes = Number(d.likes || 0);
-          if (d.story && typeof d.story.views === 'number') st.views = d.story.views;
-          draw();
-        } catch { like.disabled = false; }
+        try { const d = await post('/api/social/stories/' + encodeURIComponent(st.id) + '/like', {});
+          st.liked = !!d.liked; st.likes = Number(d.likes || 0); draw();
+          if (st.liked) toast('عملت لاف');
+        } catch { toast('معرفناش نعمل لاف دلوقتي'); }
       };
-      const del = box.querySelector('[data-story-delete]');
-      if (del) del.onclick = async () => { await post('/api/social/stories/' + encodeURIComponent(st.id) + '/delete', {});
-        prof.stories.splice(i,1); if (prof.stories.length) draw(); else { box.remove(); if (redraw) redraw(); } };
-      const rep = box.querySelector('[data-story-report]');
-      if (rep) rep.onclick = async () => { await post('/api/social/stories/' + encodeURIComponent(st.id) + '/report', { reason: '' }); rep.textContent = 'وصل البلاغ'; rep.disabled = true; };
+      box.querySelectorAll('[data-story-react]').forEach(b => b.onclick = async () => {
+        const emoji = b.dataset.storyReact;
+        try { const d = await post('/api/social/stories/' + encodeURIComponent(st.id) + '/react', { emoji });
+          if (d.story) Object.assign(st, d.story); draw();
+          toast(d.myReaction ? 'بعت رياكت ' + d.myReaction : 'شلت الرياكت');
+        } catch { toast('معرفناش نبعت الرياكت'); }
+      });
+      const moreBtn = box.querySelector('[data-story-react-more]');
+      if (moreBtn) moreBtn.onclick = () => { const m = box.querySelector('.ig-story-more'); m.hidden = !m.hidden; };
+      const reply = box.querySelector('[data-story-reply]');
+      const sendBtn = box.querySelector('[data-story-send]');
+      if (reply && sendBtn) {
+        reply.addEventListener('input', () => { sendBtn.hidden = !reply.value.trim(); clearTimeout(timer); });
+        reply.addEventListener('focus', () => clearTimeout(timer));
+        const send = async () => { const text = reply.value.trim(); if (!text || !authorPub) return;
+          sendBtn.disabled = true;
+          try { await post('/api/chat/' + encodeURIComponent(authorPub) + '/send',
+              { text: 'رد على الاستوري: ' + text });
+            reply.value = ''; sendBtn.hidden = true; toast('اتبعت الرد');
+          } catch (e) { toast((e && e.message) || 'الرد متبعتش — يمكن قافل الرسايل'); }
+          sendBtn.disabled = false; };
+        sendBtn.onclick = send;
+        reply.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+      }
+      const aud = box.querySelector('[data-story-audience]');
+      if (aud) aud.onclick = () => {
+        clearTimeout(timer);
+        const sheet = box.querySelector('[data-story-sheet]'); sheet.hidden = false;
+        const row = (a) => '<div class="ig-aud-row">' + avatarHTML(a.photo, a.name, 'avatar-md') +
+          '<span><b>' + nameWithBadge(a) + '</b><small>' + ago(a.at) + '</small></span>' +
+          '<span class="ig-aud-marks" data-keep-emoji>' + (a.liked ? '<i class="ig-aud-love">❤️</i>' : '') +
+          (a.reaction || a.emoji ? '<i>' + esc(a.reaction || a.emoji) + '</i>' : '') + '</span></div>';
+        const list = (arr, empty) => arr && arr.length ? arr.map(row).join('') : '<p class="ig-aud-empty">' + empty + '</p>';
+        sheet.innerHTML = '<div class="ig-sheet-grab"></div>' +
+          '<div class="ig-aud-head"><span class="ig-aud-eye"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>' +
+          '<b>' + fmt(st.views || 0) + '</b><span>مشاهدة · لاف ' + fmt(st.likes || 0) + ' · رياكت ' + fmt(st.reactionsCount || 0) + '</span>' +
+          '<button type="button" data-sheet-close aria-label="إغلاق">×</button></div>' +
+          '<div class="ig-aud-tabs"><button type="button" class="on" data-aud-tab="all">الكل</button>' +
+          '<button type="button" data-aud-tab="likes">لاف</button>' +
+          '<button type="button" data-aud-tab="reacts">رياكت</button></div>' +
+          '<div class="ig-aud-list" data-aud-list>' + list(st.audience, 'لسه محدش شافها') + '</div>';
+        sheet.querySelector('[data-sheet-close]').onclick = () => { sheet.hidden = true; timer = setTimeout(next, 6000); };
+        sheet.querySelectorAll('[data-aud-tab]').forEach(tb => tb.onclick = () => {
+          sheet.querySelectorAll('[data-aud-tab]').forEach(x => x.classList.toggle('on', x === tb));
+          const k = tb.dataset.audTab;
+          sheet.querySelector('[data-aud-list]').innerHTML =
+            k === 'likes' ? list(st.likers, 'لسه مفيش لاف') :
+            k === 'reacts' ? list(st.reactors, 'لسه مفيش رياكت') :
+            list(st.audience, 'لسه محدش شافها');
+        });
+      };
     };
     draw();
   });
 }
-
 async function shrinkImageDataUrl(file, maxSide, maxLen) {
   const url = URL.createObjectURL(file);
   try {
@@ -3854,11 +3947,13 @@ function viewAdmin3() {
         (st.author && st.author.id ? ' <span class="muted">ID: ' + esc(st.author.id) + '</span>' : '') +
         '<br><span class="muted">' + esc(st.text || (st.hasImage ? 'استوري صورة' : 'استوري')) +
         ' • ' + fmtDate(st.at) + (st.hidden ? ' • مخفية بالبلاغات' : '') + '</span></span>' +
-        '<b>مشاهدات ' + fmt(st.viewsCount || 0) + ' · لايكات ' + fmt(st.likesCount || 0) + '</b></summary>' +
+         '<b>مشاهدات ' + fmt(st.viewsCount || 0) + ' · لايكات ' + fmt(st.likesCount || 0) + ' · رياكت ' + fmt(st.reactionsCount || 0) + '</b></summary>' +
         '<div class="story-insight-grid"><section><h4 class="admin-sub">اللي شافوا (' + fmt(st.viewsCount || 0) + ')</h4>' +
         peopleList(st.views, 'شاف الاستوري', 'لسه محدش شافها.') +
         '</section><section><h4 class="admin-sub">اللي عملوا لايك (' + fmt(st.likesCount || 0) + ')</h4>' +
         peopleList(st.likes, 'عمل لايك', 'لسه مفيش لايكات.') +
+        '</section><section><h4 class="admin-sub">اللي عملوا رياكت (' + fmt(st.reactionsCount || 0) + ')</h4>' +
+        ((st.reactions && st.reactions.length) ? st.reactions.map(person => identity(person, 'عمل رياكت ' + (person.emoji || ''))).join('') : '<p class="muted">لسه مفيش رياكت.</p>') +
         '</section></div></details>').join('')
         : '<p class="muted">مفيش استوريهات نشطة دلوقتي.</p>') + '</div>';
   }
