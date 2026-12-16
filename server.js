@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216ex-bold-insta-chat';
+const VERSION = 'qbank-altare-20261216ey-modeagent-trial';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1393,6 +1393,7 @@ function panelOverview(actor) {
       platformLink: actor.owner ? p.platformLink : { url: '', updatedAt: 0 },
       aiTeacher: aiTeacherProfileView(),
       aiLimits: actor.owner ? aiLimitsView() : null,
+      aiTrial: actor.owner ? aiTrialView() : null,
       scrapeFlags: !actor.owner ? [] : Object.entries(runtime.scrapeFlags || {})
         .map(([id, f]) => ({ id, name: f.name || '', username: f.username || '',
           hits: f.hits || 0, lastAt: f.lastAt || 0, reason: f.reason || '',
@@ -1626,6 +1627,29 @@ function modeAgentServer() {
 }
 function modeAgentConfigured() { return /^https?:\/\/[^\s/]+(:\d+)?(\/[^\s]*)?$/i.test(modeAgentServer()); }
 function aiTeacherConfigured() { return modeAgentConfigured(); }
+/* ModeAgent 6.14 trial (Seif 2026-12-16): the new APK talks to the
+   same server/protocol; the only wire difference found is its
+   User-Agent header. Trial defaults ON so Seif can test it in the
+   platform only; owner can revert instantly from the developer
+   panel (ai-trial-toggle) which restores the old header. */
+function aiTrialState() {
+  if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
+  if (!runtime.settings.aiTrial || typeof runtime.settings.aiTrial !== 'object')
+    runtime.settings.aiTrial = { enabled: true, updatedAt: 0, updatedBy: '' };
+  const st = runtime.settings.aiTrial;
+  st.enabled = st.enabled !== false;
+  return st;
+}
+function aiTrialView() {
+  const st = aiTrialState();
+  return { enabled: st.enabled, label: 'ModeAgent 6.14 trial',
+    updatedAt: st.updatedAt || 0 };
+}
+function maUserAgent() {
+  return aiTrialState().enabled
+    ? 'ModeAgent-Android/6.14 (com.apklive.app)'
+    : 'ApkLive-Android/1.0';
+}
 function aiTeacherProvider() { return modeAgentConfigured() ? 'modeagent' : null; }
 function aiTeacherModel() { return modeAgentConfigured() ? 'modeagent' : null; }
 const AI_TEACHER_DEFAULT_NAME = 'عبقرينو';
@@ -2017,7 +2041,7 @@ async function maFetch(pathname, opts) {
   const timer = setTimeout(() => ctrl.abort(), o.timeout || 30000);
   try {
     const headers = { 'Accept': 'application/json, text/event-stream, */*',
-      'User-Agent': 'ApkLive-Android/1.0' };
+      'User-Agent': maUserAgent() };
     let body;
     if (o.rawBody !== undefined) { body = o.rawBody; headers['Content-Type'] = o.contentType || 'application/octet-stream'; }
     else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['Content-Type'] = 'application/json; charset=utf-8'; }
@@ -2152,7 +2176,7 @@ async function maStreamOnce(payload, deadline, onDelta, onEvent) {
     const resp = await fetch(modeAgentServer() + '/mode/api/call', {
       method: 'POST', signal: ctrl.signal,
       headers: { 'Accept': 'application/json, text/event-stream, */*',
-        'User-Agent': 'ApkLive-Android/1.0',
+        'User-Agent': maUserAgent(),
         'Content-Type': 'application/json; charset=utf-8',
         ...(s.jwt ? { 'Authorization': 'Bearer ' + s.jwt } : {}) },
       body: JSON.stringify(payload) });
@@ -2444,7 +2468,7 @@ async function aiTeacherApi(req, res, url) {
   }
   if (url.pathname === '/api/ai-teacher/status' && req.method === 'GET') {
     const profile = aiTeacherProfileView();
-    return json(res, 200, { ok: true, configured: aiTeacherConfigured(),
+    return json(res, 200, { ok: true, configured: aiTeacherConfigured(), trial: aiTrialView(),
       provider: aiTeacherProvider(),
       model: aiTeacherModel(),
       profile, name: profile.name, avatarUrl: profile.avatarUrl,
@@ -9267,7 +9291,7 @@ async function api(req, res, url) {
       const ownerActions = ['quiz-style', 'fsub-save', 'library-save', 'pomodoro-save',
         'summaries-save', 'protection-toggle', 'platform-link', 'backup-create',
         'backup-restore', 'ai-teacher-profile-save', 'ai-limits-global-save',
-        'ai-limits-user-save', 'ai-limits-user-remove'];
+        'ai-limits-user-save', 'ai-limits-user-remove', 'ai-trial-toggle'];
       if (!ABQARINO_ENABLED && action.startsWith('ai-')) return fail(410, 'غير موجود');
       if (ownerActions.includes(action)) {
         if (!need(null, true)) return;
@@ -9337,6 +9361,13 @@ async function api(req, res, url) {
           panelAudit(actor, action, aiTeacherProfileView().name +
             (t.avatar ? ' +avatar' : ''));
           return done({ aiTeacher: aiTeacherProfileView(), persisted });
+        } else if (action === 'ai-trial-toggle') {
+          const st = aiTrialState();
+          st.enabled = body.enabled === true;
+          st.updatedAt = Date.now(); st.updatedBy = actor.id;
+          panelAudit(actor, action, 'modeagent-trial ' + (st.enabled ? 'on' : 'off-reverted'));
+          const persisted = flushRuntime();
+          return done({ aiTrial: aiTrialView(), persisted });
         } else if (action === 'ai-limits-global-save') {
           const st = aiLimitsState();
           const mode = String(body.mode || '');

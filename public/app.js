@@ -9865,7 +9865,13 @@ function adminChannelHTML(d) {
       const al = p.aiLimits || { mode: 'limited', textLimit: 20, imageLimit: 10, overrides: [] };
       const aiModeLabel = { limited: 'محدود', unlimited: 'مفتوح للكل', off: 'مقفول للكل' };
       const aiTypeLabel = { custom: 'حد مخصص', unlimited: 'مفتوح للطالب ده', blocked: 'محظور عنه المدرس' };
+      const trialOn = !p.aiTrial || p.aiTrial.enabled !== false;
       h += '<div class="panel panel-sub" id="panel-ai-limits"><h3 class="admin-h">🚦 حدود عبقرينو</h3>' +
+        '<div class="kv"><span>اتصال عبقرينو التجريبي (ModeAgent 6.14)</span><b>' +
+        (trialOn ? 'شغال للتجربة' : 'مقفول — رجعنا للقديم') + '</b></div>' +
+        '<button class="btn ' + (trialOn ? 'ghost' : 'cyan') + ' small" id="bpAiTrialToggle" type="button">' +
+        (trialOn ? 'رجّع الاتصال القديم' : 'شغّل الاتصال التجريبي') + '</button>' +
+        '<div id="bpAiTrialMsg"></div>' +
         note('<b>إزاي بتتحسب؟</b> الإعداد الخاص للطالب بيكسب الحد العام، والحد المخصص بيفضل شغال حتى لو العام مفتوح للكل، والمحظور ممنوع حتى لو العام مفتوح. ' +
           'القفل العام بيقفل المدرس عن الكل (حل وفضفضة) وبيكسب أي إعداد خاص، وانت مستثنى دايمًا عشان تجرّب وتفتح تاني. ' +
           'الفضفضة مش بتستهلك عداد الكتابة/الصور، وتغيير الحدود مش بيصفّر استخدام النهارده.') +
@@ -10017,6 +10023,13 @@ function adminChannelHTML(d) {
     (() => {
       const modeEl = document.getElementById('bpAiMode');
       if (!modeEl) return;
+      on('bpAiTrialToggle', async () => {
+        const btn = document.getElementById('bpAiTrialToggle');
+        const turnOn = btn && /شغّل/.test(btn.textContent);
+        await act({ action: 'ai-trial-toggle', enabled: !!turnOn },
+          'bpAiTrialMsg', turnOn ? 'الاتصال التجريبي اشتغل ✓' : 'رجعنا للاتصال القديم ✓');
+        setTimeout(() => location.reload(), 600);
+      });
       const intOk = (v) => /^\d{1,5}$/.test(String(v).trim()) &&
         Number(v) >= 0 && Number(v) <= 10000;
       on('bpAiGlobalSave', async () => {
