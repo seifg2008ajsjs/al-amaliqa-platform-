@@ -4898,31 +4898,73 @@ async function viewChallengeTab(tab) {
   }
   return chOnline();
 }
+
+function lobbyChannelHTML() {
+  if (store.get('channelLobbyDismissed', '') === '1') return '';
+  return '<div class="lobby-channel" id="lobbyChannel">' +
+    '<button type="button" class="lobby-channel-x" id="lobbyChannelX" aria-label="إلغاء">✕</button>' +
+    '<span class="lobby-channel-logo">' + icon3d('duel') + '</span>' +
+    '<span class="lobby-channel-copy"><b>قناة التحديات</b><small>المباريات المباشرة وتكريم اليوم</small></span>' +
+    '<button type="button" class="btn small" data-join-channel="https://t.me/Vs_Ta1">انضم هنا</button></div>';
+}
+function wireLobbyChannel() {
+  const x = document.getElementById('lobbyChannelX');
+  if (x) x.onclick = () => { store.set('channelLobbyDismissed', '1');
+    const el = document.getElementById('lobbyChannel'); if (el) el.remove(); };
+}
+function lobbyLiveCard(room) {
+  const [a, b] = room.players;
+  return '<button type="button" class="lobby-live-card" data-spectate="' + esc(room.code) + '">' +
+    '<span class="lobby-live-top"><span class="live-dot"></span>مباشر' +
+    (room.qIndex !== null && room.qIndex !== undefined
+      ? '<small>سؤال ' + fmt(room.qIndex + 1) + '/' + fmt(room.settings.count) + '</small>' : '') + '</span>' +
+    '<span class="lobby-live-players">' +
+      '<span>' + avatarHTML(a.photo, a.name, 'avatar-md') + '<b>' + esc(a.name) + '</b></span>' +
+      '<strong>' + fmt(a.score || 0) + ' — ' + fmt(b ? b.score || 0 : 0) + '</strong>' +
+      '<span>' + avatarHTML(b && b.photo, b && b.name, 'avatar-md') + '<b>' + esc(b ? b.name : '') + '</b></span>' +
+    '</span><small class="lobby-live-sub">' + esc(room.subjectName || room.settings.subject) + ' • شاهد</small></button>';
+}
 async function chOnline() {
   const seq = chSeq;
   const draw = async () => {
-    const d = await api('/api/challenge/online');
+    const [d, liveD] = await Promise.all([
+      api('/api/challenge/online'),
+      api('/api/challenge/live').catch(() => ({ live: [] }))]);
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
-    main.innerHTML = head('تحدي 1 ضد 1') +
-      chTabs('online') + channelJoinHTML('https://t.me/Vs_Ta1') +
+    const live = liveD.live || [];
+    main.innerHTML = '<div class="lobby">' +
+      '<div class="lobby-head"><h2>لوبي التحديات</h2>' +
+      '<span class="lobby-live-count"><span class="live-dot"></span>' + fmt(live.length) + ' مباشر • ' + fmt(d.count) + ' متصل</span></div>' +
+      '<div class="lobby-live-strip">' +
+      (live.length ? live.map(lobbyLiveCard).join('')
+        : '<div class="lobby-live-empty"><span class="live-dot"></span>مفيش مباريات شغالة دلوقتي — ابدأ إنت أول تحدي</div>') +
+      '</div>' +
+      '<div class="lobby-actions">' +
+      '<button type="button" class="btn" data-chtab="create">تحدي جديد</button>' +
+      '<button type="button" class="btn cyan" id="lobbyInviteLink">دعوة برابط</button>' +
+      '<button type="button" class="btn ghost" data-chtab="friends">أصدقائي</button>' +
+      '<button type="button" class="btn ghost" data-chtab="history">تاريخي</button></div>' +
+      lobbyChannelHTML() +
       '<h3 class="chapter-head">متصلون الآن (' + fmt(d.count) + ')</h3>' +
-      '<div class="panel">' +
+      '<div class="panel lobby-panel">' +
       (d.me ? chPlayerRow(d.me, '<span class="chip on">أنت</span>') : '') +
       (d.online.length ? d.online.map(p => chPlayerRow(p,
         '<button class="btn small ch-challenge-btn" data-challenge="' + esc(p.pubId) +
         '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
-        : '<p class="muted center">لسه مفيش حد غيرك متصل.</p>' +
-          '<button class="btn" data-chtab="create">اعمل تحدي جديد</button>') +
+        : '<p class="muted center">لسه مفيش حد غيرك متصل.</p>') +
       '</div>' +
       '<h3 class="chapter-head">تحديات مفتوحة (' + fmt((d.open||[]).length) + ')</h3>' +
       ((d.open||[]).length ? d.open.map(room => { const host=room.players[0]; const mine=host.isMe;
-        return '<div class="panel live-card">' + chPlayerRow({pubId:host.pubId,name:host.name,photo:host.photo,status:'waiting'},
+        return '<div class="panel live-card lobby-panel">' + chPlayerRow({pubId:host.pubId,name:host.name,photo:host.photo,status:'waiting',verification:host.verification},
         mine ? '<button class="btn small" data-myroom="'+esc(room.code)+'">غرفتي</button>'
              : '<button class="btn small ch-challenge-btn" data-joinopen="'+esc(room.code)+'">ادخل</button>') +
         '<p class="muted">' + chSettingsSummary(room) + '</p></div>'; }).join('')
-        : '<div class="panel center"><p class="muted">مفيش تحديات مفتوحة دلوقتي.</p></div>') +
+        : '<div class="panel center lobby-panel"><p class="muted">مفيش تحديات مفتوحة دلوقتي.</p></div>') +
       '</div>';
-    wireChTabs();
+    wireChTabs(); wireLobbyChannel();
+    const inv = document.getElementById('lobbyInviteLink');
+    if (inv) inv.onclick = () => chCreateForm(null, 'link');
+    main.querySelectorAll('[data-spectate]').forEach(b => b.onclick = () => chSpectate(b.dataset.spectate));
     main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
       chCreateForm({ pubId: b.dataset.challenge, name: b.dataset.name }));
     main.querySelectorAll('[data-joinopen]').forEach(b => b.onclick = async () => {
@@ -4932,10 +4974,10 @@ async function chOnline() {
     });
     main.querySelectorAll('[data-myroom]').forEach(b => b.onclick = () => chRoom(b.dataset.myroom));
   };
-  try { await draw(); } catch (e) { if (seq === chSeq && current === 'duel') main.innerHTML = head('تحدي 1 ضد 1') + errBox(e) + '</div>'; return; }
+  try { await draw(); } catch (e) { if (seq === chSeq && current === 'duel') main.innerHTML = head('لوبي التحديات') + errBox(e) + '</div>'; return; }
   chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
 }
-async function chCreateForm(target) {
+async function chCreateForm(target, presetKind) {
   stopChallengePoll(); ++chSeq;
   loading('بنجهّز التحدي…');
   let channelEnabled = false;
@@ -4948,15 +4990,15 @@ async function chCreateForm(target) {
     '<div class="panel">' + form.html +
     (target ? '' :
       '<label class="f">نوع التحدي</label><div class="chips" id="chKind">' +
-      '<button type="button" class="chip" data-kind="link">دعوة برابط لصاحبي</button>' +
-      '<button type="button" class="chip on" data-kind="open">تحدي مفتوح للكل 🌍</button></div>' +
+      '<button type="button" class="chip' + (presetKind === 'link' ? ' on' : '') + '" data-kind="link">دعوة برابط لصاحبي</button>' +
+      '<button type="button" class="chip' + (presetKind === 'link' ? '' : ' on') + '" data-kind="open">تحدي مفتوح للكل 🌍</button></div>' +
       (channelEnabled
         ? '<label class="ch-check"><input type="checkbox" id="chAnnounce" checked> انشر التحدي المفتوح في قناة التحديات</label>'
         : '<p class="muted" style="margin-top:8px">نشر القناة لسه مش جاهز (لازم البوت يكون أدمن في قناة التحديات وBOT_TOKEN متعين) — التحدي هيظهر جوه المنصة عادي.</p>')) +
     '<div id="chErr"></div><button class="btn" id="chCreate">إنشاء غرفة التحدي</button></div></div>';
   if (!target) wireChTabs();
   const read = wireChSettingsForm(form.data, {});
-  let kind = 'open';
+  let kind = presetKind === 'link' ? 'link' : 'open';
   const kindBox = $('#chKind');
   if (kindBox) kindBox.addEventListener('click', e => {
     const b = e.target.closest('[data-kind]'); if (!b) return;
@@ -5301,56 +5343,7 @@ function chResult(code, room) {
   $('#chNew').onclick = () => viewChallengeTab('create');
   $('#chHist').onclick = () => viewChallengeTab('history');
 }
-async function chLive() {
-  const seq = chSeq;
-  const draw = async () => {
-    const d = await api('/api/challenge/live');
-    if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
-    const liveCard = (room) => {
-      const [a, b] = room.players;
-      return '<div class="panel live-card"><div class="live-players">' +
-        pubWrap(a.pubId, avatarHTML(a.photo, a.name, 'avatar-md') + '<b>' + nameWithBadge(a) + '</b>', 'pub-live') +
-        '<b class="live-score">' + fmt(a.score || 0) + ' — ' + fmt(b ? b.score || 0 : 0) + '</b>' +
-        pubWrap(b && b.pubId, avatarHTML(b && b.photo, b && b.name, 'avatar-md') + '<b>' + esc(b ? b.name : '') + '</b>', 'pub-live') + '</div>' +
-        '<p class="muted center">' + chSettingsSummary(room) +
-        (room.qIndex !== null && room.qIndex !== undefined
-          ? ' • سؤال ' + fmt(room.qIndex + 1) + ' من ' + fmt(room.settings.count) : '') + '</p>' +
-        '<button class="btn cyan small" data-spectate="' + esc(room.code) + '">شاهد مباشرة</button></div>';
-    };
-    const openCard = (room) => {
-      const host = room.players[0];
-      return '<div class="panel live-card">' + chPlayerRow(
-        { pubId: host.pubId, name: host.name, photo: host.photo, status: 'waiting' },
-        '<button class="btn small ch-challenge-btn" data-join="' + esc(room.code) + '">العب</button>') +
-        '<p class="muted">' + chSettingsSummary(room) + ' • الدعوة تنتهي خلال ' +
-        fmt(Math.ceil(room.expiresInSec / 60)) + ' دقيقة</p></div>';
-    };
-    main.innerHTML = head('مباريات مباشرة', 'شاهد المباريات الشغالة، أو ادخل تحدي مفتوح، أو اتحدى طالب متصل.') +
-      chTabs('live') + channelJoinHTML(d.channelLink) +
-      '<h3 class="chapter-head">مباشر الآن (' + fmt(d.live.length) + ')</h3>' +
-      (d.live.length ? d.live.map(liveCard).join('')
-        : '<div class="panel center"><p class="muted">مفيش مباريات عامة شغالة دلوقتي.</p></div>') +
-      '<h3 class="chapter-head">تحديات مفتوحة (' + fmt(d.open.length) + ')</h3>' +
-      (d.open.length ? d.open.map(openCard).join('')
-        : '<div class="panel center"><p class="muted">مفيش تحديات مفتوحة — اعمل واحد من «تحدي جديد».</p></div>') +
-      '<h3 class="chapter-head">متصلون الآن (' + fmt(d.onlineCount) + ')</h3>' +
-      '<div class="panel">' + (d.online.length ? d.online.map(p => chPlayerRow(p,
-        '<button class="btn small ch-challenge-btn" data-challenge="' + esc(p.pubId) +
-        '" data-name="' + esc(p.name) + '"' + (p.status === 'playing' ? ' disabled' : '') + '>تحدى</button>')).join('')
-        : '<p class="muted">مفيش طلاب تانيين متصلين دلوقتي.</p>') + '</div></div>';
-    wireChTabs();
-    main.querySelectorAll('[data-spectate]').forEach(b => b.onclick = () => chSpectate(b.dataset.spectate));
-    main.querySelectorAll('[data-join]').forEach(b => b.onclick = async () => {
-      b.disabled = true;
-      try { const r = await chJoin(b.dataset.join); chRoom(b.dataset.join, r.room); }
-      catch (e) { b.disabled = false; alert(e.message); }
-    });
-    main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
-      chCreateForm({ pubId: b.dataset.challenge, name: b.dataset.name }));
-  };
-  try { await draw(); } catch (e) { main.innerHTML = head('مباريات مباشرة') + errBox(e) + '</div>'; return; }
-  chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
-}
+async function chLive() { return chOnline(); }
 async function chSpectate(code) {
   stopChallengePoll();
   const seq = ++chSeq;
@@ -5397,8 +5390,7 @@ async function chSpectate(code) {
               opponent: b ? { name: b.name, answer: cb } : null });
           }).join('')
         : '') +
-      channelJoinHTML('https://t.me/Vs_Ta1') +
-      '<button class="btn ghost" id="chBack">رجوع للمباريات المباشرة</button></div>';
+      '<button class="btn ghost" id="chBack">رجوع للوبي</button></div>';
     $('#chBack').onclick = () => viewChallengeTab('live');
   };
   try { await draw(); } catch (e) {
