@@ -1997,3 +1997,104 @@ html[data-theme="light"] .profile-title{color:#6d28d9}
   .profile-premium-body .profile-head-info{padding-top:48px}
   .profile-head-info>b{font-size:20px}
 }
+
+
+/* ===== 2026-12-16 badge size/placement matched to Seif's screenshots =====
+   Small seal, tight 4px gap, optically centred on the name's cap height.
+   Owner gets a permanent distinctive gold seal with a dark core + crown. */
+.verified-name{display:inline-flex;align-items:center;gap:4px;max-width:100%;
+  vertical-align:middle;line-height:1.25}
+.verified-name-text{min-width:0;overflow-wrap:anywhere}
+.verified-badge{width:.94em;height:.94em;min-width:14px;min-height:14px;
+  max-width:20px;max-height:20px;margin:0;vertical-align:middle;flex:none;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.30))}
+.verified-gold{filter:drop-shadow(0 1px 1px rgba(0,0,0,.30))}
+.verified-badge .verified-seal{stroke:none}
+.verified-badge .verified-check{stroke-width:2.35;filter:none}
+.verified-lg{width:20px;height:20px;max-width:20px;max-height:20px;vertical-align:middle}
+.exact-name-row .verified-lg,.profile-head-info .verified-lg{width:20px;height:20px}
+.conversation-title .verified-badge,.lb-row-name .verified-badge,.lb-pod .verified-badge{margin:0}
+.conversation-title b,.lb-row-name b,.teacher-head-text b{min-width:0}
+.conversation-title .verified-name,.lb-row-name .verified-name,.teacher-head-text .verified-name{display:flex}
+.conversation-title .verified-name-text,.lb-row-name .verified-name-text,.teacher-head-text .verified-name-text{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
+.verified-label{gap:4px}
+.verified-label .verified-badge{width:14px;height:14px;min-width:14px;min-height:14px;margin:0;vertical-align:middle}
+/* Owner-only permanent distinction (server sets verification.owner) */
+.verified-owner{width:1.02em;height:1.02em;min-width:16px;min-height:16px;
+  filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.42)) drop-shadow(0 0 5px rgba(247,201,72,.42))}
+.verified-owner.verified-lg{width:22px;height:22px;max-width:22px;max-height:22px}
+.verified-owner .verified-seal{stroke:rgba(255,244,196,.95);stroke-width:.65}
+.verified-owner-core{fill:#17203a;stroke:rgba(255,243,176,.9);stroke-width:.55}
+.verified-owner-crown{fill:#ffd75e;stroke:rgba(90,45,0,.35);stroke-width:.25;stroke-linejoin:round}
+.verified-name-owner .verified-name-text{
+  background:linear-gradient(92deg,#fff3b0,#f7c948 48%,#e59a12);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.28))}
+html[data-theme="light"] .verified-name-owner .verified-name-text{
+  background:linear-gradient(92deg,#9a6200,#d9930d 52%,#8a5a00);
+  -webkit-background-clip:text;background-clip:text}
+.verified-label-owner{color:#ffe9a8;background:linear-gradient(110deg,rgba(23,32,58,.92),rgba(120,72,0,.34));
+  border:1px solid rgba(247,201,72,.78);box-shadow:0 4px 14px rgba(185,111,0,.24),inset 0 1px 0 rgba(255,255,255,.18)}
+html[data-theme="light"] .verified-label-owner{color:#7a4d00;background:linear-gradient(110deg,#fff7d6,#ffe9a8)}
+
+
+/* ===== QBank living profile signature + founder edition ===== */
+.qb-signature{position:relative;width:100%;display:flex;align-items:center;gap:14px;text-align:right;
+  margin:14px 0;padding:16px;border-radius:22px;cursor:pointer;color:inherit;font:inherit;overflow:hidden;
+  border:1px solid rgba(148,163,184,.24);background:linear-gradient(125deg,rgba(15,23,42,.92),rgba(30,27,75,.72));
+  box-shadow:0 18px 42px rgba(2,6,23,.34),inset 0 1px 0 rgba(255,255,255,.10)}
+.qb-signature:before{content:"";position:absolute;inset:-45%;pointer-events:none;opacity:.55;
+  background:conic-gradient(from 0deg,transparent 0 18%,rgba(34,211,238,.20) 24%,transparent 34% 58%,rgba(236,72,153,.18) 66%,transparent 78%);
+  animation:qb-signature-spin 14s linear infinite}
+.qb-signature>*{position:relative;z-index:1}
+.qb-signature-orbit{position:relative;width:76px;height:76px;flex:none;border-radius:50%;
+  border:1px solid rgba(125,211,252,.55);box-shadow:0 0 0 7px rgba(34,211,238,.07),0 0 28px rgba(34,211,238,.28)}
+.qb-signature-orbit:before,.qb-signature-orbit:after{content:"";position:absolute;border-radius:50%;border:1px dashed rgba(196,181,253,.48);inset:8px}
+.qb-signature-orbit:after{inset:17px;border-style:solid;border-color:rgba(245,197,66,.42)}
+.qb-signature-orbit i{position:absolute;width:8px;height:8px;border-radius:50%;background:#22d3ee;box-shadow:0 0 12px #22d3ee;top:2px;left:34px;animation:qb-orbit-dot 5s linear infinite;transform-origin:4px 36px}
+.qb-signature-orbit i:nth-child(2){background:#ec4899;box-shadow:0 0 12px #ec4899;animation-duration:7s;animation-direction:reverse}
+.qb-signature-orbit i:nth-child(3){background:#f5c542;box-shadow:0 0 12px #f5c542;animation-duration:9s}
+.qb-signature-core{position:absolute;inset:21px;display:flex;align-items:center;justify-content:center;border-radius:50%;
+  background:linear-gradient(145deg,#1e293b,#312e81);font-size:17px;font-weight:900;letter-spacing:.03em;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 20px rgba(0,0,0,.35)}
+.qb-signature-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.qb-signature-copy small{font-size:10.5px;font-weight:900;letter-spacing:.14em;color:#7dd3fc}
+.qb-signature-copy b{font-size:17px;font-weight:900;line-height:1.35}
+.qb-signature-secret{display:none;color:#cbd5e1;font-size:12.5px;line-height:1.65}
+.qb-signature.is-open .qb-signature-secret{display:block}
+.qb-signature-metrics{display:flex;gap:7px;flex:none}
+.qb-signature-metrics>span{min-width:54px;padding:8px 7px;border-radius:14px;text-align:center;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10)}
+.qb-signature-metrics b{display:block;font-size:14px}.qb-signature-metrics small{font-size:10px;color:#aebbd6;font-weight:800}
+.qb-signature-violet .qb-signature-orbit{border-color:rgba(196,181,253,.65);box-shadow:0 0 28px rgba(124,58,237,.38)}
+.qb-signature-pink .qb-signature-orbit{border-color:rgba(249,168,212,.65);box-shadow:0 0 28px rgba(236,72,153,.36)}
+.qb-signature-gold .qb-signature-orbit{border-color:rgba(245,197,66,.65);box-shadow:0 0 28px rgba(245,197,66,.34)}
+.qb-signature.is-owner{border-color:rgba(247,201,72,.78);
+  background:radial-gradient(420px 180px at 88% -30%,rgba(247,201,72,.34),transparent 62%),linear-gradient(125deg,#090d1d,#1c1608 58%,#090d1d);
+  box-shadow:0 22px 52px rgba(0,0,0,.48),0 0 0 1px rgba(247,201,72,.16),0 0 34px rgba(247,201,72,.18)}
+.qb-signature.is-owner:before{background:conic-gradient(from 0deg,transparent 0 16%,rgba(247,201,72,.34) 24%,transparent 36% 58%,rgba(255,243,176,.24) 66%,transparent 80%)}
+.qb-signature.is-owner .qb-signature-orbit{border-color:rgba(247,201,72,.9);box-shadow:0 0 0 7px rgba(247,201,72,.08),0 0 36px rgba(247,201,72,.46)}
+.qb-signature.is-owner .qb-signature-core{background:radial-gradient(circle at 35% 25%,#2b2410,#090d1d 72%)}
+.qb-signature.is-owner .qb-signature-copy small{color:#f7c948}
+.qb-signature.is-owner .qb-signature-copy b{background:linear-gradient(92deg,#fff3b0,#f7c948,#e59a12);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.qb-owner-profile{border-color:rgba(247,201,72,.72)!important;
+  box-shadow:0 24px 58px rgba(0,0,0,.50),0 0 0 1px rgba(247,201,72,.18),0 0 38px rgba(247,201,72,.16)!important}
+.qb-owner-profile .exact-avatar-ring{background:conic-gradient(from 210deg,#fff3b0,#f7c948,#8a5a00,#17203a,#f7c948,#fff3b0)}
+@keyframes qb-signature-spin{to{transform:rotate(360deg)}}
+@keyframes qb-orbit-dot{to{transform:rotate(360deg)}}
+@media(max-width:560px){.qb-signature{gap:10px;padding:13px}.qb-signature-orbit{width:64px;height:64px}
+  .qb-signature-core{inset:17px}.qb-signature-metrics{display:none}.qb-signature-copy b{font-size:15.5px}}
+@media(prefers-reduced-motion:reduce){.qb-signature:before,.qb-signature-orbit i{animation:none}}
+html[data-theme="light"] .qb-signature{background:linear-gradient(125deg,#fff,#eef2ff);color:#17203a}
+html[data-theme="light"] .qb-signature-secret{color:#52627d}
+html[data-theme="light"] .qb-signature.is-owner{background:radial-gradient(420px 180px at 88% -30%,rgba(247,201,72,.42),transparent 62%),linear-gradient(125deg,#fffdf2,#fff3c4 58%,#fffdf2)}
+
+.verified-name-ltr{direction:ltr}
+.verified-name-ltr .verified-name-text{unicode-bidi:plaintext}
+@media(max-width:560px){
+  .qb-signature{flex-wrap:wrap}
+  .qb-signature-metrics{display:flex;width:100%;order:3}
+  .qb-signature-metrics>span{flex:1}
+}

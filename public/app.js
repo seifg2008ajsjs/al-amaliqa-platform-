@@ -13,22 +13,22 @@ function verifiedBadgeHTML(personOrType, extraClass) {
   const type = v && typeof v === 'object' ? v.type : v;
   if (type !== 'blue' && type !== 'gold') return '';
   const label = (v && v.label) || (type === 'gold' ? 'حساب رسمي' : 'حساب موثق');
-  const gid = 'vb-' + type;
+  const owner = !!(v && typeof v === 'object' && v.owner);
+  const gid = 'vb-' + (owner ? 'owner' : type);
   const stops = type === 'gold'
-    ? '<stop offset="0" stop-color="#ffe9a8"/><stop offset=".38" stop-color="#f5c542"/><stop offset=".72" stop-color="#d9930d"/><stop offset="1" stop-color="#b96f00"/>'
+    ? (owner ? '<stop offset="0" stop-color="#fff3b0"/><stop offset=".42" stop-color="#f7c948"/><stop offset="1" stop-color="#c77400"/>' : '<stop offset="0" stop-color="#ffe9a8"/><stop offset=".38" stop-color="#f5c542"/><stop offset=".72" stop-color="#d9930d"/><stop offset="1" stop-color="#b96f00"/>')
     : '<stop offset="0" stop-color="#4fc3ff"/><stop offset=".42" stop-color="#0095f6"/><stop offset="1" stop-color="#0067d6"/>';
-  return '<span class="verified-badge verified-' + type + (extraClass ? ' ' + extraClass : '') +
+  return '<span class="verified-badge verified-' + type + (owner ? ' verified-owner' : '') + (extraClass ? ' ' + extraClass : '') +
     '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
     '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1">' + stops + '</linearGradient></defs>' +
     '<path class="verified-seal" fill="url(#' + gid + ')" d="M12 1.55l1.95 1.62 2.5-.35.95 2.35 2.42.72-.32 2.52 1.75 1.84-1.5 2.05.58 2.47-2.3 1.08-.62 2.46-2.54-.2L12 22.45l-1.87-1.34-2.54.2-.62-2.46-2.3-1.08.58-2.47-1.5-2.05L3.5 11.4l-.32-2.52 2.42-.72.95-2.35 2.5.35L12 1.55z"/>' +
-    '<ellipse class="verified-shine" cx="8.6" cy="6.4" rx="4.6" ry="2.5" transform="rotate(-24 8.6 6.4)"/>' +
-    '<path class="verified-check" d="m8.15 12.45 2.55 2.55 5.25-5.55"/></svg></span>';
+    (owner ? '<circle class="verified-owner-core" cx="12" cy="12" r="6.15"/><path class="verified-owner-crown" d="M7.4 15.2 6.55 9.7l3.05 2.15L12 8.35l2.4 3.5 3.05-2.15-.85 5.5H7.4zm.25 1.55h8.7v1.35H7.65v-1.35z"/>' : '<path class="verified-check" d="m8.15 12.45 2.55 2.55 5.25-5.55"/>') + '</svg></span>';
 }
 function verifiedLabelHTML(person) {
   const v = person && person.verification;
   if (!v || (v.type !== 'blue' && v.type !== 'gold')) return '';
-  return '<span class="verified-label verified-label-' + v.type + '">' +
+  return '<span class="verified-label verified-label-' + v.type + (v.owner ? ' verified-label-owner' : '') + '">' +
     verifiedBadgeHTML(person) + esc(v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق')) + '</span>';
 }
 const PLACEHOLDER_NAMES = new Set(['anonymous participant','anonymous user','anonymous','participant','unknown user','unknown','telegram user','user','مشارك مجهول','مستخدم مجهول','مجهول','طالب']);
@@ -37,8 +37,60 @@ const realDisplayName = (value) => {
   return PLACEHOLDER_NAMES.has(name.toLowerCase()) ? '' : name;
 };
 const displayNameOrStudent = (value) => realDisplayName(value) || 'طالب';
-const nameWithBadge = (person, suffix) => esc(displayNameOrStudent(person && person.name)) +
-  verifiedBadgeHTML(person) + (suffix || '');
+const nameBadgeHTML = (name, person, extraClass, suffix) => {
+  const badge = verifiedBadgeHTML(person, extraClass);
+  const text = esc(displayNameOrStudent(name));
+  if (!badge) return text + (suffix || '');
+  const owner = !!(person && person.verification && person.verification.owner);
+  const rawName = displayNameOrStudent(name);
+  const firstStrong = (rawName.match(/[A-Za-z\u0600-\u06FF]/) || [''])[0];
+  const ltr = /[A-Za-z]/.test(firstStrong) && !/[\u0600-\u06FF]/.test(rawName);
+  return '<span class="verified-name' + (owner ? ' verified-name-owner' : '') +
+    (ltr ? ' verified-name-ltr' : '') + '">' +
+    '<span class="verified-name-text">' + text + '</span>' + badge + '</span>' + (suffix || '');
+};
+const nameWithBadge = (person, suffix) =>
+  nameBadgeHTML(person && person.name, person, '', suffix);
+
+/* QBank-only living profile signature: generated from real activity.
+   Owner receives a permanent founder edition that no grant can imitate. */
+function profileSignatureHTML(prof, stats) {
+  stats = stats || {};
+  const owner = !!(prof && prof.verification && prof.verification.owner);
+  const level = Math.max(1, Number(stats.level || 1));
+  const accuracy = Math.max(0, Math.min(100, Math.round(Number(stats.accuracy || 0))));
+  const streak = Math.max(0, Math.round(Number(stats.streak || 0)));
+  const wins = Math.max(0, Math.round(Number(stats.wins || 0)));
+  const points = Math.max(0, Math.round(Number(stats.points || 0)));
+  const trait = owner ? 'مؤسس QBank وصاحب المنصة'
+    : accuracy >= 85 ? 'عقل قنّاص — دقة عالية'
+    : streak >= 7 ? 'وحش الاستمرارية'
+    : wins >= 10 ? 'مقاتل تحديات'
+    : level >= 5 ? 'نجم صاعد بسرعة'
+    : 'بطل بيبني مجده';
+  const aura = owner ? 'owner' : accuracy >= 85 ? 'cyan' : streak >= 7 ? 'violet' : wins >= 10 ? 'pink' : 'gold';
+  const initials = displayNameOrStudent(prof && prof.name).trim().split(/\s+/).slice(0,2)
+    .map(x => [...x][0] || '').join('').toUpperCase() || 'Q';
+  return '<button type="button" class="qb-signature qb-signature-' + aura + (owner ? ' is-owner' : '') +
+    '" data-qb-signature aria-expanded="false" title="دوس عشان تشوف سر البصمة">' +
+    '<span class="qb-signature-orbit" aria-hidden="true"><i></i><i></i><i></i>' +
+      '<span class="qb-signature-core">' + (owner ? verifiedBadgeHTML(prof,'verified-lg') : esc(initials)) + '</span></span>' +
+    '<span class="qb-signature-copy"><small>' + (owner ? 'QB · FOUNDER 001' : 'بصمة QBank الحية') + '</small>' +
+      '<b>' + esc(trait) + '</b><span class="qb-signature-secret">' +
+      (owner ? 'دي بصمة المؤسس الملكية — نسخة واحدة بس في QBank ومحدش يقدر ياخدها.'
+             : 'بصمتك بتتولد من نشاطك الحقيقي وبتتغير كل ما مستواك يعلى.') + '</span></span>' +
+    '<span class="qb-signature-metrics">' +
+      '<span><b>' + fmt(accuracy) + '٪</b><small>دقة</small></span>' +
+      '<span><b>' + fmt(owner ? wins : (streak || wins)) + '</b><small>' + (owner ? 'فوز' : (streak ? 'يوم سلسلة' : 'فوز')) + '</small></span>' +
+      '<span><b>' + fmt(points) + '</b><small>نقطة</small></span></span></button>';
+}
+document.addEventListener('click', e => {
+  const card = e.target.closest && e.target.closest('[data-qb-signature]');
+  if (!card) return;
+  const open = card.classList.toggle('is-open');
+  card.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+
 const store = {
   get(k, d) { try { const v = localStorage.getItem('qbank_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qbank_' + k, JSON.stringify(v)); } catch {} },
@@ -47,8 +99,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-realistic-profile-2';
-const EXPECTED_VERSION = 'qbank-altare-20261216cy-owner-kick-anonymous-v3';
+const ASSET_V = '20261216-badge-exact-owner-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216cz-badge-exact-owner';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -2835,7 +2887,7 @@ async function viewProfile2() {
   const avg = (prof.avgScore !== undefined && prof.avgScore !== null) ? avgText(prof.avgScore) : fmt(localPct) + '٪';
   main.innerHTML = head('ملفي وإحصائياتي', 'صورتك وبياناتك بتظهر في لوحة الشرف والتحديات.') +
     '<div class="panel profile-head"><div id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
-    '<div class="profile-head-info"><b>' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</b>' +
+    '<div class="profile-head-info"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' +
     '<label class="btn cyan small profile-upload" for="pPhoto">رفع صورة شخصية</label>' +
     '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
     (photo ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
@@ -4935,7 +4987,7 @@ async function viewProfile3() {
   const cs = prof.challengeStats || { wins: 0, losses: 0, draws: 0 };
   main.innerHTML = head('ملفي وإحصائياتي') +
     '<div class="panel profile-hero"><div id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
-    '<div class="profile-head-info"><b>' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</b>' +
+    '<div class="profile-head-info"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' +
     (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
     '<span class="online-line"><i class="online-dot"></i>متصل الآن</span>' +
     '<span class="profile-badges">' +
@@ -6701,7 +6753,7 @@ async function viewProfile4() {
   const winPct = winTotal ? Math.round((cs.wins || 0) / winTotal * 100) : 0;
   const trackChip = [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
   main.innerHTML = '<div class="exact-screen exact-profile-screen">' + exactTop('ملفي', 'حسابك وإنجازاتك') +
-    '<div class="exact-glass exact-profile-card">' +
+    '<div class="exact-glass exact-profile-card' + (prof.verification && prof.verification.owner ? ' qb-owner-profile' : '') + '">' +
       '<div class="exact-cover" id="pCoverSlot">' + coverHTML() +
         '<button type="button" class="exact-cover-chip edit" id="pEditProfile">تعديل الملف</button>' +
         '<span class="exact-cover-chip track">' + esc(trackChip) + '</span>' +
@@ -6711,7 +6763,7 @@ async function viewProfile4() {
           '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
           '<i class="exact-online-dot" aria-label="متصل الآن"></i></div>' +
         '<div class="exact-profile-id">' +
-          '<div class="exact-name-row"><h1 id="pHeadName">' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</h1>' +
+          '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
             '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
           '<p>' + esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي</p>' + verifiedLabelHTML(prof) +
           '<div class="exact-follow-line"><span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span>' +
@@ -6731,6 +6783,8 @@ async function viewProfile4() {
       '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
       '<div class="exact-glass"><b>' + numW(s.correct || 0) + '</b><small>إجابة صح</small></div>' +
       '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
+    profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
+      streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
     exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, false) +
     '<div class="exact-two-cards profile">' +
       '<button type="button" class="exact-glass exact-battle" data-go="certificates">' + exactIcon('trophy') +
@@ -7447,13 +7501,13 @@ async function viewPublicProfile(pubId) {
     const cover = safePhoto(prof.cover);
     main.innerHTML =
       '<button class="back" id="ppBack">→ رجوع</button><div class="view">' +
-      '<div class="panel profile-premium">' +
+      '<div class="panel profile-premium' + (prof.verification && prof.verification.owner ? ' qb-owner-profile' : '') + '">' +
       '<div class="profile-cover">' + (cover
         ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
         : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
       '</div><div class="profile-premium-body">' +
       '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
-      '<div class="profile-head-info"><b>' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</b>' + verifiedLabelHTML(prof) +
+      '<div class="profile-head-info"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' + verifiedLabelHTML(prof) +
       (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
       '<span class="online-line"><i class="' + (prof.online ? 'online-dot' : 'offline-dot') + '"></i>' +
       (prof.online ? 'متصل الآن' : 'مش متصل دلوقتي') + '</span>' +
@@ -7470,6 +7524,8 @@ async function viewPublicProfile(pubId) {
       '<button class="btn ghost small" id="ppGift" type="button">إهداء نقاط 🎁</button></div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div></div>' +
+      profileSignatureHTML(prof, { level: st.level && st.level.level,
+        accuracy: st.avgScore, wins: st.wins, points: st.points }) +
       achievementsHTML(prof.achievements) +
       profileTabsHTML('challenges') +
       '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
@@ -12459,7 +12515,7 @@ async function viewTeacher() {
       '<header class="teacher-chat-head">' +
         '<button type="button" class="teacher-head-btn" id="teacherHome" aria-label="رجوع للرئيسية" title="رجوع">‹</button>' +
         '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
-        '<div class="teacher-head-text"><b>' + esc(tp.name) + verifiedBadgeHTML(tp) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
+        '<div class="teacher-head-text"><b>' + nameBadgeHTML(tp.name, tp) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></small></div></div>' +
         '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
       '</header>' +
