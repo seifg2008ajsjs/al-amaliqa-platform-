@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216di-abqarino-before-speed';
+const VERSION = 'qbank-altare-20261216dj-abqarino-image-fix';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -2010,24 +2010,25 @@ async function maCreateConversation() {
   if (!cid) { const e = new Error('AI_CONVERSATION_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e; }
   return String(cid);
 }
-async function maUploadFile(cid, file, name) {
+async function maUploadFile(cid, file, name, budget) {
+  const left = (cap) => Math.max(5000, Math.min(cap, budget ? budget() : cap));
   const bytes = Buffer.from(file.data, 'base64');
   const r1 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/upload-url',
-    body: { conversationId: cid, filename: name, mimeType: file.mimeType, sizeBytes: bytes.length } }, 60000);
+    body: { conversationId: cid, filename: name, mimeType: file.mimeType, sizeBytes: bytes.length } }, left(25000));
   const d1 = (r1.data && r1.data.data) || {};
   if (!d1.uploadUrl || !d1.artifactId) {
     const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
-  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: file.mimeType, auth: false, timeout: 120000 });
+  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: file.mimeType, auth: false, timeout: left(40000) });
   if (up.status < 200 || up.status >= 300)
-    up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: 'application/octet-stream', auth: false, timeout: 120000 });
+    up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: 'application/octet-stream', auth: false, timeout: left(40000) });
   if (up.status < 200 || up.status >= 300) {
     const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
   const sha = crypto.createHash('sha256').update(bytes).digest('hex');
   const r3 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/commit',
     body: { conversationId: cid, artifactId: d1.artifactId, storagePath: d1.storagePath || '',
-      filename: name, mimeType: file.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, 60000);
+      filename: name, mimeType: file.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, left(25000));
   const d3 = (r3.data && r3.data.data) || {};
   const aid = d3.artifactId || d1.artifactId;
   if (r3.status < 200 || r3.status >= 300 || !aid) {
@@ -2061,34 +2062,59 @@ function maParseStream(text) {
   return full.trim();
 }
 async function modeAgentGenerate({ system, prompt, image }) {
-  const cid = await maCreateConversation();
-  const parts = [];
-  let manifest = '';
-  if (image) {
-    const ext = image.mimeType === 'image/png' ? 'png' : (image.mimeType === 'image/webp' ? 'webp' : 'jpg');
-    const up = await maUploadFile(cid, image, 'question.' + ext);
-    parts.push({ type: 'file', artifactId: up.artifactId, mediaType: image.mimeType, filename: up.name });
-    manifest = '\n\nالملفات المرفقة في /scratch/input/ — افتحها بالأدوات:\n• ' + up.name +
-      ' — صورة → استخدم view_image\nاقرا محتوى الصورة فعليًا قبل ما ترد.';
-  }
-  parts.push({ type: 'text', text: system + '\n\n' + prompt + manifest });
-  const payload = { service: 'chat', method: 'POST', path: '/v1/responses',
-    body: { id: cid, message: { id: crypto.randomUUID(), role: 'user', parts } }, stream: true };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await maEnsureAuth(attempt > 0);
-    const r = await maFetch('/mode/api/call', { body: payload, timeout: 150000 });
-    if (r.status === 401 && attempt === 0) { maState().jwt = ''; continue; }
-    if (r.status < 200 || r.status >= 300) {
-      const e = new Error('AI_UPSTREAM_' + r.status);
-      e.code = r.status === 429 ? 'AI_QUOTA' : 'AI_UNAVAILABLE';
-      e.status = r.status === 429 ? 429 : 502; throw e;
+  /* Image questions hung past 50s with no feedback: the old path allowed
+     60s upload-url + 120s PUT + 60s commit + 150s generate in sequence.
+     Cap the WHOLE image request at 80s (text keeps the old 150s), retry
+     once in a fresh conversation if the source errors/empties/claims no
+     image arrived (same recovery the bot uses), and log step timings. */
+  const deadline = Date.now() + (image ? 80000 : 150000);
+  const budget = () => deadline - Date.now();
+  const t0 = Date.now();
+  let lastErr = null;
+  for (let attempt = 0; attempt < (image ? 2 : 1); attempt++) {
+    if (budget() < 15000 && attempt > 0) break;
+    try {
+      const cid = await maCreateConversation();
+      const parts = [];
+      let manifest = '';
+      if (image) {
+        const ext = image.mimeType === 'image/png' ? 'png' : (image.mimeType === 'image/webp' ? 'webp' : 'jpg');
+        const up = await maUploadFile(cid, image, 'question.' + ext, budget);
+        parts.push({ type: 'file', artifactId: up.artifactId, mediaType: image.mimeType, filename: up.name });
+        manifest = '\n\nالملفات المرفقة في /scratch/input/ — افتحها بالأدوات:\n• ' + up.name +
+          ' — صورة → استخدم view_image\nاقرا محتوى الصورة فعليًا قبل ما ترد.' +
+          (attempt ? '\nتنبيه: الصورة مرفقة فعليًا في هذه الرسالة، استخدم view_image أولًا وممنوع تقول إن مفيش صورة.' : '');
+        console.log('[abqarino] image uploaded ms=' + (Date.now() - t0) + ' attempt=' + attempt);
+      }
+      parts.push({ type: 'text', text: system + '\n\n' + prompt + manifest });
+      const payload = { service: 'chat', method: 'POST', path: '/v1/responses',
+        body: { id: cid, message: { id: crypto.randomUUID(), role: 'user', parts } }, stream: true };
+      for (let authTry = 0; authTry < 2; authTry++) {
+        await maEnsureAuth(authTry > 0);
+        const r = await maFetch('/mode/api/call', { body: payload, timeout: Math.max(10000, budget()) });
+        if (r.status === 401 && authTry === 0) { maState().jwt = ''; continue; }
+        if (r.status < 200 || r.status >= 300) {
+          const e = new Error('AI_UPSTREAM_' + r.status);
+          e.code = r.status === 429 ? 'AI_QUOTA' : 'AI_UNAVAILABLE';
+          e.status = r.status === 429 ? 429 : 502; throw e;
+        }
+        const reply = maParseStream(r.text);
+        const cleaned = sanitizeAiTeacherReply(reply);
+        console.log('[abqarino] ' + (image ? 'image' : 'text') + ' reply ms=' + (Date.now() - t0) + ' chars=' + cleaned.length);
+        if (cleaned && !(image && attempt === 0 &&
+            /(مفيش صورة|الصورة ما وصلتش|لم تصل الصورة|لا توجد صورة|no image)/i.test(cleaned)))
+          return { reply: cleaned, model: 'modeagent' };
+        const e = new Error('EMPTY_AI_RESPONSE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+      }
+    } catch (e) {
+      lastErr = e;
+      console.log('[abqarino] ' + (image ? 'image' : 'text') + ' fail ms=' + (Date.now() - t0) +
+        ' attempt=' + attempt + ' err=' + (e && (e.code || e.name || e.message)));
+      if (!image || (e && e.code === 'AI_QUOTA')) throw e;
+      if (budget() < 20000) break;
     }
-    const reply = maParseStream(r.text);
-    const cleaned = sanitizeAiTeacherReply(reply);
-    if (cleaned) return { reply: cleaned, model: 'modeagent' };
-    const e = new Error('EMPTY_AI_RESPONSE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
-  const e = new Error('AI_UNAVAILABLE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+  throw lastErr || Object.assign(new Error('AI_UNAVAILABLE'), { code: 'AI_UNAVAILABLE', status: 502 });
 }
 
 async function aiTeacherGenerate({ message, subject, history, image, mode }) {
@@ -2107,7 +2133,7 @@ async function aiTeacherGenerate({ message, subject, history, image, mode }) {
   try { return await modeAgentGenerate({ system, prompt, image }); }
   catch (e) {
     if (e && e.name === 'AbortError') {
-      const t = new Error('المدرس أخد وقت طويل، حاول تاني');
+      const t = new Error(image ? 'قراءة الصورة أخدت وقت طويل ومكملتش. جرّب تبعتها تاني، ولو اتكررت قرّب الصورة على السؤال بس.' : 'المدرس أخد وقت طويل، حاول تاني');
       t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
     }
     const err = new Error(e && e.code === 'AI_QUOTA'

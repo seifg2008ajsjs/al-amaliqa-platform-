@@ -12881,7 +12881,7 @@ async function viewTeacher() {
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       let quality = 0.86, dataUrl = canvas.toDataURL('image/jpeg', quality);
-      while (dataUrl.length > 3_400_000 && quality > 0.45) { quality -= 0.12; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+      while (dataUrl.length > 1_900_000 && quality > 0.45) { quality -= 0.1; dataUrl = canvas.toDataURL('image/jpeg', quality); }
       if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
       /* small thumbnail kept in history so the student sees what they sent */
       const tScale = Math.min(1, 420 / Math.max(canvas.width, canvas.height));
@@ -12923,12 +12923,31 @@ async function viewTeacher() {
   async function ask(req, replaceModelId) {
     if (sending) return;
     sending = true; draw();
+    const askT0 = Date.now();
+    const tick = setInterval(() => {
+      const em = document.querySelector('.teacher-typing em');
+      if (em) em.textContent = (req.image ? 'بيقرأ الصورة وبيحل… ' : 'بيفكر وبيكتب… ') +
+        Math.floor((Date.now() - askT0) / 1000) + ' ثانية';
+    }, 1000);
     const history = msgs().filter(m => !m.error).slice(-8)
       .map(m => ({ role: m.role, text: m.text }));
     try {
       if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
-      const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, mode: req.mode, history,
-        image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null });
+      const ctrl = ('AbortController' in window) ? new AbortController() : null;
+      const killer = ctrl ? setTimeout(() => ctrl.abort(), req.image ? 95000 : 170000) : null;
+      let d;
+      try {
+        d = await api('/api/ai-teacher/chat', { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, signal: ctrl && ctrl.signal,
+          body: JSON.stringify({ message: req.text, subject: req.subject, mode: req.mode, history,
+            image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null }) });
+      } catch (e2) {
+        if (e2 && e2.name === 'AbortError')
+          throw new Error(req.image
+            ? 'قراءة الصورة طولت ومكملتش. دوس «رد تاني» أو ابعت الصورة مقربة على السؤال بس.'
+            : 'الرد طول ومكملش، حاول تاني.');
+        throw e2;
+      } finally { if (killer) clearTimeout(killer); }
       configured = true;
       applyLimitState(d);
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
@@ -12939,7 +12958,7 @@ async function viewTeacher() {
         if (ix >= 0) list.splice(ix, 1);
       }
       list.push(reply);
-      sending = false; save();
+      clearInterval(tick); sending = false; save();
       if (bucket() === req.bucket) streamIn(reply); else draw();
     } catch (e) {
       if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
@@ -12947,7 +12966,7 @@ async function viewTeacher() {
       const list = chats[req.bucket] || (chats[req.bucket] = []);
       list.push({ id: 'e' + Date.now().toString(36), role: 'model', error: true, ts: Date.now(),
         text: (e && e.message) || 'حصلت مشكلة، حاول تاني' });
-      sending = false; save(); draw();
+      clearInterval(tick); sending = false; save(); draw();
     }
   }
   /* ---- keyboard/viewport stability ----
