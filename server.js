@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dx-x-profile';
+const VERSION = 'qbank-altare-20261216dy-dictation-only';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2474,7 +2474,8 @@ async function aiTeacherApi(req, res, url) {
     image = { mimeType, data };
   }
   let audio = null;
-  if (body.audio) {
+  if (body.audio) return json(res, 400, { error: 'الفويسات مقفولة، اكتب أو حوّل صوتك لكلام وابعت النص.' }), true;
+  if (false && body.audio) {
     const mimeType = String(body.audio.mimeType || '').split(';')[0].trim();
     const data = String(body.audio.data || '').replace(/\s/g, '');
     if (!['audio/ogg','audio/mpeg','audio/mp4','audio/x-m4a','audio/webm','audio/wav'].includes(mimeType) ||
