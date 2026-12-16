@@ -394,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-profile-chat-nav-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216ee-profile-chat-nav';
+const ASSET_V = '20261216-declutter-sheets-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216ef-declutter-sheets';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1090,6 +1090,42 @@ function examDaysLeft() {
   const target = new Date('2027-06-26T09:00:00+03:00').getTime();
   return Math.max(0, Math.ceil((target - Date.now()) / 86400000));
 }
+
+/* ===== bottom sheet 2026-12-16: less-used actions live here so pages
+   stay light and fit the screen; nothing is deleted, just organised. ===== */
+function closeBottomSheet() {
+  const el = document.querySelector('.qb-sheet-overlay');
+  if (el) el.remove();
+  document.removeEventListener('keydown', __sheetKey, true);
+}
+function __sheetKey(e) { if (e.key === 'Escape') closeBottomSheet(); }
+function openBottomSheet(title, bodyHTML, wire) {
+  closeBottomSheet();
+  const el = document.createElement('div');
+  el.className = 'qb-sheet-overlay';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', title);
+  el.innerHTML = '<div class="qb-sheet"><div class="qb-sheet-grab" aria-hidden="true"></div>' +
+    '<div class="qb-sheet-head"><b>' + esc(title) + '</b>' +
+    '<button type="button" class="qb-sheet-x" aria-label="إغلاق">✕</button></div>' +
+    '<div class="qb-sheet-body">' + bodyHTML + '</div></div>';
+  document.body.appendChild(el);
+  document.addEventListener('keydown', __sheetKey, true);
+  el.addEventListener('click', e => { if (e.target === el) closeBottomSheet(); });
+  el.querySelector('.qb-sheet-x').onclick = closeBottomSheet;
+  el.querySelectorAll('[data-go]').forEach(b =>
+    b.addEventListener('click', () => closeBottomSheet()));
+  if (wire) wire(el);
+  return el;
+}
+const sheetRow = (attrs, ic, title, sub, danger) =>
+  '<button type="button" class="qb-sheet-row' + (danger ? ' danger' : '') + '" ' + attrs + '>' +
+  '<span class="qb-sheet-ic">' + ic + '</span>' +
+  '<span class="qb-sheet-copy"><b>' + title + '</b>' +
+  (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
+  '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>';
+
 async function viewHome() {
   const st = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
   const pct = st.answered ? Math.round(st.correct / st.answered * 100) : 0;
@@ -1136,34 +1172,51 @@ async function viewHome() {
       esc(txt) + '</span><span aria-hidden="true">' + esc(txt) + '</span></div>' +
       '<button type="button" class="exam-ticker-x" id="examTickerX" aria-label="إخفاء الشريط">✕</button></div>';
   })();
+  /* decluttered home 2026-12-16: greeting + today strip + the 6 most-used
+     sections; every other section stays one tap away in «كل الأقسام». */
+  const PRIMARY = ['quiz', 'teacher', 'duel', 'models', 'mistakes', 'customexams'];
+  const tileHTML = t =>
+    '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
+    '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
+    '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b></button>';
+  const primaryTiles = PRIMARY.map(k => SECTIONS.find(t => t[0] === k)).filter(Boolean);
   main.innerHTML = examBanner +
-    '<section class="hero">' +
-      '<div class="hero-top"><span class="hero-track">' + icon3d('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
-      '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
-      '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">العمالقة</span>؟</h2>' +
-      '<p class="hero-brand"><span dir="ltr">QBank</span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
-      '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">٢٠٥٬٥١٦</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
-      '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon3d('play') + 'ابدأ اختبار دلوقتي</button>' +
-      '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
+    '<section class="hero hero-slim">' +
+      '<div class="hero-slim-row"><div class="hero-logo" id="heroLogo">' +
+        (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div>' +
+      '<div class="hero-slim-copy"><h2>أهلاً يا ' + esc(me.name) + '</h2>' +
+      '<p class="hero-sub"><b id="heroBank">٨٠٬٠٩٠</b> سؤال · باقي على الامتحان ' + fmt(days) + ' يوم</p></div>' +
+      '<button class="btn gold pill hero-slim-cta" data-go="quiz">' + icon3d('play') + 'اختبر</button></div>' +
     '</section>' +
-    '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>التحديات شغالة لايف</b><small id="promoLiveMeta">اتحدى طالب متصل دلوقتي أو اتفرج على مباراة مباشرة</small></div>' +
-      '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="online">المتصلون الآن</button>' +
-      '<button type="button" class="exact-btn glass" data-go="duel">مباريات مباشرة</button>' +
-      '<button type="button" class="exact-btn glass" data-join-channel="https://t.me/Vs_Ta1">قناة التحديات</button></div></section>' +
-    pwaCardHTML() +
-    '<section class="statstrip"><div class="statcells">' +
+    '<section class="statstrip statstrip-slim"><div class="statcells">' +
       '<div class="statcell"><b>' + fmt(st.points || 0) + '</b><span>نقطة</span></div>' +
       '<div class="statcell"><b>' + fmt(pct) + '٪</b><span>نسبة الصح</span></div>' +
       '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
       '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
     '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
-    GROUPS.map(g =>
-      '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
-      '<div class="grid">' + g[1].map(t =>
-        '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
-        '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
-        '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
-      '</div></section>').join('');
+    '<button type="button" class="home-live-row" data-go="online"><span class="live-dot"></span>' +
+      '<span class="home-live-copy"><b>التحديات شغالة لايف</b><small id="promoLiveMeta">المتصلون الآن والمباريات المباشرة</small></span>' +
+      '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>' +
+    pwaCardHTML() +
+    '<section class="group"><div class="grid">' + primaryTiles.map(tileHTML).join('') + '</div></section>' +
+    '<button type="button" class="all-sections-btn" id="allSectionsBtn">' +
+      '<span class="qb-sheet-ic">' + icon3d('guide') + '</span>' +
+      '<span class="qb-sheet-copy"><b>كل الأقسام</b><small>الكتب والملخصات والألعاب والأدوات وكل حاجة</small></span>' +
+      '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>';
+  const allBtn = $('#allSectionsBtn');
+  if (allBtn) allBtn.onclick = () => {
+    const body = GROUPS.map(g =>
+      '<div class="qb-sheet-group">' + g[0] + '</div>' +
+      g[1].map(t => sheetRow('data-go="' + t[0] + '"', icon3d(t[1]), t[2],
+        t[3] + (badge(t[5], healthCache) ? ' · ' + badge(t[5], healthCache) : ''))).join('')
+    ).join('') +
+    '<div class="qb-sheet-group">روابط</div>' +
+    sheetRow('data-join-channel="https://t.me/Vs_Ta1"', icon3d('duel'), 'قناة التحديات', 'كل مباراة وتكريم اليوم');
+    openBottomSheet('كل الأقسام', body, el => {
+      el.querySelectorAll('[data-join-channel]').forEach(b =>
+        b.addEventListener('click', () => { closeBottomSheet(); openChannelLink(); }));
+    });
+  };
   updatePointsPill();
   wirePwaCard();
   const tickerX = $('#examTickerX');
@@ -1178,7 +1231,7 @@ async function viewHome() {
     const h = healthCache || await (window.__healthPromise || api('/api/health')); healthCache = h;
     if (h.sectionAccess) sectionAccessCache = h.sectionAccess;
     const hb = $('#heroBank'); if (hb) hb.textContent = fmt(h.bankTotal);
-    const pm = $('#promoLiveMeta'); if (pm) pm.textContent = fmt(h.onlineCount||0) + ' متصل الآن • ' + fmt(h.liveChallenges||0) + ' مباراة مباشرة • ' + fmt(h.openChallenges||0) + ' تحدي مفتوح — وقناة التحديات بتنشر كل مباراة وتكريم اليوم';
+    const pm = $('#promoLiveMeta'); if (pm) pm.textContent = fmt(h.onlineCount||0) + ' متصل الآن • ' + fmt(h.liveChallenges||0) + ' مباراة مباشرة • ' + fmt(h.openChallenges||0) + ' تحدي مفتوح';
     main.querySelectorAll('[data-badge]').forEach(el => { el.textContent = badge(el.dataset.badge, h); });
   } catch {}
 }
@@ -2382,18 +2435,14 @@ function applyAppLogin(d) {
 function pwaCardHTML() {
   const standalone = isStandaloneApp();
   const loggedIn = !!me.appLogin;
-  if (standalone && loggedIn)
-    return '<section class="panel pwa-card"><b>✅ إنت داخل تطبيق QBank بحسابك</b>' +
-      '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط، ودخولك محفوظ على الجهاز.</p>' +
-      '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
-  let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>' +
-    '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
-    '<a class="btn cyan small" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>';
-  if (loggedIn) {
-    html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
-      '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
-  }
-  return html + '</section>';
+  /* decluttered 2026-12-16: one slim row; logout stays in profile settings */
+  if (standalone && loggedIn) return '';
+  return '<a class="home-live-row pwa-slim" id="apkDownloadBtn" ' +
+    'href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener">' +
+    '<span class="qb-sheet-ic">' + icon3d('addbot') + '</span>' +
+    '<span class="home-live-copy"><b>تطبيق QBank على موبايلك</b>' +
+    '<small>نزّل الـAPK من البوت وسجل مرة واحدة بكود</small></span>' +
+    '<span class="qb-sheet-chev" aria-hidden="true">‹</span></a>';
 }
 /* ---- first screen outside Telegram: bot-code login, fullscreen ---- */
 function viewAppLogin() {
@@ -7331,11 +7380,10 @@ async function viewProfile4() {
       '<div class="x-avatar-row">' +
         '<div class="exact-avatar-ring" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
           '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
-          '<label class="p-photo-cam" for="pPhoto" aria-label="تغيير صورة البروفايل" title="تغيير الصورة">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></label>' +
+          '<button type="button" class="p-photo-cam" id="pPhotoCam" aria-label="صورة البروفايل" title="صورة البروفايل">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>' +
           '<i class="exact-online-dot" aria-label="متصل الآن"></i></div>' +
-        '<div class="x-head-actions"><label class="x-edit-btn p-photo-change" for="pPhoto">تغيير الصورة</label>' +
-        '<button type="button" class="x-edit-btn" id="pEditProfile">تعديل الملف الشخصي</button></div></div>' +
+        '<div class="x-head-actions"><button type="button" class="x-edit-btn" id="pEditProfile">تعديل الملف الشخصي</button></div></div>' +
       '<div id="pPhotoMsg" aria-live="polite"></div>' +
       '<div class="x-identity">' +
         '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
@@ -7358,23 +7406,12 @@ async function viewProfile4() {
       '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
     storyRailHTML(prof, true) +
     (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
-    profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
-      streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
-    exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, false) +
-    '<div class="exact-two-cards profile">' +
-      '<button type="button" class="exact-glass exact-battle" data-go="certificates">' + exactIcon('trophy') +
-        '<span><b>بطاقة البطل</b><small>' + numW(myCertificates.length) + ' شهادات' +
-        (prof.rank ? ' · ترتيبك #' + numW(prof.rank) : '') + '</small></span></button>' +
-      '<button type="button" class="exact-glass exact-challenges-card" data-go="duel">' + exactIcon('swords') +
-        '<span><b>التحديات</b><small>' + numW(cs.wins || 0) + ' فوز · ' + numW(winPct) + '%</small></span></button></div>' +
-    '<div class="exact-section-head"><b>تحليلاتي ومستواي</b><small>تقدمك في المواد ودقتك وإنجازاتك</small></div>' +
-    profileAnalyticsHTML(prof, s, localPct, { certificates: myCertificates }) +
-    '<div class="panel cert-panel"><h3 class="admin-h">شهادة التكريم وقناة التحديات</h3>' +
-    '<p class="muted">لو كسبت لقب «بطل التحديات» أو «نجم الأبطال» النهارده، شهادتك هتطلع باللقب وإحصائياتك. ' +
-    'وتقدر تنزّلها صورة أو تشاركها. وقناة التحديات بينزل عليها كل تحدي مباشر وتكريم اليوم.</p>' +
-    '<div class="row"><button class="btn cyan small" id="pCert" type="button">اعمل شهادتي</button>' +
-    '<button class="btn ghost small" id="pJoinChannel" type="button">انضم لقناة التحديات</button></div>' +
-    '<div id="pCertMsg" style="margin-top:8px"></div></div>' +
+    '<button type="button" class="all-sections-btn profile-more-btn" id="pMoreBtn">' +
+      '<span class="qb-sheet-ic">' + exactIcon('trophy') + '</span>' +
+      '<span class="qb-sheet-copy"><b>تحليلاتي وشهاداتي</b><small>' +
+        numW(myCertificates.length) + ' شهادات · ' + numW(cs.wins || 0) + ' فوز في التحديات' +
+        (prof.rank ? ' · ترتيبك #' + numW(prof.rank) : '') + '</small></span>' +
+      '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>' +
     profileTabsHTML('posts', [['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج'],['settings','الإعدادات']]) +
     profileSpecSectionsHTML(prof, true) +
     '<section data-profile-tab="challenges" hidden>' +
@@ -7503,15 +7540,32 @@ async function viewProfile4() {
     if (topTheme) topTheme.click();
   };
   const msg = (html) => { const el = $('#pMsg'); if (el) el.innerHTML = html; };
-  const certBtn = $('#pCert');
-  if (certBtn) certBtn.onclick = async () => {
-    certBtn.disabled = true;
-    try { await makeMyCertificate(); }
-    catch (e) { const el = $('#pCertMsg'); if (el) el.innerHTML = errBox(e); }
-    certBtn.disabled = false;
+  const moreBtn = $('#pMoreBtn');
+  if (moreBtn) moreBtn.onclick = () => {
+    const body =
+      profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
+        streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
+      exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, false) +
+      profileAnalyticsHTML(prof, s, localPct, { certificates: myCertificates }) +
+      '<div class="qb-sheet-group">شهادة التكريم وقناة التحديات</div>' +
+      '<p class="muted qb-sheet-note">لو كسبت لقب «بطل التحديات» أو «نجم الأبطال» النهارده، شهادتك هتطلع باللقب وإحصائياتك وتقدر تنزّلها صورة أو تشاركها.</p>' +
+      sheetRow('id="pCertSheet"', exactIcon('trophy'), 'اعمل شهادتي', '') +
+      sheetRow('data-go="certificates"', exactIcon('trophy'), 'شهاداتي', numW(myCertificates.length) + ' شهادات') +
+      sheetRow('data-go="duel"', exactIcon('swords'), 'التحديات', numW(cs.wins || 0) + ' فوز · ' + numW(winPct) + '%') +
+      sheetRow('id="pJoinChannelSheet"', icon3d('duel'), 'قناة التحديات', 'كل مباراة وتكريم اليوم') +
+      '<div id="pCertMsg" style="margin-top:8px"></div>';
+    openBottomSheet('تحليلاتي وشهاداتي', body, el => {
+      const certBtn = el.querySelector('#pCertSheet');
+      if (certBtn) certBtn.onclick = async () => {
+        certBtn.disabled = true;
+        try { await makeMyCertificate(); }
+        catch (e) { const m = el.querySelector('#pCertMsg'); if (m) m.innerHTML = errBox(e); }
+        certBtn.disabled = false;
+      };
+      const joinBtn = el.querySelector('#pJoinChannelSheet');
+      if (joinBtn) joinBtn.onclick = () => { closeBottomSheet(); openChannelLink(); };
+    });
   };
-  const joinBtn = $('#pJoinChannel');
-  if (joinBtn) joinBtn.onclick = () => openChannelLink();
   const drawAvatar = () => { const slot = $('#pAvatarSlot');
     if (slot) slot.innerHTML = avatarHTML(photo, $('#pName').value || prof.name, 'avatar-lg'); };
   $('#pName').addEventListener('input', () => {
@@ -7574,6 +7628,39 @@ async function viewProfile4() {
   if (rm) rm.onclick = async () => { photo = safePhoto(me.photo); uploadedPhoto = '';
     photoChanged = false; photoClear = true; setProfileImgBackup('photo', ''); drawAvatar();
     await savePhotoNow({ photoClear: true }, 'اتشالت الصورة المرفوعة واتحفظت على طول ✓'); };
+  const openPhotoSheet = () => {
+    const body =
+      sheetRow('id="pPhotoChangeSheet"', icon('pencil'), 'تغيير الصورة', 'اختار صورة جديدة وقصّها') +
+      (uploadedPhoto ? sheetRow('id="pPhotoAdjustSheet"', icon('search'), 'ضبط الصورة الحالية', '') : '') +
+      (uploadedPhoto ? sheetRow('id="pPhotoRemoveSheet"', icon('trash'), 'حذف الصورة', 'ترجع لصورة تيليجرام', true) : '') +
+      '<div class="qb-sheet-group">الغلاف</div>' +
+      sheetRow('id="pCoverChangeSheet"', icon('pencil'), 'تغيير الغلاف', '') +
+      (uploadedCover ? sheetRow('id="pCoverAdjustSheet"', icon('search'), 'ضبط الغلاف الحالي', '') : '') +
+      (uploadedCover ? sheetRow('id="pCoverRemoveSheet"', icon('trash'), 'حذف الغلاف', '', true) : '');
+    openBottomSheet('صورة البروفايل', body, el => {
+      const q = id => el.querySelector(id);
+      if (q('#pPhotoChangeSheet')) q('#pPhotoChangeSheet').onclick = () => { closeBottomSheet(); $('#pPhoto').click(); };
+      if (q('#pPhotoAdjustSheet')) q('#pPhotoAdjustSheet').onclick = () => { closeBottomSheet(); if (uploadedPhoto) pickPhoto(uploadedPhoto); };
+      if (q('#pPhotoRemoveSheet')) q('#pPhotoRemoveSheet').onclick = async () => {
+        closeBottomSheet();
+        photo = safePhoto(me.photo); uploadedPhoto = '';
+        photoChanged = false; photoClear = true; setProfileImgBackup('photo', ''); drawAvatar();
+        await savePhotoNow({ photoClear: true }, 'اتشالت الصورة المرفوعة واتحفظت على طول ✓');
+      };
+      if (q('#pCoverChangeSheet')) q('#pCoverChangeSheet').onclick = () => { closeBottomSheet(); $('#pCover').click(); };
+      if (q('#pCoverAdjustSheet')) q('#pCoverAdjustSheet').onclick = () => { closeBottomSheet(); if (uploadedCover) pickCover(uploadedCover); };
+      if (q('#pCoverRemoveSheet')) q('#pCoverRemoveSheet').onclick = () => {
+        closeBottomSheet();
+        cover = ''; uploadedCover = '';
+        coverChanged = false; coverClear = true; setProfileImgBackup('cover', ''); drawCover();
+        msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>');
+      };
+    });
+  };
+  const camBtn = $('#pPhotoCam');
+  if (camBtn) camBtn.onclick = openPhotoSheet;
+  const avatarSlotEl = $('#pAvatarSlot');
+  if (avatarSlotEl) { avatarSlotEl.style.cursor = 'pointer'; avatarSlotEl.onclick = openPhotoSheet; }
   const acceptMsgEl = $('#pAcceptMsg');
   if (acceptMsgEl) acceptMsgEl.onchange = async () => {
     try {
@@ -8417,35 +8504,88 @@ async function chatThread(peerPub, seq) {
     lastKey = key;
     const peer = data.peer;
     const draft = ($('#chatInput') && $('#chatInput').value) || '';
+    /* X DM look exactly as Seif's screenshots (2026-12-16, kept in
+       workspace/user/media_library/image/IMG-ba7c37ae.png +
+       IMG-ecab56bd.png): pure black, centred round avatar, name pill
+       under it, back circle, three-dots pill, round intro actions
+       الصورة/الاسم/إضافة, blue bubble, pill composer with mic and a
+       + circle opening الصور/الكاميرا/GIF/الملفات/اجتماع. */
+    const firstAt = data.messages.length ? data.messages[0].at : Date.now();
+    const firstDate = new Date(firstAt).toLocaleDateString('ar-EG',
+      { day: 'numeric', month: 'long', year: 'numeric' }) + ' في ' +
+      new Date(firstAt).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+    const attachHTML = m => {
+      if (!m.attachment) return '';
+      const at = m.attachment;
+      if (String(at.type || '').startsWith('image/'))
+        return '<img class="xchat-img" src="' + esc(at.data) + '" alt="' + esc(at.name || 'صورة') + '">';
+      return '<a class="xchat-file" href="' + esc(at.data) + '" download="' +
+        esc(at.name || 'ملف') + '">' + esc(at.name || 'ملف') + '</a>';
+    };
     main.innerHTML =
-      '<button class="back" id="chatBack">→ المحادثات</button><div class="view">' +
-      '<div class="panel chat-head ig-chat-head">' + pubWrap(peer.pubId,
-        avatarHTML(peer.photo, peer.name, 'avatar-md') +
-        '<span class="player-info"><b>' + nameWithBadge(peer) + '</b>' +
-        '<span class="online-line"><i class="' + (peer.online ? 'online-dot' : 'offline-dot') + '"></i>' +
-        (peer.online ? 'متصل الآن' : 'مش متصل دلوقتي') +
-        (data.isFriend ? ' • صديقك ✓' : '') + '</span></span>', 'pub-row') +
-      '<span class="friend-actions">' +
-      '<button class="btn small" id="chatChallenge">تحدي</button>' +
-      '<button class="btn ghost small" id="chatBlock">' + (data.blockedByMe ? 'فك الحظر' : 'حظر') + '</button>' +
-      '<button class="btn ghost small" id="chatReport">إبلاغ</button></span></div>' +
-      '<div class="chat-thread ig-chat-thread" id="chatThread">' +
-      (data.messages.length ? data.messages.map(m =>
+      '<div class="xchat">' +
+      '<div class="xchat-head">' +
+        '<button type="button" class="xchat-back" id="chatBack" aria-label="رجوع"><span dir="ltr">›</span></button>' +
+        '<div class="xchat-id">' +
+          '<button type="button" class="xchat-avatar" id="chatAvatarBtn" aria-label="ملف ' + esc(peer.name) + '">' +
+            avatarHTML(peer.photo, peer.name, 'avatar-md') + '</button>' +
+          '<span class="xchat-name-pill">' + nameWithBadge(peer) +
+            (peer.online ? '<i class="xchat-online" aria-label="متصل الآن"></i>' : '') + '</span>' +
+        '</div>' +
+        '<button type="button" class="xchat-dots" id="chatDots" aria-label="خيارات المحادثة">•••</button>' +
+      '</div>' +
+      '<div class="chat-thread xchat-thread" id="chatThread">' +
+      '<div class="xchat-intro">' +
+        '<p class="xchat-intro-sub">' + (data.isFriend ? 'صديقك في QBank' : 'طالب في QBank') +
+          (peer.online ? ' · متصل الآن' : '') + '</p>' +
+        '<h2>' + esc(peer.name) + '</h2>' +
+        '<div class="xchat-intro-actions">' +
+          '<span><button type="button" id="chatIntroPhoto" aria-label="الصورة">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg>' +
+            '</button><small>الصورة</small></span>' +
+          '<span><button type="button" id="chatIntroName" aria-label="الاسم">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>' +
+            '</button><small>الاسم</small></span>' +
+          '<span><button type="button" id="chatIntroAdd" aria-label="إضافة">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M18 5v6M15 8h6"/></svg>' +
+            '</button><small>إضافة</small></span>' +
+        '</div>' +
+        '<p class="xchat-intro-date">' + esc(firstDate) + '</p>' +
+      '</div>' +
+      data.messages.map(m =>
         '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '">' +
-        '<p>' + esc(m.text) + '</p>' +
+        attachHTML(m) +
+        (m.text ? '<p>' + esc(m.text) + '</p>' : '') +
         '<span class="chat-meta">' + esc(notifTime(m.at)) +
-        (m.mine ? (m.read ? ' • اتقرت ✓' : ' • اتبعتت') : '') + '</span>' +
+        (m.mine ? (m.read ? ' • تمت القراءة' : ' • تم الإرسال') : '') + '</span>' +
         '<span class="chat-reactions">' + ['like','love','fire','clap'].map(type=>'<button type="button" class="chat-reaction'+(m.myReaction===type?' on':'')+'" data-chat-react="'+esc(m.id)+'" data-reaction="'+type+'" aria-label="ريأكشن">'+REACTION_EMOJI[type]+((m.reactions&&m.reactions[type])?' '+fmt(m.reactions[type]):'')+'</button>').join('') + '</span>' +
         (m.mine ? '' : '<button type="button" class="chat-report-msg" data-report-msg="' +
           esc(m.id) + '">إبلاغ</button>') +
-        '</div>').join('')
-        : '<p class="muted center">لسه مفيش رسائل — ابدأ الكلام.</p>') +
+        '</div>').join('') +
       '</div><div id="chatErr"></div>' +
       (data.canChat
-        ? '<div class="chat-compose ig-compose"><textarea class="in" id="chatInput" rows="1" maxlength="1000" ' +
-          'placeholder="اكتب رسالتك…">' + esc(draft) + '</textarea>' +
-          '<button class="ig-send" id="chatSend" type="button" aria-label="ابعت الرسالة">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></button></div>'
+        ? '<div class="xchat-compose-wrap">' +
+          '<div class="xchat-plus-menu" id="chatPlusMenu" hidden>' +
+            '<button type="button" data-attach="meeting"><span>اجتماع</span><i>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></i></button>' +
+            '<button type="button" data-attach="file"><span>الملفات</span><i>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg></i></button>' +
+            '<button type="button" data-attach="gif"><span>ملفات GIF</span><i class="xchat-gif-ic">GIF</i></button>' +
+            '<button type="button" data-attach="camera"><span>الكاميرا</span><i>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i></button>' +
+            '<button type="button" data-attach="photo"><span>الصور</span><i>' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg></i></button>' +
+          '</div>' +
+          '<div class="chat-compose xchat-compose">' +
+          '<textarea class="in" id="chatInput" rows="1" maxlength="1000" placeholder="رسالة">' + esc(draft) + '</textarea>' +
+          '<button class="xchat-mic" id="chatMic" type="button" aria-label="إملاء صوتي">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></button>' +
+          '<button class="xchat-send" id="chatSend" type="button" aria-label="ابعت الرسالة" hidden>' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
+          '</div>' +
+          '<button class="xchat-plus" id="chatPlus" type="button" aria-label="إرفاق">+</button>' +
+          '<input type="file" id="chatFile" class="visually-hidden">' +
+          '</div>'
         : '<div class="panel center"><p class="muted">' + (data.blockedByMe
             ? 'انت حاظر الطالب ده — فك الحظر عشان تبعتله.'
             : 'الرسائل مقفولة — لازم تبقوا أصدقاء، أو الطالب يفعّل «استقبال الرسائل» من ملفه.') +
@@ -8455,18 +8595,20 @@ async function chatThread(peerPub, seq) {
     const thread = $('#chatThread');
     if (thread) thread.scrollTop = thread.scrollHeight;
     $('#chatBack').onclick = () => go('chat');
-    $('#chatChallenge').onclick = () =>
-      openFriendChallenge({ pubId: peer.pubId, name: peer.name });
     const err = (e) => { const el = $('#chatErr'); if (el) el.innerHTML = errBox(e); };
-    $('#chatBlock').onclick = async (ev) => {
+    const goProfile = () => go('pubprofile', peer.pubId);
+    $('#chatAvatarBtn').onclick = goProfile;
+    $('#chatIntroPhoto').onclick = goProfile;
+    $('#chatIntroName').onclick = goProfile;
+    const doBlock = async (btn) => {
       if (!data.blockedByMe && !confirm('تحظر ' + peer.name + '؟ مش هيقدر يبعتلك رسائل.')) return;
-      ev.target.disabled = true;
+      if (btn) btn.disabled = true;
       try {
         const d = await post('/api/chat/' + encodeURIComponent(peerPub) + '/block',
           { blocked: !data.blockedByMe });
         data.blockedByMe = d.blockedByMe; data.canChat = d.canChat;
         draw(true);
-      } catch (e) { err(e); ev.target.disabled = false; }
+      } catch (e) { err(e); if (btn) btn.disabled = false; }
     };
     const report = async (messageId) => {
       const reason = prompt('سبب البلاغ (اختياري):', '');
@@ -8477,7 +8619,38 @@ async function chatThread(peerPub, seq) {
         alert('اتسجل البلاغ ✓ الإدارة هتشوفه في لوحة المطور.');
       } catch (e) { err(e); }
     };
-    $('#chatReport').onclick = () => report('');
+    $('#chatDots').onclick = () => {
+      openBottomSheet(peer.name,
+        sheetRow('id="chatSheetChallenge"', icon3d('duel'), 'تحدي', 'اتحداه في بنك الأسئلة') +
+        sheetRow('id="chatSheetProfile"', icon3d('profilebadge'), 'الملف الشخصي', '') +
+        sheetRow('id="chatSheetBlock"', icon('ban'),
+          data.blockedByMe ? 'فك الحظر' : 'حظر', '', !data.blockedByMe) +
+        sheetRow('id="chatSheetReport"', icon('alert'), 'إبلاغ', '', true),
+        el => {
+          el.querySelector('#chatSheetChallenge').onclick = () => {
+            closeBottomSheet();
+            openFriendChallenge({ pubId: peer.pubId, name: peer.name }); };
+          el.querySelector('#chatSheetProfile').onclick = () => {
+            closeBottomSheet(); goProfile(); };
+          el.querySelector('#chatSheetBlock').onclick = ev => {
+            closeBottomSheet(); doBlock(ev.currentTarget); };
+          el.querySelector('#chatSheetReport').onclick = () => {
+            closeBottomSheet(); report(''); };
+        });
+    };
+    const introAdd = $('#chatIntroAdd');
+    if (introAdd) introAdd.onclick = async () => {
+      if (data.isFriend) {
+        openFriendChallenge({ pubId: peer.pubId, name: peer.name });
+        return;
+      }
+      introAdd.disabled = true;
+      try {
+        await post('/api/friends/add', { pubId: peerPub });
+        data.isFriend = true; data.canChat = !data.blockedByMe;
+        draw(true);
+      } catch (e) { err(e); introAdd.disabled = false; }
+    };
     main.querySelectorAll('[data-report-msg]').forEach(b => b.onclick = () =>
       report(b.dataset.reportMsg));
     main.querySelectorAll('[data-chat-react]').forEach(b => b.onclick = async () => {
@@ -8495,12 +8668,20 @@ async function chatThread(peerPub, seq) {
     };
     const sendBtn = $('#chatSend'), input = $('#chatInput');
     if (sendBtn && input) {
-      const send = async () => {
+      const micBtn = $('#chatMic');
+      const syncCompose = () => {
+        const has = !!input.value.trim();
+        sendBtn.hidden = !has;
+        if (micBtn) micBtn.hidden = has;
+      };
+      input.addEventListener('input', syncCompose); syncCompose();
+      const send = async (attachment) => {
         const text = input.value.trim();
-        if (!text) return;
+        if (!text && !attachment) return;
         sendBtn.disabled = true;
         try {
-          const d = await post('/api/chat/' + encodeURIComponent(peerPub) + '/send', { text });
+          const d = await post('/api/chat/' + encodeURIComponent(peerPub) + '/send',
+            { text, attachment: attachment || undefined });
           data.messages.push(d.message);
           data.canChat = d.canChat;
           input.value = '';
@@ -8508,10 +8689,62 @@ async function chatThread(peerPub, seq) {
           const ni = $('#chatInput'); if (ni) ni.focus();
         } catch (e) { err(e); sendBtn.disabled = false; }
       };
-      sendBtn.onclick = send;
+      sendBtn.onclick = () => send(null);
       input.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(null); }
       });
+      if (micBtn) micBtn.onclick = () => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { err(new Error('الإملاء الصوتي مش مدعوم في المتصفح ده — اكتب رسالتك.')); return; }
+        const rec = new SR();
+        rec.lang = 'ar-EG'; rec.interimResults = true;
+        const before = input.value;
+        micBtn.classList.add('listening');
+        rec.onresult = ev => {
+          let txt = '';
+          for (const r of ev.results) txt += r[0].transcript;
+          input.value = (before ? before + ' ' : '') + txt;
+          syncCompose();
+        };
+        rec.onend = () => micBtn.classList.remove('listening');
+        rec.onerror = () => micBtn.classList.remove('listening');
+        try { rec.start(); } catch { micBtn.classList.remove('listening'); }
+      };
+      const plusBtn = $('#chatPlus'), plusMenu = $('#chatPlusMenu'),
+        fileInput = $('#chatFile');
+      if (plusBtn && plusMenu && fileInput) {
+        plusBtn.onclick = () => { plusMenu.hidden = !plusMenu.hidden; };
+        const readFile = file => new Promise((resolve, reject) => {
+          if (!file) return reject(new Error('مفيش ملف'));
+          if (file.size > 650000)
+            return reject(new Error('الملف كبير — ابعت صورة أو ملف أصغر من 650KB.'));
+          const fr = new FileReader();
+          fr.onload = () => resolve({ name: file.name, type: file.type, data: fr.result });
+          fr.onerror = () => reject(new Error('معرفناش نقرا الملف'));
+          fr.readAsDataURL(file);
+        });
+        fileInput.addEventListener('change', async () => {
+          const file = fileInput.files && fileInput.files[0];
+          fileInput.value = '';
+          if (!file) return;
+          try { await send(await readFile(file)); }
+          catch (e) { err(e); }
+        });
+        plusMenu.querySelectorAll('[data-attach]').forEach(b => b.onclick = () => {
+          plusMenu.hidden = true;
+          const kind = b.dataset.attach;
+          if (kind === 'meeting') {
+            openFriendChallenge({ pubId: peer.pubId, name: peer.name });
+            return;
+          }
+          fileInput.accept = kind === 'photo' ? 'image/*'
+            : kind === 'camera' ? 'image/*'
+            : kind === 'gif' ? 'image/gif' : '*/*';
+          if (kind === 'camera') fileInput.setAttribute('capture', 'environment');
+          else fileInput.removeAttribute('capture');
+          fileInput.click();
+        });
+      }
     }
   };
   draw(true);

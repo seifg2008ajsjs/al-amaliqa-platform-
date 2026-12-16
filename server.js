@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216ee-profile-chat-nav';
+const VERSION = 'qbank-altare-20261216ef-declutter-sheets';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -4005,6 +4005,7 @@ function chatConv(meUser, other, create) {
 const chatMessageView = (m, meUser) => { const reactions=m.reactions&&typeof m.reactions==='object'?m.reactions:{};
  const counts={}; for(const type of Object.values(reactions)) if(ABQARINO_REACTIONS.includes(type))counts[type]=(counts[type]||0)+1;
  return { id:m.id,mine:m.fromPub===ensurePub(meUser).pubId,text:m.text,at:m.at,read:!!m.readAt,
+ attachment:m.attachment||null,
  reactions:counts,myReaction:reactions[ensurePub(meUser).pubId]||'' }; };
 function chatUnreadFor(meUser) {
   ensurePub(meUser);
@@ -7013,7 +7014,7 @@ async function api(req, res, url) {
           if (blockedBetween(meUser, follower)) continue;
           notifyUserLater(follower, { type: 'post_new',
             title: displayNameOf(meUser) + ' نشر منشور جديد',
-            body: text.slice(0, 140), actorUser: meUser,
+            body: (text || 'بعتلك مرفق').slice(0, 140), actorUser: meUser,
             link: { view: 'pubprofile', pubId: meUser.pubId }, bot: false });
         }
         return json(res, 200, { ok: true, post: postView(post, meUser, now) });
@@ -7273,7 +7274,9 @@ async function api(req, res, url) {
           if (!peer || runtime.bans[peer.id]) return null;
           const last = c.messages[c.messages.length - 1];
           return { peer: chatPeerView(peer, now),
-            lastMessage: { text: last.text.slice(0, 140), at: last.at,
+            lastMessage: { text: (last.text || (last.attachment
+              ? (String(last.attachment.type||'').startsWith('image/') ? 'صورة' : 'ملف: ' + (last.attachment.name||''))
+              : '')).slice(0, 140), at: last.at,
               mine: last.fromPub === meUser.pubId },
             unread: c.messages.filter(m => m.fromPub !== meUser.pubId && !m.readAt).length,
             updatedAt: c.updatedAt || last.at,
@@ -7345,9 +7348,20 @@ async function api(req, res, url) {
     }
     if (req.method === 'POST' && parts[3] === 'send') {
       if (rlC('send', 30)) return;
-      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const body = await readBody(req, 2 * 1024 * 1024); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const text = cleanChatText(body.text);
-      if (!text) return json(res, 400, { error: 'اكتب رسالة الأول' });
+      let attachment = null;
+      if (body.attachment && typeof body.attachment === 'object') {
+        const a = body.attachment;
+        const data = String(a.data || '');
+        const type = String(a.type || '').slice(0, 80);
+        const name = String(a.name || 'ملف').replace(/[\u0000-\u001f]/g, '').slice(0, 120);
+        if (!/^data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(data) ||
+            data.length > 900000 || /^(text\/html|image\/svg)/i.test(type))
+          return json(res, 400, { error: 'الملف كبير أو نوعه مش مدعوم — ابعت صورة أو ملف صغير' });
+        attachment = { name, type, data };
+      }
+      if (!text && !attachment) return json(res, 400, { error: 'اكتب رسالة الأول' });
       if (!canChatWith(meUser, peer))
         return json(res, 403, { error: meUser.blockedPubs.includes(peer.pubId)
           ? 'انت حاظر الطالب ده — فك الحظر الأول عشان تبعتله'
@@ -7355,7 +7369,7 @@ async function api(req, res, url) {
           chatLocked: true });
       const conv = chatConv(meUser, peer, true);
       const msg = { id: 'm' + now.toString(36) + crypto.randomBytes(6).toString('base64url'),
-        fromPub: meUser.pubId, text, at: now, readAt: 0 };
+        fromPub: meUser.pubId, text, attachment, at: now, readAt: 0 };
       conv.messages.push(msg);
       if (conv.messages.length > 500) conv.messages = conv.messages.slice(-500);
       conv.updatedAt = now;
@@ -7370,7 +7384,7 @@ async function api(req, res, url) {
         body: text.slice(0, 140), actorUser: meUser,
         link: { view: 'chat', pubId: meUser.pubId },
         bot: true,
-        botText: displayNameOf(meUser) + ' بعتلك رسالة في QBank: ' + text.slice(0, 300),
+        botText: displayNameOf(meUser) + ' بعتلك رسالة في QBank: ' + (text || 'مرفق').slice(0, 300),
         buttonText: 'افتح الرسائل', startapp: 'chat' });
       return json(res, 200, { ok: true, message: chatMessageView(msg, meUser),
         ...threadMeta() });
