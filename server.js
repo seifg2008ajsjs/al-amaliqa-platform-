@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216cu-real-telegram-name';
+const VERSION = 'qbank-altare-20261216cv-real-telegram-name';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -2404,6 +2404,29 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (verified) u.verified = true;
   u.lastSeen = now; u.banned = !!runtime.bans[key];
   return u;
+}
+/* If Telegram's signed Mini App identity itself carries only a placeholder
+   (or no first name), ask the bot for that same verified user's chat profile.
+   This is throttled and only fills tgName; a student-chosen displayName is
+   never overwritten, and the username is never used as the public name. */
+async function refreshTelegramName(u) {
+  if (!u || !/^\d+$/.test(String(u.id || '')) || realName(u.tgName) || realName(u.displayName)) return false;
+  const now = Date.now();
+  if (now - (+u.tgNameCheckedAt || 0) < 6 * 3600 * 1000) return false;
+  u.tgNameCheckedAt = now;
+  const call = telegramCall('getChat', { chat_id: Number(u.id) });
+  const r = await Promise.race([call, new Promise(resolve => setTimeout(() => resolve(null), 3000))]);
+  const chat = r && r.ok ? r.result : null;
+  if (!chat || String(chat.id) !== String(u.id)) {
+    u.tgNameCheckedAt = now - 6 * 3600 * 1000 + 30 * 60 * 1000;
+    return false;
+  }
+  const fetched = realName([chat.first_name, chat.last_name].filter(Boolean).join(' '));
+  if (!fetched) return false;
+  u.tgName = fetched;
+  if (!realName(u.displayName)) u.name = fetched;
+  if (chat.username && !u.username) u.username = String(chat.username).slice(0, 64);
+  return true;
 }
 function onlineCount() { const t=Date.now()-ONLINE_WINDOW_MS; return Object.values(runtime.users).filter(u=>u.lastSeen>t && !String(u.id).startsWith('anon-') && !runtime.bans[u.id]).length; }
 const avgScoreOf = (u) => (u && u.scoreCount > 0) ? Math.round((u.scoreSum / u.scoreCount) * 10) / 10 : 0;
@@ -6288,6 +6311,7 @@ async function api(req, res, url) {
       (verifiedUser&&verifiedUser.username)||(sessUser&&sessUser.username)||
         (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
+    if (verifiedUser) await refreshTelegramName(u);
     if (!body.heartbeat) {
       u.logins = (u.logins||0)+1;
       logEvent({ id, name: u.name, username: u.username, action: 'login' });
@@ -7630,6 +7654,7 @@ async function api(req, res, url) {
       (verifiedUser && verifiedUser.username) || (sessP && sessP.username) ||
         (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
+    if (verifiedUser) await refreshTelegramName(u);
     const wantedName = body.displayName !== undefined ? body.displayName : body.name;
     if (wantedName !== undefined) {
       let dn = String(wantedName || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
