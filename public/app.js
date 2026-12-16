@@ -394,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-settings-profile-clean-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216em-settings-profile-clean';
+const ASSET_V = '20261216-profile-photo-fix-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216en-profile-photo-fix';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3142,7 +3142,7 @@ function avatarHTML(photo, name, cls) {
   const initial = esc(displayNameOrStudent(name).charAt(0) || 'ط');
   return '<span class="avatar ' + (cls || '') + '" aria-hidden="true">' +
     '<span class="avatar-initial">' + initial + '</span>' +
-    (p ? '<img alt="" src="' + esc(p) + '" onerror="window.__avatarFallback(this)">' : '') + '</span>';
+    (p ? '<img alt="" decoding="async" src="' + esc(p) + '" onerror="window.__avatarFallback(this)">' : '') + '</span>';
 }
 function fmtDate(v) {
   if (!v) return '—';
@@ -7556,6 +7556,7 @@ async function viewProfile4() {
         profileCache = Object.assign({}, profileCache || {}, { photo,
           hasUploadedPhoto: saved.profile.hasUploadedPhoto });
         store.set('profile', profileCache); drawAvatar();
+        if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
       }
       photoChanged = false; photoClear = false;
       photoMsg('<div class="okbox">' + okText + '</div>');
@@ -14070,10 +14071,11 @@ VIEWS.teacher = viewTeacher;
     search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'};
   const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ic[k] + '</svg>';
-  const avatarHTML = (prof) => {
-    const photo = (prof && (prof.photo || prof.avatar)) || me.photo || '';
-    return photo ? '<img alt="" src="' + esc(photo) + '">' : esc((me.name || 'ط').trim().charAt(0) || 'ط');
-  };
+  const ownPhoto = (prof) => safePhoto(prof && (prof.photo || prof.avatar)) ||
+    safePhoto(profileCache && profileCache.photo) || safePhoto(me.photo) ||
+    safePhoto(profileImgBackup().photo);
+  const ownAvatarHTML = (prof, cls) =>
+    avatarHTML(ownPhoto(prof), (prof && prof.name) || me.name, cls || 'avatar-md');
   /* drawer */
   const overlay = document.createElement('div'); overlay.className = 'qb-drawer-overlay';
   const drawer = document.createElement('aside'); drawer.className = 'qb-drawer'; drawer.setAttribute('aria-label', 'القائمة الجانبية');
@@ -14084,7 +14086,7 @@ VIEWS.teacher = viewTeacher;
     const prof = drawerProf || {};
     const following = prof.followingCount || 0, followers = prof.followersCount || prof.followers || 0;
     drawer.innerHTML =
-      '<div class="qb-drawer-avatar">' + avatarHTML(prof) + '</div>' +
+      '<div class="qb-drawer-avatar">' + ownAvatarHTML(prof, 'avatar-md') + '</div>' +
       '<div class="qb-drawer-name">' + esc(prof.name || me.name || 'طالب') + '</div>' +
       (me.username ? '<div class="qb-drawer-user" dir="ltr">@' + esc(me.username) + '</div>' : '') +
       '<div class="qb-drawer-follow"><span><b>' + fmt(following) + '</b> متابعة</span>' +
@@ -14114,10 +14116,15 @@ VIEWS.teacher = viewTeacher;
   if (top && !document.getElementById('qbDrawerBtn')) {
     const btn = document.createElement('button');
     btn.id = 'qbDrawerBtn'; btn.className = 'qb-drawer-btn'; btn.type = 'button';
-    btn.setAttribute('aria-label', 'فتح القائمة الجانبية'); btn.innerHTML = avatarHTML(null);
+    btn.setAttribute('aria-label', 'فتح القائمة الجانبية'); btn.innerHTML = ownAvatarHTML(null, 'avatar-md');
     btn.onclick = openDrawer;
     top.insertBefore(btn, top.firstChild);
   }
+  window.__refreshOwnAvatar = () => {
+    const btn = document.getElementById('qbDrawerBtn');
+    if (btn) btn.innerHTML = ownAvatarHTML(drawerProf, 'avatar-md');
+    renderDrawer();
+  };
   /* dedicated settings page, X style, organised in sections */
   const row = (sec, icon, title, sub) =>
     '<button type="button" class="qb-settings-row" data-settings-sec="' + sec + '">' + svg(icon) +
@@ -14128,6 +14135,7 @@ VIEWS.teacher = viewTeacher;
     let prof = prof0;
     try { const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
       if (d && typeof d === 'object') prof = Object.assign({}, prof0, d); } catch {}
+    if (!safePhoto(prof.photo)) prof.photo = ownPhoto(prof);
     const prefs = window.qbPrefs();
     const priv = Object.assign({ followers:'everyone', following:'everyone', mention:'everyone',
       message: prof.acceptMessages ? 'everyone' : 'friends', call:'everyone', typing:true },
@@ -14162,7 +14170,7 @@ VIEWS.teacher = viewTeacher;
       '<div class="qb-edit-head"><button type="button" id="qbEditCancel">إلغاء</button><h3>تعديل الملف الشخصي</h3>' +
       '<button type="button" id="qbEditDone">تم</button></div>' +
       '<div class="qb-edit-photo"><button type="button" id="qbEditPhotoBtn" aria-label="تغيير الصورة">' +
-      avatarHTML(safePhoto(prof.photo), prof.name, 'avatar-lg') + '<i></i></button>' +
+      avatarHTML(safePhoto(prof.photo), prof.name, 'avatar-lg') + '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i>' + '</button>' +
       '<input type="file" id="qbEditPhoto" accept="image/*" class="visually-hidden"></div>' +
       '<label class="qb-field"><span>الاسم</span><input id="qbEditName" maxlength="60" value="' + esc(prof.name||'') + '"></label>' +
       '<label class="qb-field"><span class="qb-field-top">نبذة <em id="qbBioCount"></em></span>' +
@@ -14226,11 +14234,30 @@ VIEWS.teacher = viewTeacher;
     let newPhoto = null;
     const photoBtn = $('#qbEditPhotoBtn'), photoIn = $('#qbEditPhoto');
     if (photoBtn && photoIn) { photoBtn.onclick = () => photoIn.click();
-      photoIn.onchange = async () => { const f = photoIn.files && photoIn.files[0]; if (!f) return;
-        try { newPhoto = await compressPhoto(f);
-          photoBtn.innerHTML = avatarHTML(newPhoto, $('#qbEditName').value, 'avatar-lg') + '<i></i>';
-          $('#qbEditMsg').innerHTML = '<div class="okbox">الصورة جاهزة — دوس «تم» عشان تتثبت.</div>';
-        } catch (e) { $('#qbEditMsg').innerHTML = errBox(e); } }; }
+      photoIn.onchange = async () => { const f = photoIn.files && photoIn.files[0];
+        photoIn.value = ''; if (!f) return;
+        try {
+          const cropped = await openCropEditor(f, 'photo');
+          if (!cropped) return;
+          newPhoto = cropped; prof.photo = cropped;
+          setProfileImgBackup('photo', cropped);
+          photoBtn.innerHTML = avatarHTML(cropped, $('#qbEditName').value, 'avatar-lg') + '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i>';
+          $('#qbEditMsg').innerHTML = '<p class="muted"><span class="spin"></span> بنحفظ الصورة…</p>';
+          const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '',
+            name: realDisplayName($('#qbEditName').value) || prof.name,
+            username: me.username || '', photo: cropped,
+            initData: (tg && tg.initData) || '' });
+          if (saved && saved.profile && safePhoto(saved.profile.photo)) {
+            prof.photo = saved.profile.photo;
+            photoBtn.innerHTML = avatarHTML(prof.photo, $('#qbEditName').value, 'avatar-lg') + '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i>';
+          }
+          profileCache = Object.assign({}, profileCache || {},
+            { photo: prof.photo, hasUploadedPhoto: true });
+          store.set('profile', profileCache);
+          if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
+          $('#qbEditMsg').innerHTML = '<div class="okbox">اتغيرت صورة البروفايل واتحفظت على طول ✓</div>';
+        } catch (e) { $('#qbEditMsg').innerHTML = errBox(
+          'الصورة باينة عندك بس الحفظ على السيرفر فشل: ' + (e && e.message || e)); } }; }
     const done = $('#qbEditDone');
     if (done) done.onclick = async () => {
       done.disabled = true;
@@ -14244,6 +14271,7 @@ VIEWS.teacher = viewTeacher;
         profileCache = Object.assign({}, profileCache || {}, { name, bio: bio.value.trim(),
           photo: newPhoto || prof.photo });
         store.set('profile', profileCache); me.name = name; store.set('name', name);
+        if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
         $('#qbEditMsg').innerHTML = '<div class="okbox">اتحفظ ملفك بنجاح.</div>';
       } catch (e) { $('#qbEditMsg').innerHTML = errBox(e); }
       done.disabled = false;
