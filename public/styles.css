@@ -3378,6 +3378,8 @@ body:has(.qb-onepage) #channelBanner{display:none!important}
    screen, leaving a big empty gap under the composer. Pin the whole
    chat to the viewport instead: floating header, messages fill the
    middle, composer flush with the bottom above the safe area. */
+body.qb-immersive header.top,body.qb-immersive nav.bottom,
+body.qb-immersive #channelBanner{display:none!important}
 body.qb-immersive .xchat{position:fixed;inset:0;height:auto;max-height:none;
   min-height:0;display:flex;flex-direction:column;z-index:40;
   padding:calc(8px + env(safe-area-inset-top)) 12px 0}
