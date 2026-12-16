@@ -8381,6 +8381,12 @@ async function viewChat(peerPub) {
       '<div class="qb-convs-search" id="convSearchWrap" hidden>' +
       '<input class="in" id="chatSearch" type="search" placeholder="ابحث في المحادثات والطلاب…" value="' + esc(query) + '"></div>' +
       '<button type="button" class="qb-convs-new" id="convNewDashed" aria-label="محادثة جديدة">+</button>' +
+      '<div class="ig-notes" aria-label="استوريهات وملاحظات">' +
+      '<button type="button" class="ig-note" data-go="teacher"><span class="ig-ring"><img alt="" src="' + esc(teacherProfile().avatarUrl) + '"></span><b>' + esc(teacherProfile().name) + '</b><small>اسألني</small></button>' +
+      (data.friends || []).slice(0, 12).map(f =>
+        '<button type="button" class="ig-note" data-note-open="' + esc(f.pubId) + '"><span class="ig-ring' + (f.online ? '' : ' seen') + '">' +
+        avatarHTML(f.photo, f.name, 'avatar-md') + '</span><b>' + esc(f.name) + '</b><small>' + (f.online ? 'متصل الآن' : 'صديقك') + '</small></button>').join('') +
+      '</div>' +
       '<div id="chatErr"></div><div id="conversationLists"></div>' +
       '<div class="switch-row qb-convs-accept"><span><b>استقبال الرسائل</b><br>' +
       '<span class="muted">' + (data.acceptMessages
@@ -8413,6 +8419,7 @@ async function viewChat(peerPub) {
         el => el.querySelectorAll('[data-new-chat]').forEach(b => b.onclick = () => {
           closeBottomSheet(); go('chat', b.dataset.newChat); }));
     };
+    main.querySelectorAll('[data-note-open]').forEach(b => b.onclick = () => go('chat', b.dataset.noteOpen));
     const dashed = $('#convNewDashed'); if (dashed) dashed.onclick = openNew;
     const fab = $('#convNewFab'); if (fab) fab.onclick = openNew;
     const acc = $('#chatAccept');

@@ -3346,3 +3346,29 @@ body.qb-immersive .xchat-compose{background:transparent!important;box-shadow:non
 .qb-settings-row{padding-inline:2px;border-radius:14px}
 .qb-mode-row{padding-inline:2px}
 #pPhotoMsg{padding-inline:2px}
+
+/* Bold section names + Instagram DM/story style (2026-12-16) */
+.tile b,.card b{font-size:19px!important;font-weight:900!important;letter-spacing:.1px;line-height:1.35}
+.group-title{font-size:21px!important;font-weight:900!important}
+.qb-convs-title{font-weight:900}
+.qb-convs .conversation-title{font-size:17px;font-weight:800}
+.qb-convs .conversation-title b{font-weight:900}
+.qb-convs .conversation-sub{font-size:14.5px}
+.qb-convs .conversation-row{padding:10px 2px}
+.qb-convs .conversation-row .avatar{width:58px;height:58px}
+.ig-notes{display:flex;gap:16px;overflow-x:auto;padding:8px 2px 18px;scrollbar-width:none}
+.ig-notes::-webkit-scrollbar{display:none}
+.ig-note{flex:0 0 76px;background:none;border:0;color:var(--text);font:inherit;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;padding:0}
+.ig-note b{font-size:13px;font-weight:800;max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ig-note small{color:var(--dim);font-size:11.5px;margin-top:-4px}
+.ig-ring{width:70px;height:70px;border-radius:50%;padding:3px;background:conic-gradient(from 210deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5,#feda75);display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.ig-ring.seen{background:var(--border)}
+.ig-ring img,.ig-ring .avatar{width:100%!important;height:100%!important;border-radius:50%;object-fit:cover;border:3px solid var(--bg);box-sizing:border-box;font-size:24px}
+.story-rail{gap:16px;padding:10px 2px}
+.story-thumb{flex:0 0 78px;min-height:0;border:0!important;background:transparent!important;padding:0;gap:6px}
+.story-thumb .avatar{width:70px;height:70px;padding:3px;border-radius:50%;background:conic-gradient(from 210deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5,#feda75);outline:none}
+.story-thumb .avatar img{border-radius:50%}
+.story-thumb.seen .avatar{background:var(--border)}
+.story-thumb b{font-size:13px;font-weight:800}
+.story-thumb small{color:var(--dim);font-size:11.5px}
+.story-view-card{border-radius:22px;overflow:hidden}
