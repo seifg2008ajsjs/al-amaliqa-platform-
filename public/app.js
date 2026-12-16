@@ -395,7 +395,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261216-immersive-chat-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216ej-chat-dimensions';
+const EXPECTED_VERSION = 'qbank-altare-20261216ek-simple-chat';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7018,8 +7018,6 @@ function postHTML(post) {
         avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
        '<span><b>' + nameWithBadge(c.author) + '</b> <span class="muted">' + esc(notifTime(c.at)) + '</span>' +
       '<p>' + esc(c.text) + '</p></span>' +
-      (c.mine ? '<button type="button" class="chat-report-msg" data-comment-delete="' + esc(post.id) + '|' + esc(c.id) + '">حذف</button>'
-        : '<button type="button" class="chat-report-msg" data-comment-report="' + esc(post.id) + '|' + esc(c.id) + '">إبلاغ</button>') +
       '</div>').join('') + '</div>' +
     '<div class="post-comment-form"><input class="in" maxlength="280" placeholder="اكتب تعليق محترم…" data-comment-input="' + esc(post.id) + '">' +
     '<button type="button" class="btn cyan small" data-comment-send="' + esc(post.id) + '">علّق</button></div>' +
@@ -8525,13 +8523,8 @@ async function chatThread(peerPub, seq) {
     /* X DM look exactly as Seif's screenshots (2026-12-16, kept in
        workspace/user/media_library/image/IMG-ba7c37ae.png +
        IMG-ecab56bd.png): pure black, centred round avatar, name pill
-       under it, back circle, three-dots pill, round intro actions
-       الصورة/الاسم/إضافة, blue bubble, pill composer with mic and a
+       under it, back circle, three-dots pill, blue bubble, pill composer with mic and a
        + circle opening الصور/الكاميرا/GIF/الملفات/اجتماع. */
-    const firstAt = data.messages.length ? data.messages[0].at : Date.now();
-    const firstDate = new Date(firstAt).toLocaleDateString('ar-EG',
-      { day: 'numeric', month: 'long', year: 'numeric' }) + ' في ' +
-      new Date(firstAt).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
     const attachHTML = m => {
       if (!m.attachment) return '';
       const at = m.attachment;
@@ -8553,32 +8546,12 @@ async function chatThread(peerPub, seq) {
         '<button type="button" class="xchat-dots" id="chatDots" aria-label="خيارات المحادثة">•••</button>' +
       '</div>' +
       '<div class="chat-thread xchat-thread" id="chatThread">' +
-      '<div class="xchat-intro">' +
-        '<p class="xchat-intro-sub">' + (data.isFriend ? 'صديقك في QBank' : 'طالب في QBank') +
-          (peer.online ? ' · متصل الآن' : '') + '</p>' +
-        '<h2>' + esc(peer.name) + '</h2>' +
-        '<div class="xchat-intro-actions">' +
-          '<span><button type="button" id="chatIntroPhoto" aria-label="الصورة">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg>' +
-            '</button><small>الصورة</small></span>' +
-          '<span><button type="button" id="chatIntroName" aria-label="الاسم">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>' +
-            '</button><small>الاسم</small></span>' +
-          '<span><button type="button" id="chatIntroAdd" aria-label="إضافة">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M18 5v6M15 8h6"/></svg>' +
-            '</button><small>إضافة</small></span>' +
-        '</div>' +
-        '<p class="xchat-intro-date">' + esc(firstDate) + '</p>' +
-      '</div>' +
       data.messages.map(m =>
         '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '">' +
         attachHTML(m) +
         (m.text ? '<p>' + esc(m.text) + '</p>' : '') +
         '<span class="chat-meta">' + esc(notifTime(m.at)) +
         (m.mine ? (m.read ? ' • تمت القراءة' : ' • تم الإرسال') : '') + '</span>' +
-        '<span class="chat-reactions">' + ['like','love','fire','clap'].map(type=>'<button type="button" class="chat-reaction'+(m.myReaction===type?' on':'')+'" data-chat-react="'+esc(m.id)+'" data-reaction="'+type+'" aria-label="ريأكشن">'+REACTION_EMOJI[type]+((m.reactions&&m.reactions[type])?' '+fmt(m.reactions[type]):'')+'</button>').join('') + '</span>' +
-        (m.mine ? '' : '<button type="button" class="chat-report-msg" data-report-msg="' +
-          esc(m.id) + '">إبلاغ</button>') +
         '</div>').join('') +
       '</div><div id="chatErr"></div>' +
       (data.canChat
@@ -8598,8 +8571,6 @@ async function chatThread(peerPub, seq) {
           '<textarea class="in" id="chatInput" rows="1" maxlength="1000" placeholder="رسالة">' + esc(draft) + '</textarea>' +
           '<button class="xchat-mic" id="chatMic" type="button" aria-label="إملاء صوتي">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></button>' +
-          '<button class="xchat-send" id="chatSend" type="button" aria-label="ابعت الرسالة" hidden>' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
           '</div>' +
           '<button class="xchat-plus" id="chatPlus" type="button" aria-label="إرفاق"><span class="xchat-plus-ic">+</span>' +
           '<svg class="xchat-send-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
@@ -8617,8 +8588,6 @@ async function chatThread(peerPub, seq) {
     const err = (e) => { const el = $('#chatErr'); if (el) el.innerHTML = errBox(e); };
     const goProfile = () => go('pubprofile', peer.pubId);
     $('#chatAvatarBtn').onclick = goProfile;
-    $('#chatIntroPhoto').onclick = goProfile;
-    $('#chatIntroName').onclick = goProfile;
     const doBlock = async (btn) => {
       if (!data.blockedByMe && !confirm('تحظر ' + peer.name + '؟ مش هيقدر يبعتلك رسائل.')) return;
       if (btn) btn.disabled = true;
@@ -8657,19 +8626,6 @@ async function chatThread(peerPub, seq) {
             closeBottomSheet(); report(''); };
         });
     };
-    const introAdd = $('#chatIntroAdd');
-    if (introAdd) introAdd.onclick = async () => {
-      if (data.isFriend) {
-        openFriendChallenge({ pubId: peer.pubId, name: peer.name });
-        return;
-      }
-      introAdd.disabled = true;
-      try {
-        await post('/api/friends/add', { pubId: peerPub });
-        data.isFriend = true; data.canChat = !data.blockedByMe;
-        draw(true);
-      } catch (e) { err(e); introAdd.disabled = false; }
-    };
     main.querySelectorAll('[data-report-msg]').forEach(b => b.onclick = () =>
       report(b.dataset.reportMsg));
     main.querySelectorAll('[data-chat-react]').forEach(b => b.onclick = async () => {
@@ -8685,13 +8641,12 @@ async function chatThread(peerPub, seq) {
         draw(true);
       } catch (e) { err(e); addF.disabled = false; }
     };
-    const sendBtn = $('#chatSend'), input = $('#chatInput');
-    if (sendBtn && input) {
+    const input = $('#chatInput');
+    if (input) { const sendBtn = $('#chatPlus');
       const micBtn = $('#chatMic');
       const plusBtnEl = $('#chatPlus');
       const syncCompose = () => {
         const has = !!input.value.trim();
-        sendBtn.hidden = true;
         if (plusBtnEl) {
           plusBtnEl.classList.toggle('is-send', has);
           plusBtnEl.setAttribute('aria-label', has ? 'ابعت الرسالة' : 'إرفاق');

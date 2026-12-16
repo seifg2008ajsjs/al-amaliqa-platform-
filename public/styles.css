@@ -3124,3 +3124,16 @@ body.qb-immersive main{height:100%}
 .x-profile{color:var(--text)}
 .x-prof-topbar{width:100%;box-sizing:border-box}
 .x-prof-dots{color:var(--text)}
+
+/* ===== simple chat 2026-12-16: header, messages, one composer ===== */
+.xchat{padding:8px 12px 0}
+.xchat-head{grid-template-columns:44px 1fr 44px;align-items:center;padding:4px 0 8px;border-bottom:1px solid #2f3336}
+.xchat-back{width:40px;height:40px;font-size:26px}
+.xchat-dots{width:40px;height:40px}
+.xchat-id{flex-direction:row;align-items:center;justify-content:center;gap:9px}
+.xchat-avatar,.xchat-avatar .avatar,.xchat-avatar img{width:40px;height:40px}
+.xchat-name-pill{margin:0;border:0;padding:0;font-size:16px;font-weight:700}
+.xchat-thread{padding:16px 2px 14px;gap:8px}
+.xchat-compose-wrap{gap:8px}
+.xchat-compose{min-height:52px}
+.xchat-plus{width:52px;height:52px;font-size:28px}
