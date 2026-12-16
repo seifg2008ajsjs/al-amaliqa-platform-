@@ -2007,13 +2007,81 @@ function viewSchedule() {
   draw();
 }
 function viewMistakes() {
-  const list = store.get('mistakes', []);
-  main.innerHTML = head('بنك أخطائي', 'الأسئلة اللي غلطت فيها بتتجمع هنا على جهازك عشان تراجعها.') +
-    (list.length ? '<button class="btn ghost" id="clearMistakes" style="margin:0 0 12px">مسح الكل</button>' +
-      list.map(m => reviewCard(m, m.mine, { label: m.subject || '' })).join('')
-      : '<div class="panel center"><p class="muted">لسه مفيش أخطاء مسجلة — حل اختبار وهتظهر هنا لو غلطت</p></div>') + '</div>';
-  const c = $('#clearMistakes');
-  if (c) c.onclick = () => { if (confirm('تمسح كل أخطاءك المسجلة؟')) { store.set('mistakes', []); viewMistakes(); } };
+  let mode = 'solve'; /* حل بنفسي is the default; review stays available */
+  const picked = {};   /* index -> chosen option (not yet confirmed) */
+  const done = {};     /* index -> confirmed chosen option */
+  function draw() {
+    const list = store.get('mistakes', []);
+    const toggle = list.length
+      ? '<div class="row" style="margin:0 0 12px;gap:8px">' +
+        '<button class="btn' + (mode === 'solve' ? '' : ' ghost') + '" id="mistakesSolveMode" style="flex:1">✍️ حل بنفسي</button>' +
+        '<button class="btn' + (mode === 'review' ? '' : ' ghost') + '" id="mistakesReviewMode" style="flex:1">📖 مراجعة بالتفسير</button></div>'
+      : '';
+    let body = '';
+    if (!list.length) {
+      body = '<div class="panel center"><p class="muted">لسه مفيش أخطاء مسجلة — حل اختبار وهتظهر هنا لو غلطت</p></div>';
+    } else if (mode === 'review') {
+      body = list.map(m => reviewCard(m, m.mine, { label: m.subject || '' })).join('');
+    } else {
+      body = list.map((m, idx) => {
+        if (done[idx] !== undefined) {
+          const right = done[idx] === m.c;
+          return reviewCard(m, done[idx], { label: m.subject || '' }) +
+            (right
+              ? '<div class="panel center"><p class="muted">جاوبتها صح 🎉 تشيلها من بنك أخطائك ولا تسيبها للمراجعة؟</p>' +
+                '<div class="row" style="gap:8px"><button class="btn" data-mistake-remove="' + idx + '" style="flex:1">شيلها من بنك أخطائي</button>' +
+                '<button class="btn ghost" data-mistake-keep="' + idx + '" style="flex:1">سيبها للمراجعة</button></div></div>'
+              : '<div class="panel center"><button class="btn ghost" data-mistake-retry="' + idx + '">حاول تاني</button></div>');
+        }
+        return '<div class="panel review">' +
+          '<div class="qhead"><span>' + esc(m.subject || '') + '</span><span class="verdict none">حل بنفسك</span></div>' +
+          '<div class="qtext">' + esc(m.q) + '</div>' +
+          (m.figure ? '<img class="qfig" src="' + m.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
+          (m.o || []).map((o, oi) =>
+            '<button type="button" class="opt" data-mistake-pick="' + idx + ':' + oi + '" style="display:block;width:100%;text-align:right;cursor:pointer' +
+            (picked[idx] === oi ? ';outline:2px solid var(--accent,#7c5cff);outline-offset:-2px' : '') + '">' +
+            optLetter(oi) + ') ' + esc(o) + '</button>').join('') +
+          '<button class="btn" data-mistake-confirm="' + idx + '" style="margin-top:10px"' +
+          (picked[idx] === undefined ? ' disabled' : '') + '>تأكيد الإجابة</button></div>';
+      }).join('');
+    }
+    main.innerHTML = head('بنك أخطائي', 'الأسئلة اللي غلطت فيها بتتجمع هنا. حلها بنفسك الأول، والتفسير يظهر بعد ما تأكد إجابتك.') +
+      toggle +
+      (list.length ? '<button class="btn ghost" id="clearMistakes" style="margin:0 0 12px">مسح الكل</button>' : '') +
+      body + '</div>';
+    const sm = $('#mistakesSolveMode'), rm = $('#mistakesReviewMode');
+    if (sm) sm.onclick = () => { mode = 'solve'; draw(); };
+    if (rm) rm.onclick = () => { mode = 'review'; draw(); };
+    const c = $('#clearMistakes');
+    if (c) c.onclick = () => { if (confirm('تمسح كل أخطاءك المسجلة؟')) { store.set('mistakes', []); viewMistakes(); } };
+    main.querySelectorAll('[data-mistake-pick]').forEach(b => b.onclick = () => {
+      const [idx, oi] = b.dataset.mistakePick.split(':').map(Number);
+      picked[idx] = oi; draw();
+    });
+    main.querySelectorAll('[data-mistake-confirm]').forEach(b => b.onclick = () => {
+      const idx = +b.dataset.mistakeConfirm;
+      if (picked[idx] === undefined) return;
+      done[idx] = picked[idx]; draw();
+    });
+    main.querySelectorAll('[data-mistake-retry]').forEach(b => b.onclick = () => {
+      const idx = +b.dataset.mistakeRetry;
+      delete done[idx]; delete picked[idx]; draw();
+    });
+    main.querySelectorAll('[data-mistake-keep]').forEach(b => b.onclick = () => {
+      const idx = +b.dataset.mistakeKeep;
+      delete done[idx]; delete picked[idx]; draw();
+    });
+    main.querySelectorAll('[data-mistake-remove]').forEach(b => b.onclick = () => {
+      const idx = +b.dataset.mistakeRemove;
+      const cur = store.get('mistakes', []);
+      const target = list[idx];
+      const at = cur.findIndex(m => m.q === target.q && m.at === target.at);
+      if (at >= 0) cur.splice(at, 1);
+      store.set('mistakes', cur);
+      viewMistakes();
+    });
+  }
+  draw();
 }
 function viewLeaderboard() {
   const s = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });

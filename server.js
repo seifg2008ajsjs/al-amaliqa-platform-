@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dm-abqarino-fast-image';
+const VERSION = 'qbank-altare-20261216dn-fast-image-mistakes-solve';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -2068,7 +2068,6 @@ async function maTakeConversation() {
   if (warm) return warm.cid;
   return maCreateConversation();
 }
-setTimeout(maRefillWarmPool, 3000);
 /* Same image + same ask within 6h returns the cached reply instantly
    and does not deduct from the daily image limit. */
 const aiImageCache = new Map();
