@@ -3405,3 +3405,28 @@ body.qb-immersive .xchat-compose-wrap{position:absolute;top:auto!important;inset
   bottom:calc(8px + env(safe-area-inset-bottom))!important;z-index:30;margin:0;padding:0;
   background:transparent!important;border:0!important;box-shadow:none!important}
 body.qb-immersive .xchat-compose{background:transparent!important}
+
+/* ===== chat composer fit inside screen 2026-12-16 =====
+   The wrap had width:100% plus inset-inline:12px, so in RTL it was
+   anchored 12px from the right and overflowed past the left edge,
+   clipping the + button. Physical left/right + width:auto keeps the
+   whole composer inside the screen with small safe margins. */
+body.qb-immersive .xchat-compose-wrap{inset-inline:auto!important;left:12px!important;right:12px!important;width:auto!important;max-width:calc(100% - 24px)!important;
+  box-sizing:border-box!important;display:flex;align-items:center;gap:8px;direction:rtl}
+.xchat-compose-wrap{box-sizing:border-box;max-width:100%}
+.xchat-compose{flex:1 1 auto;min-width:0!important;box-sizing:border-box}
+.xchat-compose textarea{flex:1 1 auto;min-width:0!important;width:auto!important;box-sizing:border-box}
+.xchat-plus{flex:0 0 52px;width:52px;height:52px;box-sizing:border-box}
+body.qb-immersive .xchat-head{inset-inline:auto;left:12px;right:12px;width:auto;box-sizing:border-box}
+
+/* ===== no region over messages 2026-12-16 =====
+   .chat-thread kept max-height:52vh from the old inline chat, clipping
+   messages halfway down the screen behind an empty region. The thread
+   now fills the whole screen, header/composer float with no background
+   or shadow region, and messages stay fully visible above the field. */
+body.qb-immersive .xchat-thread{max-height:none!important;height:auto!important;
+  background:transparent!important;box-shadow:none!important;border:0!important}
+body.qb-immersive .xchat,body.qb-immersive .xchat-head,
+body.qb-immersive .xchat-compose-wrap{background:transparent!important;
+  box-shadow:none!important;border:0!important}
+body.qb-immersive .xchat-compose{background:transparent!important;box-shadow:none!important}
