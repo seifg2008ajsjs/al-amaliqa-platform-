@@ -2202,3 +2202,36 @@ html[data-theme="light"] .qb-signature.is-owner{background:radial-gradient(420px
 .qb-founder-simple .qb-founder-seal{width:76px;height:76px;border-radius:24px;cursor:default}
 .qb-founder-simple .qb-founder-copy h2{font-size:clamp(24px,6vw,34px)}
 @media(max-width:640px){.qb-founder-simple .qb-founder-seal{width:64px;height:64px}}
+
+/* ===== 2026-12-16 exact polished 3D verification seal =====
+   Inline size follows the name (about cap-height, like IG/Telegram);
+   profile 20-22px, label 15px, founder seal 52px. */
+.verified-badge{width:.96em;height:.96em;min-width:15px;min-height:15px;
+  max-width:20px;max-height:20px;margin:0;vertical-align:-.13em;flex:none;
+  filter:drop-shadow(0 1px 1px rgba(2,6,23,.38)) drop-shadow(0 3px 5px rgba(2,6,23,.18))}
+.verified-blue{filter:drop-shadow(0 1px 1px rgba(0,55,120,.42)) drop-shadow(0 3px 6px rgba(0,149,246,.28))}
+.verified-gold{filter:drop-shadow(0 1px 1px rgba(90,45,0,.42)) drop-shadow(0 3px 6px rgba(245,197,66,.30))}
+.verified-badge svg{overflow:visible;shape-rendering:geometricPrecision}
+.verified-badge .verified-seal{stroke-width:.62;stroke-linejoin:round}
+.verified-badge .verified-seal-depth{fill:rgba(2,6,23,.30);stroke:none}
+.verified-badge .verified-inner-shade{pointer-events:none}
+.verified-badge .verified-gloss{opacity:.52;pointer-events:none;mix-blend-mode:screen}
+.verified-badge .verified-contact{fill:rgba(2,6,23,.20)}
+.verified-badge .verified-check{fill:none;stroke:#fff;stroke-width:2.45;
+  stroke-linecap:round;stroke-linejoin:round}
+.verified-badge .verified-check-shadow{fill:none;stroke:rgba(2,6,23,.30);stroke-width:2.45;
+  stroke-linecap:round;stroke-linejoin:round}
+.verified-name{gap:4px}
+.verified-lg{width:20px;height:20px;min-width:20px;min-height:20px;max-width:20px;max-height:20px;vertical-align:-3px}
+.exact-name-row .verified-lg,.profile-head-info .verified-lg{width:21px;height:21px;min-width:21px;min-height:21px;max-width:21px;max-height:21px}
+.verified-owner{width:1.02em;height:1.02em;min-width:16px;min-height:16px;max-width:22px;max-height:22px;
+  filter:drop-shadow(0 1px 1.5px rgba(90,45,0,.48)) drop-shadow(0 4px 8px rgba(247,201,72,.38))}
+.verified-owner.verified-lg{width:22px;height:22px;min-width:22px;min-height:22px;max-width:22px;max-height:22px}
+.verified-owner-core{fill:#141d38;stroke:rgba(255,243,176,.95);stroke-width:.55}
+.verified-owner-crown{fill:#ffd75e;stroke:rgba(90,45,0,.38);stroke-width:.25;stroke-linejoin:round;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.verified-label .verified-badge{width:15px;height:15px;min-width:15px;min-height:15px;max-width:15px;max-height:15px;vertical-align:-2px}
+.qb-signature-core .verified-badge{width:30px;height:30px;min-width:30px;min-height:30px;max-width:30px;max-height:30px}
+.qb-founder-seal .verified-badge{width:52px;height:52px;min-width:52px;min-height:52px;max-width:52px;max-height:52px;
+  filter:drop-shadow(0 10px 20px rgba(247,201,72,.48)) drop-shadow(0 3px 5px rgba(0,0,0,.42))}
+@media(max-width:480px){.qb-founder-seal .verified-badge{width:46px;height:46px;min-width:46px;min-height:46px;max-width:46px;max-height:46px}}

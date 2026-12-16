@@ -14,22 +14,54 @@ function verifiedBadgeHTML(personOrType, extraClass) {
   if (type !== 'blue' && type !== 'gold') return '';
   const label = (v && v.label) || (type === 'gold' ? 'حساب رسمي' : 'حساب موثق');
   const owner = !!(v && typeof v === 'object' && v.owner);
-  const gid = 'vb-' + (owner ? 'owner' : type);
-  const stops = type === 'gold'
-    ? (owner ? '<stop offset="0" stop-color="#fff3b0"/><stop offset=".42" stop-color="#f7c948"/><stop offset="1" stop-color="#c77400"/>' : '<stop offset="0" stop-color="#ffe9a8"/><stop offset=".38" stop-color="#f5c542"/><stop offset=".72" stop-color="#d9930d"/><stop offset="1" stop-color="#b96f00"/>')
-    : '<stop offset="0" stop-color="#4fc3ff"/><stop offset=".42" stop-color="#0095f6"/><stop offset="1" stop-color="#0067d6"/>';
+  const gid = 'vb3d-' + (owner ? 'owner' : type);
+  /* Researched seal geometry: a compact scalloped rosette (the shape used
+     by Instagram/Telegram-style verification), drawn as a smooth 12-lobe
+     vector so it stays razor-sharp at 14px and at profile size. Layered
+     radial light, bevel rim, inner shade and a soft contact shadow give
+     the polished 3D read without turning it into a cartoon sticker. */
+  const seal = 'M12 1.35c.72 0 1.18.48 1.78.9.58.41 1.13.62 1.83.48.72-.15 1.33-.3 1.94.08.6.38.72 1.02 1.02 1.68.3.64.69 1.08 1.34 1.34.67.27 1.28.46 1.58 1.12.3.66.02 1.25-.18 1.94-.19.68-.16 1.27.18 1.9.35.64.72 1.17.48 1.86-.24.68-.82.95-1.43 1.29-.59.33-.98.76-1.23 1.43-.25.68-.42 1.29-1.06 1.62-.63.33-1.24.1-1.94-.02-.69-.12-1.27.02-1.86.42-.6.4-1.1.82-1.82.82s-1.22-.42-1.82-.82c-.59-.4-1.17-.54-1.86-.42-.7.12-1.31.35-1.94.02-.64-.33-.81-.94-1.06-1.62-.25-.67-.64-1.1-1.23-1.43-.61-.34-1.19-.61-1.43-1.29-.24-.69.13-1.22.48-1.86.34-.63.37-1.22.18-1.9-.2-.69-.48-1.28-.18-1.94.3-.66.91-.85 1.58-1.12.65-.26 1.04-.7 1.34-1.34.3-.66.42-1.3 1.02-1.68.61-.38 1.22-.23 1.94-.08.7.14 1.25-.07 1.83-.48.6-.42 1.06-.9 1.78-.9Z';
+  const palette = type === 'gold'
+    ? { hi:'#fff8cf', mid:'#ffd75e', base:'#f2b705', deep:'#a85f00', rim:'#fff0a6', glow:'rgba(247,201,72,.55)' }
+    : { hi:'#aee6ff', mid:'#29b6ff', base:'#0095f6', deep:'#0057c8', rim:'#c9f1ff', glow:'rgba(0,149,246,.45)' };
   return '<span class="verified-badge verified-' + type + (owner ? ' verified-owner' : '') + (extraClass ? ' ' + extraClass : '') +
     '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
-    '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1">' + stops + '</linearGradient></defs>' +
-    '<path class="verified-seal" fill="url(#' + gid + ')" d="M12 1.55l1.95 1.62 2.5-.35.95 2.35 2.42.72-.32 2.52 1.75 1.84-1.5 2.05.58 2.47-2.3 1.08-.62 2.46-2.54-.2L12 22.45l-1.87-1.34-2.54.2-.62-2.46-2.3-1.08.58-2.47-1.5-2.05L3.5 11.4l-.32-2.52 2.42-.72.95-2.35 2.5.35L12 1.55z"/>' +
-    (owner ? '<circle class="verified-owner-core" cx="12" cy="12" r="6.15"/><path class="verified-owner-crown" d="M7.4 15.2 6.55 9.7l3.05 2.15L12 8.35l2.4 3.5 3.05-2.15-.85 5.5H7.4zm.25 1.55h8.7v1.35H7.65v-1.35z"/>' : '<path class="verified-check" d="m8.15 12.45 2.55 2.55 5.25-5.55"/>') + '</svg></span>';
+    '<defs>' +
+      '<radialGradient id="' + gid + '-body" cx="34%" cy="26%" r="82%">' +
+        '<stop offset="0" stop-color="' + palette.hi + '"/>' +
+        '<stop offset=".34" stop-color="' + palette.mid + '"/>' +
+        '<stop offset=".72" stop-color="' + palette.base + '"/>' +
+        '<stop offset="1" stop-color="' + palette.deep + '"/></radialGradient>' +
+      '<linearGradient id="' + gid + '-rim" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>' +
+        '<stop offset=".45" stop-color="' + palette.rim + '" stop-opacity=".55"/>' +
+        '<stop offset="1" stop-color="' + palette.deep + '" stop-opacity=".9"/></linearGradient>' +
+      '<radialGradient id="' + gid + '-shade" cx="50%" cy="50%" r="50%">' +
+        '<stop offset=".62" stop-color="#000" stop-opacity="0"/>' +
+        '<stop offset=".88" stop-color="#000" stop-opacity=".10"/>' +
+        '<stop offset="1" stop-color="#000" stop-opacity=".28"/></radialGradient>' +
+      '<linearGradient id="' + gid + '-gloss" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#fff" stop-opacity=".75"/>' +
+        '<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
+    '</defs>' +
+    '<ellipse class="verified-contact" cx="12" cy="21.7" rx="7.2" ry="1.25"/>' +
+    '<path class="verified-seal verified-seal-depth" d="' + seal + '" transform="translate(0 .55)"/>' +
+    '<path class="verified-seal" fill="url(#' + gid + '-body)" stroke="url(#' + gid + '-rim)" d="' + seal + '"/>' +
+    '<path class="verified-inner-shade" fill="url(#' + gid + '-shade)" d="' + seal + '"/>' +
+    '<ellipse class="verified-gloss" cx="9.1" cy="6.4" rx="5.4" ry="3.1" fill="url(#' + gid + '-gloss)" transform="rotate(-24 9.1 6.4)"/>' +
+    (owner
+      ? '<circle class="verified-owner-core" cx="12" cy="12" r="6.05"/>' +
+        '<path class="verified-owner-crown" d="M7.55 15.05 6.85 9.95l2.85 1.95L12 8.55l2.3 3.35 2.85-1.95-.7 5.1H7.55Zm.2 1.45h8.5v1.25h-8.5v-1.25Z"/>'
+      : '<path class="verified-check-shadow" d="m8.05 12.62 2.58 2.58 5.32-5.62"/>' +
+        '<path class="verified-check" d="m8.05 12.35 2.58 2.58 5.32-5.62"/>') +
+    '</svg></span>';
 }
 function verifiedLabelHTML(person) {
   const v = person && person.verification;
   if (!v || (v.type !== 'blue' && v.type !== 'gold')) return '';
   const label = v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق');
-  const detail = v.owner ? 'ده الحساب الرسمي لمؤسس منصة QBank.'
+  const detail = v.owner ? 'ده الحساب الرسمي لمؤسس العمالقة.'
     : v.type === 'gold' ? 'ده حساب رسمي تابع لمنصة QBank.'
     : 'إدارة QBank أكدت هوية صاحب الحساب.';
   return '<button type="button" class="verified-label verified-label-' + v.type + (v.owner ? ' verified-label-owner' : '') +
@@ -82,7 +114,7 @@ function profileSignatureHTML(prof, stats) {
   const streak = Math.max(0, Math.round(Number(stats.streak || 0)));
   const wins = Math.max(0, Math.round(Number(stats.wins || 0)));
   const points = Math.max(0, Math.round(Number(stats.points || 0)));
-  const trait = owner ? 'مؤسس المنصة'
+  const trait = owner ? 'مؤسس العمالقة'
     : accuracy >= 85 ? 'عقل قنّاص — دقة عالية'
     : streak >= 7 ? 'وحش الاستمرارية'
     : wins >= 10 ? 'مقاتل تحديات'
@@ -97,7 +129,7 @@ function profileSignatureHTML(prof, stats) {
       '<span class="qb-signature-core">' + (owner ? verifiedBadgeHTML(prof,'verified-lg') : esc(initials)) + '</span></span>' +
     '<span class="qb-signature-copy"><small>' + (owner ? 'QBank' : 'بصمة QBank الحية') + '</small>' +
       '<b>' + esc(trait) + '</b><span class="qb-signature-secret">' +
-      (owner ? 'حساب مؤسس المنصة موثق من QBank.'
+      (owner ? 'حساب مؤسس العمالقة موثق من QBank.'
              : 'بصمتك بتتولد من نشاطك الحقيقي وبتتغير كل ما مستواك يعلى.') + '</span></span>' +
     '<span class="qb-signature-metrics">' +
       '<span><b>' + fmt(accuracy) + '٪</b><small>دقة</small></span>' +
@@ -115,13 +147,13 @@ const isOwnerProfile = (prof) => !!(prof && prof.verification && prof.verificati
 function ownerFounderHTML(prof, stats, own) {
   if (!isOwnerProfile(prof)) return '';
   stats = stats || {};
-  return '<section class="qb-founder qb-founder-simple" aria-label="مؤسس المنصة">' +
+  return '<section class="qb-founder qb-founder-simple" aria-label="مؤسس العمالقة">' +
     '<div class="qb-founder-aurora" aria-hidden="true"><i></i><i></i><i></i></div>' +
     '<div class="qb-founder-top"><div class="qb-founder-seal" aria-hidden="true">' +
       verifiedBadgeHTML(prof,'verified-xl') + '</div>' +
       '<div class="qb-founder-copy"><small>QBank</small>' +
-      '<h2>مؤسس المنصة</h2>' +
-      '<p>الحساب الرسمي لمؤسس QBank · <span dir="ltr">@S_v_i_f</span></p></div></div>' +
+      '<h2>مؤسس العمالقة</h2>' +
+      '<p>الحساب الرسمي لمؤسس العمالقة · <span dir="ltr">@S_v_i_f</span></p></div></div>' +
     '<div class="qb-founder-live">' +
       '<div><b data-founder-bank>…</b><small>سؤال في البنك</small></div>' +
       '<div><b data-founder-books>…</b><small>كتاب وملخص</small></div>' +
@@ -159,8 +191,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-simple-founder-verified-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216db-simple-founder-verified';
+const ASSET_V = '20261216-alamaliqa-3d-badge-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216dc-alamaliqa-3d-badge';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -6812,10 +6844,10 @@ async function viewProfile4() {
   const winTotal = (cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0);
   const winPct = winTotal ? Math.round((cs.wins || 0) / winTotal * 100) : 0;
   const ownerProf = isOwnerProfile(prof);
-  const trackChip = ownerProf ? 'مؤسس المنصة' : [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
+  const trackChip = ownerProf ? 'مؤسس العمالقة' : [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
   main.innerHTML = '<div class="exact-screen exact-profile-screen">' + exactTop('ملفي', 'حسابك وإنجازاتك') +
     '<div class="exact-glass exact-profile-card' + (prof.verification && prof.verification.owner ? ' qb-owner-profile' : '') + '">' +
-      '<div class="exact-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QBank</b><span>مؤسس المنصة</span></div>' : coverHTML()) +
+      '<div class="exact-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QBank</b><span>مؤسس العمالقة</span></div>' : coverHTML()) +
         '<button type="button" class="exact-cover-chip edit" id="pEditProfile">تعديل الملف</button>' +
         '<span class="exact-cover-chip track">' + esc(trackChip) + '</span>' +
         '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
@@ -6826,7 +6858,7 @@ async function viewProfile4() {
         '<div class="exact-profile-id">' +
           '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
             '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
-          '<p>' + (ownerProf ? 'مؤسس المنصة' : esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي') + '</p>' + verifiedLabelHTML(prof) +
+          '<p>' + (ownerProf ? 'مؤسس العمالقة' : esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي') + '</p>' + verifiedLabelHTML(prof) +
           '<div class="exact-follow-line"><span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span>' +
             '<span><b>' + numW(prof.followingCount || 0) + '</b> بيتابع</span>' +
             '<span class="online">متصل الآن</span></div></div></div>' +
@@ -6915,7 +6947,7 @@ async function viewProfile4() {
     'وهو اللي هيظهر في التحديات ولوحة الشرف وعند أصدقائك. سيبه فاضي عشان ترجع لاسم تيليجرام.</p>' +
     '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
     '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="اكتب نبذة عنك">' + esc(prof.bio || '') + '</textarea>' +
-    (ownerProf ? '<div class="qb-owner-identity-note">هويتك ثابتة: مؤسس المنصة — من غير شعبة أو مسار طلاب.</div>'
+    (ownerProf ? '<div class="qb-owner-identity-note">هويتك ثابتة: مؤسس العمالقة — من غير شعبة أو مسار طلاب.</div>'
       : '<label class="f">النظام</label><select class="in" id="pBranch">' +
     '<option value=""' + (!prof.branch ? ' selected' : '') + '>اختر…</option>' +
     '<option value="عام"' + (prof.branch === 'عام' ? ' selected' : '') + '>عام</option>' +
@@ -7566,17 +7598,17 @@ async function viewPublicProfile(pubId) {
     main.innerHTML =
       '<button class="back" id="ppBack">→ رجوع</button><div class="view">' +
       '<div class="panel profile-premium' + (prof.verification && prof.verification.owner ? ' qb-owner-profile' : '') + '">' +
-      '<div class="profile-cover' + (ownerProf ? ' qb-founder-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QBank</b><span>مؤسس المنصة</span></div>' : cover
+      '<div class="profile-cover' + (ownerProf ? ' qb-founder-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QBank</b><span>مؤسس العمالقة</span></div>' : cover
         ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
         : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>' ) +
       '</div><div class="profile-premium-body">' +
       '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
       '<div class="profile-head-info"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' + verifiedLabelHTML(prof) +
-      '<span class="profile-title">' + (ownerProf ? 'مؤسس المنصة' : esc(prof.title || '')) + '</span>' +
+      '<span class="profile-title">' + (ownerProf ? 'مؤسس العمالقة' : esc(prof.title || '')) + '</span>' +
       '<span class="online-line"><i class="' + (prof.online ? 'online-dot' : 'offline-dot') + '"></i>' +
       (prof.online ? 'متصل الآن' : 'مش متصل دلوقتي') + '</span>' +
       '<span class="profile-badges">' +
-      (ownerProf ? '<span class="badge-large qb-founder-badge">مؤسس المنصة</span>' : (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
+      (ownerProf ? '<span class="badge-large qb-founder-badge">مؤسس العمالقة</span>' : (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
       (!ownerProf && prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '')) +
       (prof.isFriend ? '<span class="badge-large">صديقك ✓</span>' : '') + '</span>' +
       (prof.bio ? '<span class="muted">' + esc(prof.bio) + '</span>' : '') +

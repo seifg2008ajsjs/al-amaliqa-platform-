@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216db-simple-founder-verified';
+const VERSION = 'qbank-altare-20261216dc-alamaliqa-3d-badge';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -832,7 +832,7 @@ function verificationOf(u) {
   if (!u || runtime.bans[u.id]) return null;
   const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
   if (ownerId && String(u.id) === ownerId)
-    return { type:'gold', label:'مؤسس المنصة', official:true, owner:true };
+    return { type:'gold', label:'مؤسس العمالقة', official:true, owner:true };
   const v = cleanVerification(u.verification);
   if (v && (!v.expiresAt || v.expiresAt > Date.now()))
     return { type:v.type, label:v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق'),
@@ -846,8 +846,8 @@ function verificationOf(u) {
 const verificationFields = (u) => ({ verification: verificationOf(u) });
 const isOwnerUser = (u) => !!(u && process.env.ADMIN_TELEGRAM_ID &&
   String(u.id) === String(process.env.ADMIN_TELEGRAM_ID));
-const OWNER_IDENTITY = { title:'مؤسس المنصة',
-  headline:'مؤسس المنصة', branch:'', track:'',
+const OWNER_IDENTITY = { title:'مؤسس العمالقة',
+  headline:'مؤسس العمالقة', branch:'', track:'',
   bio:'مؤسس منصة QBank.' };
 function ownerSafeBio(u) {
   const bio = String((u && u.bio) || '').trim();
