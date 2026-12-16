@@ -12930,13 +12930,13 @@ async function viewTeacher() {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
-      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      let quality = 0.86, dataUrl = canvas.toDataURL('image/jpeg', quality);
-      while (dataUrl.length > 1_900_000 && quality > 0.45) { quality -= 0.1; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+      let quality = 0.8, dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 800_000 && quality > 0.5) { quality -= 0.08; dataUrl = canvas.toDataURL('image/jpeg', quality); }
       if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
       /* small thumbnail kept in history so the student sees what they sent */
       const tScale = Math.min(1, 420 / Math.max(canvas.width, canvas.height));
@@ -12958,7 +12958,7 @@ async function viewTeacher() {
     let shown = 0;
     msg.text = '';
     save(); draw();
-    const step = Math.max(2, Math.ceil(words.length / 55));
+    const step = Math.max(2, Math.ceil(words.length / 20));
     clearInterval(streamTimer);
     streamTimer = setInterval(() => {
       if (current !== 'teacher') { clearInterval(streamTimer); msg.text = full; save(); return; }
@@ -12973,7 +12973,7 @@ async function viewTeacher() {
         chat.scrollTop = chat.scrollHeight;
       }
       if (shown >= words.length) { clearInterval(streamTimer); msg.text = full; save(); draw(); }
-    }, 42);
+    }, 35);
   }
   async function ask(req, replaceModelId) {
     if (sending) return;
@@ -12991,12 +12991,68 @@ async function viewTeacher() {
       const ctrl = ('AbortController' in window) ? new AbortController() : null;
       const killer = ctrl ? setTimeout(() => ctrl.abort(), (req.image || req.audio) ? 195000 : 170000) : null;
       let d;
+      let streamedReply = null;
       try {
-        d = await api('/api/ai-teacher/chat', { method: 'POST',
-          headers: { 'Content-Type': 'application/json' }, signal: ctrl && ctrl.signal,
-          body: JSON.stringify({ message: req.text, subject: req.subject, mode: req.mode, history,
+        /* Real streaming: render Abqarino's reply as it arrives instead of
+           waiting for the whole answer, then fake-revealing it. */
+        const headers = { 'Content-Type': 'application/json', 'x-qbank-device': deviceId };
+        const tok = store.get('sessionToken', '');
+        if (tok) headers['x-qbank-session'] = tok;
+        const resp = await fetch('/api/ai-teacher/chat', { method: 'POST', headers,
+          signal: ctrl && ctrl.signal,
+          body: JSON.stringify({ message: req.text, subject: req.subject, mode: req.mode, history, stream: true,
             image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null,
             audio: req.audio ? { mimeType: req.audio.mimeType, data: req.audio.data } : null }) });
+        const ctype = resp.headers.get('content-type') || '';
+        if (!resp.ok || !ctype.includes('ndjson') || !resp.body || !resp.body.getReader) {
+          let data = null; try { data = await resp.json(); } catch {}
+          if (!resp.ok) throw Object.assign(new Error((data && data.error) || 'حصلت مشكلة، حاول تاني'),
+            { status: resp.status, data });
+          d = data;
+        } else {
+          const reader = resp.body.getReader();
+          const dec = new TextDecoder();
+          let buf = '';
+          const handleEvent = (line) => {
+            if (!line.trim()) return;
+            let ev; try { ev = JSON.parse(line); } catch { return; }
+            if (ev.type === 'delta' && ev.text) {
+              if (!streamedReply) {
+                streamedReply = { id: 'm' + Date.now().toString(36), role: 'model',
+                  text: ev.text, ts: Date.now(), abqarinoReaction: '', _streamed: true };
+                const list0 = chats[req.bucket] || (chats[req.bucket] = []);
+                if (replaceModelId) {
+                  const ix0 = list0.findIndex(m => m.id === replaceModelId);
+                  if (ix0 >= 0) list0.splice(ix0, 1);
+                }
+                list0.push(streamedReply);
+                clearInterval(tick);
+                if (bucket() === req.bucket) draw();
+              } else {
+                streamedReply.text = ev.text;
+                const chatEl = $('#teacherChat');
+                const bubble = chatEl && chatEl.querySelector('.teacher-row.model:last-of-type .teacher-bubble');
+                if (bubble && bucket() === req.bucket) {
+                  bubble.innerHTML = teacherReplyHTML(streamedReply.text, true) +
+                    '<small class="teacher-time">' + timeLabel(streamedReply.ts) + '</small>';
+                  chatEl.scrollTop = chatEl.scrollHeight;
+                }
+              }
+            } else if (ev.type === 'final') d = ev;
+            else if (ev.type === 'error')
+              throw Object.assign(new Error(ev.error || 'حصلت مشكلة، حاول تاني'),
+                { status: ev.status || 502, data: ev });
+          };
+          for (;;) {
+            const chunk = await reader.read();
+            if (chunk.done) { buf += dec.decode(); break; }
+            buf += dec.decode(chunk.value, { stream: true });
+            let ix;
+            while ((ix = buf.indexOf('\n')) >= 0) { handleEvent(buf.slice(0, ix)); buf = buf.slice(ix + 1); }
+          }
+          if (buf.trim()) handleEvent(buf);
+          if (!d) throw new Error('الرد طول ومكملش، حاول تاني.');
+        }
       } catch (e2) {
         if (e2 && e2.name === 'AbortError')
           throw new Error(req.image
@@ -13006,16 +13062,21 @@ async function viewTeacher() {
       } finally { if (killer) clearTimeout(killer); }
       configured = true;
       applyLimitState(d);
-      const reply = { id: 'm' + Date.now().toString(36), role: 'model',
-        text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.', ts: Date.now(), abqarinoReaction: d.abqarinoReaction || '' };
+      const reply = streamedReply || { id: 'm' + Date.now().toString(36), role: 'model',
+        text: '', ts: Date.now(), abqarinoReaction: '' };
+      reply.text = d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.';
+      reply.abqarinoReaction = d.abqarinoReaction || '';
       const list = chats[req.bucket] || (chats[req.bucket] = []);
-      if (replaceModelId) {
-        const ix = list.findIndex(m => m.id === replaceModelId);
-        if (ix >= 0) list.splice(ix, 1);
+      if (!streamedReply) {
+        if (replaceModelId) {
+          const ix = list.findIndex(m => m.id === replaceModelId);
+          if (ix >= 0) list.splice(ix, 1);
+        }
+        list.push(reply);
       }
-      list.push(reply);
       clearInterval(tick); sending = false; save();
-      if (bucket() === req.bucket) streamIn(reply); else draw();
+      if (streamedReply) draw();
+      else if (bucket() === req.bucket) streamIn(reply); else draw();
     } catch (e) {
       if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
       if (e && e.data) applyLimitState(e.data);
