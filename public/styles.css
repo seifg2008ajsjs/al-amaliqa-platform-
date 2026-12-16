@@ -2737,3 +2737,89 @@ html[data-skin]:not([data-skin="x"]) a,html[data-skin]:not([data-skin="x"]) .x-m
 .ch-score,.qtext{animation:none!important}
 .timer .ch-timer-num{font-variant-numeric:tabular-nums}
 
+
+/* ===== 2026-12-16 profile photo + IG chat + stable dock (Mustapha notes) ===== */
+/* one fixed dock on every page: same icons/design, never clipped,
+   content always clears it */
+.exact-dock{display:none!important}
+body.exact45 nav.bottom{display:block!important}
+nav.bottom{padding:0 10px calc(8px + env(safe-area-inset-bottom));pointer-events:none}
+nav.bottom .nav-inner{pointer-events:auto;max-width:648px;gap:2px;padding:6px;border-radius:24px;
+  background:color-mix(in srgb,var(--bg,#000) 88%,transparent);backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);border:1px solid var(--border,#2f3336);
+  box-shadow:0 14px 34px rgba(0,0,0,.45)}
+nav.bottom button{min-height:56px;padding:6px 1px;gap:3px;font-size:10px;line-height:1.15;
+  border-radius:18px;overflow:hidden;text-overflow:ellipsis}
+nav.bottom button .nav-3d{width:27px;height:27px;object-fit:contain;flex:none}
+nav.bottom button.on{background:rgba(29,155,240,.16);color:var(--text,#fff);
+  box-shadow:inset 0 0 0 1px rgba(29,155,240,.45)}
+#app,body.exact45 #app{padding-bottom:calc(112px + env(safe-area-inset-bottom))!important}
+@media (min-width:1100px){nav.bottom{display:none!important}
+  #app,body.exact45 #app{padding-bottom:48px!important}}
+
+/* profile cards: no overlap, text shrinks/wraps inside its card */
+.exact-two-cards{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.exact-two-cards>button,.exact-two-cards>div{min-width:0;overflow:hidden}
+.exact-two-cards>button>span,.exact-two-cards>div>span{flex:1;min-width:0}
+.exact-two-cards img{width:40px;height:40px}
+.exact-two-cards b{font-size:13.5px;white-space:normal;overflow-wrap:anywhere}
+.exact-two-cards small{font-size:10.5px;white-space:normal;line-height:1.5;overflow-wrap:anywhere}
+.exact-analytics-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.exact-subjects,.exact-accuracy{min-width:0;overflow:hidden}
+.exact-subject-name{width:auto;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exact-ach-row>div{min-width:0;overflow:hidden}
+.exact-stats>div{min-width:0;overflow:hidden}
+
+/* change profile photo: camera on avatar + clear button beside edit */
+.exact-avatar-ring{position:relative}
+.p-photo-cam{position:absolute;bottom:2px;inset-inline-end:2px;z-index:3;width:34px;height:34px;
+  border-radius:50%;display:grid;place-items:center;cursor:pointer;color:#fff;
+  background:#1d9bf0;border:3px solid var(--bg,#000);box-shadow:0 6px 16px rgba(0,0,0,.45)}
+.p-photo-cam svg{width:17px;height:17px}
+.p-photo-cam:active{transform:scale(.94)}
+.x-head-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.p-photo-change{display:inline-flex;align-items:center;cursor:pointer;background:#1d9bf0;
+  border-color:#1d9bf0;color:#fff}
+#pPhotoMsg{padding:0 16px}
+#pPhotoMsg:empty{display:none}
+#pPhotoMsg .okbox,#pPhotoMsg .err,#pPhotoMsg .muted{margin-top:10px}
+
+/* chat like Instagram / X DM */
+.ig-chat-head{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:minmax(0,1fr);
+  gap:10px;padding:12px 14px;border-radius:18px;
+  background:color-mix(in srgb,var(--bg,#000) 90%,transparent);backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px)}
+.ig-chat-head .pub-row{min-width:0}
+.ig-chat-head .player-info{min-width:0}
+.ig-chat-head .player-info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ig-chat-head .friend-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;width:100%}
+.ig-chat-head .friend-actions .btn{width:100%;margin:0;padding:9px 6px;font-size:13.5px;
+  min-height:40px;white-space:nowrap}
+@media(max-width:480px){.ig-chat-head .friend-actions{flex-direction:row}}
+.ig-chat-thread{display:flex;flex-direction:column;gap:8px;max-height:none;overflow:visible;
+  min-height:38vh;padding:14px 2px 8px}
+.ig-chat-thread .chat-msg{max-width:78%;padding:10px 14px;border-radius:20px;border:0;
+  background:var(--surface2,#202327);color:var(--text,#fff)}
+.ig-chat-thread .chat-msg.mine{align-self:flex-start;border-end-start-radius:6px;
+  background:linear-gradient(135deg,#1d9bf0,#7c3aed);color:#fff}
+.ig-chat-thread .chat-msg.theirs{align-self:flex-end;border-end-end-radius:6px}
+.ig-chat-thread .chat-meta{font-size:10.5px;opacity:.75}
+.ig-chat-thread .chat-reactions{display:flex;gap:2px;margin-top:4px}
+.ig-chat-thread .chat-reaction{background:transparent;border:0;padding:2px 4px;font-size:13px;cursor:pointer}
+.ig-compose{position:sticky;bottom:calc(92px + env(safe-area-inset-bottom));z-index:20;
+  display:flex;align-items:flex-end;gap:8px;margin-top:8px;padding:8px;
+  border:1px solid var(--border,#2f3336);border-radius:28px;
+  background:color-mix(in srgb,var(--bg,#000) 92%,transparent);backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.ig-compose textarea{flex:1 1 auto;min-width:0;width:auto;margin:0;resize:none;
+  border:0!important;background:transparent!important;border-radius:20px!important;
+  padding:10px 12px;max-height:120px;font-size:15.5px}
+.ig-compose textarea:focus{border:0!important;background:transparent!important}
+.ig-send{flex:none;width:44px;height:44px;border-radius:50%;border:0;cursor:pointer;
+  display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#1d9bf0,#7c3aed);
+  box-shadow:0 8px 20px rgba(29,155,240,.4)}
+.ig-send svg{width:20px;height:20px;transform:scaleX(-1)}
+.ig-send:active{transform:scale(.94)}
+.ig-send:disabled{opacity:.5}
+.channel-banner{bottom:calc(172px + env(safe-area-inset-bottom))!important;z-index:60}

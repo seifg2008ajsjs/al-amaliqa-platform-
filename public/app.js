@@ -394,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-themes-fast-challenge-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216ec-official-questions';
+const ASSET_V = '20261216-profile-chat-nav-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216ee-profile-chat-nav';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -961,6 +961,32 @@ async function sectionIsLocked(section) {
     return h.sectionLocks[section].locked === true;
   } catch { return true; }
 }
+
+/* ===== tab cache 2026-12-16: switching tabs restores the exact DOM
+   (listeners/state/scroll kept), data syncs in background, no reload.
+   Tapping the same tab again forces a fresh load. ===== */
+const __tabCache = {};
+let __tabKey = null;
+const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1 };
+function __snapshotTab() {
+  if (!__tabKey || !main.firstChild || main.querySelector('.spin')) return;
+  const frag = document.createDocumentFragment();
+  while (main.firstChild) frag.appendChild(main.firstChild);
+  __tabCache[__tabKey] = { frag, scroll: window.scrollY || 0,
+    exact: document.body.classList.contains('exact45'), at: Date.now() };
+}
+function __backgroundSync(view, arg) {
+  try { if (window.__sessionTick) window.__sessionTick(true); } catch {}
+  try { if (typeof updatePointsPill === 'function') updatePointsPill(); } catch {}
+  if (view === 'chat' && arg) {
+    api('/api/chat/' + encodeURIComponent(arg)).then(d => {
+      const shown = main.querySelectorAll('.chat-msg').length;
+      if (current === 'chat' && d && Array.isArray(d.messages) &&
+          d.messages.length !== shown) chatThread(arg, ++chatSeq);
+    }).catch(() => {});
+  }
+}
+
 function go(view, arg) {
   if (needsAppLogin() && view !== 'admin') {
     if (view !== 'home') window.__pendingGo = [view, arg];
@@ -971,12 +997,25 @@ function go(view, arg) {
     return;
   }
   document.body.classList.remove('app-login-gate');
-  document.body.classList.remove('exact45');
   document.body.classList.remove('teacher-expanded-open');
-  current = view;
   if (view === 'support' || view === 'ai') view = 'teacher';
   const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
+  const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
+  if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
+  else __snapshotTab();
+  __tabKey = __key;
+  current = view;
+  const __hit = __key && __tabCache[__key];
+  if (__hit && Date.now() - __hit.at < 5 * 60 * 1000) {
+    delete __tabCache[__key];
+    document.body.classList.toggle('exact45', __hit.exact);
+    main.replaceChildren(__hit.frag);
+    window.scrollTo(0, __hit.scroll);
+    __backgroundSync(view, arg);
+    return;
+  }
+  document.body.classList.remove('exact45');
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
   const run = async () => {
@@ -7292,8 +7331,12 @@ async function viewProfile4() {
       '<div class="x-avatar-row">' +
         '<div class="exact-avatar-ring" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
           '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
+          '<label class="p-photo-cam" for="pPhoto" aria-label="تغيير صورة البروفايل" title="تغيير الصورة">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></label>' +
           '<i class="exact-online-dot" aria-label="متصل الآن"></i></div>' +
-        '<div class="x-head-actions"><button type="button" class="x-edit-btn" id="pEditProfile">تعديل الملف الشخصي</button></div></div>' +
+        '<div class="x-head-actions"><label class="x-edit-btn p-photo-change" for="pPhoto">تغيير الصورة</label>' +
+        '<button type="button" class="x-edit-btn" id="pEditProfile">تعديل الملف الشخصي</button></div></div>' +
+      '<div id="pPhotoMsg" aria-live="polite"></div>' +
       '<div class="x-identity">' +
         '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
           '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
@@ -7480,11 +7523,32 @@ async function viewProfile4() {
     if (!slot) return;
     const img = slot.querySelector('.profile-cover-img, .profile-cover-empty');
     if (img) img.outerHTML = coverHTML(); };
+  const photoMsg = (html) => { const el = $('#pPhotoMsg'); if (el) el.innerHTML = html; msg(html); };
+  const savePhotoNow = async (payload, okText) => {
+    photoMsg('<p class="muted"><span class="spin"></span> بنحفظ الصورة…</p>');
+    try {
+      const saved = await post('/api/profile', Object.assign({ tg_id: me.id,
+        anon_id: me.anon || '', initData: (tg && tg.initData) || '' }, payload));
+      if (saved && saved.profile) {
+        photo = safePhoto(saved.profile.photo) || photo;
+        uploadedPhoto = saved.profile.hasUploadedPhoto ? photo : '';
+        profileCache = Object.assign({}, profileCache || {}, { photo,
+          hasUploadedPhoto: saved.profile.hasUploadedPhoto });
+        store.set('profile', profileCache); drawAvatar();
+      }
+      photoChanged = false; photoClear = false;
+      photoMsg('<div class="okbox">' + okText + '</div>');
+      logActivity('profile:update', null, { detail: 'photo-instant' });
+    } catch (err) {
+      photoMsg(errBox('الصورة باينة عندك بس الحفظ على السيرفر فشل: ' + err.message +
+        ' — جرّب تاني من «تغيير الصورة».'));
+    }
+  };
   const pickPhoto = async (source) => {
     const cropped = await openCropEditor(source, 'photo');
     if (!cropped) return;
     photo = cropped; uploadedPhoto = cropped; photoChanged = true; photoClear = false; setProfileImgBackup('photo', cropped); drawAvatar();
-    msg('<div class="okbox">الصورة مضبوطة زي المعاينة — دوس «حفظ الملف» عشان تتثبت.</div>');
+    await savePhotoNow({ photo: cropped }, 'اتغيرت صورة البروفايل واتحفظت على طول ✓');
   };
   $('#pPhoto').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
@@ -7507,9 +7571,9 @@ async function viewProfile4() {
   const adjCover = $('#pCoverAdjust');
   if (adjCover) adjCover.onclick = () => { if (uploadedCover) pickCover(uploadedCover); };
   const rm = $('#pPhotoRemove');
-  if (rm) rm.onclick = () => { photo = safePhoto(me.photo); uploadedPhoto = '';
+  if (rm) rm.onclick = async () => { photo = safePhoto(me.photo); uploadedPhoto = '';
     photoChanged = false; photoClear = true; setProfileImgBackup('photo', ''); drawAvatar();
-    msg('<p class="muted">اتشالت الصورة المرفوعة من المعاينة — دوس حفظ للتثبيت.</p>'); };
+    await savePhotoNow({ photoClear: true }, 'اتشالت الصورة المرفوعة واتحفظت على طول ✓'); };
   const acceptMsgEl = $('#pAcceptMsg');
   if (acceptMsgEl) acceptMsgEl.onchange = async () => {
     try {
@@ -8355,7 +8419,7 @@ async function chatThread(peerPub, seq) {
     const draft = ($('#chatInput') && $('#chatInput').value) || '';
     main.innerHTML =
       '<button class="back" id="chatBack">→ المحادثات</button><div class="view">' +
-      '<div class="panel chat-head">' + pubWrap(peer.pubId,
+      '<div class="panel chat-head ig-chat-head">' + pubWrap(peer.pubId,
         avatarHTML(peer.photo, peer.name, 'avatar-md') +
         '<span class="player-info"><b>' + nameWithBadge(peer) + '</b>' +
         '<span class="online-line"><i class="' + (peer.online ? 'online-dot' : 'offline-dot') + '"></i>' +
@@ -8365,7 +8429,7 @@ async function chatThread(peerPub, seq) {
       '<button class="btn small" id="chatChallenge">تحدي</button>' +
       '<button class="btn ghost small" id="chatBlock">' + (data.blockedByMe ? 'فك الحظر' : 'حظر') + '</button>' +
       '<button class="btn ghost small" id="chatReport">إبلاغ</button></span></div>' +
-      '<div class="panel chat-thread" id="chatThread">' +
+      '<div class="chat-thread ig-chat-thread" id="chatThread">' +
       (data.messages.length ? data.messages.map(m =>
         '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '">' +
         '<p>' + esc(m.text) + '</p>' +
@@ -8378,9 +8442,10 @@ async function chatThread(peerPub, seq) {
         : '<p class="muted center">لسه مفيش رسائل — ابدأ الكلام.</p>') +
       '</div><div id="chatErr"></div>' +
       (data.canChat
-        ? '<div class="chat-compose"><textarea class="in" id="chatInput" rows="1" maxlength="1000" ' +
+        ? '<div class="chat-compose ig-compose"><textarea class="in" id="chatInput" rows="1" maxlength="1000" ' +
           'placeholder="اكتب رسالتك…">' + esc(draft) + '</textarea>' +
-          '<button class="btn cyan" id="chatSend">ابعت</button></div>'
+          '<button class="ig-send" id="chatSend" type="button" aria-label="ابعت الرسالة">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></button></div>'
         : '<div class="panel center"><p class="muted">' + (data.blockedByMe
             ? 'انت حاظر الطالب ده — فك الحظر عشان تبعتله.'
             : 'الرسائل مقفولة — لازم تبقوا أصدقاء، أو الطالب يفعّل «استقبال الرسائل» من ملفه.') +
