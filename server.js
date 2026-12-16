@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216ds-abqarino-focuscamp-exact';
+const VERSION = 'qbank-altare-20261216dt-abqarino-focuscamp-full';
 /* Abqarino restored at the owner's order (2026-12-16), exactly as it was
    before the same-day removal: home tile, full chat section, reactions on
    posts/stories/chat, developer-panel shape/limits sections and the
@@ -2264,13 +2264,14 @@ async function maPollReply(cid, deadline) {
 /* FocusCamp ask_streaming, copied: saved session, prompt seeded once,
    short manifest, one attempt, clarify-decline + poll resume, exact
    status texts pushed to the platform UI as they happen. */
-async function modeAgentGenerate({ actorId, subject, mode, message, image, onStatus, onDelta }) {
+async function modeAgentGenerate({ actorId, subject, mode, message, image, audio, onStatus, onDelta }) {
   const sess = aiSession(actorId, mode, subject);
   const deadline = Date.now() + 180000;
   const budget = () => deadline - Date.now();
   const t0 = Date.now();
   const status = (txt) => { if (onStatus) { try { onStatus(txt); } catch {} } };
-  status(image ? '🖼️ جاري رفع الصورة وقراءتها...'
+  status(audio ? '🎙️ جاري رفع التسجيل وسماعه...'
+    : image ? '🖼️ جاري رفع الصورة وقراءتها...'
     : mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك'
     : '🧮 جاري قراءة المسألة وحلها...');
   sess.waiting = true;
@@ -2284,23 +2285,35 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, onSta
     }
     const parts = [];
     let manifest = '';
-    if (image) {
-      const ext = image.mimeType === 'image/png' ? 'png'
-        : image.mimeType === 'image/webp' ? 'webp' : 'jpg';
-      const name = 'photo_' + crypto.randomBytes(4).toString('hex') + '.' + ext;
+    const attachment = audio || image || null;
+    if (attachment) {
+      const ext = audio
+        ? (audio.mimeType.includes('ogg') ? 'ogg'
+          : audio.mimeType.includes('mpeg') ? 'mp3'
+          : audio.mimeType.includes('webm') ? 'webm' : 'm4a')
+        : (image.mimeType === 'image/png' ? 'png'
+          : image.mimeType === 'image/webp' ? 'webp' : 'jpg');
+      const name = (audio ? 'voice_' : 'photo_') +
+        crypto.randomBytes(4).toString('hex') + '.' + ext;
       let up;
-      try { up = await maUploadFile(sess.cid, image, name, budget); }
+      try { up = await maUploadFile(sess.cid, attachment, name, budget); }
       catch (e) {
         const err = new Error('❌ تعذر رفع الملف حالياً، جرب تبعته تاني.');
         err.code = 'AI_UNAVAILABLE'; err.status = 502; throw err;
       }
       parts.push({ type: 'file', artifactId: up.artifactId,
-        mediaType: image.mimeType, filename: up.name });
-      manifest = '\n\nالصورة المرفقة في /scratch/input/' + up.name +
-        ' — افتحها بـ view_image مرة واحدة فقط واقرأها وحل فوراً.';
-      console.log('[abqarino] image uploaded ms=' + (Date.now() - t0));
+        mediaType: attachment.mimeType, filename: up.name });
+      manifest = audio
+        ? '\n\nالتسجيل الصوتي المرفق في /scratch/input/' + up.name +
+          ' — اسمعه وفرّغه بالأدوات المتاحة ورد على اللي اتقال فيه فعلًا.'
+        : '\n\nالصورة المرفقة في /scratch/input/' + up.name +
+          ' — افتحها بـ view_image مرة واحدة فقط واقرأها وحل فوراً.';
+      console.log('[abqarino] ' + (audio ? 'voice' : 'image') +
+        ' uploaded ms=' + (Date.now() - t0));
     }
-    const userText = message || (mode === 'vent'
+    const userText = message || (audio
+      ? 'اسمع الفويس اللي بعته وجاوبني على اللي فيه.'
+      : mode === 'vent'
       ? 'شوف الصورة دي واحكيلي فيها إيه.'
       : 'اقرأ المسألة أو السؤال اللي في الصورة وحلّه خطوة بخطوة مع استبعاد الاختيارات الغلط لو فيها اختيارات.');
     const promptToSend = !sess.seeded
@@ -2314,7 +2327,7 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, onSta
     const onEvent = (type) => {
       if (gotText) return;
       if (type === 'tool-input-start' && !shownTool) {
-        shownTool = true; status('🔍 جاري فحص الصورة وقراءة السؤال...');
+        shownTool = true; status(audio ? '🔍 جاري سماع التسجيل...' : '🔍 جاري فحص الصورة وقراءة السؤال...');
       } else if (type !== 'tool-input-start' && !shownThinking) {
         shownThinking = true;
         status(mode === 'vent' ? '🤍 سامعك وبفكر معاك...'
@@ -2343,8 +2356,9 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, onSta
     }
     if (streamErr && !reply) {
       const timedOut = /timeout|timed out|abort/i.test(String(streamErr.message || ''));
-      const err = new Error(image && timedOut
-        ? '❌ قراءة الصورة طولت ومكملتش. ابعتها تاني، ولو اتكررت قرّب الصورة على السؤال بس.'
+      const err = new Error((image || audio) && timedOut
+        ? (audio ? '❌ سماع التسجيل طول ومكملش. ابعته تاني.'
+          : '❌ قراءة الصورة طولت ومكملتش. ابعتها تاني، ولو اتكررت قرّب الصورة على السؤال بس.')
         : streamErr.code === 'AI_QUOTA'
           ? 'عبقرينو وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
           : '❌ حصل خطأ في الاتصال، جرب تاني بعد لحظة.');
@@ -2352,7 +2366,7 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, onSta
       err.status = streamErr.status || 502; throw err;
     }
     const cleaned = sanitizeAiTeacherReply(reply);
-    console.log('[abqarino] ' + (image ? 'image' : 'text') + ' reply ms=' +
+    console.log('[abqarino] ' + (audio ? 'voice' : image ? 'image' : 'text') + ' reply ms=' +
       (Date.now() - t0) + ' chars=' + cleaned.length + ' seeded=' + sess.seeded);
     if (!cleaned) {
       const err = new Error('❌ موصلش رد، جرب تبعت تاني.');
@@ -2363,13 +2377,13 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, onSta
   } finally { sess.waiting = false; sess.at = Date.now(); }
 }
 
-async function aiTeacherGenerate({ actorId, message, subject, image, mode, onStatus, onDelta }) {
+async function aiTeacherGenerate({ actorId, message, subject, image, audio, mode, onStatus, onDelta }) {
   if (!modeAgentConfigured()) {
     const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
     e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
   }
   try {
-    return await modeAgentGenerate({ actorId, subject, mode, message, image, onStatus, onDelta });
+    return await modeAgentGenerate({ actorId, subject, mode, message, image, audio, onStatus, onDelta });
   } catch (e) {
     if (e && e.name === 'AbortError') {
       const t = new Error('المدرس أخد وقت طويل، حاول تاني');
@@ -2437,17 +2451,23 @@ async function aiTeacherApi(req, res, url) {
       return json(res, 400, { error: 'الصورة غير صالحة أو أكبر من الحد المسموح' }), true;
     image = { mimeType, data };
   }
-  if (body.audio)
-    return json(res, 400, { error: 'التسجيلات الصوتية مش بتتبعت لعبقرينو. حوّل صوتك لنص في خانة الكتابة الأول، وبعدين ابعت النص.',
-      code: 'AUDIO_NOT_ACCEPTED' }), true;
-  if (!message && !image)
+  let audio = null;
+  if (body.audio) {
+    const mimeType = String(body.audio.mimeType || '').split(';')[0].trim();
+    const data = String(body.audio.data || '').replace(/\s/g, '');
+    if (!['audio/ogg','audio/mpeg','audio/mp4','audio/x-m4a','audio/webm','audio/wav'].includes(mimeType) ||
+        !/^[A-Za-z0-9+/=]+$/.test(data) || data.length < 100 || data.length > 3_600_000)
+      return json(res, 400, { error: 'التسجيل الصوتي غير صالح أو أكبر من الحد المسموح' }), true;
+    audio = { mimeType, data };
+  }
+  if (!message && !image && !audio)
     return json(res, 400, { error: 'اكتب سؤالك أو ابعت صورة الأول' }), true;
   const mode = body.mode === 'vent' ? 'vent' : 'solve';
   const eff = aiEffectiveLimits(actor);
   if (eff.blocked)
     return json(res, 403, { error: eff.blockReason === 'off'
-        ? 'عبقرينو مقفول دلوقتي من الإدارة، جرّب بعدين يا بطل'
-        : 'استخدام عبقرينو موقوف لحسابك من الإدارة',
+        ? '⛔ قسم الـAI مقفول حاليًا من الإدارة (حل المسائل والفضفضة)، هنرجعلكم قريب إن شاء الله 🤍'
+        : '⛔ الـAI مقفول لحسابك حاليًا (حل المسائل والفضفضة). لو شايف إن ده غلط، كلّم المطور @S_v_i_f',
       code: eff.blockReason === 'off' ? 'AI_DISABLED' : 'AI_USER_BLOCKED',
       remaining: 0, ...aiRemainingFields(actor, eff) }), true;
   const subject = AI_TEACHER_SUBJECTS.includes(body.subject) ? body.subject : 'عام';
@@ -2458,7 +2478,7 @@ async function aiTeacherApi(req, res, url) {
     unlimited: daily.unlimited, aiMode: daily.aiMode,
     limitSource: daily.limitSource, overrideType: daily.overrideType });
   /* identity questions never reach the model and never consume the limit */
-  if (!image && isAiIdentityQuestion(message)) {
+  if (!image && !audio && isAiIdentityQuestion(message)) {
     const rem = aiRemainingFields(actor, eff);
     const payload = { ok: true, reply: aiIdentityAnswer(), model: 'modeagent', mode,
       provider: aiTeacherProvider(), remainingToday: rem.remainingText, ...rem };
@@ -2478,13 +2498,11 @@ async function aiTeacherApi(req, res, url) {
       code: 'AI_BUSY', ...aiRemainingFields(actor, eff) }), true;
   const daily = aiTeacherDailyAllowed(actor, !!image, mode === 'vent');
   if (!daily.ok)
-    return json(res, 429, { error: daily.limit === 0
-        ? (daily.kind === 'image'
-          ? 'حد أسئلة الصور لحسابك النهارده صفر، اسأل كتابة أو كلّم الإدارة'
-          : 'حد أسئلة الكتابة لحسابك النهارده صفر، كلّم الإدارة لو محتاج تزوده')
-        : daily.kind === 'image'
-        ? 'خلصت أسئلة الصور لنهارده (' + daily.limit + ' صور)، ارجع بكرة أو اسأل كتابة'
-        : 'خلصت أسئلة الكتابة لنهارده (' + daily.limit + ' سؤال)، ارجع بكرة وكمل مذاكرة',
+    return json(res, 429, { error: '⏳ خلصت حد النهاردة لحل المسائل ' +
+        (daily.kind === 'image' ? 'بالصور' : 'بالنص') + ': استخدمت ' +
+        Math.max(0, daily.limit - daily.remaining) + ' من ' + daily.limit +
+        '، والمتبقي ' + daily.remaining + '.\n' +
+        'الحد بيتجدد الساعة 12 بالليل بتوقيت القاهرة، ارجع بكرة وكمل يا بطل 💪',
       code: 'AI_DAILY_LIMIT', kind: daily.kind, limit: daily.limit, remaining: 0,
       remainingText: daily.remainingText, remainingImage: daily.remainingImage,
       limits: daily.limits, blocked: false, blockReason: null,
@@ -2492,7 +2510,7 @@ async function aiTeacherApi(req, res, url) {
       limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
   if (!wantStream) {
     try {
-      const out = await aiTeacherGenerate({ actorId: actor.id, message, subject, image, mode });
+      const out = await aiTeacherGenerate({ actorId: actor.id, message, subject, image, audio, mode });
       return json(res, 200, { ok: true, reply: out.reply, model: out.model, mode,
         provider: aiTeacherProvider(), ...limitFields(daily) }), true;
     } catch (e) {
@@ -2508,7 +2526,7 @@ async function aiTeacherApi(req, res, url) {
   const emit = (obj) => { try { res.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch {} };
   let lastDeltaAt = 0;
   try {
-    const out = await aiTeacherGenerate({ actorId: actor.id, message, subject, image, mode,
+    const out = await aiTeacherGenerate({ actorId: actor.id, message, subject, image, audio, mode,
       onStatus: (text) => emit({ type: 'status', text }),
       onDelta: (full) => {
         const now = Date.now();

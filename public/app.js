@@ -331,8 +331,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-abqarino-focuscamp-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216ds-abqarino-focuscamp-exact';
+const ASSET_V = '20261216-abqarino-focuscamp-2';
+const EXPECTED_VERSION = 'qbank-altare-20261216dt-abqarino-focuscamp-full';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -12812,12 +12812,14 @@ async function viewTeacher() {
      conversation in the background, so the first message is fast. */
   const touchSession = (reset) => {
     post('/api/ai-teacher/session', { mode, subject, reset: !!reset })
-      .then(d => { configured = d.configured !== false; applyLimitState(d); })
+      .then(d => { configured = d.configured !== false; applyLimitState(d);
+        const rl = $('#teacherRemainingLine'); if (rl) rl.textContent = remainingLine();
+        const tl = $('#teacherLimits'); if (tl) tl.innerHTML = remainingHTML(); })
       .catch(() => {});
   };
   let expanded = true, draft = ''; /* Abqarino is always a full-screen chat */
-  /* Dictation only: speech is transcribed into the text input for review.
-     No audio is recorded into a file or sent to Abqarino/the server. */
+  /* FocusCamp voice: a voice note is recorded and sent to Abqarino,
+     who listens to it and replies in text. */
   const voice = { state: 'idle', t0: 0, hold: false, timer: null,
     sr: null, baseDraft: '', finalTranscript: '', interimTranscript: '',
     acceptResults: false, cancelled: false, error: '' };
@@ -12858,6 +12860,15 @@ async function viewTeacher() {
         '">باقي ' + label + ' <b>' + (rem === null ? lim : rem) + '</b> من ' + lim + '</span>';
     return part('كتابة', remaining.text, limits.text, 3) +
       part('صور', remaining.image, limits.image, 2);
+  }
+  function remainingLine() {
+    if (aiUnlimited) return '👑 الـAI بدون حدود لحسابك.';
+    if (mode === 'vent') return '🤍 الفضفضة بدون حد يومي.';
+    const part = (label, rem, lim) => lim === null || lim === undefined
+      ? label + ': غير محدود'
+      : label + ': متبقي ' + (rem === null ? lim : rem) + ' من ' + lim + ' النهاردة';
+    return '🧮 حد حل مسائل النهاردة — ' + part('نص', remaining.text, limits.text) +
+      '، ' + part('صور', remaining.image, limits.image) + '.';
   }
   function msgHTML(m, tp, isLastModel) {
     const acts = m.role === 'model' && !m.error
@@ -12914,6 +12925,7 @@ async function viewTeacher() {
           : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? '💬 أهلاً بيك في ركن الفضفضة 🤍' : '🧮 أهلاً بيك في قسم حل مسائل الثانوية العامة 📚') + '</b><small>' + (mode === 'vent'
               ? 'إزيك يا بطل؟ أنا هنا عشان أسمعك من غير أي أحكام. لو مخنوق من المذاكرة، حاسس بضغط، خايف من الامتحانات، أو بس عايز تحكي وتفضفض... اكتبلي أي حاجة حاسس بيها دلوقتي وأنا معاك 🫂'
               : 'ابعتلي أي مسألة أو سؤال كتابة أو صورة (فيزياء، كيمياء، رياضيات، أحياء، جيولوجيا، عربي، إنجليزي...) وهحلّهولك بالخطوات المنظمة + استبعاد الاختيارات الغلط + تريكة الامتحان بالعامية المصرية! 🔥') + '</small>' +
+            '<small id="teacherRemainingLine">' + remainingLine() + '</small>' +
             (mode === 'vent' ? '' : '<div class="teacher-empty-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') + '</div>') +
         (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model' + (livePreview ? '' : ' teacher-typing') + '" id="teacherLive">' +
           (livePreview ? teacherReplyHTML(livePreview, true) + ' ▌'
@@ -12922,18 +12934,18 @@ async function viewTeacher() {
       '</section>' +
       '<div class="teacher-composer-wrap"><div id="teacherPreview"></div><div id="teacherErr"></div>' +
       '<form class="teacher-composer' + (voice.state !== 'idle' ? ' recording' : '') + '" id="teacherForm">' +
-        '<div class="teacher-voice-bar" id="teacherVoiceBar" role="group" aria-label="تحويل الصوت إلى نص">' +
-          '<button type="button" class="tv-cancel" id="teacherVoiceCancel" aria-label="إلغاء تحويل الصوت إلى نص">✕</button>' +
+        '<div class="teacher-voice-bar" id="teacherVoiceBar" role="group" aria-label="رسالة صوتية لعبقرينو">' +
+          '<button type="button" class="tv-cancel" id="teacherVoiceCancel" aria-label="إلغاء التسجيل">✕</button>' +
           '<span class="tv-dot"></span><span class="tv-time" id="teacherVoiceTime">0:00</span>' +
           '<div class="tv-wave" id="teacherVoiceWave" aria-hidden="true">' +
             Array.from({ length: 28 }, () => '<i></i>').join('') + '</div>' +
-          '<span class="tv-hint">بيسمع… الكلام هيتكتب في الخانة</span>' +
-          '<button type="button" class="tv-send" id="teacherVoiceSend" aria-label="إنهاء تحويل الصوت إلى نص">' + icon('send') + '</button>' +
+          '<span class="tv-hint">بيسجّل فويس… هيتبعت لعبقرينو يسمعه ويرد عليك</span>' +
+          '<button type="button" class="tv-send" id="teacherVoiceSend" aria-label="ابعت الفويس لعبقرينو">' + icon('send') + '</button>' +
         '</div>' +
         '<label class="teacher-attach" title="إرفاق صورة سؤال" aria-label="إرفاق صورة">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
         '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
-        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="تحويل الصوت إلى نص: دوس أو اضغط مطولًا" title="اتكلم والكلام هيتكتب في الخانة، من غير إرسال تسجيل صوتي"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
+        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="ابعت فويس لعبقرينو: دوس أو اضغط مطولًا" title="سجّل فويس وعبقرينو هيسمعه ويرد عليك"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
       '</div>';
     wire();
@@ -12982,7 +12994,8 @@ async function viewTeacher() {
   async function ask(req, replaceModelId) {
     if (sending) return;
     sending = true;
-    liveStatus = req.image ? '🖼️ جاري رفع الصورة وقراءتها...'
+    liveStatus = req.audio ? '🎙️ جاري رفع التسجيل وسماعه...'
+      : req.image ? '🖼️ جاري رفع الصورة وقراءتها...'
       : req.mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك'
       : '🧮 جاري قراءة المسألة وحلها...';
     livePreview = '';
@@ -13004,7 +13017,8 @@ async function viewTeacher() {
       if (tok) headers['x-qbank-session'] = tok;
       const r = await fetch('/api/ai-teacher/chat', { method: 'POST', headers,
         body: JSON.stringify({ message: req.text, subject: req.subject, mode: req.mode, stream: true,
-          image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null }) });
+          image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null,
+          audio: req.audio ? { mimeType: req.audio.mimeType, data: req.audio.data } : null }) });
       let d = null;
       if ((r.headers.get('content-type') || '').includes('text/event-stream') && r.body) {
         const reader = r.body.getReader(), dec = new TextDecoder();
@@ -13098,7 +13112,7 @@ async function viewTeacher() {
     const hint = form.querySelector('.tv-hint');
     if (hint) hint.textContent = voice.hold
       ? 'سيب عشان يوقف، والكلام هيفضل مكتوب'
-      : 'بيسمع… الكلام هيتكتب في الخانة';
+      : 'بيسجّل فويس… هيتبعت لعبقرينو يسمعه ويرد عليك';
     paintWave();
   }
   function paintWave() {
@@ -13139,94 +13153,72 @@ async function viewTeacher() {
   function startVoice(hold) {
     if (sending || voice.state !== 'idle') return;
     const err = $('#teacherErr'); if (err) err.innerHTML = '';
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      showVoiceError('تحويل الصوت لنص مش متاح في المتصفح أو التطبيق ده. اكتب سؤالك، أو افتح المنصة من Chrome. مش هنبعت أي تسجيل صوتي لعبقرينو.');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia ||
+        typeof MediaRecorder === 'undefined') {
+      showVoiceError('تسجيل الفويس مش متاح في المتصفح أو التطبيق ده. اكتب سؤالك، أو افتح المنصة من Chrome.');
       return;
     }
-    const input = $('#teacherInput');
-    voice.baseDraft = input ? input.value : draft;
-    voice.finalTranscript = ''; voice.interimTranscript = '';
-    voice.cancelled = false; voice.error = ''; voice.acceptResults = true;
-    voice.hold = !!hold; voice.t0 = Date.now();
-    let rec;
-    try {
-      rec = new SR();
-      rec.lang = 'ar-EG';
-      rec.interimResults = true;
-      rec.continuous = true;
-      rec.maxAlternatives = 1;
-      rec.onresult = (ev) => {
-        if (voice.sr !== rec || voice.cancelled || !voice.acceptResults) return;
-        let finalText = '', interimText = '';
-        for (let i = 0; i < ev.results.length; i++) {
-          const text = String(ev.results[i][0]?.transcript || '').trim();
-          if (!text) continue;
-          if (ev.results[i].isFinal) finalText += text + ' ';
-          else interimText += text + ' ';
-        }
-        voice.finalTranscript = finalText.trim();
-        voice.interimTranscript = interimText.trim();
-        setVoiceInput(voiceDraftText(), false);
+    voice.hold = !!hold; voice.cancelled = false; voice.error = '';
+    voice.chunks = []; voice.stream = null; voice.recorder = null;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      if (voice.cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
+      voice.stream = stream;
+      const mime = ['audio/ogg;codecs=opus','audio/webm;codecs=opus','audio/mp4','audio/ogg','audio/webm']
+        .find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || '';
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      voice.recorder = rec;
+      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) voice.chunks.push(ev.data); };
+      rec.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const secs = Math.max(1, Math.round((Date.now() - voice.t0) / 1000));
+        const blob = new Blob(voice.chunks, { type: rec.mimeType || mime || 'audio/webm' });
+        voice.chunks = []; voice.recorder = null; voice.stream = null;
+        if (voice.cancelled || !blob.size) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const data = String(reader.result || '').split(',')[1] || '';
+          if (!data) { showVoiceError('معرفش أجهّز التسجيل، جرب تاني.'); return; }
+          const audio = { mimeType: (rec.mimeType || mime || 'audio/webm').split(';')[0], data };
+          msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
+            text: '🎙️ رسالة صوتية (' + voiceTimeLabel(secs * 1000) + ')',
+            reaction: mode === 'vent' ? '❤️' : '🔥' });
+          lastRequest = { text: '', subject, mode, bucket: bucket(), image: null, audio };
+          save();
+          ask(lastRequest);
+        };
+        reader.readAsDataURL(blob);
       };
-      rec.onerror = (ev) => {
-        if (voice.sr !== rec || voice.cancelled) return;
-        const code = String(ev?.error || '');
-        if (code === 'aborted') return;
-        voice.error = code === 'not-allowed' || code === 'service-not-allowed'
-          ? 'اسمح باستخدام المايك من إعدادات المتصفح عشان الصوت يتحول لنص. مفيش تسجيل صوتي هيتبعت.'
-          : code === 'no-speech'
-            ? 'ما سمعتش كلام واضح. جرّب تاني واتكلم قريب من المايك، أو اكتب سؤالك.'
-            : 'تحويل الصوت لنص وقف في المتصفح ده. اكتب سؤالك، ومفيش أي تسجيل صوتي اتبعت.';
-        finishVoice(true);
-      };
-      rec.onend = () => {
-        if (voice.sr !== rec) return;
-        voice.sr = null; voice.acceptResults = false;
-        if (voice.state === 'recording' && !voice.cancelled) finishVoice(true);
-      };
-      voice.sr = rec;
-      voice.state = 'recording';
+      voice.state = 'recording'; voice.t0 = Date.now();
       rec.start();
-    } catch {
-      voice.sr = null; voice.state = 'idle'; voice.acceptResults = false;
+      const input = $('#teacherInput'); if (input) input.blur();
       renderVoiceUI();
-      showVoiceError('تحويل الصوت لنص مش متاح هنا دلوقتي. اكتب سؤالك، ومفيش أي تسجيل صوتي هيتبعت لعبقرينو.');
-      return;
-    }
-    if (input) input.blur();
-    renderVoiceUI();
-    clearInterval(voice.timer);
-    voice.timer = setInterval(() => {
-      paintWave();
-      if (Date.now() - voice.t0 >= 60000) finishVoice(true);
-    }, 250);
+      clearInterval(voice.timer);
+      voice.timer = setInterval(() => {
+        paintWave();
+        if (Date.now() - voice.t0 >= 60000) finishVoice(true);
+      }, 250);
+    }).catch(() => {
+      voice.state = 'idle'; renderVoiceUI();
+      showVoiceError('اسمح باستخدام المايك من إعدادات المتصفح عشان تسجّل فويس لعبقرينو.');
+    });
   }
   function finishVoice(keep) {
     if (voice.state !== 'recording') return;
-    const hadSpeech = !!(voice.finalTranscript || voice.interimTranscript);
     voice.state = 'idle';
     voice.cancelled = !keep;
-    voice.acceptResults = !!keep; /* keep a late final result, never audio */
     clearInterval(voice.timer);
-    const rec = voice.sr;
-    if (rec) { try { rec.stop(); } catch {} }
-    if (!keep) setVoiceInput(voice.baseDraft, true);
-    else {
-      setVoiceInput(voiceDraftText(), true);
-      if (voice.error) showVoiceError(voice.error);
-      else if (!hadSpeech)
-        showVoiceError('ما سمعتش كلام واضح. جرّب تاني، أو اكتب سؤالك في الخانة.');
-    }
+    const rec = voice.recorder;
+    if (rec && rec.state !== 'inactive') { try { rec.stop(); } catch {} }
+    else if (voice.stream) voice.stream.getTracks().forEach(t => t.stop());
     renderVoiceUI();
   }
-  /* Leaving the teacher screen stops dictation and keeps only its text. */
+  /* Leaving the teacher screen cancels any recording in progress. */
   const voiceGuard = setInterval(() => {
     if (current === 'teacher') return;
     clearInterval(voiceGuard);
     document.body.classList.remove('teacher-keyboard-open');
     document.body.classList.remove('teacher-expanded-open');
-    if (voice.state === 'recording') finishVoice(true);
+    if (voice.state === 'recording') finishVoice(false);
   }, 800);
   function wire() {
     main.querySelectorAll('[data-teacher-subject]').forEach(b => b.onclick = () => {
@@ -13270,7 +13262,10 @@ async function viewTeacher() {
     const clear = $('#teacherClear');
     if (clear) clear.onclick = () => {
       if (sending) return;
-      chats[bucket()] = []; pendingImage = null;
+      chats[bucket()] = [{ id: 'm' + Date.now().toString(36), role: 'model', ts: Date.now(),
+        text: mode === 'vent' ? '🆕 تمام، بدأنا صفحة جديدة في الفضفضة! احكيلي مالك 🤍'
+          : '🆕 تمام، بدأنا محادثة جديدة لحل المسائل! ابعت مسألتك أو صورتها 🧮' }];
+      pendingImage = null;
       if (lastRequest && lastRequest.bucket === bucket()) lastRequest = null;
       save(); draw(); touchSession(true);
     };
