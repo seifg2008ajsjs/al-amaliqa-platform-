@@ -2098,3 +2098,95 @@ html[data-theme="light"] .qb-signature.is-owner{background:radial-gradient(420px
   .qb-signature-metrics{display:flex;width:100%;order:3}
   .qb-signature-metrics>span{flex:1}
 }
+
+
+/* ===== Luxury verified profile backgrounds (Telegram-inspired, original) ===== */
+.qb-owner-profile{position:relative;isolation:isolate;overflow:hidden;
+  background:
+    radial-gradient(560px 300px at 88% -12%,rgba(247,201,72,.34),transparent 62%),
+    radial-gradient(520px 320px at 4% 18%,rgba(124,58,237,.34),transparent 64%),
+    radial-gradient(460px 300px at 55% 112%,rgba(14,165,233,.28),transparent 65%),
+    linear-gradient(145deg,#070b1d,#171036 42%,#2a1a05 78%,#070b1d)!important;
+  background-size:140% 140%,150% 150%,150% 150%,220% 220%;
+  animation:qb-luxury-flow 14s ease-in-out infinite alternate}
+.qb-owner-profile:before{content:"";position:absolute;inset:-2px;z-index:-1;pointer-events:none;opacity:.8;
+  background:
+    radial-gradient(circle at 18% 22%,rgba(255,243,176,.55) 0 1px,transparent 2px),
+    radial-gradient(circle at 78% 16%,rgba(125,211,252,.7) 0 1px,transparent 2px),
+    radial-gradient(circle at 64% 72%,rgba(247,201,72,.65) 0 1px,transparent 2px),
+    radial-gradient(circle at 28% 84%,rgba(196,181,253,.65) 0 1px,transparent 2px),
+    linear-gradient(115deg,transparent 30%,rgba(255,255,255,.10) 47%,transparent 62%);
+  background-size:190px 170px,230px 210px,260px 240px,210px 230px,260% 100%;
+  animation:qb-luxury-sparkle 9s linear infinite}
+.qb-owner-profile:after{content:"QB · FOUNDER 001";position:absolute;top:14px;inset-inline-start:16px;z-index:3;
+  font-size:10px;font-weight:900;letter-spacing:.22em;color:rgba(255,233,168,.88);
+  text-shadow:0 2px 12px rgba(0,0,0,.65);pointer-events:none}
+.qb-founder-cover{background:
+  radial-gradient(420px 190px at 82% 0%,rgba(247,201,72,.48),transparent 62%),
+  radial-gradient(420px 220px at 8% 12%,rgba(56,189,248,.36),transparent 64%),
+  linear-gradient(125deg,#050816,#24104d 45%,#3a2403 78%,#050816)!important}
+.qb-blueprint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  color:#fff;text-align:center;background:
+  linear-gradient(rgba(125,211,252,.13) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(125,211,252,.13) 1px,transparent 1px),
+  radial-gradient(circle at 50% 45%,rgba(247,201,72,.20),transparent 55%);
+  background-size:28px 28px,28px 28px,100% 100%}
+.qb-blueprint b{font-size:clamp(22px,6vw,38px);letter-spacing:.16em;text-shadow:0 4px 24px #000}
+.qb-blueprint span{font-size:12px;font-weight:900;letter-spacing:.28em;color:#ffe9a8;text-transform:uppercase}
+.qb-founder{position:relative;overflow:hidden;margin:14px 0;padding:18px;border-radius:26px;color:#fff;
+  border:1px solid rgba(247,201,72,.62);
+  background:radial-gradient(520px 240px at 90% -20%,rgba(247,201,72,.36),transparent 62%),
+  radial-gradient(480px 280px at 0% 110%,rgba(124,58,237,.42),transparent 64%),
+  linear-gradient(140deg,#050816,#160b36 48%,#241703);
+  box-shadow:0 26px 64px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.16),0 0 42px rgba(247,201,72,.14)}
+.qb-founder-aurora i{position:absolute;width:240px;height:240px;border-radius:50%;filter:blur(52px);opacity:.5;pointer-events:none}
+.qb-founder-aurora i:nth-child(1){background:#f7c948;top:-130px;inset-inline-end:-50px}
+.qb-founder-aurora i:nth-child(2){background:#7c3aed;bottom:-150px;inset-inline-start:-40px}
+.qb-founder-aurora i:nth-child(3){background:#0ea5e9;top:35%;inset-inline-start:42%;opacity:.28}
+.qb-founder>*{position:relative;z-index:1}
+.qb-founder-top{display:flex;align-items:center;gap:16px}
+.qb-founder-seal{position:relative;width:92px;height:92px;flex:none;display:flex;align-items:center;justify-content:center;cursor:pointer;
+  border-radius:28px;background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.03));
+  border:1px solid rgba(247,201,72,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 18px 38px rgba(0,0,0,.42)}
+.qb-founder-gear{position:absolute;font-size:72px;line-height:1;color:rgba(247,201,72,.20);animation:qb-gear-spin 18s linear infinite}
+.qb-founder-seal .verified-badge{width:44px;height:44px;filter:drop-shadow(0 8px 18px rgba(247,201,72,.45))}
+.qb-founder-seal small{position:absolute;bottom:7px;font-size:10px;font-weight:900;letter-spacing:.3em;color:#ffe9a8}
+.qb-founder-copy{flex:1;min-width:0}.qb-founder-copy>small{font-size:10.5px;font-weight:900;letter-spacing:.22em;color:#7dd3fc}
+.qb-founder-copy h2{margin:4px 0;font-size:clamp(22px,5.6vw,34px);line-height:1.2;
+  background:linear-gradient(92deg,#fff,#ffe9a8 45%,#f7c948 72%,#fff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.qb-founder-copy p{margin:0;color:#dbeafe;font-weight:700;line-height:1.7}
+.qb-founder-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.qb-founder-chips span{padding:6px 10px;border-radius:999px;font-size:12px;font-weight:900;
+  background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(8px)}
+.qb-founder-code{position:relative;width:82px;height:82px;flex:none;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;
+  padding:8px;border-radius:18px;background:rgba(255,255,255,.94);box-shadow:0 16px 34px rgba(0,0,0,.4)}
+.qb-founder-code i{border-radius:2px;background:transparent}.qb-founder-code i.on{background:#111827}
+.qb-founder-code b{position:absolute;inset:0;margin:auto;width:30px;height:30px;display:flex;align-items:center;justify-content:center;
+  border-radius:9px;background:linear-gradient(145deg,#f7c948,#b96f00);color:#111827;font-size:12px}
+.qb-founder-live{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:16px}
+.qb-founder-live>div{padding:12px 7px;text-align:center;border-radius:18px;background:rgba(255,255,255,.075);
+  border:1px solid rgba(255,255,255,.13);backdrop-filter:blur(10px)}
+.qb-founder-live b{display:block;font-size:19px;color:#ffe9a8}.qb-founder-live small{font-size:11px;color:#cbd5e1;font-weight:800}
+.qb-founder-timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px;position:relative}
+.qb-founder-timeline:before{content:"";position:absolute;top:7px;inset-inline:8%;height:2px;
+  background:linear-gradient(90deg,#38bdf8,#a78bfa,#f7c948)}
+.qb-founder-timeline span{position:relative;text-align:center;padding-top:18px}
+.qb-founder-timeline i{position:absolute;top:2px;inset-inline-start:calc(50% - 6px);width:12px;height:12px;border-radius:50%;
+  background:#0b1026;border:3px solid #a78bfa;box-shadow:0 0 16px rgba(167,139,250,.8)}
+.qb-founder-timeline .now i{border-color:#f7c948;box-shadow:0 0 18px rgba(247,201,72,.95)}
+.qb-founder-timeline b,.qb-founder-timeline small{display:block}.qb-founder-timeline small{color:#b6c2da;font-size:11px;margin-top:2px}
+.qb-founder-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.qb-founder-actions button{flex:1 1 130px;padding:11px 12px;border-radius:999px;border:1px solid rgba(247,201,72,.45);
+  background:linear-gradient(120deg,rgba(247,201,72,.22),rgba(124,58,237,.24));color:#fff;font:inherit;font-weight:900;cursor:pointer}
+.qb-founder-sign{margin:13px 0 0;text-align:center;color:#ffe9a8;font-size:12px;font-weight:900;letter-spacing:.04em}
+.qb-founder-pulse{animation:qb-founder-pulse .65s ease}
+.qb-owner-identity-note{margin:12px 0;padding:13px;border-radius:16px;font-weight:900;color:#ffe9a8;
+  background:linear-gradient(120deg,rgba(247,201,72,.16),rgba(124,58,237,.18));border:1px solid rgba(247,201,72,.4)}
+.qb-founder-badge{background:linear-gradient(120deg,#f7c948,#b96f00)!important;color:#111827!important}
+@keyframes qb-luxury-flow{to{background-position:90% 20%,10% 80%,60% 0%,100% 100%}}
+@keyframes qb-luxury-sparkle{to{background-position:190px 340px,-230px 420px,260px -480px,-210px -460px,-260% 0}}
+@keyframes qb-gear-spin{to{transform:rotate(360deg)}}
+@keyframes qb-founder-pulse{35%{transform:scale(1.012);box-shadow:0 0 0 2px rgba(247,201,72,.55),0 26px 64px rgba(0,0,0,.52)}}
+@media(max-width:640px){.qb-founder-code{display:none}.qb-founder-seal{width:76px;height:76px;border-radius:24px}
+  .qb-founder-live{grid-template-columns:repeat(2,1fr)}.qb-founder-timeline small{display:none}}
+@media(prefers-reduced-motion:reduce){.qb-owner-profile,.qb-owner-profile:before,.qb-founder-gear{animation:none}}

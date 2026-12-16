@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216cz-badge-exact-owner';
+const VERSION = 'qbank-altare-20261216da-engineer-founder-luxury';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -832,7 +832,7 @@ function verificationOf(u) {
   if (!u || runtime.bans[u.id]) return null;
   const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
   if (ownerId && String(u.id) === ownerId)
-    return { type:'gold', label:'صاحب QBank', official:true, owner:true };
+    return { type:'gold', label:'مهندس · مؤسس QBank', official:true, owner:true };
   const v = cleanVerification(u.verification);
   if (v && (!v.expiresAt || v.expiresAt > Date.now()))
     return { type:v.type, label:v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق'),
@@ -844,6 +844,23 @@ function verificationOf(u) {
   return null;
 }
 const verificationFields = (u) => ({ verification: verificationOf(u) });
+const isOwnerUser = (u) => !!(u && process.env.ADMIN_TELEGRAM_ID &&
+  String(u.id) === String(process.env.ADMIN_TELEGRAM_ID));
+const OWNER_IDENTITY = { title:'طالب إعدادي هندسة · مؤسس QBank',
+  headline:'مهندس بيبني QBank', branch:'', track:'',
+  bio:'طالب إعدادي هندسة ومؤسس QBank — بصمم وببرمج المنصة بنفسي.' };
+function ownerSafeBio(u) {
+  const bio = String((u && u.bio) || '').trim();
+  return (!bio || /علمي\s*(علوم|رياضة)|شعبة|تالتة ثانوي/.test(bio)) ? OWNER_IDENTITY.bio : bio;
+}
+function profileIdentityFields(u) {
+  return isOwnerUser(u)
+    ? { bio:ownerSafeBio(u), branch:'', track:'', title:OWNER_IDENTITY.title,
+        headline:OWNER_IDENTITY.headline, ownerIdentity:true }
+    : { bio:u.bio || '', branch:u.branch || '', track:u.track || '',
+        title:u.activeTitle || '', headline:'', ownerIdentity:false };
+}
+
 function stripFakeBadgeText(value) {
   return String(value || '').replace(/[✔✓☑✅🟦🟨⭐🌟✨]/gu,' ')
     .replace(/\b(موثق|موثقة|حساب رسمي|الإدارة الرسمية|verified|official)\b/giu,' ')
@@ -3640,8 +3657,7 @@ function publicProfileView(u, meUser, now) {
   const isMe = !!(meUser && meUser.id === u.id);
   return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), cover: publicCover(u),
-    bio: u.bio || '', branch: u.branch || '', track: u.track || '',
-    title: u.activeTitle || '', online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
+    ...profileIdentityFields(u), online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
     acceptMessages: u.acceptMessages === true,
     isMe, isFriend: !isMe && areFriends(meUser, u),
     blockedByMe: !!(meUser && !isMe &&
@@ -7620,8 +7636,7 @@ async function api(req, res, url) {
       return json(res, 403, { error: 'الملف الشخصي خاص بصاحبه' });
     const u = meUser;
     return json(res, 200, { name: displayNameOf(u),
-      displayName: u.displayName || '', bio: u.bio || '',
-      branch: u.branch || '', track: u.track || '',
+      displayName: u.displayName || '', ...profileIdentityFields(u),
       verification: verificationOf(u), friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       photo: publicPhoto(u), tgPhoto: u.tgPhoto || '',
       hasUploadedPhoto: !!u.photo,
@@ -7633,7 +7648,7 @@ async function api(req, res, url) {
       points: (u.points || 0) + (u.pomoPoints || 0),
       level: levelOf((u.points || 0) + (u.pomoPoints || 0)),
       exams: u.exams || 0, avgScore: avgScoreOf(u), streak: u.streak || 0,
-      title: u.activeTitle || '', titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
+      titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
       studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
       recentChallenges: challengeHistoryForUser(u, 30),
       followers: (() => { const list = followersOf(u); return { count: list.length,
@@ -7707,8 +7722,11 @@ async function api(req, res, url) {
       else { u.displayName = ''; u.name = realName(u.tgName) || realName(u.name) || 'طالب'; }
     }
     if (body.bio !== undefined) u.bio = (verificationOf(u) ? String(body.bio || '') : stripFakeBadgeText(body.bio)).slice(0, 160);
-    if (body.branch !== undefined) u.branch = String(body.branch || '');
-    if (body.track !== undefined) u.track = String(body.track || '').slice(0, 40);
+    if (isOwnerUser(u)) { u.branch = ''; u.track = ''; }
+    else {
+      if (body.branch !== undefined) u.branch = String(body.branch || '');
+      if (body.track !== undefined) u.track = String(body.track || '').slice(0, 40);
+    }
     /* empty photo/cover NEVER wipes a saved image unless the student
        explicitly pressed remove (photoClear/coverClear) — old clients
        sent '' on every save and the photo/cover disappeared on reload */
@@ -7727,7 +7745,7 @@ async function api(req, res, url) {
     return json(res, 200, { ok: true, persisted, profile: { name: displayNameOf(u),
       displayName: u.displayName || '',
       verification: verificationOf(u), friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
-      bio: u.bio || '', branch: u.branch || '', track: u.track || '',
+      ...profileIdentityFields(u),
       acceptMessages: ensureChatFields(u).acceptMessages === true,
       showOnline: true,
       photo: publicPhoto(u), tgPhoto: u.tgPhoto || '', hasUploadedPhoto: !!u.photo,

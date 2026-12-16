@@ -62,7 +62,7 @@ function profileSignatureHTML(prof, stats) {
   const streak = Math.max(0, Math.round(Number(stats.streak || 0)));
   const wins = Math.max(0, Math.round(Number(stats.wins || 0)));
   const points = Math.max(0, Math.round(Number(stats.points || 0)));
-  const trait = owner ? 'مؤسس QBank وصاحب المنصة'
+  const trait = owner ? 'مهندس · مؤسس QBank'
     : accuracy >= 85 ? 'عقل قنّاص — دقة عالية'
     : streak >= 7 ? 'وحش الاستمرارية'
     : wins >= 10 ? 'مقاتل تحديات'
@@ -91,6 +91,64 @@ document.addEventListener('click', e => {
   card.setAttribute('aria-expanded', open ? 'true' : 'false');
 });
 
+const isOwnerProfile = (prof) => !!(prof && prof.verification && prof.verification.owner);
+function ownerFounderHTML(prof, stats, own) {
+  if (!isOwnerProfile(prof)) return '';
+  stats = stats || {};
+  const cells = Array.from({length:64}, (_,i) =>
+    '<i class="' + (((i*17 + (i%8)*11 + Math.floor(i/8)*7) % 5) < 2 ? 'on' : '') + '"></i>').join('');
+  return '<section class="qb-founder" aria-label="ملف مؤسس QBank">' +
+    '<div class="qb-founder-aurora" aria-hidden="true"><i></i><i></i><i></i></div>' +
+    '<div class="qb-founder-top"><div class="qb-founder-seal" data-founder-mode role="button" tabindex="0" ' +
+      'aria-label="بدّل لقب المؤسس"><span class="qb-founder-gear">⚙</span>' +
+      verifiedBadgeHTML(prof,'verified-xl') + '<small>001</small></div>' +
+      '<div class="qb-founder-copy"><small>FOUNDER LAB · QB-001</small>' +
+      '<h2 data-founder-title>مهندس بيبني QBank</h2>' +
+      '<p>طالب إعدادي هندسة · مؤسس المنصة وصاحبها · <span dir="ltr">@S_v_i_f</span></p>' +
+      '<div class="qb-founder-chips"><span>هندسة</span><span>برمجة</span><span>تصميم منتج</span><span>ذكاء اصطناعي</span></div></div>' +
+      '<div class="qb-founder-code" aria-hidden="true">' + cells + '<b>QB</b></div></div>' +
+    '<div class="qb-founder-live">' +
+      '<div><b data-founder-bank>…</b><small>سؤال في البنك</small></div>' +
+      '<div><b data-founder-books>…</b><small>كتاب وملخص</small></div>' +
+      '<div><b>' + fmt(stats.wins || 0) + '</b><small>فوز تحديات</small></div>' +
+      '<div><b>' + fmt(stats.points || 0) + '</b><small>نقطة المؤسس</small></div></div>' +
+    '<div class="qb-founder-timeline" aria-label="رحلة QBank">' +
+      '<span><i></i><b>الفكرة</b><small>بنك أسئلة واحد</small></span>' +
+      '<span><i></i><b>البناء</b><small>منصة وبوت وتطبيق</small></span>' +
+      '<span><i></i><b>عبقرينو</b><small>مدرس ذكي جوه المنصة</small></span>' +
+      '<span class="now"><i></i><b>النهارده</b><small>بيكبر كل يوم</small></span></div>' +
+    '<div class="qb-founder-actions">' +
+      '<button type="button" data-go="teacher">عبقرينو</button>' +
+      '<button type="button" data-go="duel">التحديات</button>' +
+      '<button type="button" data-go="leaderboard">لوحة الشرف</button>' +
+      (own ? '<button type="button" data-founder-panel>لوحة المطور · 3 ضغطات على اللوجو</button>'
+           : '<button type="button" data-go="quiz">ابدأ اختبار</button>') +
+    '</div><p class="qb-founder-sign">صُنع بواسطة سيف — مهندس ومؤسس QBank</p></section>';
+}
+document.addEventListener('click', e => {
+  const seal = e.target.closest && e.target.closest('[data-founder-mode]');
+  if (seal) {
+    const card = seal.closest('.qb-founder'); const title = card && card.querySelector('[data-founder-title]');
+    const modes = ['مهندس بيبني QBank','مؤسس QBank وصاحب المنصة','صانع تجربة المذاكرة'];
+    const next = ((Number(card.dataset.mode || 0) + 1) % modes.length);
+    card.dataset.mode = next; if (title) title.textContent = modes[next];
+    card.classList.remove('qb-founder-pulse'); void card.offsetWidth; card.classList.add('qb-founder-pulse');
+  }
+  if (e.target.closest && e.target.closest('[data-founder-panel]')) {
+    const logo = document.querySelector('.brand, .logo, [data-dev-entry]');
+    if (logo) logo.scrollIntoView({behavior:'smooth', block:'center'});
+  }
+});
+function wireOwnerFounder() {
+  const bank = document.querySelector('[data-founder-bank]');
+  if (!bank || bank.dataset.loaded) return; bank.dataset.loaded = '1';
+  fetch('/api/health', {cache:'no-store'}).then(r => r.json()).then(h => {
+    bank.textContent = fmt(h.bank || h.questions || 78806);
+    const books = document.querySelector('[data-founder-books]');
+    if (books) books.textContent = fmt((h.books || 0) + (h.summaries || 0));
+  }).catch(() => { bank.textContent = fmt(78806); });
+}
+
 const store = {
   get(k, d) { try { const v = localStorage.getItem('qbank_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qbank_' + k, JSON.stringify(v)); } catch {} },
@@ -99,8 +157,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-badge-exact-owner-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216cz-badge-exact-owner';
+const ASSET_V = '20261216-engineer-founder-luxury-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216da-engineer-founder-luxury';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -2901,7 +2959,7 @@ async function viewProfile2() {
     '<div class="panel"><label class="f">اسم العرض</label>' +
     '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
     '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
-    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="مثال: طالب علمي علوم، هدفي طب">' + esc(prof.bio || '') + '</textarea>' +
+    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="اكتب نبذة عنك">' + esc(prof.bio || '') + '</textarea>' +
     '<label class="f">النظام</label><select class="in" id="pBranch">' +
     '<option value=""' + (!prof.branch ? ' selected' : '') + '>اختر…</option>' +
     '<option value="عام"' + (prof.branch === 'عام' ? ' selected' : '') + '>عام</option>' +
@@ -5011,7 +5069,7 @@ async function viewProfile3() {
     '<div class="panel"><label class="f">اسم العرض</label>' +
     '<input class="in" id="pName" maxlength="60" value="' + esc(prof.name) + '">' +
     '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
-    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="مثال: طالب علمي علوم، هدفي طب">' + esc(prof.bio || '') + '</textarea>' +
+    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="اكتب نبذة عنك">' + esc(prof.bio || '') + '</textarea>' +
     '<label class="f">النظام</label><select class="in" id="pBranch">' +
     '<option value=""' + (!prof.branch ? ' selected' : '') + '>اختر…</option>' +
     '<option value="عام"' + (prof.branch === 'عام' ? ' selected' : '') + '>عام</option>' +
@@ -6751,10 +6809,11 @@ async function viewProfile4() {
   const lv = prof.level && typeof prof.level === 'object' ? prof.level : { level: 1, progress: 0, nextAt: 100 };
   const winTotal = (cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0);
   const winPct = winTotal ? Math.round((cs.wins || 0) / winTotal * 100) : 0;
-  const trackChip = [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
+  const ownerProf = isOwnerProfile(prof);
+  const trackChip = ownerProf ? 'مهندس · مؤسس QBank' : [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
   main.innerHTML = '<div class="exact-screen exact-profile-screen">' + exactTop('ملفي', 'حسابك وإنجازاتك') +
     '<div class="exact-glass exact-profile-card' + (prof.verification && prof.verification.owner ? ' qb-owner-profile' : '') + '">' +
-      '<div class="exact-cover" id="pCoverSlot">' + coverHTML() +
+      '<div class="exact-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>SEIF · ENGINEER</b><span>QBank Founder Lab</span></div>' : coverHTML()) +
         '<button type="button" class="exact-cover-chip edit" id="pEditProfile">تعديل الملف</button>' +
         '<span class="exact-cover-chip track">' + esc(trackChip) + '</span>' +
         '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
@@ -6765,7 +6824,7 @@ async function viewProfile4() {
         '<div class="exact-profile-id">' +
           '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
             '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
-          '<p>' + esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي</p>' + verifiedLabelHTML(prof) +
+          '<p>' + (ownerProf ? 'طالب إعدادي هندسة · مؤسس QBank' : esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي') + '</p>' + verifiedLabelHTML(prof) +
           '<div class="exact-follow-line"><span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span>' +
             '<span><b>' + numW(prof.followingCount || 0) + '</b> بيتابع</span>' +
             '<span class="online">متصل الآن</span></div></div></div>' +
@@ -6783,6 +6842,7 @@ async function viewProfile4() {
       '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
       '<div class="exact-glass"><b>' + numW(s.correct || 0) + '</b><small>إجابة صح</small></div>' +
       '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
+    (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
     profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
       streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
     exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, false) +
@@ -6852,13 +6912,14 @@ async function viewProfile4() {
     '<p class="muted" style="margin-top:6px">تقدر تغيّره لأي اسم يعجبك — مش مربوط باسم تيليجرام، ' +
     'وهو اللي هيظهر في التحديات ولوحة الشرف وعند أصدقائك. سيبه فاضي عشان ترجع لاسم تيليجرام.</p>' +
     '<label class="f">نبذة عنك (حتى 160 حرف)</label>' +
-    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="مثال: طالب علمي علوم، هدفي طب">' + esc(prof.bio || '') + '</textarea>' +
-    '<label class="f">النظام</label><select class="in" id="pBranch">' +
+    '<textarea class="in" id="pBio" maxlength="160" rows="2" placeholder="اكتب نبذة عنك">' + esc(prof.bio || '') + '</textarea>' +
+    (ownerProf ? '<div class="qb-owner-identity-note">هويتك ثابتة: طالب إعدادي هندسة · مؤسس QBank — من غير شعبة أو مسار طلاب.</div>'
+      : '<label class="f">النظام</label><select class="in" id="pBranch">' +
     '<option value=""' + (!prof.branch ? ' selected' : '') + '>اختر…</option>' +
     '<option value="عام"' + (prof.branch === 'عام' ? ' selected' : '') + '>عام</option>' +
     '<option value="أزهر"' + (prof.branch === 'أزهر' ? ' selected' : '') + '>أزهر</option></select>' +
     '<label class="f">الشعبة / المسار</label>' +
-    '<input class="in" id="pTrack" maxlength="60" placeholder="مثال: علمي علوم / علمي رياضة / أدبي" value="' + esc(prof.track || '') + '">' +
+    '<input class="in" id="pTrack" maxlength="60" placeholder="مثال: علمي علوم / علمي رياضة / أدبي" value="' + esc(prof.track || '') + '">') +
     '<div class="switch-row" style="margin-top:14px"><span><b>استقبال الرسائل</b><br>' +
     '<span class="muted">لو مقفولة، أصدقائك بس يقدروا يبعتولك. لو مفعّلة، أي طالب يقدر يبعتلك رسالة جوه المنصة. ' +
     'اليوزرنيم والـ ID مش بيظهروا لحد في الحالتين.</span></span>' +
@@ -6875,7 +6936,7 @@ async function viewProfile4() {
       ? ' — كودي: <span dir="ltr">' + esc(prof.friendCode || store.get('friendCode', '')) + '</span>' : '') +
     '</button></div>' +
     '</div></section></div>' + exactDock('profile');
-  wireProfileTabs(main);
+  wireProfileTabs(main); wireOwnerFounder();
   const openSettings = () => {
     const btn = main.querySelector('[data-profile-tab-btn="settings"]');
     if (btn) { btn.click(); btn.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -6989,7 +7050,7 @@ async function viewProfile4() {
     const name = realDisplayName($('#pName').value);
     const payload = { tg_id: me.id, anon_id: me.anon || '', name, displayName: name,
       username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
-      branch: $('#pBranch').value, track: $('#pTrack').value.trim(),
+      branch: $('#pBranch') ? $('#pBranch').value : '', track: $('#pTrack') ? $('#pTrack').value.trim() : '',
       /* only send image data when it actually changed; empty never wipes */
       photo: photoChanged ? uploadedPhoto : undefined, photoClear,
       cover: coverChanged ? uploadedCover : undefined, coverClear,
@@ -7497,23 +7558,24 @@ async function viewPublicProfile(pubId) {
   if (seq !== chatSeq || current !== 'pubprofile') return;
   if (prof.isMe) return go('profile');
   const draw = () => {
+    const ownerProf = isOwnerProfile(prof);
     const st = prof.stats || {};
     const cover = safePhoto(prof.cover);
     main.innerHTML =
       '<button class="back" id="ppBack">→ رجوع</button><div class="view">' +
       '<div class="panel profile-premium' + (prof.verification && prof.verification.owner ? ' qb-owner-profile' : '') + '">' +
-      '<div class="profile-cover">' + (cover
+      '<div class="profile-cover' + (ownerProf ? ' qb-founder-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>SEIF · ENGINEER</b><span>QBank Founder Lab</span></div>' : cover
         ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
-        : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
+        : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>' ) +
       '</div><div class="profile-premium-body">' +
       '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
       '<div class="profile-head-info"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' + verifiedLabelHTML(prof) +
-      (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
+      '<span class="profile-title">' + (ownerProf ? 'طالب إعدادي هندسة · مؤسس QBank' : esc(prof.title || '')) + '</span>' +
       '<span class="online-line"><i class="' + (prof.online ? 'online-dot' : 'offline-dot') + '"></i>' +
       (prof.online ? 'متصل الآن' : 'مش متصل دلوقتي') + '</span>' +
       '<span class="profile-badges">' +
-      (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
-      (prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '') +
+      (ownerProf ? '<span class="badge-large qb-founder-badge">مهندس · مؤسس QBank</span>' : (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
+      (!ownerProf && prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '')) +
       (prof.isFriend ? '<span class="badge-large">صديقك ✓</span>' : '') + '</span>' +
       (prof.bio ? '<span class="muted">' + esc(prof.bio) + '</span>' : '') +
       profileLevelHTML(st.level, st.points) +
@@ -7524,6 +7586,7 @@ async function viewPublicProfile(pubId) {
       '<button class="btn ghost small" id="ppGift" type="button">إهداء نقاط 🎁</button></div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div></div>' +
+      (ownerProf ? ownerFounderHTML(prof, {wins:st.wins, points:st.points}, false) : '') +
       profileSignatureHTML(prof, { level: st.level && st.level.level,
         accuracy: st.avgScore, wins: st.wins, points: st.points }) +
       achievementsHTML(prof.achievements) +
@@ -7571,7 +7634,7 @@ async function viewPublicProfile(pubId) {
       '<button class="btn ghost small" id="ppReport">إبلاغ عن الطالب</button></div>' +
       '<p class="muted" style="margin-top:10px">اللي بيظهر هنا الاسم والصورة والإحصائيات بس — اليوزرنيم والـ ID مش بيظهروا لحد.</p>' +
       '</div></div>';
-    wireProfileTabs(main);
+    wireProfileTabs(main); wireOwnerFounder();
     wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية عند الطالب ده.');
     const publicPostState = { posts: prof.posts || [] };
     const redrawPublicPosts = () => {
