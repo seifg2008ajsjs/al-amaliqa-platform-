@@ -394,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-fullbleed-drawer-settings-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216eg-fullbleed-drawer-settings';
+const ASSET_V = '20261216-immersive-chat-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216eh-immersive-chat';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -998,6 +998,7 @@ function go(view, arg) {
   }
   document.body.classList.remove('app-login-gate');
   document.body.classList.remove('teacher-expanded-open');
+  document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
   if (view === 'support' || view === 'ai') view = 'teacher';
   const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
@@ -13721,6 +13722,7 @@ async function viewTeacher() {
     clearInterval(voiceGuard);
     document.body.classList.remove('teacher-keyboard-open');
     document.body.classList.remove('teacher-expanded-open');
+  document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
     if (voice.state === 'recording') finishVoice(false);
   }, 800);
   function wire() {
