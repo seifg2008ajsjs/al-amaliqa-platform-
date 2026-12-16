@@ -356,8 +356,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-conversations-list-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216eo-conversations-list';
+const ASSET_V = '20261216-design-back-to-themes-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216ew-design-back-to-themes';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1122,7 +1122,7 @@ async function viewHome() {
   const mistakes = store.get('mistakes', []).length;
   const days = examDaysLeft();
   const badge = (kind, h) => {
-    if (kind === 'bank') return h ? fmt(h.bankTotal) : '٢٠٥٬٥١٦';
+    if (kind === 'bank') return h ? fmt(h.bankTotal) : '٨٠٬٠٩٠';
     if (kind === 'models') return h && h.sectionAccess && !h.sectionAccess.models.accessible ? '🔒 مقفول' : h ? fmt(h.models) : '١٠';
     if (kind === 'past') return h && h.sectionAccess && !h.sectionAccess.past.accessible ? '🔒 مقفول' : h && h.pastExams ? fmt(h.pastExams) : 'قريباً';
     if (kind === 'lamm') { if (h && h.sectionAccess && !h.sectionAccess.lamm.accessible) return '🔒 مقفول';
@@ -1162,51 +1162,34 @@ async function viewHome() {
       esc(txt) + '</span><span aria-hidden="true">' + esc(txt) + '</span></div>' +
       '<button type="button" class="exam-ticker-x" id="examTickerX" aria-label="إخفاء الشريط">✕</button></div>';
   })();
-  /* decluttered home 2026-12-16: greeting + today strip + the 6 most-used
-     sections; every other section stays one tap away in «كل الأقسام». */
-  const PRIMARY = ['quiz', 'teacher', 'duel', 'models', 'mistakes', 'customexams'];
-  const tileHTML = t =>
-    '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
-    '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
-    '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b></button>';
-  const primaryTiles = PRIMARY.map(k => SECTIONS.find(t => t[0] === k)).filter(Boolean);
   main.innerHTML = examBanner +
-    '<section class="hero hero-slim">' +
-      '<div class="hero-slim-row"><div class="hero-logo" id="heroLogo">' +
-        (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div>' +
-      '<div class="hero-slim-copy"><h2>أهلاً يا ' + esc(me.name) + '</h2>' +
-      '<p class="hero-sub"><b id="heroBank">٨٠٬٠٩٠</b> سؤال · باقي على الامتحان ' + fmt(days) + ' يوم</p></div>' +
-      '<button class="btn gold pill hero-slim-cta" data-go="quiz">' + icon3d('play') + 'اختبر</button></div>' +
+    '<section class="hero">' +
+      '<div class="hero-top"><span class="hero-track">' + icon3d('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
+      '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QBank" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
+      '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">العمالقة</span>؟</h2>' +
+      '<p class="hero-brand"><span dir="ltr">QBank</span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
+      '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">٨٠٬٠٩٠</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
+      '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon3d('play') + 'ابدأ اختبار دلوقتي</button>' +
+      '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
     '</section>' +
-    '<section class="statstrip statstrip-slim"><div class="statcells">' +
+    '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>التحديات شغالة لايف</b><small id="promoLiveMeta">اتحدى طالب متصل دلوقتي أو اتفرج على مباراة مباشرة</small></div>' +
+      '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="online">المتصلون الآن</button>' +
+      '<button type="button" class="exact-btn glass" data-go="duel">مباريات مباشرة</button>' +
+      '<button type="button" class="exact-btn glass" data-join-channel="https://t.me/Vs_Ta1">قناة التحديات</button></div></section>' +
+    pwaCardHTML() +
+    '<section class="statstrip"><div class="statcells">' +
       '<div class="statcell"><b>' + fmt(st.points || 0) + '</b><span>نقطة</span></div>' +
       '<div class="statcell"><b>' + fmt(pct) + '٪</b><span>نسبة الصح</span></div>' +
       '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
       '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
     '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
-    '<button type="button" class="home-live-row" data-go="online"><span class="live-dot"></span>' +
-      '<span class="home-live-copy"><b>التحديات شغالة لايف</b><small id="promoLiveMeta">المتصلون الآن والمباريات المباشرة</small></span>' +
-      '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>' +
-    pwaCardHTML() +
-    '<section class="group"><div class="grid">' + primaryTiles.map(tileHTML).join('') + '</div></section>' +
-    '<button type="button" class="all-sections-btn" id="allSectionsBtn">' +
-      '<span class="qb-sheet-ic">' + icon3d('guide') + '</span>' +
-      '<span class="qb-sheet-copy"><b>كل الأقسام</b><small>الكتب والملخصات والألعاب والأدوات وكل حاجة</small></span>' +
-      '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>';
-  const allBtn = $('#allSectionsBtn');
-  if (allBtn) allBtn.onclick = () => {
-    const body = GROUPS.map(g =>
-      '<div class="qb-sheet-group">' + g[0] + '</div>' +
-      g[1].map(t => sheetRow('data-go="' + t[0] + '"', icon3d(t[1]), t[2],
-        t[3] + (badge(t[5], healthCache) ? ' · ' + badge(t[5], healthCache) : ''))).join('')
-    ).join('') +
-    '<div class="qb-sheet-group">روابط</div>' +
-    sheetRow('data-join-channel="https://t.me/Vs_Ta1"', icon3d('duel'), 'قناة التحديات', 'كل مباراة وتكريم اليوم');
-    openBottomSheet('كل الأقسام', body, el => {
-      el.querySelectorAll('[data-join-channel]').forEach(b =>
-        b.addEventListener('click', () => { closeBottomSheet(); openChannelLink(); }));
-    });
-  };
+    GROUPS.map(g =>
+      '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
+      '<div class="grid">' + g[1].map(t =>
+        '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
+        '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
+        '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
+      '</div></section>').join('');
   updatePointsPill();
   wirePwaCard();
   const tickerX = $('#examTickerX');
@@ -1221,7 +1204,7 @@ async function viewHome() {
     const h = healthCache || await (window.__healthPromise || api('/api/health')); healthCache = h;
     if (h.sectionAccess) sectionAccessCache = h.sectionAccess;
     const hb = $('#heroBank'); if (hb) hb.textContent = fmt(h.bankTotal);
-    const pm = $('#promoLiveMeta'); if (pm) pm.textContent = fmt(h.onlineCount||0) + ' متصل الآن • ' + fmt(h.liveChallenges||0) + ' مباراة مباشرة • ' + fmt(h.openChallenges||0) + ' تحدي مفتوح';
+    const pm = $('#promoLiveMeta'); if (pm) pm.textContent = fmt(h.onlineCount||0) + ' متصل الآن • ' + fmt(h.liveChallenges||0) + ' مباراة مباشرة • ' + fmt(h.openChallenges||0) + ' تحدي مفتوح — وقناة التحديات بتنشر كل مباراة وتكريم اليوم';
     main.querySelectorAll('[data-badge]').forEach(el => { el.textContent = badge(el.dataset.badge, h); });
   } catch {}
 }
@@ -2425,14 +2408,18 @@ function applyAppLogin(d) {
 function pwaCardHTML() {
   const standalone = isStandaloneApp();
   const loggedIn = !!me.appLogin;
-  /* decluttered 2026-12-16: one slim row; logout stays in profile settings */
-  if (standalone && loggedIn) return '';
-  return '<a class="home-live-row pwa-slim" id="apkDownloadBtn" ' +
-    'href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener">' +
-    '<span class="qb-sheet-ic">' + icon3d('addbot') + '</span>' +
-    '<span class="home-live-copy"><b>تطبيق QBank على موبايلك</b>' +
-    '<small>نزّل الـAPK من البوت وسجل مرة واحدة بكود</small></span>' +
-    '<span class="qb-sheet-chev" aria-hidden="true">‹</span></a>';
+  if (standalone && loggedIn)
+    return '<section class="panel pwa-card"><b>✅ إنت داخل تطبيق QBank بحسابك</b>' +
+      '<p class="muted">نفس حسابك ونقاطك وتقدمك زي البوت بالظبط، ودخولك محفوظ على الجهاز.</p>' +
+      '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
+  let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QBank على موبايلك</b>' +
+    '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
+    '<a class="btn cyan small" href="https://t.me/QuestionBank_1bot?start=apk" target="_blank" rel="noopener" id="apkDownloadBtn">⬇️ نزّل تطبيق QBank APK</a>';
+  if (loggedIn) {
+    html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
+      '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
+  }
+  return html + '</section>';
 }
 /* ---- first screen outside Telegram: bot-code login, fullscreen ---- */
 function viewAppLogin() {
