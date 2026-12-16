@@ -2369,3 +2369,10 @@ html[data-theme="light"] .verified-label-gold,html[data-theme="light"] .verified
 .owner-badge-chooser-options button:disabled{opacity:.62;cursor:wait}
 .owner-badge-chooser-msg{min-height:28px;margin-top:12px!important;color:#ffe9a8!important}
 @media(prefers-reduced-motion:reduce){.verified-name-owner .verified-name-text{animation:none}}
+
+/* FocusCamp copy: reaction badge + mode actions in full chat */
+.teacher-bubble.user{position:relative}
+.teacher-reaction{position:absolute;bottom:-11px;inset-inline-start:10px;background:rgba(18,20,48,.96);border:1px solid rgba(167,139,250,.45);border-radius:999px;padding:1px 7px;font-size:13px;line-height:1.5;box-shadow:0 6px 16px rgba(0,0,0,.4)}
+.teacher-fullchat .teacher-mode-actions{flex:none;padding:8px 12px 0}
+@media(min-width:760px){.teacher-fullchat .teacher-mode-actions{padding-inline:max(16px,calc((100vw - 860px)/2))}}
+@media(max-width:560px){.teacher-fullchat .teacher-mode-actions{padding-inline:9px}.teacher-mode-actions button{font-size:11.5px;padding-inline:4px}}

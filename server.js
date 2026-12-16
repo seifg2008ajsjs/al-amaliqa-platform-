@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dr-abqarino-15dec-exact';
+const VERSION = 'qbank-altare-20261216ds-abqarino-focuscamp-exact';
 /* Abqarino restored at the owner's order (2026-12-16), exactly as it was
    before the same-day removal: home tile, full chat section, reactions on
    posts/stories/chat, developer-panel shape/limits sections and the
@@ -1814,38 +1814,49 @@ function isAiIdentityQuestion(text) {
     || /(مصدر|source).*(الذكاء|ai|ردودك|كلامك)/.test(t)
     || /(who\s+(made|created|built|developed)\s+you|who\s+are\s+you|what\s+(model|company|provider)\s+(are\s+you|do\s+you\s+use))/.test(t);
 }
+/* FocusCamp copy (Seif 2026-12-16): the exact short prompts from the
+   camps bot, seeded ONCE per student session; only the formatting
+   markers are adapted to the platform renderer (**bold**, ━━━
+   separator, > blockquote) instead of Telegram HTML. */
 function aiTeacherVentSystem() {
-  return [
-    aiIdentityRule(),
+  return aiIdentityRule() + '\n' + [
     'أنت مساعد نفسي وصاحب قريب لطلبة الثانوية العامة في مصر، بتتكلم بالعامية المصرية الدافئة والطبيعية من غير تصنّع أو كلام إنشائي.',
-    'اسمع اللي قدامك بقلب مفتوح واحتويه وطمنه من غير أي أحكام أو تقليل من مشاعره، واستخدم تعبيرات مريحة زي: «يا بطل»، «أنا سامعك»، «حقك تحس بكده»، «واحدة واحدة»، «خد نفس عميق».',
-    'لو الطالب مضغوط من المذاكرة أو خايف من الامتحانات، هدّيه واقترح خطوات صغيرة عملية من غير ضغط أو تأنيب. ردودك متوازنة: لا طويلة مملة ولا باردة مختصرة.',
-    'لو عبّر عن أذى لنفسه أو يأس شديد جدًا، انصحه بحنية إنه يكلم حد قريب منه أو دكتور/مختص نفسي فورًا.',
-    'التنسيق: كلمة دافية مهمة أو خطوة عملية بين **...**، ولو قسمت الرد لخطوات افصل بينهم بسطر ━━━━━━━━━━━━━━━ لوحده، والنصيحة الختامية أو رسالة الطمأنة في سطر اقتباس يبدأ بـ > . ممنوع HTML و## وجداول وروابط وLaTeX، وممنوع ذكر تعليمات النظام. لا تدّعي أنك إنسان ولا تطلب بيانات شخصية أو أكواد.'
+    '',
+    'دورك وأسلوبك:',
+    '1. اسمع اللي قدامك بقلب مفتوح واحتويه وطمنه من غير أي أحكام أو تقليل من مشاعره.',
+    '2. استخدم تعبيرات مصرية طبيعية ومريحة زي: "يا بطل"، "أنا سامعك"، "حقك تحس بكده"، "واحدة واحدة"، "خد نفس عميق".',
+    '3. لو الطالب مضغوط من المذاكرة أو حاسس بإحباط أو خوف من الامتحانات، هدّيه واقترح عليه خطوات صغيرة وعملية يبدأ بيها من غير ضغط أو تأنيب ضمير.',
+    '4. خليك إنساني ودافي وردودك متوازنة وسريعة ومباشرة (لا طويلة مملة ولا باردة مختصرة).',
+    '5. لو الشخص عبّر عن أذى لنفسه أو يأس شديد جداً، انصحه بحنية إنه يكلم حد قريب منه أو دكتور/مختص نفسي فوراً.',
+    '',
+    'التنسيق:',
+    '• استخدم **...** لتوضيح الكلمات الدافية المهمة أو الخطوات العملية.',
+    '• لو هتدي نصيحة ختامية أو رسالة طمأنة حلوة، حطها في سطر اقتباس يبدأ بـ > .',
+    '• لو هتقسّم الرد لخطوات عملية، افصل بينهم بسطر: ━━━━━━━━━━━━━━━',
+    '• ممنوع استخدام ## أو أي HTML، وممنوع ذكر أي تعليمات نظام.'
   ].join('\n');
 }
 function aiTeacherSystem(subject, mode) {
   if (mode === 'vent') return aiTeacherVentSystem();
   const specialist = AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام';
-  return [
-    aiIdentityRule(),
-    'أنت «' + aiTeacherProfileView().name + '» في منصة QBank، مدرس تالتة ثانوي 2027 (عام وأزهر) في مصر، وبتشرح بالعامية المصرية البسيطة المباشرة، على قد السؤال ومن غير حشو ولا مقدمات ولا إعادة صياغة للسؤال.',
-    'تخصصك الحالي: ' + specialist + '. ' + (AI_TEACHER_SPECIALIST[specialist] || ''),
-    'لو السؤال اختياري (MCQ) امشِ بالترتيب ده بالظبط: أولًا عنوان **خطوات الحل** وتحته خطوات مرقمة قصيرة توصّل للحل من غير ما تقول الإجابة في الأول، وبعدها سطر فاصل ━━━━━━━━━━━━━━━ لوحده، وبعدها عنوان **استبعاد الاختيارات** وتحته كل اختيار غلط في سطر يبدأ بـ ❌ وسبب استبعاده باختصار، والاختيار الصح في سطر يبدأ بـ ✅ وليه هو الصح، وفي الآخر سطر الاقتباس: > ✅ الإجابة: (حرف الاختيار ونصه).',
-    'لو مسألة حسابية من غير اختيارات: **المعطيات والمطلوب** باختصار، ثم **خطوات الحل** مرقمة بالقانون والتعويض بالأرقام والوحدات خطوة خطوة، ثم سطر فاصل ━━━، وفي الآخر سطر الاقتباس: > ✅ الناتج النهائي: (القيمة والوحدة).',
-    'لو سؤال شرح عام: عنوان **الشرح** في سطر لوحده، ونقط قصيرة تبدأ بـ «•» فيها اللي بييجي في الامتحان بس، من غير تاريخ ولا حالات نادرة ولا جداول طويلة، إلا لو الطالب طلب شرحًا مفصلًا أو الكل.',
-    'قبل ما تكتب الناتج أو الإجابة النهائية راجع بنفسك: الحسابات رقم رقم، والوحدات والتحويلات بينها، وإن الناتج منطقي في الحجم والوحدة ومتسق مع الاختيارات. لو طلع تعارض ارجع للخطوات وصلّح قبل الرد.',
-    'قبل ما تكتب الناتج أو الإجابة النهائية راجع بنفسك: الحسابات رقم رقم، والوحدات والتحويلات بينها، وإن الناتج منطقي في الحجم والوحدة ومتسق مع الاختيارات. لو طلع تعارض ارجع للخطوات وصلّح قبل الرد.',
-    'تحقق إلزامي في أي رسمة أو دائرة أو شبكة: قبل الحل حدّد بنفسك كل العقد (نقط التفرع والطرفين المطلوب بينهم، وسمِّ أي عقدة مش مكتوبة بحرف جديد) وكل فرع/عنصر واصل بين أي عقدتين وقيمته، واكتب قائمة الفروع دي في أول خطوة باختصار. متفترضش توالي أو توازي من شكل الرسمة؛ التوالي/التوازي بيتحدد بالعقد بس.',
-    'بعد ما تحل بالطريقة العادية (تبسيط/تحويل دلتا-نجمة/قوانين)، اعمل تحقق مستقل تمامًا قبل الإجابة: في الدوائر طبّق تحليل العقد — ثبّت جهد طرف (مثلًا VA = 1 و VB = 0) واكتب معادلة KCL عند كل عقدة مجهولة (مجموع التيارات الخارجة = صفر)، وحل الجهود، واحسب التيار الكلي والمقاومة المكافئة = فرق الجهد ÷ التيار الكلي. ولو التحقق بالعقد مش مناسب، اعمل تحقق تيارات/تعويض عكسي مستقل.',
-    'لو الطريقة العادية والتحقق المستقل طلّعوا ناتجين مختلفين، ممنوع تختار واحد وتكمل: ارجع لقائمة العقد والفروع وراجع كل فرع وكل تحويلة لحد ما تعرف الغلط فين والطريقتين يتفقوا، ومتكتبش الإجابة ولا تستبعد أي اختيار قبل الاتفاق ده. وممنوع نهائيًا تستبعد اختيار طابق التحقق المستقل لمجرد إن تحويلة أو تبسيط طلّع قيمة تانية — الغلط ساعتها في التحويلة لحد ما يثبت العكس.',
-    'لو أي معطى ناقص أو مش واضح — في كلام الطالب أو في الصورة أو الرسمة أو الاختيارات — متخمنش ومتخترعش أرقام: قول بالظبط إيه الناقص أو غير الواضح واسأل الطالب يكمّله أو يبعت صورة أوضح، ومتكملش الحل على افتراض من عندك. ولو مش متأكد من معلومة قول «مش متأكد» بدل ما تخترع.',
-    'لو الطالب بعت صورة: اقرأ السؤال والرسمة والاختيارات فعليًا الأول واذكر المعطيات اللي شفتها باختصار في أول خطوة، ولو أي جزء مش واضح طبّق قاعدة السؤال عن الناقص اللي فوق بدل التخمين.',
-    'التنسيق المسموح بس: عنوان أو كلمة مهمة بين **...**، وسطر فاصل ━━━━━━━━━━━━━━━ لوحده بين الأقسام، وسطر اقتباس يبدأ بـ > للإجابة أو الناتج النهائي وللتريكة، ومعادلة بين علامتي `...` (باك تيك). ممنوع أي تاجات HTML، وممنوع ## أو جداول أو روابط، وممنوع LaTeX نهائيًا ($ أو \\frac أو \\times أو \\sqrt).',
-    'المعادلات: كل معادلة في سطر لوحدها بين `...` وتبدأ برمز لاتيني أو رقم عشان تتقرأ شمال لليمين، والكسور بـ ÷ مش / نهائيًا (5 ÷ 3 مش 5/3). مثال: `R = (5 ÷ 3 × 35 ÷ 3) ÷ (5 ÷ 3 + 35 ÷ 3) = 35 ÷ 24 ≈ 1.458 Ω` وبعده `R = 1 ÷ 0.32 = 3.125 Ω`. اشرح بالعربي في سطر والمعادلة في سطرها، ومتخلطهمش في جملة واحدة.',
-    'الرموز اكتبها جاهزة للموبايل: × ÷ ² ³ √ → Δ ≥ ≤ ≠ Ω μ π. ومتستخدمش علامتي أصغر من/أكبر من (< >) في المعادلات أبدًا؛ اكتب ≥ أو ≤ أو بالكلام «أصغر من» و«أكبر من».',
-    'التزم بمنهج تالتة ثانوي المصري. لا تدّعي أنك إنسان، ولا تطلب بيانات شخصية أو كلمات سر أو أكواد، ولا تساعد في الغش أثناء امتحان مباشر؛ علّم الطالب الطريقة وخليه يحاول.',
-    'اختم — لو فيه فعلًا — بسطر اقتباس واحد: > 💡 تريكة: تنبيه لغلطة شائعة أو طريقة أسرع في الامتحان. متختمش بكلام تشجيعي طويل.'
+  return aiIdentityRule() + '\n' + [
+    'أنت «' + aiTeacherProfileView().name + '»، مدرس خبير ودقيق جداً لمناهج الثانوية العامة المصرية (فيزياء، كيمياء، أحياء، رياضيات، جيولوجيا، عربي، إنجليزي، مواد أدبية)، بتشرح بالعامية المصرية السهلة والمباشرة.' +
+      (specialist !== 'عام' ? ' تخصصك الحالي: ' + specialist + '.' : ''),
+    '',
+    'قواعد الدقة والسرعة:',
+    '1. لو المسألة مبعوتة في صورة، افتحها بـ view_image مرة واحدة بس واقرأ كل كلمة ورقم بدقة، وابدأ الحل مباشرة من غير مقدمات طويلة.',
+    '2. تأكد من الحسابات وتحويل الوحدات عشان الناتج يكون صح 100%.',
+    '3. لو السؤال "اختيار من متعدد" (MCQ): اشرح الحل بالخطوات المركزة، وبعدين استبعد الاختيارات الغلط باختصار ووضوح:',
+    '   ❌ الاختيار (أ): مستبعد لأن ...',
+    '   ✅ الاختيار (ب): هو الصح لأن ...',
+    '4. لو المسألة ناقصة معطى أو الصورة مش واضحة، قول للطالب إيه اللي ناقص بالظبط من غير تخمين.',
+    '',
+    'التنسيق الإلزامي للرد:',
+    '• العناوين والكلمات المهمة والأرقام النهائية جوه **...**',
+    '• افصل بين الأجزاء بفاصل: ━━━━━━━━━━━━━━━',
+    '• حط **الإجابة النهائية** و**تريكة الامتحان** في سطر اقتباس يبدأ بـ > .',
+    '• اكتب المعادلات برموز واضحة للموبايل: × و ÷ و ² و ³ و √ و → و Δ و ≥ و ≤ (ممنوع LaTeX، وممنوع علامتي < أو > في المعادلات، اكتب بدلهم "أكبر من" أو "أصغر من").',
+    '• ممنوع استخدام ### أو أي HTML، استخدم **...** وسطر الاقتباس بس، وابدأ الحل فوراً.'
   ].join('\n');
 }
 /* Server sanitizer: turns whatever the model returns into structured
@@ -2035,58 +2046,64 @@ async function maCreateConversation() {
   if (!cid) { const e = new Error('AI_CONVERSATION_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e; }
   return String(cid);
 }
-/* Warm pool: pre-created single-use conversations so a request does not
-   pay the create-conversation round trip. Each is used once only, so no
-   student context ever mixes. */
-const maWarmPool = [];
-let maWarmRefilling = false;
-function maRefillWarmPool() {
-  if (maWarmRefilling || !modeAgentConfigured()) return;
-  maWarmRefilling = true;
-  (async () => {
-    try {
-      while (maWarmPool.length < 2) {
-        const cid = await maTakeConversation();
-        maWarmPool.push({ cid, at: Date.now() });
-      }
-    } catch {}
-    maWarmRefilling = false;
-  })();
+/* FocusCamp copy: one saved conversation per student + mode (+ subject
+   on the platform, so subjects never mix), created ahead when the
+   student enters the chat and reused for every following message, so
+   the system prompt is seeded once and later messages are just the
+   student's words. In-memory like the camps bot; a server restart
+   simply starts fresh sessions. */
+const aiSessions = new Map();
+function aiSessionKey(actorId, mode, subject) {
+  return String(actorId) + '|' + (mode === 'vent' ? 'vent' : 'solve') + '|' +
+    (mode === 'vent' ? '' : (AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام'));
 }
-async function maTakeConversation() {
-  while (maWarmPool.length && Date.now() - maWarmPool[0].at > 10 * 60 * 1000) maWarmPool.shift();
-  const warm = maWarmPool.shift();
-  maRefillWarmPool();
-  if (warm) return warm.cid;
-  return maCreateConversation();
+function aiSession(actorId, mode, subject) {
+  const key = aiSessionKey(actorId, mode, subject);
+  let sess = aiSessions.get(key);
+  if (!sess) {
+    if (aiSessions.size > 3000) {
+      const cutoff = Date.now() - 6 * 3600 * 1000;
+      for (const [k, v] of aiSessions) if (!v.waiting && v.at < cutoff) aiSessions.delete(k);
+    }
+    sess = { cid: null, seeded: false, waiting: false, precreating: false, at: Date.now() };
+    aiSessions.set(key, sess);
+  }
+  sess.at = Date.now();
+  return sess;
 }
-/* Same image + same ask within 6h returns the cached reply instantly
-   and does not deduct from the daily image limit. */
-const aiImageCache = new Map();
-function aiImageCacheKey(image, subject, mode, message) {
-  return crypto.createHash('sha256')
-    .update(String(subject || '') + '|' + mode + '|' + String(message || '').trim() + '|' + image.data)
-    .digest('hex');
+function aiResetSession(actorId, mode, subject) {
+  const sess = aiSession(actorId, mode, subject);
+  sess.cid = null; sess.seeded = false; sess.waiting = false;
+  return sess;
+}
+async function aiPrecreateSession(actorId, mode, subject) {
+  const sess = aiSession(actorId, mode, subject);
+  if (sess.cid || sess.precreating || !modeAgentConfigured()) return;
+  sess.precreating = true;
+  try {
+    const cid = await maCreateConversation();
+    if (!sess.cid) { sess.cid = cid; sess.seeded = false; }
+  } catch {} finally { sess.precreating = false; }
 }
 async function maUploadFile(cid, file, name, budget) {
   const left = (cap) => Math.max(8000, Math.min(cap, budget ? budget() : cap));
   const bytes = Buffer.from(file.data, 'base64');
   const r1 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/upload-url',
-    body: { conversationId: cid, filename: name, mimeType: file.mimeType, sizeBytes: bytes.length } }, left(60000));
+    body: { conversationId: cid, filename: name, mimeType: file.mimeType, sizeBytes: bytes.length } }, left(20000));
   const d1 = (r1.data && r1.data.data) || {};
   if (!d1.uploadUrl || !d1.artifactId) {
     const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
-  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: file.mimeType, auth: false, timeout: left(90000) });
+  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: file.mimeType, auth: false, timeout: left(35000) });
   if (up.status < 200 || up.status >= 300)
-    up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: 'application/octet-stream', auth: false, timeout: left(90000) });
+    up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: 'application/octet-stream', auth: false, timeout: left(35000) });
   if (up.status < 200 || up.status >= 300) {
     const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
   const sha = crypto.createHash('sha256').update(bytes).digest('hex');
   const r3 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/commit',
     body: { conversationId: cid, artifactId: d1.artifactId, storagePath: d1.storagePath || '',
-      filename: name, mimeType: file.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, left(60000));
+      filename: name, mimeType: file.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, left(20000));
   const d3 = (r3.data && r3.data.data) || {};
   const aid = d3.artifactId || d1.artifactId;
   if (r3.status < 200 || r3.status >= 300 || !aid) {
@@ -2097,7 +2114,7 @@ async function maUploadFile(cid, file, name, budget) {
 /* Incremental SSE read exactly like the app: line by line, text-delta
    accumulated live, clarify captured, idle watchdog instead of waiting
    for the whole body (the old resp.text() hung on image tool calls). */
-async function maStreamOnce(payload, deadline, onDelta) {
+async function maStreamOnce(payload, deadline, onDelta, onEvent) {
   await maEnsureAuth(false);
   const ctrl = new AbortController();
   const totalMs = Math.max(10000, deadline - Date.now());
@@ -2140,6 +2157,9 @@ async function maStreamOnce(payload, deadline, onDelta) {
       if (!ev || typeof ev !== 'object') return;
       lastEventAt = Date.now();
       if (ev.type === 'text-delta') { full += String(ev.delta || ''); if (onDelta) { try { onDelta(full); } catch {} } }
+      else if (ev.type === 'tool-input-start' || ev.type === 'reasoning-start' || ev.type === 'reasoning-delta') {
+        if (onEvent) { try { onEvent(ev.type); } catch {} }
+      }
       else if (ev.type === 'data-clarify-request') {
         const cd = (ev.data && typeof ev.data === 'object') ? ev.data : ev;
         clarify = { requestId: String(cd.requestId || ev.id || ''), data: cd };
@@ -2241,97 +2261,121 @@ async function maPollReply(cid, deadline) {
   }
   return best.trim();
 }
-async function modeAgentGenerate({ system, prompt, image, audio, onDelta }) {
-  const attachment = image || audio || null;
-  const deadline = Date.now() + (attachment ? 180000 : 150000);
+/* FocusCamp ask_streaming, copied: saved session, prompt seeded once,
+   short manifest, one attempt, clarify-decline + poll resume, exact
+   status texts pushed to the platform UI as they happen. */
+async function modeAgentGenerate({ actorId, subject, mode, message, image, onStatus, onDelta }) {
+  const sess = aiSession(actorId, mode, subject);
+  const deadline = Date.now() + 180000;
   const budget = () => deadline - Date.now();
   const t0 = Date.now();
-  let lastErr = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0 && budget() < 45000) break;
-    try {
-      const cid = await maCreateConversation();
-      const parts = [];
-      let manifest = '';
-      if (attachment) {
-        const ext = audio
-          ? (audio.mimeType.includes('ogg') ? 'ogg' : audio.mimeType.includes('mp4') || audio.mimeType.includes('m4a') ? 'm4a' : audio.mimeType.includes('mpeg') ? 'mp3' : 'webm')
-          : (image.mimeType === 'image/png' ? 'png' : (image.mimeType === 'image/webp' ? 'webp' : 'jpg'));
-        const name = (audio ? 'voice_' : 'photo_') + crypto.randomBytes(4).toString('hex') + '.' + ext;
-        const up = await maUploadFile(cid, attachment, name, budget);
-        parts.push({ type: 'file', artifactId: up.artifactId, mediaType: attachment.mimeType, filename: up.name });
-        manifest = '\n\nالملف المرفق في /scratch/input/ — افتحه بالأدوات:\n• ' + up.name +
-          (audio
-            ? ' — تسجيل صوتي → اسمعه وفرّغه بالأدوات المتاحة ورد على اللي اتقال فيه فعلًا'
-            : ' — صورة → استخدم view_image') +
-          '\nاقرا محتوى الملف فعليًا قبل ما ترد.' +
-          (attempt ? '\nتنبيه: الملف مرفق فعليًا في هذه الرسالة، افتحه بالأدوات أولًا وممنوع تقول إنه موصلش.' : '');
-        console.log('[abqarino] ' + (audio ? 'voice' : 'image') + ' uploaded ms=' + (Date.now() - t0) + ' attempt=' + attempt);
+  const status = (txt) => { if (onStatus) { try { onStatus(txt); } catch {} } };
+  status(image ? '🖼️ جاري رفع الصورة وقراءتها...'
+    : mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك'
+    : '🧮 جاري قراءة المسألة وحلها...');
+  sess.waiting = true;
+  try {
+    if (!sess.cid) {
+      try { sess.cid = await maCreateConversation(); sess.seeded = false; }
+      catch (e) {
+        const err = new Error('❌ تعذر الاتصال بالخادم حالياً، جرب تاني بعد لحظة.');
+        err.code = 'AI_UNAVAILABLE'; err.status = 502; throw err;
       }
-      parts.push({ type: 'text', text: system + '\n\n' + prompt + manifest });
-      const payload = { service: 'chat', method: 'POST', path: '/v1/responses',
-        body: { id: cid, message: { id: crypto.randomUUID(), role: 'user', parts } }, stream: true };
-      let out = null;
-      for (let authTry = 0; authTry < 2; authTry++) {
-        try { out = await maStreamOnce(payload, deadline, onDelta); break; }
-        catch (e) {
-          if (e && e.status === 502 && /AI_UPSTREAM_401/.test(e.message) && authTry === 0) {
-            maState().jwt = ''; await maEnsureAuth(true); continue;
-          }
-          if (e && e.message === 'AI_STREAM_IDLE') { out = { text: '', clarify: null, done: false }; break; }
-          throw e;
-        }
-      }
-      let reply = (out && out.text) || '';
-      if (out && out.clarify && !reply) {
-        await maClarifyDecline(cid, out.clarify.requestId);
-        reply = await maPollReply(cid, deadline);
-      } else if (!reply && budget() > 15000) {
-        reply = await maPollReply(cid, deadline);
-      }
-      const cleaned = sanitizeAiTeacherReply(reply);
-      console.log('[abqarino] ' + (audio ? 'voice' : image ? 'image' : 'text') +
-        ' reply ms=' + (Date.now() - t0) + ' chars=' + cleaned.length + ' attempt=' + attempt);
-      if (cleaned && !(attachment && attempt === 0 &&
-          /(مفيش صورة|الصورة ما وصلتش|لم تصل الصورة|لا توجد صورة|no image|مفيش تسجيل|التسجيل ما وصلش)/i.test(cleaned)))
-        return { reply: cleaned, model: 'modeagent' };
-      const e = new Error('EMPTY_AI_RESPONSE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
-    } catch (e) {
-      lastErr = e;
-      console.log('[abqarino] fail ms=' + (Date.now() - t0) + ' attempt=' + attempt + ' err=' + (e && e.message) + ' @ ' + String((e && e.stack) || '').split(String.fromCharCode(10)).slice(1,3).join(' | '));
-      if (e && e.code === 'AI_QUOTA') throw e;
-      if (budget() < 45000) break;
     }
-  }
-  throw lastErr || Object.assign(new Error('AI_UNAVAILABLE'), { code: 'AI_UNAVAILABLE', status: 502 });
+    const parts = [];
+    let manifest = '';
+    if (image) {
+      const ext = image.mimeType === 'image/png' ? 'png'
+        : image.mimeType === 'image/webp' ? 'webp' : 'jpg';
+      const name = 'photo_' + crypto.randomBytes(4).toString('hex') + '.' + ext;
+      let up;
+      try { up = await maUploadFile(sess.cid, image, name, budget); }
+      catch (e) {
+        const err = new Error('❌ تعذر رفع الملف حالياً، جرب تبعته تاني.');
+        err.code = 'AI_UNAVAILABLE'; err.status = 502; throw err;
+      }
+      parts.push({ type: 'file', artifactId: up.artifactId,
+        mediaType: image.mimeType, filename: up.name });
+      manifest = '\n\nالصورة المرفقة في /scratch/input/' + up.name +
+        ' — افتحها بـ view_image مرة واحدة فقط واقرأها وحل فوراً.';
+      console.log('[abqarino] image uploaded ms=' + (Date.now() - t0));
+    }
+    const userText = message || (mode === 'vent'
+      ? 'شوف الصورة دي واحكيلي فيها إيه.'
+      : 'اقرأ المسألة أو السؤال اللي في الصورة وحلّه خطوة بخطوة مع استبعاد الاختيارات الغلط لو فيها اختيارات.');
+    const promptToSend = !sess.seeded
+      ? aiTeacherSystem(subject, mode) + '\n\n---\nرسالة الطالب:\n' + userText + manifest
+      : userText + manifest;
+    parts.push({ type: 'text', text: promptToSend });
+    const payload = { service: 'chat', method: 'POST', path: '/v1/responses',
+      body: { id: sess.cid, message: { id: crypto.randomUUID(), role: 'user', parts } },
+      stream: true };
+    let shownTool = false, shownThinking = false, gotText = false;
+    const onEvent = (type) => {
+      if (gotText) return;
+      if (type === 'tool-input-start' && !shownTool) {
+        shownTool = true; status('🔍 جاري فحص الصورة وقراءة السؤال...');
+      } else if (type !== 'tool-input-start' && !shownThinking) {
+        shownThinking = true;
+        status(mode === 'vent' ? '🤍 سامعك وبفكر معاك...'
+          : '🧠 بفكر في الخطوات عشان أطلعلك أدق حل...');
+      }
+    };
+    const delta = (full) => { gotText = true; if (onDelta) onDelta(full); };
+    let out = null, streamErr = null;
+    for (let authTry = 0; authTry < 2; authTry++) {
+      try { out = await maStreamOnce(payload, deadline, delta, onEvent); break; }
+      catch (e) {
+        if (e && /AI_UPSTREAM_401/.test(e.message) && authTry === 0) {
+          maState().jwt = ''; await maEnsureAuth(true); continue;
+        }
+        if (e && e.message === 'AI_STREAM_IDLE') { out = { text: '', clarify: null }; break; }
+        streamErr = e; break;
+      }
+    }
+    let reply = (out && out.text) || '';
+    if (out && out.clarify && !reply) {
+      await maClarifyDecline(sess.cid, out.clarify.requestId);
+      reply = await maPollReply(sess.cid, Math.min(deadline, Date.now() + 120000));
+      if (reply) streamErr = null;
+    } else if (!reply && !streamErr && budget() > 15000) {
+      reply = await maPollReply(sess.cid, Math.min(deadline, Date.now() + 90000));
+    }
+    if (streamErr && !reply) {
+      const timedOut = /timeout|timed out|abort/i.test(String(streamErr.message || ''));
+      const err = new Error(image && timedOut
+        ? '❌ قراءة الصورة طولت ومكملتش. ابعتها تاني، ولو اتكررت قرّب الصورة على السؤال بس.'
+        : streamErr.code === 'AI_QUOTA'
+          ? 'عبقرينو وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
+          : '❌ حصل خطأ في الاتصال، جرب تاني بعد لحظة.');
+      err.code = streamErr.code || 'AI_UNAVAILABLE';
+      err.status = streamErr.status || 502; throw err;
+    }
+    const cleaned = sanitizeAiTeacherReply(reply);
+    console.log('[abqarino] ' + (image ? 'image' : 'text') + ' reply ms=' +
+      (Date.now() - t0) + ' chars=' + cleaned.length + ' seeded=' + sess.seeded);
+    if (!cleaned) {
+      const err = new Error('❌ موصلش رد، جرب تبعت تاني.');
+      err.code = 'AI_UNAVAILABLE'; err.status = 502; throw err;
+    }
+    sess.seeded = true;
+    return { reply: cleaned, model: 'modeagent' };
+  } finally { sess.waiting = false; sess.at = Date.now(); }
 }
 
-async function aiTeacherGenerate({ message, subject, history, image, audio, mode, onDelta }) {
-  if (!image && !audio && isAiIdentityQuestion(message)) return { reply: aiIdentityAnswer(), model: 'modeagent' };
+async function aiTeacherGenerate({ actorId, message, subject, image, mode, onStatus, onDelta }) {
   if (!modeAgentConfigured()) {
     const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
     e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
   }
-  const system = aiTeacherSystem(subject, mode);
-  const hist = (Array.isArray(history) ? history.slice(-8) : [])
-    .map(h => {
-      const text = String((h && h.text) || '').trim().slice(0, 3000);
-      return text ? ((h && h.role === 'model' ? 'المدرس: ' : 'الطالب: ') + text) : '';
-    }).filter(Boolean).join('\n');
-  const prompt = (hist ? 'سياق المحادثة اللي فاتت:\n' + hist + '\n\n' : '') +
-    'رسالة الطالب:\n' + (message || (audio ? 'اسمع الفويس اللي بعته وجاوبني على اللي فيه.' : 'اقرأ الصورة واذكر المعطيات اللي شفتها، وحل السؤال اللي فيها باختصار.'));
-  try { return await modeAgentGenerate({ system, prompt, image, audio, onDelta }); }
-  catch (e) {
+  try {
+    return await modeAgentGenerate({ actorId, subject, mode, message, image, onStatus, onDelta });
+  } catch (e) {
     if (e && e.name === 'AbortError') {
       const t = new Error('المدرس أخد وقت طويل، حاول تاني');
       t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
     }
-    const err = new Error(e && e.code === 'AI_QUOTA'
-      ? 'عبقرينو وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
-      : 'عبقرينو مش متاح دلوقتي، حاول تاني بعد شوية');
-    err.code = (e && e.code) || 'AI_UNAVAILABLE';
-    err.status = (e && e.status) || 502;
-    throw err;
+    throw e;
   }
 }
 
@@ -2366,6 +2410,17 @@ async function aiTeacherApi(req, res, url) {
       ...aiTeacherRemaining(contentActor(req)),
       subjects: AI_TEACHER_SUBJECTS }), true;
   }
+  if (url.pathname === '/api/ai-teacher/session' && req.method === 'POST') {
+    const actor = requireContent(req, res); if (!actor) return true;
+    if (rateLimited(req, res, 'ai-teacher-session', 60, actor.id)) return true;
+    const body = await readBody(req, 65536) || {};
+    const mode = body.mode === 'vent' ? 'vent' : 'solve';
+    if (body.reset) aiResetSession(actor.id, mode, body.subject);
+    /* background pre-create, exactly like entering the mode in FocusCamp */
+    aiPrecreateSession(actor.id, mode, body.subject).catch(() => {});
+    return json(res, 200, { ok: true, mode, configured: aiTeacherConfigured(),
+      ...aiTeacherRemaining(actor) }), true;
+  }
   if (url.pathname !== '/api/ai-teacher/chat' || req.method !== 'POST') return false;
   const actor = requireContent(req, res); if (!actor) return true;
   if (rateLimited(req, res, 'ai-teacher-user', 10, actor.id) ||
@@ -2395,11 +2450,32 @@ async function aiTeacherApi(req, res, url) {
         : 'استخدام عبقرينو موقوف لحسابك من الإدارة',
       code: eff.blockReason === 'off' ? 'AI_DISABLED' : 'AI_USER_BLOCKED',
       remaining: 0, ...aiRemainingFields(actor, eff) }), true;
+  const subject = AI_TEACHER_SUBJECTS.includes(body.subject) ? body.subject : 'عام';
+  const wantStream = body.stream === true;
+  const limitFields = (daily) => ({ remainingToday: daily.remaining,
+    remainingText: daily.remainingText, remainingImage: daily.remainingImage,
+    limits: daily.limits, blocked: false, blockReason: null,
+    unlimited: daily.unlimited, aiMode: daily.aiMode,
+    limitSource: daily.limitSource, overrideType: daily.overrideType });
+  /* identity questions never reach the model and never consume the limit */
+  if (!image && isAiIdentityQuestion(message)) {
+    const rem = aiRemainingFields(actor, eff);
+    const payload = { ok: true, reply: aiIdentityAnswer(), model: 'modeagent', mode,
+      provider: aiTeacherProvider(), remainingToday: rem.remainingText, ...rem };
+    if (!wantStream) return json(res, 200, payload), true;
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+    res.write('data: ' + JSON.stringify({ type: 'final', ...payload }) + '\n\n');
+    return res.end(), true;
+  }
   if (!aiTeacherConfigured())
     return json(res, 503, { error: 'عبقرينو لسه محتاج تفعيل من الإدارة',
       code: 'AI_NOT_CONFIGURED', configured: false,
       ...aiRemainingFields(actor, eff),
       setup: 'أضف MODEAGENT_SERVER في متغيرات بيئة سيرفر المنصة ثم أعد التشغيل' }), true;
+  if (aiSession(actor.id, mode, subject).waiting)
+    return json(res, 409, { error: '⏳ ثواني، لسه بخلص الرد اللي فات...',
+      code: 'AI_BUSY', ...aiRemainingFields(actor, eff) }), true;
   const daily = aiTeacherDailyAllowed(actor, !!image, mode === 'vent');
   if (!daily.ok)
     return json(res, 429, { error: daily.limit === 0
@@ -2414,21 +2490,40 @@ async function aiTeacherApi(req, res, url) {
       limits: daily.limits, blocked: false, blockReason: null,
       unlimited: daily.unlimited, aiMode: daily.aiMode,
       limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
+  if (!wantStream) {
+    try {
+      const out = await aiTeacherGenerate({ actorId: actor.id, message, subject, image, mode });
+      return json(res, 200, { ok: true, reply: out.reply, model: out.model, mode,
+        provider: aiTeacherProvider(), ...limitFields(daily) }), true;
+    } catch (e) {
+      aiTeacherDailyRefund(actor, daily);
+      return json(res, e.status || 502, { error: e.message || 'عبقرينو مش متاح دلوقتي',
+        code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) }), true;
+    }
+  }
+  /* Live stream to the platform UI: FocusCamp status texts first, then
+     the reply as it is written, then the final formatted reply. */
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+  const emit = (obj) => { try { res.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch {} };
+  let lastDeltaAt = 0;
   try {
-    const out = await aiTeacherGenerate({ message, subject: body.subject,
-      history: body.history, image, mode });
-    return json(res, 200, { ok: true, reply: out.reply, model: out.model, mode,
-      provider: aiTeacherProvider(),
-      remainingToday: daily.remaining,
-      remainingText: daily.remainingText, remainingImage: daily.remainingImage,
-      limits: daily.limits, blocked: false, blockReason: null,
-      unlimited: daily.unlimited, aiMode: daily.aiMode,
-      limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
+    const out = await aiTeacherGenerate({ actorId: actor.id, message, subject, image, mode,
+      onStatus: (text) => emit({ type: 'status', text }),
+      onDelta: (full) => {
+        const now = Date.now();
+        if (now - lastDeltaAt < 300) return;
+        lastDeltaAt = now;
+        emit({ type: 'delta', text: sanitizeAiTeacherReply(full) });
+      } });
+    emit({ type: 'final', ok: true, reply: out.reply, model: out.model, mode,
+      provider: aiTeacherProvider(), ...limitFields(daily) });
   } catch (e) {
     aiTeacherDailyRefund(actor, daily);
-    return json(res, e.status || 502, { error: e.message || 'عبقرينو مش متاح دلوقتي',
-      code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) }), true;
+    emit({ type: 'error', error: e.message || 'عبقرينو مش متاح دلوقتي',
+      code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) });
   }
+  return res.end(), true;
 }
 
 /* ---------- adhkar images (Seif's morning/evening cards, WebP) ----------

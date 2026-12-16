@@ -331,8 +331,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-abqarino-15dec-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216dr-abqarino-15dec-exact';
+const ASSET_V = '20261216-abqarino-focuscamp-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216ds-abqarino-focuscamp-exact';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -12797,6 +12797,7 @@ async function viewTeacher() {
       imageName: m.imageName ? String(m.imageName).slice(0, 80) : '',
       thumb: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(String(m.thumb || '')) &&
         String(m.thumb).length < 90000 ? m.thumb : '',
+      reaction: ['🔥','❤️'].includes(m.reaction) ? m.reaction : '',
       error: !!m.error })).slice(-40);
   for (const k of Object.keys(chats)) {
     if (!subjects.includes(k) && k !== 'فضفضة') { delete chats[k]; continue; }
@@ -12806,6 +12807,14 @@ async function viewTeacher() {
   const bucket = () => mode === 'vent' ? 'فضفضة' : subject;
   const msgs = () => chats[bucket()] || (chats[bucket()] = []);
   let pendingImage = null, sending = false, configured = null;
+  let liveStatus = '', livePreview = '';
+  /* FocusCamp: entering the mode pre-creates the student's saved
+     conversation in the background, so the first message is fast. */
+  const touchSession = (reset) => {
+    post('/api/ai-teacher/session', { mode, subject, reset: !!reset })
+      .then(d => { configured = d.configured !== false; applyLimitState(d); })
+      .catch(() => {});
+  };
   let expanded = true, draft = ''; /* Abqarino is always a full-screen chat */
   /* Dictation only: speech is transcribed into the text input for review.
      No audio is recorded into a file or sent to Abqarino/the server. */
@@ -12862,7 +12871,9 @@ async function viewTeacher() {
       return '<div class="teacher-row user"><div class="teacher-bubble user">' +
         (m.thumb ? '<img class="teacher-msg-img" alt="صورة السؤال" src="' + m.thumb + '">' :
           m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') +
-        teacherReplyHTML(m.text, false) + time + '</div></div>';
+        teacherReplyHTML(m.text, false) + time +
+        (m.reaction ? '<span class="teacher-reaction" aria-label="رياكشن عبقرينو">' + m.reaction + '</span>' : '') +
+        '</div></div>';
     return '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '">' +
       '<div class="teacher-bubble model' + (m.error ? ' err' : '') + '">' +
       teacherReplyHTML(m.text, true) + time + acts + '</div></div>';
@@ -12888,19 +12899,26 @@ async function viewTeacher() {
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></small></div></div>' +
         '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
       '</header>' +
+      '<div class="teacher-mode-actions">' +
+        '<button type="button" class="tma-new" id="teacherNew">🆕 محادثة جديدة</button>' +
+        '<button type="button" class="tma-switch" id="teacherSwitch">' +
+          (mode === 'vent' ? '🧮 حوّل لحل المسائل' : '💬 حوّل للفضفضة') + '</button>' +
+        '<button type="button" class="tma-home" id="teacherExit">🏠 القائمة الرئيسية (خروج)</button></div>' +
       '<div class="teacher-chat-tools">' +
-        '<div class="teacher-mode-seg" role="tablist" aria-label="وضع عبقرينو">' +
-          '<button type="button" class="' + (mode === 'solve' ? 'on' : '') + '" data-teacher-mode="solve">حل المسائل</button>' +
-          '<button type="button" class="' + (mode === 'vent' ? 'on' : '') + '" data-teacher-mode="vent">فضفضة</button></div>' +
         (mode === 'vent' ? '' : '<div class="teacher-subjects" role="tablist" aria-label="تخصص عبقرينو">' + subjects.map(x =>
           '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) +
           ((chats[x] || []).length ? '<i>' + chats[x].length + '</i>' : '') + '</button>').join('') + '</div>') +
       '</div>' +
       '<section class="teacher-chat" id="teacherChat" aria-live="polite">' +
         (list.length ? list.map(m => msgHTML(m, tp, m.id === lastModelId)).join('')
-          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? 'أهلاً بيك، أنا سامعك 🤍' : 'أهلًا يا بطل، أنا ' + esc(tp.name)) + '</b><small>' + (mode === 'vent' ? 'احكي براحتك، كلامك هنا بينك وبيني.' : 'اسألني في ' + esc(subject) + ' أو ابعت صورة سؤال، وهشرح لك خطوة خطوة.') + '</small>' +
+          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? '💬 أهلاً بيك في ركن الفضفضة 🤍' : '🧮 أهلاً بيك في قسم حل مسائل الثانوية العامة 📚') + '</b><small>' + (mode === 'vent'
+              ? 'إزيك يا بطل؟ أنا هنا عشان أسمعك من غير أي أحكام. لو مخنوق من المذاكرة، حاسس بضغط، خايف من الامتحانات، أو بس عايز تحكي وتفضفض... اكتبلي أي حاجة حاسس بيها دلوقتي وأنا معاك 🫂'
+              : 'ابعتلي أي مسألة أو سؤال كتابة أو صورة (فيزياء، كيمياء، رياضيات، أحياء، جيولوجيا، عربي، إنجليزي...) وهحلّهولك بالخطوات المنظمة + استبعاد الاختيارات الغلط + تريكة الامتحان بالعامية المصرية! 🔥') + '</small>' +
             (mode === 'vent' ? '' : '<div class="teacher-empty-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') + '</div>') +
-        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model teacher-typing"><span></span><span></span><span></span><em>بيفكر وبيكتب…</em></div></div>' : '') +
+        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model' + (livePreview ? '' : ' teacher-typing') + '" id="teacherLive">' +
+          (livePreview ? teacherReplyHTML(livePreview, true) + ' ▌'
+            : '<span></span><span></span><span></span><em>' + esc(liveStatus || (mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك' : '🧮 جاري قراءة المسألة وحلها...')) + '</em>') +
+          '</div></div>' : '') +
       '</section>' +
       '<div class="teacher-composer-wrap"><div id="teacherPreview"></div><div id="teacherErr"></div>' +
       '<form class="teacher-composer' + (voice.state !== 'idle' ? ' recording' : '') + '" id="teacherForm">' +
@@ -12942,13 +12960,13 @@ async function viewTeacher() {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
-      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      let quality = 0.86, dataUrl = canvas.toDataURL('image/jpeg', quality);
-      while (dataUrl.length > 3_400_000 && quality > 0.45) { quality -= 0.12; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+      let quality = 0.82, dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 240_000 && quality > 0.5) { quality -= 0.1; dataUrl = canvas.toDataURL('image/jpeg', quality); }
       if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
       /* small thumbnail kept in history so the student sees what they sent */
       const tScale = Math.min(1, 420 / Math.max(canvas.width, canvas.height));
@@ -12961,60 +12979,76 @@ async function viewTeacher() {
       return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl, thumb, name: file.name || 'صورة سؤال' };
     } finally { URL.revokeObjectURL(url); }
   }
-  /* streaming feel: reveal the finished reply progressively (server reply
-     is one shot; this is presentation only, capped so long replies land fast) */
-  function streamIn(msg) {
-    const full = msg.text;
-    if (full.length < 120) { save(); draw(); return; }
-    const words = full.split(/(\s+)/);
-    let shown = 0;
-    msg.text = '';
-    save(); draw();
-    const step = Math.max(2, Math.ceil(words.length / 55));
-    clearInterval(streamTimer);
-    streamTimer = setInterval(() => {
-      if (current !== 'teacher') { clearInterval(streamTimer); msg.text = full; save(); return; }
-      shown = Math.min(words.length, shown + step);
-      msg.text = words.slice(0, shown).join('');
-      const chat = $('#teacherChat');
-      const bubble = chat && chat.querySelector('.teacher-row.model:last-of-type .teacher-bubble');
-      if (bubble) {
-        const acts = bubble.querySelector('.teacher-acts');
-        bubble.innerHTML = teacherReplyHTML(msg.text, true) +
-          '<small class="teacher-time">' + timeLabel(msg.ts) + '</small>';
-        chat.scrollTop = chat.scrollHeight;
-      }
-      if (shown >= words.length) { clearInterval(streamTimer); msg.text = full; save(); draw(); }
-    }, 42);
-  }
   async function ask(req, replaceModelId) {
     if (sending) return;
-    sending = true; draw();
-    const history = msgs().filter(m => !m.error).slice(-8)
-      .map(m => ({ role: m.role, text: m.text }));
+    sending = true;
+    liveStatus = req.image ? '🖼️ جاري رفع الصورة وقراءتها...'
+      : req.mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك'
+      : '🧮 جاري قراءة المسألة وحلها...';
+    livePreview = '';
+    draw();
+    const paintLive = () => {
+      const el = $('#teacherLive'); if (!el) return;
+      if (livePreview) {
+        el.classList.remove('teacher-typing');
+        el.innerHTML = teacherReplyHTML(livePreview, true) + ' ▌';
+      } else {
+        el.innerHTML = '<span></span><span></span><span></span><em>' + esc(liveStatus) + '</em>';
+      }
+      const chat = $('#teacherChat'); if (chat) chat.scrollTop = chat.scrollHeight;
+    };
     try {
       if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
-      const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, mode: req.mode, history,
-        image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null });
+      const headers = { 'Content-Type': 'application/json', 'x-qbank-device': deviceId };
+      const tok = store.get('sessionToken', '');
+      if (tok) headers['x-qbank-session'] = tok;
+      const r = await fetch('/api/ai-teacher/chat', { method: 'POST', headers,
+        body: JSON.stringify({ message: req.text, subject: req.subject, mode: req.mode, stream: true,
+          image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null }) });
+      let d = null;
+      if ((r.headers.get('content-type') || '').includes('text/event-stream') && r.body) {
+        const reader = r.body.getReader(), dec = new TextDecoder();
+        let buf = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let ix;
+          while ((ix = buf.indexOf('\n\n')) >= 0) {
+            const line = buf.slice(0, ix).trim(); buf = buf.slice(ix + 2);
+            if (!line.startsWith('data:')) continue;
+            let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+            if (ev.type === 'status') { liveStatus = ev.text || liveStatus; paintLive(); }
+            else if (ev.type === 'delta') { livePreview = ev.text || livePreview; paintLive(); }
+            else if (ev.type === 'final') d = ev;
+            else if (ev.type === 'error')
+              throw Object.assign(new Error(ev.error || 'حصلت مشكلة، حاول تاني'), { data: ev });
+          }
+        }
+        if (!d) throw new Error('❌ موصلش رد، جرب تبعت تاني.');
+      } else {
+        d = await r.json().catch(() => null);
+        if (!r.ok) throw Object.assign(new Error((d && d.error) || 'حصلت مشكلة، حاول تاني'),
+          { status: r.status, data: d });
+      }
       configured = true;
       applyLimitState(d);
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
-        text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.', ts: Date.now() };
+        text: d.reply || '❌ موصلش رد، جرب تبعت تاني.', ts: Date.now() };
       const list = chats[req.bucket] || (chats[req.bucket] = []);
       if (replaceModelId) {
         const ix = list.findIndex(m => m.id === replaceModelId);
         if (ix >= 0) list.splice(ix, 1);
       }
       list.push(reply);
-      sending = false; save();
-      if (bucket() === req.bucket) streamIn(reply); else draw();
+      sending = false; liveStatus = ''; livePreview = ''; save(); draw();
     } catch (e) {
       if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
       if (e && e.data) applyLimitState(e.data);
       const list = chats[req.bucket] || (chats[req.bucket] = []);
       list.push({ id: 'e' + Date.now().toString(36), role: 'model', error: true, ts: Date.now(),
         text: (e && e.message) || 'حصلت مشكلة، حاول تاني' });
-      sending = false; save(); draw();
+      sending = false; liveStatus = ''; livePreview = ''; save(); draw();
     }
   }
   /* ---- keyboard/viewport stability ----
@@ -13197,7 +13231,7 @@ async function viewTeacher() {
   function wire() {
     main.querySelectorAll('[data-teacher-subject]').forEach(b => b.onclick = () => {
       if (sending) return;
-      subject = b.dataset.teacherSubject; save(); draw();
+      subject = b.dataset.teacherSubject; save(); draw(); touchSession(false);
     });
     main.querySelectorAll('[data-teacher-suggest]').forEach(b => b.onclick = () => {
       const i = $('#teacherInput'); if (!i) return;
@@ -13238,19 +13272,17 @@ async function viewTeacher() {
       if (sending) return;
       chats[bucket()] = []; pendingImage = null;
       if (lastRequest && lastRequest.bucket === bucket()) lastRequest = null;
-      save(); draw();
+      save(); draw(); touchSession(true);
     };
     const newBtn = $('#teacherNew');
     if (newBtn) newBtn.onclick = () => { const c = $('#teacherClear'); if (c) c.click(); };
-    main.querySelectorAll('[data-teacher-mode]').forEach(b => b.onclick = () => {
-      if (sending || mode === b.dataset.teacherMode) return;
-      mode = b.dataset.teacherMode; pendingImage = null; save(); draw();
-    });
+    const exitBtn = $('#teacherExit');
+    if (exitBtn) exitBtn.onclick = () => go('home');
     const switchBtn = $('#teacherSwitch');
     if (switchBtn) switchBtn.onclick = () => {
       if (sending) return;
       mode = mode === 'vent' ? 'solve' : 'vent';
-      pendingImage = null; save(); draw();
+      pendingImage = null; save(); draw(); touchSession(false);
     };
     const homeBtn = $('#teacherHome');
     if (homeBtn) homeBtn.onclick = () => go('home');
@@ -13309,7 +13341,8 @@ async function viewTeacher() {
       if (!text && !pendingImage) return;
       const image = pendingImage;
       msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
-        text: text || 'اشرح لي الصورة دي وحل السؤال اللي فيها خطوة خطوة.',
+        text: text || '📷 صورة سؤال',
+        reaction: mode === 'vent' ? '❤️' : '🔥',
         imageName: image ? image.name : '', thumb: image ? image.thumb : '' });
       lastRequest = { text, subject, mode, bucket: bucket(), image };
       pendingImage = null; draft = ''; input.value = ''; input.style.height = 'auto'; save();
@@ -13317,7 +13350,7 @@ async function viewTeacher() {
     };
     showPreview();
   }
-  save(); draw();
+  save(); draw(); touchSession(false);
   try {
     const d = await api('/api/ai-teacher/status');
     configured = !!d.configured;
