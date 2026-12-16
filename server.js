@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216fa-abqarino-old-reverted';
+const VERSION = 'qbank-altare-20261217fb-ig-chat-layout';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3881,6 +3881,7 @@ function postVisibleTo(post, viewer) {
   return true;
 }
 const ABQARINO_REACTIONS=['like','love','fire','clap'];
+const CHAT_REACTIONS=[...ABQARINO_REACTIONS,'❤️','😂','😮','😢','😡','👍','🔥','👏','😍','🥰','😘','🤔','👀','💯','🎉','🙏','💪','🤯','😴','🥳','👎','💔','⭐','✅'];
 function abqarinoReactionFor(text,seed){const x=String(text||'').toLowerCase();
  if(/(حزين|تعبان|مخنوق|زعلان|عيط|بكيت|خايف|قلقان|وحيد|مكسور|ضغط|مش قادر|يائس)/.test(x))return'love';
  if(/(نجحت|خلصت|أنجزت|انجزت|فزت|كسبت|الأول|الاول|درجة كاملة|ممتاز|رائع|برافو|عاش|وحش)/.test(x))return'fire';
@@ -4045,7 +4046,7 @@ function chatConv(meUser, other, create) {
   return conv || null;
 }
 const chatMessageView = (m, meUser) => { const reactions=m.reactions&&typeof m.reactions==='object'?m.reactions:{};
- const counts={}; for(const type of Object.values(reactions)) if(ABQARINO_REACTIONS.includes(type))counts[type]=(counts[type]||0)+1;
+ const counts={}; for(const type of Object.values(reactions)) if(CHAT_REACTIONS.includes(type))counts[type]=(counts[type]||0)+1;
  return { id:m.id,mine:m.fromPub===ensurePub(meUser).pubId,text:m.text,at:m.at,read:!!m.readAt,
  attachment:m.attachment||null,
  reactions:counts,myReaction:reactions[ensurePub(meUser).pubId]||'' }; };
@@ -7437,7 +7438,7 @@ async function api(req, res, url) {
     if (req.method === 'POST' && parts[3] === 'react') {
       if (rlC('react', 60)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-      const type=String(body.type||''); if(![...ABQARINO_REACTIONS,''].includes(type))return json(res,400,{error:'نوع التفاعل غير صالح'});
+      const type=String(body.type||''); if(![...CHAT_REACTIONS,''].includes(type))return json(res,400,{error:'نوع التفاعل غير صالح'});
       const conv=chatConv(meUser,peer,false); const msg=conv&&conv.messages.find(m=>m.id===String(body.messageId||''));
       if(!msg)return json(res,404,{error:'الرسالة مش موجودة'});
       if(!msg.reactions||typeof msg.reactions!=='object')msg.reactions={};

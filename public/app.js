@@ -221,7 +221,7 @@ function storyRailHTML(prof, own) {
   return '<section class="story-rail" aria-label="الاستوريهات">' +
     stories.map((st,i) => '<button type="button" class="story-thumb' + (st.seen ? ' seen' : '') +
       '" data-story-open="' + i + '">' + avatarHTML(prof.photo, prof.name, 'avatar-md') +
-      '<b>' + esc(displayNameOrStudent(prof.name)) + '</b><small>' + (st.text ? esc(st.text.slice(0,28)) : 'استوري') + '</small></button>').join('') +
+      '<b>' + esc(displayNameOrStudent(prof.name)) + '</b>' + (st.text ? '<small>' + esc(st.text.slice(0,28)) + '</small>' : '') + '</button>').join('') +
     '</section>';
 }
 function wireStories(prof, own, redraw) {
@@ -8433,6 +8433,9 @@ async function viewChat(peerPub) {
   };
   draw();
 }
+
+const CHAT_REACT_EMOJI = { like:'👍', love:'❤️', fire:'🔥', clap:'👏' };
+const CHAT_REACTS = ['❤️','😂','😮','😢','😡','👍','🔥','👏','😍','🥰','😘','🤔','👀','💯','🎉','🙏','💪','🤯','😴','🥳','👎','💔','⭐','✅'];
 async function chatThread(peerPub, seq) {
   let data;
   try { data = await api('/api/chat/' + encodeURIComponent(peerPub)); }
@@ -8485,13 +8488,23 @@ async function chatThread(peerPub, seq) {
         '<button type="button" class="xchat-dots" id="chatDots" aria-label="خيارات المحادثة">•••</button>' +
       '</div>' +
       '<div class="chat-thread xchat-thread" id="chatThread">' +
-      data.messages.map(m =>
-        '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '">' +
+      data.messages.map(m => {
+        const reacts = Object.entries(m.reactions || {}).filter(([,n]) => n > 0);
+        const badge = reacts.length
+          ? '<button type="button" class="ig-react-badge" data-react-badge="' + esc(m.id) +
+            '" aria-label="التفاعلات">' + reacts.map(([t,n]) =>
+              '<span>' + esc(CHAT_REACT_EMOJI[t] || t) + (n > 1 ? '<i>' + n + '</i>' : '') + '</span>').join('') + '</button>'
+          : '';
+        return '<div class="ig-msg-row ' + (m.mine ? 'mine' : 'theirs') + '">' +
+        '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '" data-msg-id="' + esc(m.id) + '">' +
         attachHTML(m) +
         (m.text ? '<p>' + esc(m.text) + '</p>' : '') +
         '<span class="chat-meta">' + esc(notifTime(m.at)) +
         (m.mine ? (m.read ? ' • تمت القراءة' : ' • تم الإرسال') : '') + '</span>' +
-        '</div>').join('') +
+        badge + '</div>' +
+        '<button type="button" class="ig-react-btn" data-react-open="' + esc(m.id) +
+        '" aria-label="اعمل رياكت">☺</button></div>';
+      }).join('') +
       '</div><div id="chatErr"></div>' +
       (data.canChat
         ? '<div class="xchat-compose-wrap">' +
@@ -8567,9 +8580,68 @@ async function chatThread(peerPub, seq) {
     };
     main.querySelectorAll('[data-report-msg]').forEach(b => b.onclick = () =>
       report(b.dataset.reportMsg));
-    main.querySelectorAll('[data-chat-react]').forEach(b => b.onclick = async () => {
-      b.disabled=true; try{const d=await post('/api/chat/'+encodeURIComponent(peerPub)+'/react',{messageId:b.dataset.chatReact,type:b.dataset.reaction});
-      const ix=data.messages.findIndex(m=>m.id===d.message.id); if(ix>=0)data.messages[ix]=d.message; draw(true);}catch(e){err(e);b.disabled=false;}
+    const doReact = async (messageId, type) => {
+      try {
+        const d = await post('/api/chat/' + encodeURIComponent(peerPub) + '/react',
+          { messageId, type });
+        const ix = data.messages.findIndex(m => m.id === d.message.id);
+        if (ix >= 0) data.messages[ix] = d.message;
+        draw(true);
+      } catch (e) { err(e); }
+    };
+    const closeReactBar = () => { const b = $('#igReactBar'); if (b) b.remove(); };
+    const openReactBar = (messageId, anchor) => {
+      closeReactBar();
+      const msg = data.messages.find(m => m.id === messageId);
+      const bar = document.createElement('div');
+      bar.id = 'igReactBar'; bar.className = 'ig-react-bar';
+      bar.innerHTML = CHAT_REACTS.slice(0, 7).map(e =>
+        '<button type="button" data-react-pick="' + e + '" class="' +
+        (msg && msg.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') +
+        '<button type="button" class="ig-react-more" data-react-more="1" aria-label="رياكتات أكتر">＋</button>';
+      document.body.appendChild(bar);
+      const r = anchor.getBoundingClientRect();
+      bar.style.top = Math.max(8, r.top - 64) + 'px';
+      bar.style.left = Math.max(8, Math.min(innerWidth - bar.offsetWidth - 8,
+        r.left + r.width / 2 - bar.offsetWidth / 2)) + 'px';
+      bar.querySelectorAll('[data-react-pick]').forEach(b => b.onclick = () => {
+        closeReactBar(); doReact(messageId, b.dataset.reactPick); });
+      bar.querySelector('[data-react-more]').onclick = () => {
+        bar.classList.add('full');
+        bar.innerHTML = CHAT_REACTS.map(e =>
+          '<button type="button" data-react-pick="' + e + '" class="' +
+          (msg && msg.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('');
+        bar.style.left = Math.max(8, Math.min(innerWidth - bar.offsetWidth - 8,
+          r.left + r.width / 2 - bar.offsetWidth / 2)) + 'px';
+        bar.querySelectorAll('[data-react-pick]').forEach(b => b.onclick = () => {
+          closeReactBar(); doReact(messageId, b.dataset.reactPick); });
+      };
+      setTimeout(() => document.addEventListener('pointerdown', function off(ev) {
+        if (!bar.contains(ev.target)) { closeReactBar();
+          document.removeEventListener('pointerdown', off); }
+      }), 0);
+    };
+    main.querySelectorAll('[data-react-open]').forEach(b => b.onclick = () =>
+      openReactBar(b.dataset.reactOpen, b.closest('.ig-msg-row').querySelector('.chat-msg')));
+    main.querySelectorAll('[data-react-badge]').forEach(b => b.onclick = (ev) => {
+      ev.stopPropagation();
+      openReactBar(b.dataset.reactBadge, b.closest('.chat-msg')); });
+    main.querySelectorAll('.xchat-thread .chat-msg').forEach(el => {
+      let pressTimer = 0, lastTap = 0;
+      el.addEventListener('pointerdown', () => {
+        pressTimer = setTimeout(() => openReactBar(el.dataset.msgId, el), 450); });
+      ['pointerup','pointerleave','pointercancel'].forEach(ev =>
+        el.addEventListener(ev, () => clearTimeout(pressTimer)));
+      el.addEventListener('click', () => {
+        const now = Date.now();
+        if (now - lastTap < 320) {
+          const msg = data.messages.find(m => m.id === el.dataset.msgId);
+          doReact(el.dataset.msgId, msg && msg.myReaction === '❤️' ? '' : '❤️');
+          el.classList.remove('ig-heart-pop'); void el.offsetWidth;
+          el.classList.add('ig-heart-pop');
+        }
+        lastTap = now;
+      });
     });
     const addF = $('#chatAddFriend');
     if (addF) addF.onclick = async () => {
@@ -13200,9 +13272,28 @@ function teacherReplyHTML(text, isModel) {
   const flushQuote = () => {
     if (quote.length) { parts.push('<blockquote>' + quote.join('<br>') + '</blockquote>'); quote = []; }
   };
-  for (const raw of t.split('\n')) {
+  for (const raw0 of t.split('\n')) {
+   /* one exclusion per block even if the model packs several in a line */
+   const chunks = raw0
+     .replace(/\s+(?=(?:❌|✗|✘|✔|✅)\s*(?:الاختيار|اختيار)?\s*\()/g, '\n')
+     .split('\n');
+   for (const raw of chunks) {
     const line = raw.trim();
     if (!line) { flushPara(); flushQuote(); continue; }
+    if (/^(❌|✗|✘|✔|✅)/.test(line) || /^الاختيار\s*\(/.test(line)) {
+      flushPara(); flushQuote();
+      const ok = /^(✔|✅)/.test(line);
+      parts.push('<div class="teacher-excl ' + (ok ? 'ok' : 'no') + '">' +
+        teacherInlineHTML(line) + '</div>');
+      continue;
+    }
+    if (/^[A-Za-z0-9_(√Δ][A-Za-z0-9_Ωμ πΔ√²³°%.,:;()\[\]+×÷\/=→≈≥≤≠|، -]*$/.test(line) &&
+        /[=÷×→≈≥≤≠]/.test(line) && line.length >= 3) {
+      flushPara(); flushQuote();
+      parts.push('<div class="teacher-eq" dir="ltr">' +
+        teacherInlineHTML(line) + '</div>');
+      continue;
+    }
     if (/^[━─—_=\-*]{3,}$/.test(line)) {
       flushPara(); flushQuote();
       parts.push('<strong class="teacher-sep" aria-hidden="true">━━━━━━━━━━━━━━━</strong>');
@@ -13217,6 +13308,7 @@ function teacherReplyHTML(text, isModel) {
       continue;
     }
     para.push(teacherInlineHTML(line));
+   }
   }
   flushPara(); flushQuote();
   return parts.join('');
@@ -13489,6 +13581,18 @@ async function viewTeacher() {
       }
       configured = true;
       applyLimitState(d);
+      /* gradual reveal: if the streamed preview is behind the final
+         text, type the rest in smoothly instead of dumping it at once */
+      const fullText = String(d.reply || '');
+      if (fullText && livePreview.length < fullText.length &&
+          fullText.startsWith(livePreview.slice(0, 40))) {
+        const step = Math.max(24, Math.ceil((fullText.length - livePreview.length) / 22));
+        while (livePreview.length < fullText.length) {
+          livePreview = fullText.slice(0, livePreview.length + step);
+          paintLive();
+          await new Promise(r => setTimeout(r, 28));
+        }
+      }
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
         text: d.reply || '❌ موصلش رد، جرب تبعت تاني.', ts: Date.now() };
       const list = chats[req.bucket] || (chats[req.bucket] = []);
