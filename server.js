@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fh-abqarino-retry';
+const VERSION = 'qbank-altare-20261217fi-modeagent614';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1636,11 +1636,14 @@ function aiTrialState() {
   if (!runtime.settings.aiTrial || typeof runtime.settings.aiTrial !== 'object')
     runtime.settings.aiTrial = { enabled: false, updatedAt: 0, updatedBy: '' };
   const st = runtime.settings.aiTrial;
-  if (st.revertedOld20261216 !== true) {
-    st.enabled = false;
-    st.revertedOld20261216 = true;
+  if (st.migrated61420261217 !== true) {
+    /* 2026-12-17: old source stopped responding (bot + platform +
+       live probe timeouts); Seif ordered the new 6.14 source on all
+       surfaces. Force it on once; panel toggle still works after. */
+    st.enabled = true;
+    st.migrated61420261217 = true;
     st.updatedAt = Date.now();
-    st.updatedBy = 'owner-revert';
+    st.updatedBy = 'owner-migrate-614';
   }
   st.enabled = st.enabled === true;
   return st;
