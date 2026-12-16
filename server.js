@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216ez-fixed-back';
+const VERSION = 'qbank-altare-20261216fa-abqarino-old-reverted';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1627,17 +1627,22 @@ function modeAgentServer() {
 }
 function modeAgentConfigured() { return /^https?:\/\/[^\s/]+(:\d+)?(\/[^\s]*)?$/i.test(modeAgentServer()); }
 function aiTeacherConfigured() { return modeAgentConfigured(); }
-/* ModeAgent 6.14 trial (Seif 2026-12-16): the new APK talks to the
-   same server/protocol; the only wire difference found is its
-   User-Agent header. Trial defaults ON so Seif can test it in the
-   platform only; owner can revert instantly from the developer
-   panel (ai-trial-toggle) which restores the old header. */
+/* ModeAgent 6.14 trial reverted at Seif's order (2026-12-16):
+   the old connection/header is the default again. The one-time
+   marker forces any saved trial state off on this release; the
+   owner can still re-enable it later from the developer panel. */
 function aiTrialState() {
   if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
   if (!runtime.settings.aiTrial || typeof runtime.settings.aiTrial !== 'object')
-    runtime.settings.aiTrial = { enabled: true, updatedAt: 0, updatedBy: '' };
+    runtime.settings.aiTrial = { enabled: false, updatedAt: 0, updatedBy: '' };
   const st = runtime.settings.aiTrial;
-  st.enabled = st.enabled !== false;
+  if (st.revertedOld20261216 !== true) {
+    st.enabled = false;
+    st.revertedOld20261216 = true;
+    st.updatedAt = Date.now();
+    st.updatedBy = 'owner-revert';
+  }
+  st.enabled = st.enabled === true;
   return st;
 }
 function aiTrialView() {
