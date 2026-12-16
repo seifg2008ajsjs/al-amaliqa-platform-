@@ -395,7 +395,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261216-immersive-chat-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216eh-immersive-chat';
+const EXPECTED_VERSION = 'qbank-altare-20261216ej-chat-dimensions';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7366,7 +7366,8 @@ async function viewProfile4() {
       '<div class="x-prof-topbar-id"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' +
       '<small>' + numW((prof.posts || []).length) + ' منشور</small></div>' +
       '<button type="button" class="exact-round" data-go="chat" aria-label="المحادثات">' + exactIcon('chat') + '</button>' +
-      '<button type="button" class="exact-round" data-go="notifications" aria-label="الإشعارات">' + exactIcon('bell') + '</button></div>' +
+      '<button type="button" class="exact-round" data-go="notifications" aria-label="الإشعارات">' + exactIcon('bell') + '</button>' +
+      '<button type="button" class="exact-round x-prof-dots" id="pDots" aria-label="خيارات الملف">•••</button></div>' +
     '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
       '<div class="exact-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QBank</b><span>مؤسس العمالقة</span></div>' : coverHTML()) +
         '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
@@ -7405,7 +7406,7 @@ async function viewProfile4() {
         numW(myCertificates.length) + ' شهادات · ' + numW(cs.wins || 0) + ' فوز في التحديات' +
         (prof.rank ? ' · ترتيبك #' + numW(prof.rank) : '') + '</small></span>' +
       '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>' +
-    profileTabsHTML('posts', [['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج'],['settings','الإعدادات']]) +
+    profileTabsHTML('posts', [['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج']]) +
     profileSpecSectionsHTML(prof, true) +
     '<section data-profile-tab="challenges" hidden>' +
     '<div class="panel stat-grid">' +
@@ -7488,8 +7489,25 @@ async function viewProfile4() {
     '</div></section></div>' + exactDock('profile');
   wireProfileTabs(main); wireOwnerFounder(); wireStories(prof, true, () => viewProfile4());
   const openSettings = () => {
-    const btn = main.querySelector('[data-profile-tab-btn="settings"]');
-    if (btn) { btn.click(); btn.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    main.querySelectorAll('[data-profile-tab]').forEach(sec =>
+      sec.hidden = sec.dataset.profileTab !== 'settings');
+    const sec = main.querySelector('[data-profile-tab="settings"]');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const dotsBtn = $('#pDots');
+  if (dotsBtn) dotsBtn.onclick = () => {
+    openBottomSheet('خيارات الملف',
+      sheetRow('id="pSheetSettings"', icon3d('guide'), 'الإعدادات', 'حسابك والمظهر والإشعارات والخصوصية') +
+      sheetRow('id="pSheetNotif"', icon3d('chat'), 'الإشعارات', '') +
+      sheetRow('id="pSheetEdit"', icon3d('profilebadge'), 'تعديل الملف الشخصي', 'الاسم والصورة والغلاف والنبذة') +
+      sheetRow('id="pSheetShare"', icon3d('invite'), 'شارك ملفي', ''),
+      el => {
+        el.querySelector('#pSheetSettings').onclick = () => { closeBottomSheet(); go('settings'); };
+        el.querySelector('#pSheetNotif').onclick = () => { closeBottomSheet(); go('notifications'); };
+        el.querySelector('#pSheetEdit').onclick = () => { closeBottomSheet(); openSettings(); };
+        el.querySelector('#pSheetShare').onclick = () => { closeBottomSheet();
+          const b = $('#pShareProfile'); if (b) b.click(); };
+      });
   };
   const editBtn = $('#pEditProfile'); if (editBtn) editBtn.onclick = openSettings;
   const settingsBtn = $('#pOpenSettings'); if (settingsBtn) settingsBtn.onclick = openSettings;
@@ -8023,24 +8041,33 @@ async function viewNotifications() {
   }
   updateNotifBadge(data.unread);
   const draw = () => {
-    main.innerHTML = head('الإشعارات',
-      'دعوات التحدي ونتايجه والأصدقاء والمحتوى الجديد وبث الإدارة — كلها هنا.') +
-      '<div class="panel"><div class="switch-row"><span>إشعارات البوت على تيليجرام' +
-      (data.botNotify ? ' — توصلك حتى والمنصة مقفولة' : ' — مش مفعّلة من الإدارة دلوقتي، الإشعارات جوه المنصة بس') +
-      '</span><input type="checkbox" id="notifBotPref"' + (data.notifyBot ? ' checked' : '') + '></div>' +
-      '<div class="row" style="margin-top:10px"><button class="btn cyan small" id="notifEnable" style="margin:0">🔔 فعّل إشعارات الجهاز</button>' +
-      '<button class="btn ghost small" id="notifReadAll" style="margin:0">علّم الكل كمقروء</button>' +
-      '<button class="btn ghost small" id="notifRefresh" style="margin:0">تحديث</button></div>' +
+    const now = Date.now(), day = 86400000;
+    const groups = [['اليوم', n => now - n.at < day],
+      ['هذا الأسبوع', n => now - n.at >= day && now - n.at < 7 * day],
+      ['أقدم', n => now - n.at >= 7 * day]];
+    const rowHTML = n =>
+      '<button class="ig-notif-row' + (n.read ? '' : ' unread') + '" data-notif="' + esc(n.id) + '">' +
+      (n.actor ? avatarHTML(n.actor.photo, n.actor.name, 'avatar-md')
+        : '<span class="avatar avatar-md ig-notif-sys">' + exactIcon('bell') + '</span>') +
+      '<span class="ig-notif-text"><b>' + esc(n.title) + '</b>' +
+      (n.body ? ' ' + esc(n.body) : '') +
+      ' <span class="ig-notif-time">' + esc(notifTime(n.at)) + '</span></span>' +
+      (n.read ? '' : '<span class="ig-notif-dot" aria-label="غير مقروء"></span>') + '</button>';
+    main.innerHTML = '<div class="ig-notifs">' +
+      '<div class="ig-notifs-head"><h2>الإشعارات</h2>' +
+      '<button type="button" class="ig-notifs-readall" id="notifReadAll">علّم الكل كمقروء</button></div>' +
+      '<div class="ig-notifs-prefs"><label class="ig-notifs-pref"><span>إشعارات البوت على تيليجرام' +
+      (data.botNotify ? '' : ' <small>(مش مفعّلة من الإدارة دلوقتي)</small>') + '</span>' +
+      '<input type="checkbox" id="notifBotPref"' + (data.notifyBot ? ' checked' : '') + '></label>' +
+      '<button type="button" class="ig-notifs-enable" id="notifEnable">فعّل إشعارات الجهاز</button>' +
       '<div id="notifErr"></div></div>' +
-      (data.notifications.length ? data.notifications.map(n =>
-        '<button class="notif-row' + (n.read ? '' : ' unread') + '" data-notif="' + esc(n.id) + '">' +
-        (n.actor ? avatarHTML(n.actor.photo, n.actor.name, 'avatar-md')
-          : '<span class="avatar avatar-md"><span>🔔</span></span>') +
-        '<span class="notif-main"><b>' + esc(n.title) + '</b>' +
-        (n.body ? '<p>' + esc(n.body) + '</p>' : '') + '</span>' +
-        (n.read ? '' : '<span class="notif-dot"></span>') +
-        '<span class="notif-time">' + esc(notifTime(n.at)) + '</span></button>').join('')
-        : '<div class="panel center"><p class="muted">مفيش إشعارات لسه — لما حد يتحداك أو ينزل محتوى جديد هتلاقيه هنا.</p></div>') +
+      (data.notifications.length
+        ? groups.map(([label, test]) => {
+            const items = data.notifications.filter(test);
+            return items.length ? '<h3 class="ig-notifs-group">' + label + '</h3>' +
+              items.map(rowHTML).join('') : '';
+          }).join('')
+        : '<p class="ig-notifs-empty">مفيش إشعارات لسه — لما حد يتحداك أو ينزل محتوى جديد هتلاقيه هنا.</p>') +
       '</div>';
     const pref = $('#notifBotPref');
     if (pref) pref.onchange = async () => {
@@ -8054,7 +8081,7 @@ async function viewNotifications() {
       try {
         if (window.QBankAndroid && QBankAndroid.requestNotifications) QBankAndroid.requestNotifications();
         else if ('Notification' in window) await Notification.requestPermission();
-        enableBtn.textContent = ('Notification' in window && Notification.permission === 'granted') ? '✅ إشعارات الجهاز مفعّلة' : '🔔 فعّل إشعارات الجهاز';
+        enableBtn.textContent = ('Notification' in window && Notification.permission === 'granted') ? 'إشعارات الجهاز مفعّلة ✓' : 'فعّل إشعارات الجهاز';
         showDeviceNotification('QBank', 'الإشعارات شغالة يا بطل 💪');
       } catch {}
     };
@@ -8066,8 +8093,6 @@ async function viewNotifications() {
         data.unread = d.unread; updateNotifBadge(d.unread); draw();
       } catch (e) { $('#notifErr').innerHTML = errBox(e); }
     };
-    const refresh = $('#notifRefresh');
-    if (refresh) refresh.onclick = () => viewNotifications();
     main.querySelectorAll('[data-notif]').forEach(b => b.onclick = async () => {
       const n = data.notifications.find(x => x.id === b.dataset.notif);
       if (!n) return;
@@ -8576,7 +8601,8 @@ async function chatThread(peerPub, seq) {
           '<button class="xchat-send" id="chatSend" type="button" aria-label="ابعت الرسالة" hidden>' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
           '</div>' +
-          '<button class="xchat-plus" id="chatPlus" type="button" aria-label="إرفاق">+</button>' +
+          '<button class="xchat-plus" id="chatPlus" type="button" aria-label="إرفاق"><span class="xchat-plus-ic">+</span>' +
+          '<svg class="xchat-send-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
           '<input type="file" id="chatFile" class="visually-hidden">' +
           '</div>'
         : '<div class="panel center"><p class="muted">' + (data.blockedByMe
@@ -8662,10 +8688,18 @@ async function chatThread(peerPub, seq) {
     const sendBtn = $('#chatSend'), input = $('#chatInput');
     if (sendBtn && input) {
       const micBtn = $('#chatMic');
+      const plusBtnEl = $('#chatPlus');
       const syncCompose = () => {
         const has = !!input.value.trim();
-        sendBtn.hidden = !has;
-        if (micBtn) micBtn.hidden = has;
+        sendBtn.hidden = true;
+        if (plusBtnEl) {
+          plusBtnEl.classList.toggle('is-send', has);
+          plusBtnEl.setAttribute('aria-label', has ? 'ابعت الرسالة' : 'إرفاق');
+          const menu = $('#chatPlusMenu');
+          if (has && menu) menu.hidden = true;
+        }
+        input.style.height = 'auto';
+        input.style.height = Math.min(input.scrollHeight, 110) + 'px';
       };
       input.addEventListener('input', syncCompose); syncCompose();
       const send = async (attachment) => {
@@ -8686,27 +8720,43 @@ async function chatThread(peerPub, seq) {
       input.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(null); }
       });
+      let activeRec = null;
       if (micBtn) micBtn.onclick = () => {
+        if (activeRec) { try { activeRec.stop(); } catch {} return; }
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) { err(new Error('الإملاء الصوتي مش مدعوم في المتصفح ده — اكتب رسالتك.')); return; }
         const rec = new SR();
-        rec.lang = 'ar-EG'; rec.interimResults = true;
+        rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = true;
         const before = input.value;
+        const compose = input.closest('.xchat-compose');
+        const oldPh = input.placeholder;
+        const stopFx = () => {
+          activeRec = null;
+          micBtn.classList.remove('listening');
+          if (compose) compose.classList.remove('recording');
+          input.placeholder = oldPh;
+        };
+        activeRec = rec;
         micBtn.classList.add('listening');
+        if (compose) compose.classList.add('recording');
+        input.placeholder = 'بيسمعك… اتكلم';
         rec.onresult = ev => {
           let txt = '';
           for (const r of ev.results) txt += r[0].transcript;
           input.value = (before ? before + ' ' : '') + txt;
           syncCompose();
         };
-        rec.onend = () => micBtn.classList.remove('listening');
-        rec.onerror = () => micBtn.classList.remove('listening');
-        try { rec.start(); } catch { micBtn.classList.remove('listening'); }
+        rec.onend = stopFx;
+        rec.onerror = stopFx;
+        try { rec.start(); } catch { stopFx(); }
       };
       const plusBtn = $('#chatPlus'), plusMenu = $('#chatPlusMenu'),
         fileInput = $('#chatFile');
       if (plusBtn && plusMenu && fileInput) {
-        plusBtn.onclick = () => { plusMenu.hidden = !plusMenu.hidden; };
+        plusBtn.onclick = () => {
+          if (input.value.trim()) { send(null); return; }
+          plusMenu.hidden = !plusMenu.hidden;
+        };
         const readFile = file => new Promise((resolve, reject) => {
           if (!file) return reject(new Error('مفيش ملف'));
           if (file.size > 650000)
@@ -14104,6 +14154,7 @@ VIEWS.teacher = viewTeacher;
     lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     palette:'<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r=".8" fill="currentColor"/><circle cx="12" cy="7.5" r=".8" fill="currentColor"/><circle cx="15.5" cy="10" r=".8" fill="currentColor"/><path d="M12 21c4 0 2-4 5-4"/>',
     help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.5 2.5 0 1 1 12 12v1.5"/><circle cx="12" cy="17" r=".8" fill="currentColor"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'};
   const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ic[k] + '</svg>';
   const avatarHTML = (prof) => {
@@ -14160,18 +14211,14 @@ VIEWS.teacher = viewTeacher;
     const headHTML = '<div class="qb-settings-head"><button type="button" class="qb-settings-back" id="qbSettingsBack" aria-label="رجوع">›</button><h2>الإعدادات</h2></div>';
     if (!section) {
       main.innerHTML = '<div class="qb-settings">' + headHTML +
-        '<label class="qb-settings-search">' + svg('help').replace('help','') +
+        '<label class="qb-settings-search">' + svg('search') +
         '<input id="qbSettingsSearch" type="search" placeholder="ابحث في الإعدادات"></label>' +
-        '<div class="qb-settings-group">حسابك</div>' +
-        row('account','user','معلومات الحساب','الاسم والصورة والغلاف وحساب التطبيق') +
-        row('premium','badge','Premium والتوثيق','حالة التوثيق والاشتراك لما يفتح') +
-        '<div class="qb-settings-group">المظهر</div>' +
-        row('appearance','palette','شكل المنصة','الثيمات الستة والوضع النهاري والليلي') +
-        '<div class="qb-settings-group">الإشعارات والرسائل</div>' +
+        row('account','user','حسابك','معلومات الحساب والاسم والصورة والغلاف') +
+        row('premium','badge','Premium','التوثيق والاشتراك لما يفتح') +
+        row('privacy','lock','الأمان والخصوصية','مين يقدر يبعتلك وإيه اللي بيظهر للطلاب') +
         row('notifications','bell','الإشعارات','تنبيهات التحديات والتكريم والمنصة') +
-        row('privacy','lock','الخصوصية والرسائل','مين يقدر يبعتلك وإيه اللي بيظهر للطلاب') +
-        '<div class="qb-settings-group">المساعدة</div>' +
-        row('help','help','شرح المنصة والدعم','جولة سريعة وروابط البوت والقناة') +
+        row('appearance','palette','إمكانية الوصول والعرض','شكل المنصة والثيمات والوضع النهاري والليلي') +
+        row('help','help','موارد إضافية','شرح المنصة وروابط البوت والقناة') +
         '</div>';
       const back = $('#qbSettingsBack'); if (back) back.onclick = () => go('profile');
       main.querySelectorAll('[data-settings-sec]').forEach(b =>
