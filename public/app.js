@@ -394,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-declutter-sheets-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216ef-declutter-sheets';
+const ASSET_V = '20261216-fullbleed-drawer-settings-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216eg-fullbleed-drawer-settings';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -14092,4 +14092,151 @@ VIEWS.teacher = viewTeacher;
   if (search) search.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && window.go) go('quiz');
   });
+})();
+
+/* ===== X drawer + dedicated settings page 2026-12-16 ===== */
+(function qbDrawerSettings() {
+  const ic = {
+    user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>',
+    badge:'<path d="M12 2l2.4 2.1 3.1-.5 1 3 3 1-.5 3.1L23 13l-2 2.3.5 3.1-3 1-1 3-3.1-.5L12 24l-2.4-2.1-3.1.5-1-3-3-1 .5-3.1L1 13l2-2.3-.5-3.1 3-1 1-3 3.1.5z" transform="scale(.92)"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+    phone:'<path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+    users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.8-5.5 6.5-5.5s5.5 2 6.5 5.5"/><circle cx="17.5" cy="9" r="2.8"/><path d="M16 14.7c2.4.3 4.3 2 5.2 4.8"/>',
+    bookmark:'<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+    list:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+    mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    rocket:'<path d="M12 15c5-4 7-9 7-12-3 0-8 2-12 7l-3 7 7-3z"/><circle cx="14.5" cy="9.5" r="1.8"/><path d="M5 15c-1.5 1-2.5 4-2.5 6 2 0 5-1 6-2.5"/>',
+    gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+    bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>',
+    lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    palette:'<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r=".8" fill="currentColor"/><circle cx="12" cy="7.5" r=".8" fill="currentColor"/><circle cx="15.5" cy="10" r=".8" fill="currentColor"/><path d="M12 21c4 0 2-4 5-4"/>',
+    help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.5 2.5 0 1 1 12 12v1.5"/><circle cx="12" cy="17" r=".8" fill="currentColor"/>',
+    mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'};
+  const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ic[k] + '</svg>';
+  const avatarHTML = (prof) => {
+    const photo = (prof && (prof.photo || prof.avatar)) || me.photo || '';
+    return photo ? '<img alt="" src="' + esc(photo) + '">' : esc((me.name || 'ط').trim().charAt(0) || 'ط');
+  };
+  /* drawer */
+  const overlay = document.createElement('div'); overlay.className = 'qb-drawer-overlay';
+  const drawer = document.createElement('aside'); drawer.className = 'qb-drawer'; drawer.setAttribute('aria-label', 'القائمة الجانبية');
+  document.body.appendChild(overlay); document.body.appendChild(drawer);
+  let drawerProf = null;
+  const closeDrawer = () => { drawer.classList.remove('on'); overlay.classList.remove('on'); };
+  const renderDrawer = () => {
+    const prof = drawerProf || {};
+    const following = prof.followingCount || 0, followers = prof.followersCount || prof.followers || 0;
+    drawer.innerHTML =
+      '<div class="qb-drawer-avatar">' + avatarHTML(prof) + '</div>' +
+      '<div class="qb-drawer-name">' + esc(prof.name || me.name || 'طالب') + '</div>' +
+      (me.username ? '<div class="qb-drawer-user" dir="ltr">@' + esc(me.username) + '</div>' : '') +
+      '<div class="qb-drawer-follow"><span><b>' + fmt(following) + '</b> متابعة</span>' +
+      '<span><b>' + fmt(followers) + '</b> متابِعون</span></div><hr>' +
+      [['profile','user','الملف الشخصي',''],['settings','badge','Premium','<span class="qb-premium-tag">التوثيق قريبًا</span>'],
+       ['chat','phone','المكالمات',''],['friends','users','المجتمعات',''],
+       ['mistakes','bookmark','السجل',''],['summaries','list','القوائم والملخصات',''],
+       ['duel','mic','المساحات والتحديات',''],['teacher','rocket','عبقرينو',''],
+       ['settings','gear','الإعدادات','']]
+      .map(x => '<button type="button" class="qb-drawer-link" data-drawer-go="' + x[0] + '">' + svg(x[1]) + x[2] + x[3] + '</button>').join('') +
+      '<hr><div class="qb-drawer-foot">QBank | تالتة ثانوي 2027 — عام وأزهر</div>';
+    drawer.querySelectorAll('[data-drawer-go]').forEach(b => b.onclick = () => { closeDrawer(); go(b.dataset.drawerGo); });
+  };
+  renderDrawer();
+  const openDrawer = async () => {
+    renderDrawer(); drawer.classList.add('on'); overlay.classList.add('on');
+    try {
+      const id = (typeof myId === 'function' && myId()) || me.id;
+      if (id) { drawerProf = await api('/api/profile?id=' + encodeURIComponent(id)); renderDrawer(); }
+    } catch {}
+  };
+  overlay.onclick = closeDrawer;
+  const top = document.querySelector('header.top');
+  if (top && !document.getElementById('qbDrawerBtn')) {
+    const btn = document.createElement('button');
+    btn.id = 'qbDrawerBtn'; btn.className = 'qb-drawer-btn'; btn.type = 'button';
+    btn.setAttribute('aria-label', 'فتح القائمة الجانبية'); btn.innerHTML = avatarHTML(null);
+    btn.onclick = openDrawer;
+    top.insertBefore(btn, top.firstChild);
+  }
+  /* dedicated settings page, X style, organised in sections */
+  const row = (sec, icon, title, sub) =>
+    '<button type="button" class="qb-settings-row" data-settings-sec="' + sec + '">' + svg(icon) +
+    '<span class="qb-settings-row-copy"><b>' + title + '</b><small>' + sub + '</small></span>' +
+    '<span class="qb-settings-chev">‹</span></button>';
+  function viewSettings(section) {
+    const headHTML = '<div class="qb-settings-head"><button type="button" class="qb-settings-back" id="qbSettingsBack" aria-label="رجوع">›</button><h2>الإعدادات</h2></div>';
+    if (!section) {
+      main.innerHTML = '<div class="qb-settings">' + headHTML +
+        '<label class="qb-settings-search">' + svg('help').replace('help','') +
+        '<input id="qbSettingsSearch" type="search" placeholder="ابحث في الإعدادات"></label>' +
+        '<div class="qb-settings-group">حسابك</div>' +
+        row('account','user','معلومات الحساب','الاسم والصورة والغلاف وحساب التطبيق') +
+        row('premium','badge','Premium والتوثيق','حالة التوثيق والاشتراك لما يفتح') +
+        '<div class="qb-settings-group">المظهر</div>' +
+        row('appearance','palette','شكل المنصة','الثيمات الستة والوضع النهاري والليلي') +
+        '<div class="qb-settings-group">الإشعارات والرسائل</div>' +
+        row('notifications','bell','الإشعارات','تنبيهات التحديات والتكريم والمنصة') +
+        row('privacy','lock','الخصوصية والرسائل','مين يقدر يبعتلك وإيه اللي بيظهر للطلاب') +
+        '<div class="qb-settings-group">المساعدة</div>' +
+        row('help','help','شرح المنصة والدعم','جولة سريعة وروابط البوت والقناة') +
+        '</div>';
+      const back = $('#qbSettingsBack'); if (back) back.onclick = () => go('profile');
+      main.querySelectorAll('[data-settings-sec]').forEach(b =>
+        b.onclick = () => viewSettings(b.dataset.settingsSec));
+      const search = $('#qbSettingsSearch');
+      if (search) search.oninput = () => {
+        const q = search.value.trim();
+        main.querySelectorAll('.qb-settings-row').forEach(r =>
+          r.style.display = !q || r.textContent.includes(q) ? '' : 'none');
+      };
+      return;
+    }
+    let body = '';
+    if (section === 'appearance') {
+      const mode = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+      body = '<div class="qb-settings-group">الوضع</div><div class="qb-mode-row">' +
+        '<button type="button" class="qb-mode-opt' + (mode === 'dark' ? ' on' : '') + '" data-mode-opt="dark">ليلي</button>' +
+        '<button type="button" class="qb-mode-opt' + (mode === 'light' ? ' on' : '') + '" data-mode-opt="light">نهاري</button></div>' +
+        window.skinPickerHTML();
+    } else if (section === 'account') {
+      body = accountPanelHTML() +
+        '<div class="panel"><h3 class="admin-h">الملف الشخصي</h3>' +
+        '<p class="muted">غيّر اسمك وصورتك وغلافك ونبذتك من ملفك، ودوسة على الصورة بتفتح قائمة تغييرها.</p>' +
+        '<button type="button" class="btn cyan small" data-go="profile">افتح ملفي</button></div>';
+    } else if (section === 'premium') {
+      body = '<div class="panel"><h3 class="admin-h">Premium والتوثيق</h3>' +
+        '<p class="muted">التوثيق مش بيتغير من عندك — الإدارة هي اللي بتمنحه، وهيبقى باشتراك لما يفتح. الثيمات والأشكال كلها مجانية وبتتغير من قسم شكل المنصة.</p></div>';
+    } else if (section === 'notifications') {
+      body = '<div class="panel"><h3 class="admin-h">الإشعارات</h3>' +
+        '<p class="muted">إشعارات التحديات والتكريم ورسائل المنصة بتوصلك هنا وفي البوت.</p>' +
+        '<div class="row"><button type="button" class="btn cyan small" data-go="notifications">افتح الإشعارات</button>' +
+        '<button type="button" class="btn ghost small" data-go="chat">المحادثات</button></div></div>';
+    } else if (section === 'privacy') {
+      body = '<div class="panel"><h3 class="admin-h">الخصوصية والرسائل</h3>' +
+        '<p class="muted">اللي بيظهر للطلاب اسمك وصورتك وإحصائياتك بس — اليوزرنيم والـ ID مش بيظهروا لحد. استقبال الرسائل من أي طالب أو أصدقائك بس بتتظبط من إعدادات ملفك.</p>' +
+        '<button type="button" class="btn cyan small" data-go="profile">ظبطها من ملفي</button></div>';
+    } else {
+      body = '<div class="panel"><h3 class="admin-h">شرح المنصة والدعم</h3>' +
+        '<div class="row"><button type="button" class="btn cyan small" id="qbSettingsOnboarding">شرح المنصة</button>' +
+        '<a class="btn ghost small" href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">بوت QBank</a>' +
+        '<a class="btn ghost small" href="https://t.me/Vs_Ta1" target="_blank" rel="noopener">قناة التحديات</a></div></div>';
+    }
+    main.innerHTML = '<div class="qb-settings">' + headHTML +
+      '<div class="qb-settings-body">' + body + '</div></div>';
+    const back = $('#qbSettingsBack'); if (back) back.onclick = () => viewSettings();
+    if (section === 'appearance') {
+      window.wireSkinPicker(main);
+      main.querySelectorAll('[data-mode-opt]').forEach(b => b.onclick = () => {
+        const want = b.dataset.modeOpt;
+        if ((document.documentElement.dataset.theme === 'light' ? 'light' : 'dark') !== want) {
+          const t = document.getElementById('themeBtn'); if (t) t.click();
+        }
+        viewSettings('appearance');
+      });
+    }
+    if (section === 'account') wireAccountPanel();
+    const ob = $('#qbSettingsOnboarding');
+    if (ob) ob.onclick = () => { if (window.__openOnboarding) window.__openOnboarding(true); };
+  }
+  VIEWS.settings = viewSettings;
+  window.__qbOpenDrawer = openDrawer;
 })();
