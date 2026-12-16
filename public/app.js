@@ -394,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-immersive-chat-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216ek-simple-chat';
+const ASSET_V = '20261216-settings-onepage-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216el-settings-onepage';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -490,6 +490,33 @@ window.applySkin = (s) => {
     b.classList.toggle('on', b.dataset.skinOpt === s));
 };
 window.applySkin(store.get('skin', 'x'));
+
+/* ---- appearance prefs: themes (light/dark/custom), auto-by-time, bubble, font ---- */
+window.QB_LIGHT_THEMES=[['light','فاتح','#1d9bf0','#ffffff'],['sakura','ساكورا','#ec4899','#fff1f7'],['sky','سماوي','#0284c7','#e0f2fe'],['sand','رملي','#b45309','#fef3c7'],['lavender','لافندر','#7c3aed','#ede9fe'],['snow','ثلجي','#0891b2','#ecfeff'],['peach','خوخي','#ea580c','#fff7ed'],['paper','ورقي','#57534e','#fafaf9']];
+window.QB_DARK_THEMES=[['x','المنصة','#1d9bf0','#000000'],['classic','كلاسيك','#1d9bf0','#0f1419'],['ocean','محيط','#38bdf8','#082f49'],['midnight','منتصف الليل','#818cf8','#0b1026'],['violet','عنبي','#c084fc','#2e1065'],['forest','غابة','#4ade80','#052e16'],['rose','وردي','#fb7185','#3b0a1e'],['sunset','غروب','#fb923c','#431407'],['gold','ذهبي','#eab308','#292005'],['teal','نعناعي','#2dd4bf','#042f2e'],['crimson','قرمزي','#f87171','#450a0a'],['indigo','نيلي','#a5b4fc','#1e1b4b'],['emerald','زمردي','#34d399','#022c22'],['neon','نيون أورورا','#22d3ee','#040714']];
+window.qbPrefs=()=>Object.assign({autoTime:false,bubble:'#1d9bf0',msgSize:'large',font:'default',personalOrder:true,newsInFeed:false,typing:true},store.get('appearancePrefs',{}));
+window.qbSavePrefs=p=>{store.set('appearancePrefs',p);window.qbApplyPrefs();};
+window.qbApplyPrefs=()=>{const p=window.qbPrefs(),r=document.documentElement;
+ r.style.setProperty('--bubble',p.bubble||'#1d9bf0');
+ r.style.setProperty('--msg-size',({small:'14px',normal:'15.5px',large:'17px',xlarge:'19px'})[p.msgSize]||'17px');
+ r.dataset.qbFont=p.font||'default';
+ if(p.autoTime){const hr=new Date().getHours();const want=(hr>=6&&hr<19)?'light':'dark';
+  if(r.dataset.theme!==want){r.dataset.theme=want;store.set('theme',want);}}};
+window.qbCustomThemes=()=>store.get('customThemes',[]);
+window.qbApplyCustom=t=>{const r=document.documentElement;r.dataset.skin='custom';store.set('skin','custom:'+t.id);
+ const dark=t.mode!=='light';
+ const vars=dark?{'--bg':t.bg,'--surface':t.bg,'--surface2':t.surface,'--text':'#ffffff','--dim':'#b6c2cc','--border':'#3a4652','--accent':t.accent,'--accent-strong':t.accent,'--accent2':t.accent,'--violet':t.accent,'--skin-glow':t.accent+'55','--skin-grad':'linear-gradient(135deg,'+t.accent+','+t.surface+')'}
+ :{'--bg':t.bg,'--surface':'#ffffff','--surface2':t.surface,'--text':'#0f1419','--dim':'#46586a','--border':'#d7dee5','--accent':t.accent,'--accent-strong':t.accent,'--accent2':t.accent,'--violet':t.accent,'--skin-glow':t.accent+'33','--skin-grad':'linear-gradient(135deg,'+t.accent+','+t.surface+')'};
+ Object.entries(vars).forEach(([k,val])=>r.style.setProperty(k,val));
+ r.dataset.theme=dark?'dark':'light';store.set('theme',r.dataset.theme);};
+const _qbApplySkin=window.applySkin;
+window.applySkin=(s)=>{const r=document.documentElement;
+ ['--bg','--surface','--surface2','--text','--dim','--border','--accent','--accent-strong','--accent2','--violet','--skin-glow','--skin-grad'].forEach(k=>r.style.removeProperty(k));
+ if(String(s).startsWith('custom:')){const t=window.qbCustomThemes().find(x=>'custom:'+x.id===s);if(t){window.qbApplyCustom(t);return;}}
+ _qbApplySkin(s);};
+{const saved=store.get('skin','x');if(String(saved).startsWith('custom:'))window.applySkin(saved);window.qbApplyPrefs();
+ setInterval(()=>{if(window.qbPrefs().autoTime)window.qbApplyPrefs();},60000);}
+
 window.skinPickerHTML = () => '<div class="panel"><h3 class="admin-h">شكل المنصة</h3>' +
   '<p class="muted">اختار الشكل اللي يعجبك — بيتحفظ على حسابك وجهازك، والأقسام والتنظيم زي ما هي.</p>' +
   '<div class="skin-picker">' + window.QB_SKINS.map(k =>
@@ -7365,7 +7392,7 @@ async function viewProfile4() {
       '<small>' + numW((prof.posts || []).length) + ' منشور</small></div>' +
       '<button type="button" class="exact-round" data-go="chat" aria-label="المحادثات">' + exactIcon('chat') + '</button>' +
       '<button type="button" class="exact-round" data-go="notifications" aria-label="الإشعارات">' + exactIcon('bell') + '</button>' +
-      '<button type="button" class="exact-round x-prof-dots" id="pDots" aria-label="خيارات الملف">•••</button></div>' +
+      '</div>' +
     '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
       '<div class="exact-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QBank</b><span>مؤسس العمالقة</span></div>' : coverHTML()) +
         '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
@@ -7375,7 +7402,7 @@ async function viewProfile4() {
           '<button type="button" class="p-photo-cam" id="pPhotoCam" aria-label="صورة البروفايل" title="صورة البروفايل">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>' +
           '<i class="exact-online-dot" aria-label="متصل الآن"></i></div>' +
-        '<div class="x-head-actions"><button type="button" class="x-edit-btn" id="pEditProfile">تعديل الملف الشخصي</button></div></div>' +
+        '<div class="x-head-actions"><button type="button" class="x-edit-btn" id="pEditProfile">الإعدادات</button></div></div>' +
       '<div id="pPhotoMsg" aria-live="polite"></div>' +
       '<div class="x-identity">' +
         '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
@@ -7492,23 +7519,8 @@ async function viewProfile4() {
     const sec = main.querySelector('[data-profile-tab="settings"]');
     if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  const dotsBtn = $('#pDots');
-  if (dotsBtn) dotsBtn.onclick = () => {
-    openBottomSheet('خيارات الملف',
-      sheetRow('id="pSheetSettings"', icon3d('guide'), 'الإعدادات', 'حسابك والمظهر والإشعارات والخصوصية') +
-      sheetRow('id="pSheetNotif"', icon3d('chat'), 'الإشعارات', '') +
-      sheetRow('id="pSheetEdit"', icon3d('profilebadge'), 'تعديل الملف الشخصي', 'الاسم والصورة والغلاف والنبذة') +
-      sheetRow('id="pSheetShare"', icon3d('invite'), 'شارك ملفي', ''),
-      el => {
-        el.querySelector('#pSheetSettings').onclick = () => { closeBottomSheet(); go('settings'); };
-        el.querySelector('#pSheetNotif').onclick = () => { closeBottomSheet(); go('notifications'); };
-        el.querySelector('#pSheetEdit').onclick = () => { closeBottomSheet(); openSettings(); };
-        el.querySelector('#pSheetShare').onclick = () => { closeBottomSheet();
-          const b = $('#pShareProfile'); if (b) b.click(); };
-      });
-  };
-  const editBtn = $('#pEditProfile'); if (editBtn) editBtn.onclick = openSettings;
-  const settingsBtn = $('#pOpenSettings'); if (settingsBtn) settingsBtn.onclick = openSettings;
+  const editBtn = $('#pEditProfile'); if (editBtn) editBtn.onclick = () => go('settings');
+  const settingsBtn = $('#pOpenSettings'); if (settingsBtn) settingsBtn.onclick = () => go('settings');
   const shareBtn = $('#pShareProfile');
   if (shareBtn) shareBtn.onclick = async () => {
     const link = prof.friendLink || 'https://t.me/QuestionBank_1bot/Quiz';
@@ -14131,10 +14143,13 @@ VIEWS.teacher = viewTeacher;
       (me.username ? '<div class="qb-drawer-user" dir="ltr">@' + esc(me.username) + '</div>' : '') +
       '<div class="qb-drawer-follow"><span><b>' + fmt(following) + '</b> متابعة</span>' +
       '<span><b>' + fmt(followers) + '</b> متابِعون</span></div><hr>' +
-      [['profile','user','الملف الشخصي',''],['settings','badge','Premium','<span class="qb-premium-tag">التوثيق قريبًا</span>'],
-       ['chat','phone','المكالمات',''],['friends','users','المجتمعات',''],
-       ['mistakes','bookmark','السجل',''],['summaries','list','القوائم والملخصات',''],
-       ['duel','mic','المساحات والتحديات',''],['teacher','rocket','عبقرينو',''],
+      [['profile','user','الملف الشخصي',''],['quiz','list','اختبر نفسك',''],
+       ['teacher','rocket','عبقرينو',''],['duel','users','التحديات',''],
+       ['models','bookmark','النماذج الاسترشادية',''],['mistakes','bookmark','بنك أخطائي',''],
+       ['exams','list','امتحاناتي',''],['books','list','الكتب',''],
+       ['summaries','list','الملخصات',''],['pomodoro','phone','بومودورو',''],
+       ['leaderboard','badge','لوحة الشرف',''],['chat','mail','المحادثات',''],
+       ['notifications','bell','الإشعارات',''],['friends','users','أصدقائي',''],
        ['settings','gear','الإعدادات','']]
       .map(x => '<button type="button" class="qb-drawer-link" data-drawer-go="' + x[0] + '">' + svg(x[1]) + x[2] + x[3] + '</button>').join('') +
       '<hr><div class="qb-drawer-foot">QBank | تالتة ثانوي 2027 — عام وأزهر</div>';
@@ -14162,76 +14177,184 @@ VIEWS.teacher = viewTeacher;
     '<button type="button" class="qb-settings-row" data-settings-sec="' + sec + '">' + svg(icon) +
     '<span class="qb-settings-row-copy"><b>' + title + '</b><small>' + sub + '</small></span>' +
     '<span class="qb-settings-chev">‹</span></button>';
-  function viewSettings(section) {
-    const headHTML = '<div class="qb-settings-head"><button type="button" class="qb-settings-back" id="qbSettingsBack" aria-label="رجوع">›</button><h2>الإعدادات</h2></div>';
-    if (!section) {
-      main.innerHTML = '<div class="qb-settings">' + headHTML +
-        '<label class="qb-settings-search">' + svg('search') +
-        '<input id="qbSettingsSearch" type="search" placeholder="ابحث في الإعدادات"></label>' +
-        row('account','user','حسابك','معلومات الحساب والاسم والصورة والغلاف') +
-        row('premium','badge','Premium','التوثيق والاشتراك لما يفتح') +
-        row('privacy','lock','الأمان والخصوصية','مين يقدر يبعتلك وإيه اللي بيظهر للطلاب') +
-        row('notifications','bell','الإشعارات','تنبيهات التحديات والتكريم والمنصة') +
-        row('appearance','palette','إمكانية الوصول والعرض','شكل المنصة والثيمات والوضع النهاري والليلي') +
-        row('help','help','موارد إضافية','شرح المنصة وروابط البوت والقناة') +
-        '</div>';
-      const back = $('#qbSettingsBack'); if (back) back.onclick = () => go('profile');
-      main.querySelectorAll('[data-settings-sec]').forEach(b =>
-        b.onclick = () => viewSettings(b.dataset.settingsSec));
-      const search = $('#qbSettingsSearch');
-      if (search) search.oninput = () => {
-        const q = search.value.trim();
-        main.querySelectorAll('.qb-settings-row').forEach(r =>
-          r.style.display = !q || r.textContent.includes(q) ? '' : 'none');
+  async function viewSettings() {
+    const prof0 = Object.assign({ name: me.name, username: me.username || '', bio: '', photo: '' }, profileCache || {});
+    let prof = prof0;
+    try { const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
+      if (d && typeof d === 'object') prof = Object.assign({}, prof0, d); } catch {}
+    const prefs = window.qbPrefs();
+    const priv = Object.assign({ followers:'everyone', following:'everyone', mention:'everyone',
+      message: prof.acceptMessages ? 'everyone' : 'friends', call:'everyone', typing:true },
+      prof.privacyPrefs || store.get('privacyPrefs', {}));
+    const curSkin = store.get('skin','x');
+    const mode = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    const circle = (id,name,a,b,sel,del) =>
+      '<div class="qb-theme-cell"><button type="button" class="qb-theme-circle' + (sel?' on':'') +
+      '" data-theme-pick="' + id + '" aria-label="' + name + '" style="background:linear-gradient(135deg,' + a + ' 50%,' + b + ' 50%)">' +
+      (sel?'<span class="qb-theme-check">✓</span>':'') + '</button>' +
+      (del?'<button type="button" class="qb-theme-del" data-theme-del="' + id + '" aria-label="حذف الثيم">×</button>':'') +
+      '<span>' + name + '</span></div>';
+    const lightSel = id => mode==='light' && (id==='light' ? curSkin==='x' : curSkin===id);
+    const darkSel = id => mode==='dark' && curSkin===id;
+    const privRow = (key,icon,title) =>
+      '<div class="qb-set-row" data-set-search="' + title + '">' + svg(icon) +
+      '<span class="qb-set-row-copy"><b>' + title + '</b></span>' +
+      '<select class="qb-priv-sel" data-priv="' + key + '">' +
+      [['everyone','الجميع'],['friends','الأصدقاء'],['none','لا أحد']].map(o =>
+        '<option value="' + o[0] + '"' + (priv[key]===o[0]?' selected':'') + '>' + o[1] + '</option>').join('') +
+      '</select></div>';
+    const toggleRow = (key,icon,title,sub,on) =>
+      '<div class="qb-set-row" data-set-search="' + title + ' ' + sub + '">' + svg(icon) +
+      '<span class="qb-set-row-copy"><b>' + title + '</b><small>' + sub + '</small></span>' +
+      '<button type="button" class="qb-switch' + (on?' on':'') + '" data-toggle="' + key + '" role="switch" aria-checked="' + !!on + '"><i></i></button></div>';
+    main.innerHTML = '<div class="qb-settings qb-onepage">' +
+      '<div class="qb-settings-head"><button type="button" class="qb-settings-back" id="qbSettingsBack" aria-label="رجوع">›</button><h2>إعدادات المنصة</h2></div>' +
+      '<label class="qb-settings-search">' + svg('search') +
+      '<input id="qbSettingsSearch" type="search" placeholder="بحث"></label>' +
+      /* edit profile, screenshot style */
+      '<section class="qb-set-sec" data-set-search="تعديل الملف الشخصي الاسم نبذة صورة">' +
+      '<div class="qb-edit-head"><button type="button" id="qbEditCancel">إلغاء</button><h3>تعديل الملف الشخصي</h3>' +
+      '<button type="button" id="qbEditDone">تم</button></div>' +
+      '<div class="qb-edit-photo"><button type="button" id="qbEditPhotoBtn" aria-label="تغيير الصورة">' +
+      avatarHTML(safePhoto(prof.photo), prof.name, 'avatar-lg') + '<i></i></button>' +
+      '<input type="file" id="qbEditPhoto" accept="image/*" class="visually-hidden"></div>' +
+      '<label class="qb-field"><span>الاسم</span><input id="qbEditName" maxlength="60" value="' + esc(prof.name||'') + '"></label>' +
+      '<label class="qb-field"><span class="qb-field-top">نبذة <em id="qbBioCount"></em></span>' +
+      '<textarea id="qbEditBio" maxlength="200" rows="3">' + esc(prof.bio||'') + '</textarea></label>' +
+      (prof.username || me.username ? '<div class="qb-username-row" dir="ltr">@' + esc(prof.username||me.username) + ' ' + svg('user') + '</div>' : '') +
+      '<div id="qbEditMsg"></div></section>' +
+      /* appearance */
+      '<section class="qb-set-sec" data-set-search="المظهر ثيمات ثيماتي الوضع التلقائي فقاعات خط">' +
+      '<h3 class="qb-set-title">المظهر</h3>' +
+      '<div class="qb-set-sub">ثيماتي</div><div class="qb-theme-grid">' +
+      '<div class="qb-theme-cell"><button type="button" class="qb-theme-new" id="qbThemeNew">+</button><span>ثيم جديد</span></div>' +
+      window.qbCustomThemes().map(t => circle('custom:'+t.id, esc(t.name), t.accent, t.bg, curSkin==='custom:'+t.id, true)).join('') +
+      '</div><div id="qbThemeForm"></div>' +
+      '<div class="qb-set-sub">ثيمات فاتحة</div><div class="qb-theme-grid">' +
+      window.QB_LIGHT_THEMES.map(t => circle(t[0],t[1],t[2],t[3],lightSel(t[0]))).join('') + '</div>' +
+      '<div class="qb-set-sub">ثيمات داكنة</div><div class="qb-theme-grid">' +
+      window.QB_DARK_THEMES.map(t => circle(t[0],t[1],t[2],t[3],darkSel(t[0]))).join('') + '</div>' +
+      '<div class="qb-set-sub">الوضع التلقائي</div>' +
+      toggleRow('autoTime','palette','تبديل تلقائي حسب الوقت','ثيم فاتح من 6 صباحاً حتى 7 مساءً، وثيم داكن باقي اليوم',prefs.autoTime) +
+      '<div class="qb-set-sub">لون فقاعاتي</div><div class="qb-bubble-row">' +
+      ['#1d9bf0','#22c55e','#a855f7','#f59e0b','#ec4899','#06b6d4'].map(col =>
+        '<button type="button" class="qb-bubble' + (prefs.bubble===col?' on':'') + '" data-bubble="' + col + '" style="background:' + col + '" aria-label="لون فقاعة"></button>').join('') + '</div>' +
+      '<div class="qb-set-sub">حجم خط الرسائل</div><div class="qb-seg">' +
+      [['small','صغير'],['normal','عادي'],['large','كبير'],['xlarge','كبير جداً']].map(o =>
+        '<button type="button" class="' + (prefs.msgSize===o[0]?'on':'') + '" data-msgsize="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>' +
+      '<div class="qb-set-sub">نوع الخط</div><div class="qb-font-row">' +
+      [['default','الافتراضي'],['cairo','القاهرة'],['tajawal','تجوال'],['marai','المراعي'],['plex','روبوتو']].map(o =>
+        '<button type="button" class="qb-font-card' + (prefs.font===o[0]?' on':'') + '" data-font="' + o[0] + '"><b>با</b><span>' + o[1] + '</span></button>').join('') + '</div>' +
+      '</section>' +
+      /* platform + privacy */
+      '<section class="qb-set-sec" data-set-search="ترتيب مخصص الأخبار فيد لك الخصوصية">' +
+      toggleRow('personalOrder','list','ترتيب مخصص لك','الفيد يرتّب المنشورات حسب ذوقك — أو الأحدث أولاً',prefs.personalOrder) +
+      toggleRow('newsInFeed','rocket','الأخبار في فيد «لك»','إظهار منشورات الحسابات الإخبارية داخل الفيد الرئيسي',prefs.newsInFeed) +
+      '<div class="qb-set-sub">الخصوصية</div>' +
+      privRow('followers','lock','من يمكنه رؤية متابعيني') +
+      privRow('following','lock','من يمكنه رؤية من أتابعهم') +
+      privRow('mention','mail','من يمكنه الإشارة إليك') +
+      privRow('message','mail','من يمكنه مراسلتي') +
+      privRow('call','phone','من يمكنه الاتصال بي') +
+      toggleRow('typing','mail','إظهار أني أكتب','إظهار مؤشر «يكتب…» للطرف الآخر أثناء كتابتك',priv.typing !== false) +
+      '</section>' +
+      '<section class="qb-set-sec" data-set-search="حسابك Premium التوثيق الإشعارات شرح المنصة">' +
+      '<div class="qb-set-sub">حسابك</div>' + accountPanelHTML() +
+      '<div class="qb-set-row">' + svg('badge') + '<span class="qb-set-row-copy"><b>Premium والتوثيق</b><small>التوثيق من الإدارة وهيبقى باشتراك لما يفتح — مش بيتغير من عندك</small></span></div>' +
+      '<button type="button" class="qb-set-row" data-go="notifications">' + svg('bell') +
+      '<span class="qb-set-row-copy"><b>الإشعارات</b><small>تنبيهات التحديات والتكريم والمنصة</small></span><span class="qb-settings-chev">‹</span></button>' +
+      '<div class="qb-set-row">' + svg('help') + '<span class="qb-set-row-copy"><b>شرح المنصة والدعم</b></span>' +
+      '<button type="button" class="btn ghost small" id="qbSettingsOnboarding">شرح المنصة</button></div>' +
+      '</section></div>';
+    wireAccountPanel();
+    const back = $('#qbSettingsBack'); if (back) back.onclick = () => go('profile');
+    const cancel = $('#qbEditCancel'); if (cancel) cancel.onclick = () => go('profile');
+    const bio = $('#qbEditBio'), bioCount = $('#qbBioCount');
+    const updCount = () => { if (bioCount) bioCount.textContent = (bio.value.length) + ' / ٢٠٠'; };
+    if (bio) { bio.oninput = updCount; updCount(); }
+    let newPhoto = null;
+    const photoBtn = $('#qbEditPhotoBtn'), photoIn = $('#qbEditPhoto');
+    if (photoBtn && photoIn) { photoBtn.onclick = () => photoIn.click();
+      photoIn.onchange = async () => { const f = photoIn.files && photoIn.files[0]; if (!f) return;
+        try { newPhoto = await compressPhoto(f);
+          photoBtn.innerHTML = avatarHTML(newPhoto, $('#qbEditName').value, 'avatar-lg') + '<i></i>';
+          $('#qbEditMsg').innerHTML = '<div class="okbox">الصورة جاهزة — دوس «تم» عشان تتثبت.</div>';
+        } catch (e) { $('#qbEditMsg').innerHTML = errBox(e); } }; }
+    const done = $('#qbEditDone');
+    if (done) done.onclick = async () => {
+      done.disabled = true;
+      const name = realDisplayName($('#qbEditName').value) || prof.name;
+      try {
+        const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '', name,
+          displayName: name, username: me.username || '', bio: bio.value.trim().slice(0,200),
+          branch: prof.branch || '', track: prof.track || '',
+          photo: newPhoto || undefined, privacyPrefs: priv,
+          initData: (tg && tg.initData) || '' });
+        profileCache = Object.assign({}, profileCache || {}, { name, bio: bio.value.trim(),
+          photo: newPhoto || prof.photo });
+        store.set('profile', profileCache); me.name = name; store.set('name', name);
+        $('#qbEditMsg').innerHTML = '<div class="okbox">اتحفظ ملفك بنجاح.</div>';
+      } catch (e) { $('#qbEditMsg').innerHTML = errBox(e); }
+      done.disabled = false;
+    };
+    /* themes */
+    main.querySelectorAll('[data-theme-pick]').forEach(b => b.onclick = () => {
+      const id = b.dataset.themePick;
+      if (id.startsWith('custom:')) window.applySkin(id);
+      else if (window.QB_LIGHT_THEMES.some(t => t[0] === id)) {
+        document.documentElement.dataset.theme = 'light'; store.set('theme','light');
+        window.applySkin(id === 'light' ? 'x' : id);
+      } else { document.documentElement.dataset.theme = 'dark'; store.set('theme','dark');
+        window.applySkin(id); }
+      viewSettings();
+    });
+    main.querySelectorAll('[data-theme-del]').forEach(b => b.onclick = () => {
+      const id = b.dataset.themeDel.replace('custom:','');
+      store.set('customThemes', window.qbCustomThemes().filter(t => t.id !== id));
+      if (store.get('skin','x') === b.dataset.themeDel) window.applySkin('x');
+      viewSettings();
+    });
+    const newBtn = $('#qbThemeNew');
+    if (newBtn) newBtn.onclick = () => {
+      $('#qbThemeForm').innerHTML = '<div class="qb-theme-form">' +
+        '<input id="qbThemeName" maxlength="20" placeholder="اسم الثيم">' +
+        '<label>اللون <input type="color" id="qbThemeAccent" value="#1d9bf0"></label>' +
+        '<label>الخلفية <input type="color" id="qbThemeBg" value="#101820"></label>' +
+        '<select id="qbThemeMode"><option value="dark">داكن</option><option value="light">فاتح</option></select>' +
+        '<button type="button" class="btn cyan small" id="qbThemeSave">حفظ الثيم</button></div>';
+      $('#qbThemeSave').onclick = () => {
+        const t = { id: Date.now().toString(36), name: ($('#qbThemeName').value.trim() || 'ثيمي').slice(0,20),
+          accent: $('#qbThemeAccent').value, bg: $('#qbThemeBg').value,
+          surface: $('#qbThemeBg').value, mode: $('#qbThemeMode').value };
+        store.set('customThemes', [...window.qbCustomThemes(), t].slice(0,12));
+        window.applySkin('custom:' + t.id); viewSettings();
       };
-      return;
-    }
-    let body = '';
-    if (section === 'appearance') {
-      const mode = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-      body = '<div class="qb-settings-group">الوضع</div><div class="qb-mode-row">' +
-        '<button type="button" class="qb-mode-opt' + (mode === 'dark' ? ' on' : '') + '" data-mode-opt="dark">ليلي</button>' +
-        '<button type="button" class="qb-mode-opt' + (mode === 'light' ? ' on' : '') + '" data-mode-opt="light">نهاري</button></div>' +
-        window.skinPickerHTML();
-    } else if (section === 'account') {
-      body = accountPanelHTML() +
-        '<div class="panel"><h3 class="admin-h">الملف الشخصي</h3>' +
-        '<p class="muted">غيّر اسمك وصورتك وغلافك ونبذتك من ملفك، ودوسة على الصورة بتفتح قائمة تغييرها.</p>' +
-        '<button type="button" class="btn cyan small" data-go="profile">افتح ملفي</button></div>';
-    } else if (section === 'premium') {
-      body = '<div class="panel"><h3 class="admin-h">Premium والتوثيق</h3>' +
-        '<p class="muted">التوثيق مش بيتغير من عندك — الإدارة هي اللي بتمنحه، وهيبقى باشتراك لما يفتح. الثيمات والأشكال كلها مجانية وبتتغير من قسم شكل المنصة.</p></div>';
-    } else if (section === 'notifications') {
-      body = '<div class="panel"><h3 class="admin-h">الإشعارات</h3>' +
-        '<p class="muted">إشعارات التحديات والتكريم ورسائل المنصة بتوصلك هنا وفي البوت.</p>' +
-        '<div class="row"><button type="button" class="btn cyan small" data-go="notifications">افتح الإشعارات</button>' +
-        '<button type="button" class="btn ghost small" data-go="chat">المحادثات</button></div></div>';
-    } else if (section === 'privacy') {
-      body = '<div class="panel"><h3 class="admin-h">الخصوصية والرسائل</h3>' +
-        '<p class="muted">اللي بيظهر للطلاب اسمك وصورتك وإحصائياتك بس — اليوزرنيم والـ ID مش بيظهروا لحد. استقبال الرسائل من أي طالب أو أصدقائك بس بتتظبط من إعدادات ملفك.</p>' +
-        '<button type="button" class="btn cyan small" data-go="profile">ظبطها من ملفي</button></div>';
-    } else {
-      body = '<div class="panel"><h3 class="admin-h">شرح المنصة والدعم</h3>' +
-        '<div class="row"><button type="button" class="btn cyan small" id="qbSettingsOnboarding">شرح المنصة</button>' +
-        '<a class="btn ghost small" href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">بوت QBank</a>' +
-        '<a class="btn ghost small" href="https://t.me/Vs_Ta1" target="_blank" rel="noopener">قناة التحديات</a></div></div>';
-    }
-    main.innerHTML = '<div class="qb-settings">' + headHTML +
-      '<div class="qb-settings-body">' + body + '</div></div>';
-    const back = $('#qbSettingsBack'); if (back) back.onclick = () => viewSettings();
-    if (section === 'appearance') {
-      window.wireSkinPicker(main);
-      main.querySelectorAll('[data-mode-opt]').forEach(b => b.onclick = () => {
-        const want = b.dataset.modeOpt;
-        if ((document.documentElement.dataset.theme === 'light' ? 'light' : 'dark') !== want) {
-          const t = document.getElementById('themeBtn'); if (t) t.click();
-        }
-        viewSettings('appearance');
-      });
-    }
-    if (section === 'account') wireAccountPanel();
+    };
+    main.querySelectorAll('[data-bubble]').forEach(b => b.onclick = () => {
+      prefs.bubble = b.dataset.bubble; window.qbSavePrefs(prefs); viewSettings(); });
+    main.querySelectorAll('[data-msgsize]').forEach(b => b.onclick = () => {
+      prefs.msgSize = b.dataset.msgsize; window.qbSavePrefs(prefs); viewSettings(); });
+    main.querySelectorAll('[data-font]').forEach(b => b.onclick = () => {
+      prefs.font = b.dataset.font; window.qbSavePrefs(prefs); viewSettings(); });
+    main.querySelectorAll('[data-toggle]').forEach(b => b.onclick = async () => {
+      const key = b.dataset.toggle, on = !b.classList.contains('on');
+      b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
+      if (key === 'typing') { priv.typing = on; savePriv(); }
+      else { prefs[key] = on; window.qbSavePrefs(prefs); if (key === 'autoTime') viewSettings(); }
+    });
+    const savePriv = async () => {
+      store.set('privacyPrefs', priv);
+      try { await post('/api/chat/prefs', { privacyPrefs: priv,
+        acceptMessages: priv.message === 'everyone' }); } catch {}
+    };
+    main.querySelectorAll('[data-priv]').forEach(sel => sel.onchange = () => {
+      priv[sel.dataset.priv] = sel.value; savePriv(); });
     const ob = $('#qbSettingsOnboarding');
     if (ob) ob.onclick = () => { if (window.__openOnboarding) window.__openOnboarding(true); };
+    const search = $('#qbSettingsSearch');
+    if (search) search.oninput = () => { const q = search.value.trim();
+      main.querySelectorAll('.qb-set-sec').forEach(sec =>
+        sec.style.display = !q || sec.textContent.includes(q) ? '' : 'none'); };
   }
   VIEWS.settings = viewSettings;
   window.__qbOpenDrawer = openDrawer;

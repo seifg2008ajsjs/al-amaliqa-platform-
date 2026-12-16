@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216ek-simple-chat';
+const VERSION = 'qbank-altare-20261216el-settings-onepage';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3686,11 +3686,24 @@ const areFriends = (a, b) => !!(a && b && ensureFriendFields(a).friends.includes
 const blockedBetween = (a, b) => !!(a && b &&
   (ensureChatFields(a).blockedPubs.includes(ensurePub(b).pubId) ||
    ensureChatFields(b).blockedPubs.includes(ensurePub(a).pubId)));
+
+function cleanPrivacyPrefs(p, u) {
+  const cur = (u && u.privacyPrefs && typeof u.privacyPrefs === 'object') ? u.privacyPrefs : {};
+  const out = { followers:'everyone', following:'everyone', mention:'everyone',
+    message: (u && u.acceptMessages) ? 'everyone' : 'friends', call:'everyone', typing:true, ...cur };
+  if (p && typeof p === 'object') for (const k of ['followers','following','mention','message','call'])
+    if (['everyone','friends','none'].includes(p[k])) out[k] = p[k];
+  if (p && p.typing !== undefined) out.typing = p.typing === true;
+  return out;
+}
 function canChatWith(meUser, other) {
   if (!meUser || !other || meUser.id === other.id) return false;
   if (runtime.bans[meUser.id] || runtime.bans[other.id]) return false;
   if (blockedBetween(meUser, other)) return false;
-  return areFriends(meUser, other) || ensureChatFields(other).acceptMessages === true;
+  const pp = cleanPrivacyPrefs(null, ensureChatFields(other));
+  if (pp.message === 'none') return false;
+  if (pp.message === 'everyone') return true;
+  return areFriends(meUser, other);
 }
 function levelOf(points) {
   const p = Math.max(0, +points || 0);
@@ -7255,13 +7268,16 @@ async function api(req, res, url) {
     if (req.method === 'POST' && parts[2] === 'prefs') {
       if (rlC('prefs', 20)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-      if (body.acceptMessages !== undefined)
+      if (body.privacyPrefs !== undefined) {
+        meUser.privacyPrefs = cleanPrivacyPrefs(body.privacyPrefs, meUser);
+        meUser.acceptMessages = meUser.privacyPrefs.message === 'everyone';
+      } else if (body.acceptMessages !== undefined)
         meUser.acceptMessages = body.acceptMessages === true;
       if (body.showOnline !== undefined)
         meUser.showOnline = true;
       saveRuntime();
       return json(res, 200, { ok: true, acceptMessages: meUser.acceptMessages === true,
-        showOnline: true });
+        privacyPrefs: cleanPrivacyPrefs(null, meUser), showOnline: true });
     }
     if (req.method === 'GET' && !parts[2]) {
       if (rlC('list', 30)) return;
@@ -8105,6 +8121,7 @@ async function api(req, res, url) {
       hasCover: !!u.cover,
       lamm: canAccessSection(req, 'lamm', u) ? (u.lammPlan || null) : null,
       acceptMessages: ensureChatFields(u).acceptMessages === true,
+      privacyPrefs: cleanPrivacyPrefs(null, u),
       showOnline: true,
       points: (u.points || 0) + (u.pomoPoints || 0),
       level: levelOf((u.points || 0) + (u.pomoPoints || 0)),
@@ -8138,8 +8155,8 @@ async function api(req, res, url) {
     if (!id) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام أو سجل دخولك في التطبيق الأول' });
     if (!id) return json(res, 400, { error: 'معرف مطلوب' });
     if (runtime.bans[id]) return json(res, 403, { error: 'الحساب موقوف' });
-    if (body.bio !== undefined && String(body.bio).length > 160)
-      return json(res, 400, { error: 'النبذة أطول من 160 حرف' });
+    if (body.bio !== undefined && String(body.bio).length > 200)
+      return json(res, 400, { error: 'النبذة أطول من 200 حرف' });
     if (body.branch !== undefined && !['', 'عام', 'أزهر'].includes(String(body.branch)))
       return json(res, 400, { error: 'الشعبة غير صحيحة' });
     if (body.track !== undefined && String(body.track).length > 40)
@@ -8184,7 +8201,7 @@ async function api(req, res, url) {
       if (dn && dn !== realName(u.tgName)) { u.displayName = dn; u.name = dn; }
       else { u.displayName = ''; u.name = realName(u.tgName) || realName(u.name) || 'طالب'; }
     }
-    if (body.bio !== undefined) u.bio = (verificationOf(u) ? String(body.bio || '') : stripFakeBadgeText(body.bio)).slice(0, 160);
+    if (body.bio !== undefined) u.bio = (verificationOf(u) ? String(body.bio || '') : stripFakeBadgeText(body.bio)).slice(0, 200);
     if (isOwnerUser(u)) { u.branch = ''; u.track = ''; }
     else {
       if (body.branch !== undefined) u.branch = String(body.branch || '');
@@ -8200,7 +8217,10 @@ async function api(req, res, url) {
     else if (typeof body.cover === 'string' && body.cover.startsWith('data:image/')) {
       u.cover = body.cover; u.coverVer = Date.now(); }
     if (body.lamm !== undefined) u.lammPlan = body.lamm;
-    if (body.acceptMessages !== undefined)
+    if (body.privacyPrefs !== undefined) {
+      u.privacyPrefs = cleanPrivacyPrefs(body.privacyPrefs, u);
+      ensureChatFields(u).acceptMessages = u.privacyPrefs.message === 'everyone';
+    } else if (body.acceptMessages !== undefined)
       ensureChatFields(u).acceptMessages = body.acceptMessages === true;
     u.showOnline = true;
     const persisted = flushRuntime(); /* photo/cover must survive an immediate reload/restart */
