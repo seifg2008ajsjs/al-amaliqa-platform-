@@ -5538,7 +5538,7 @@ async function viewProfile3() {
     (uploadedPhoto ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة المرفوعة</button>' : '') +
     '</div></div>' +
     missionsHTML(prof.missions) + achievementsHTML(prof.achievements) +
-    profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج'],['settings','الإعدادات']]) +
+    profileTabsHTML('replies', [['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج'],['settings','الإعدادات']]) +
     '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
     '<div class="statcell"><b>' + fmt(points) + '</b><span>نقطي</span></div>' +
     '<div class="statcell"><b>' + fmt((prof.level && prof.level.level) || 1) + '</b><span>مستواي</span></div>' +
@@ -6941,7 +6941,7 @@ function wireChallengeFilters(root, list, emptyText) {
   });
 }
 function profileTabsHTML(active, tabs) {
-  const list = tabs || [['challenges','التحديات'],['posts','المنشورات'],['results','النتائج'],['rating','التقييم']];
+  const list = tabs || [['challenges','التحديات'],['results','النتائج'],['rating','التقييم']];
   return '<div class="profile-tabs" role="tablist" style="grid-template-columns:repeat(' + list.length + ',1fr)">' +
     list.map(t => '<button type="button" role="tab" data-profile-tab-btn="' + t[0] + '"' +
         (active === t[0] ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' +
@@ -7419,7 +7419,7 @@ async function viewProfile4() {
         '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
       '</div></div>' +
     (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
-    profileTabsHTML('analytics', [['analytics','تحليلاتي وشهاداتي'],['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج']]) +
+    profileTabsHTML('analytics', [['analytics','تحليلاتي وشهاداتي'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج']]) +
     '<section data-profile-tab="analytics">' +
     '<div class="exact-stats">' +
       '<div class="exact-glass"><b class="gold">' + numW(points) + '</b><small>نقطة</small></div>' +
@@ -7451,7 +7451,6 @@ async function viewProfile4() {
     '٪</b><span>نسبة الفوز</span></div></div>' +
     challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.') +
     '<button class="btn cyan" data-go="duel">روح للتحديات</button></section>' +
-    '<section data-profile-tab="posts" hidden>' + postsHTML(prof.posts || [], true) + '</section>' +
     '<section data-profile-tab="replies" hidden>' + xRepliesHTML(prof) + '</section>' +
     '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + ratingHTML(prof.rating) + '</section>' +
     '<section data-profile-tab="certificates" hidden>' + (myCertificates.length ? '<div class="panel">' + myCertificates.map(c => '<div class="kv"><span>' + esc(c.title || 'شهادة تكريم') + '</span><b>' + esc(c.date || '') + '</b></div>').join('') + '<button class="btn cyan small" data-go="certificates">افتح شهاداتي</button></div>' : '<div class="panel center"><p class="muted">لسه مفيش شهادات — اكسب تحدي أو ادخل تكريم اليوم وهتظهر هنا.</p></div>') + '</section>' +
@@ -7489,14 +7488,6 @@ async function viewProfile4() {
     } catch {}
   };
   wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.');
-  const ownPostState = { posts: prof.posts || [] };
-  const redrawOwnPosts = () => {
-    const section = main.querySelector('[data-profile-tab="posts"]');
-    if (!section) return;
-    section.innerHTML = postsHTML(ownPostState.posts, true);
-    wirePosts(section, ownPostState, redrawOwnPosts);
-  };
-  wirePosts(main.querySelector('[data-profile-tab="posts"]'), ownPostState, redrawOwnPosts);
   main.querySelectorAll('[data-mission-claim]').forEach(btn => btn.onclick = async () => {
     btn.disabled = true;
     try {
@@ -8184,7 +8175,7 @@ async function viewPublicProfile(pubId) {
       profileSignatureHTML(prof, { level: st.level && st.level.level,
         accuracy: st.avgScore, wins: st.wins, points: st.points }) +
       achievementsHTML(prof.achievements) +
-      profileTabsHTML('posts', [['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم']]) +
+      profileTabsHTML('files', [['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم']]) +
       profileSpecSectionsHTML(prof, false) +
       '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
       '<div class="statcell"><b>' + fmt(st.points) + '</b><span>نقطة</span></div>' +
@@ -8209,8 +8200,7 @@ async function viewPublicProfile(pubId) {
       '<div class="statcell"><b>' + fmt(st.winRate || 0) + '٪</b><span>نسبة الفوز</span></div></div>' +
       challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية عند الطالب ده.') +
       '</section>' +
-      '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], false) + '</section>' +
-      '<section data-profile-tab="replies" hidden>' + xRepliesHTML(prof) + '</section>' +
+        '<section data-profile-tab="replies" hidden>' + xRepliesHTML(prof) + '</section>' +
       '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + '</section>' +
       '<section data-profile-tab="rating" hidden>' + ratingHTML(prof.rating) + '</section>' +
       '<div class="panel"><div id="ppErr"></div><div class="row pub-actions">' +
@@ -8233,14 +8223,6 @@ async function viewPublicProfile(pubId) {
       '</div></div>';
     wireProfileTabs(main); wireOwnerFounder();
     wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية عند الطالب ده.');
-    const publicPostState = { posts: prof.posts || [] };
-    const redrawPublicPosts = () => {
-      const section = main.querySelector('[data-profile-tab="posts"]');
-      if (!section) return;
-      section.innerHTML = postsHTML(publicPostState.posts, false);
-      wirePosts(section, publicPostState, redrawPublicPosts);
-    };
-    wirePosts(main.querySelector('[data-profile-tab="posts"]'), publicPostState, redrawPublicPosts);
     $('#ppBack').onclick = () => go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom);
     const err = (e) => { const el = $('#ppErr') || $('#ppTopErr'); if (el) el.innerHTML = errBox(e); };
     const followBtn = $('#ppFollow');
