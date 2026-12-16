@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dj-abqarino-image-fix';
+const VERSION = 'qbank-altare-20261216dk-abqarino-rebuilt-voice';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -1973,34 +1973,39 @@ async function maFetch(pathname, opts) {
     return { status: resp.status, data, text };
   } finally { clearTimeout(timer); }
 }
+async function maLogin() {
+  /* Rebuilt 2026-12-16 from the friend's ModeAgent app (Api.java):
+     signup with {password, device} first (existing account returns),
+     ip_limit -> restore by password, then restore-device as last resort. */
+  const s = maState();
+  let r = await maFetch('/accounts/api/signup',
+    { body: { password: s.password, device: s.deviceId }, auth: false, timeout: 60000 });
+  if (!(r.data && r.data.ok) && r.data && r.data.code === 'ip_limit')
+    r = await maFetch('/accounts/api/restore', { body: { password: s.password }, auth: false, timeout: 60000 });
+  if (!(r.data && r.data.ok && r.data.account && r.data.account.jwt))
+    r = await maFetch('/accounts/api/restore-device', { body: { device: s.deviceId }, auth: false, timeout: 60000 });
+  if (r.data && r.data.ok && r.data.account && r.data.account.jwt) {
+    s.jwt = String(r.data.account.jwt).trim();
+    if (r.data.account.password) s.password = String(r.data.account.password);
+    flushRuntime();
+    return s.jwt;
+  }
+  const e = new Error('AI_AUTH_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+}
 async function maEnsureAuth(forceRefresh) {
   const s = maState();
   if (s.jwt && !forceRefresh) return s.jwt;
   if (maAuthPromise) return maAuthPromise;
-  maAuthPromise = (async () => {
-    let r = await maFetch('/accounts/api/restore-device', { body: { device: s.deviceId }, auth: false });
-    if (!(r.data && r.data.ok && r.data.account && r.data.account.jwt)) {
-      r = await maFetch('/accounts/api/signup',
-        { body: { password: s.password, device: s.deviceId }, auth: false });
-      if (!(r.data && r.data.ok) && r.data && r.data.code === 'ip_limit')
-        r = await maFetch('/accounts/api/restore', { body: { password: s.password }, auth: false });
-    }
-    if (r.data && r.data.ok && r.data.account && r.data.account.jwt) {
-      s.jwt = String(r.data.account.jwt).trim();
-      if (r.data.account.password) s.password = String(r.data.account.password);
-      flushRuntime();
-      return s.jwt;
-    }
-    const e = new Error('AI_AUTH_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
-  })();
+  maAuthPromise = maLogin();
   try { return await maAuthPromise; } finally { maAuthPromise = null; }
 }
 async function maCall(envelope, timeout) {
   await maEnsureAuth(false);
-  let r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 30000 });
+  let r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 60000 });
   if (r.status === 401) {
+    maState().jwt = '';
     await maEnsureAuth(true);
-    r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 30000 });
+    r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 60000 });
   }
   return r;
 }
@@ -2011,30 +2016,105 @@ async function maCreateConversation() {
   return String(cid);
 }
 async function maUploadFile(cid, file, name, budget) {
-  const left = (cap) => Math.max(5000, Math.min(cap, budget ? budget() : cap));
+  const left = (cap) => Math.max(8000, Math.min(cap, budget ? budget() : cap));
   const bytes = Buffer.from(file.data, 'base64');
   const r1 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/upload-url',
-    body: { conversationId: cid, filename: name, mimeType: file.mimeType, sizeBytes: bytes.length } }, left(25000));
+    body: { conversationId: cid, filename: name, mimeType: file.mimeType, sizeBytes: bytes.length } }, left(60000));
   const d1 = (r1.data && r1.data.data) || {};
   if (!d1.uploadUrl || !d1.artifactId) {
     const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
-  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: file.mimeType, auth: false, timeout: left(40000) });
+  let up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: file.mimeType, auth: false, timeout: left(90000) });
   if (up.status < 200 || up.status >= 300)
-    up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: 'application/octet-stream', auth: false, timeout: left(40000) });
+    up = await maFetch(d1.uploadUrl, { method: 'PUT', rawBody: bytes, contentType: 'application/octet-stream', auth: false, timeout: left(90000) });
   if (up.status < 200 || up.status >= 300) {
     const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
   const sha = crypto.createHash('sha256').update(bytes).digest('hex');
   const r3 = await maCall({ service: 'chat', method: 'POST', path: '/v1/artifacts/commit',
     body: { conversationId: cid, artifactId: d1.artifactId, storagePath: d1.storagePath || '',
-      filename: name, mimeType: file.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, left(25000));
+      filename: name, mimeType: file.mimeType, sizeBytes: bytes.length, sha256Hex: sha } }, left(60000));
   const d3 = (r3.data && r3.data.data) || {};
   const aid = d3.artifactId || d1.artifactId;
   if (r3.status < 200 || r3.status >= 300 || !aid) {
     const e = new Error('AI_UPLOAD_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
   }
   return { artifactId: aid, name };
+}
+/* Incremental SSE read exactly like the app: line by line, text-delta
+   accumulated live, clarify captured, idle watchdog instead of waiting
+   for the whole body (the old resp.text() hung on image tool calls). */
+async function maStreamOnce(payload, deadline) {
+  await maEnsureAuth(false);
+  const ctrl = new AbortController();
+  const totalMs = Math.max(10000, deadline - Date.now());
+  const killer = setTimeout(() => ctrl.abort(), totalMs);
+  let full = '', clarify = null, done = false, status = 0;
+  try {
+    const s = maState();
+    const resp = await fetch(modeAgentServer() + '/mode/api/call', {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'Accept': 'application/json, text/event-stream, */*',
+        'User-Agent': 'ApkLive-Android/1.0',
+        'Content-Type': 'application/json; charset=utf-8',
+        ...(s.jwt ? { 'Authorization': 'Bearer ' + s.jwt } : {}) },
+      body: JSON.stringify(payload) });
+    status = resp.status;
+    if (status < 200 || status >= 300) {
+      const txt = await resp.text().catch(() => '');
+      const e = new Error('AI_UPSTREAM_' + status);
+      e.code = status === 429 ? 'AI_QUOTA' : 'AI_UNAVAILABLE';
+      e.status = status === 429 ? 429 : 502; e.upstream = txt.slice(0, 200); throw e;
+    }
+    if (!resp.body || !resp.body.getReader) {
+      const txt = await resp.text().catch(() => '');
+      return { text: maParseStream(txt), clarify: null, done: true, status };
+    }
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let lastEventAt = Date.now();
+    const handleLine = (raw) => {
+      const line = String(raw || '').trim();
+      if (!line) return;
+      let pl;
+      if (line.startsWith('data:')) pl = line.slice(5).trim();
+      else if (line.startsWith(':') || line.startsWith('id:') || line.startsWith('event:')) return;
+      else pl = line;
+      if (!pl) return;
+      if (pl === '[DONE]') { done = true; return; }
+      let ev; try { ev = JSON.parse(pl); } catch { return; }
+      if (!ev || typeof ev !== 'object') return;
+      lastEventAt = Date.now();
+      if (ev.type === 'text-delta') full += String(ev.delta || '');
+      else if (ev.type === 'data-clarify-request') {
+        const cd = (ev.data && typeof ev.data === 'object') ? ev.data : ev;
+        clarify = { requestId: String(cd.requestId || ev.id || ''), data: cd };
+      } else if (ev.type === 'error' || ev.error) {
+        const e = new Error('AI_STREAM_ERROR'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+      } else if (ev.type === 'finish') done = true;
+    };
+    while (!done) {
+      if (Date.now() > deadline) break;
+      const idleMs = Math.min(60000, Math.max(5000, deadline - Date.now()));
+      let timer = null;
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('AI_STREAM_IDLE')), idleMs); })
+      ]).finally(() => clearTimeout(timer));
+      if (chunk.done) { buf += dec.decode(); break; }
+      buf += dec.decode(chunk.value, { stream: true });
+      let ix;
+      while ((ix = buf.indexOf('\n')) >= 0) {
+        handleLine(buf.slice(0, ix)); buf = buf.slice(ix + 1);
+        if (done) break;
+      }
+      if (Date.now() - lastEventAt > 90000) break;
+    }
+    if (buf.trim()) handleLine(buf);
+    try { await reader.cancel(); } catch {}
+  } finally { clearTimeout(killer); }
+  return { text: full.trim(), clarify, done, status };
 }
 function maParseStream(text) {
   let full = '';
@@ -2045,79 +2125,136 @@ function maParseStream(text) {
     if (line.startsWith('data:')) pl = line.slice(5).trim();
     else if (line.startsWith(':') || line.startsWith('id:') || line.startsWith('event:')) continue;
     else pl = line;
-    if (!pl) continue;
-    if (pl === '[DONE]') break;
+    if (!pl || pl === '[DONE]') continue;
     let ev; try { ev = JSON.parse(pl); } catch { continue; }
-    if (!ev || typeof ev !== 'object') continue;
-    if (ev.type === 'text-delta') full += String(ev.delta || '');
-    else if (ev.type === 'data-clarify-request' && !full) {
-      const cd = (ev.data && typeof ev.data === 'object') ? ev.data : ev;
-      const qs = Array.isArray(cd.questions) ? cd.questions : [];
-      const lines = qs.map(q => q && q.prompt ? '• ' + q.prompt : '').filter(Boolean);
-      if (lines.length) full = lines.join('\n');
-    } else if (ev.type === 'error' || ev.error) {
-      const e = new Error('AI_STREAM_ERROR'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
-    } else if (ev.type === 'finish') break;
+    if (ev && ev.type === 'text-delta') full += String(ev.delta || '');
   }
   return full.trim();
 }
-async function modeAgentGenerate({ system, prompt, image }) {
-  /* Image questions hung past 50s with no feedback: the old path allowed
-     60s upload-url + 120s PUT + 60s commit + 150s generate in sequence.
-     Cap the WHOLE image request at 80s (text keeps the old 150s), retry
-     once in a fresh conversation if the source errors/empties/claims no
-     image arrived (same recovery the bot uses), and log step timings. */
-  const deadline = Date.now() + (image ? 80000 : 150000);
+async function maClarifyDecline(cid, rid) {
+  if (!rid) return;
+  try {
+    await maCall({ service: 'chat', method: 'POST',
+      path: '/v1/conversations/' + cid + '/clarify',
+      body: { requestId: rid, action: 'decline' } }, 30000);
+  } catch {}
+}
+/* Resume like the app's resumeListen: poll active response parts, then
+   the last assistant message, until the deadline. */
+async function maPollReply(cid, deadline) {
+  let rid = '';
+  for (let i = 0; i < 8 && !rid && Date.now() < deadline; i++) {
+    try {
+      const r = await maFetch('/mode/api/conversations/get',
+        { body: { conversation_id: cid }, timeout: 30000 });
+      const d = (r.data && r.data.data) || {};
+      rid = String(d.activeResponseId || d.active_response_id || '');
+    } catch {}
+    if (!rid) await new Promise(r => setTimeout(r, 1200));
+  }
+  let best = '';
+  while (Date.now() < deadline) {
+    try {
+      if (rid) {
+        const r = await maCall({ service: 'chat', method: 'GET',
+          path: '/v1/conversations/' + cid + '/responses/' + rid }, 30000);
+        const d = (r.data && r.data.data) || r.data || {};
+        let parts = Array.isArray(d.parts) ? d.parts : [];
+        if (!parts.length && Array.isArray(d.output)) {
+          for (const blk of d.output)
+            if (blk && blk.role === 'assistant' && Array.isArray(blk.parts)) parts = blk.parts;
+        }
+        const txt = parts.filter(p => p && p.type === 'text')
+          .map(p => String(p.text || '')).join('').trim();
+        if (txt.length > best.length) best = txt;
+        const st = String(d.status || '');
+        if (['completed','failed','cancelled','error'].includes(st)) break;
+      } else {
+        const r = await maCall({ service: 'chat', method: 'GET',
+          path: '/v1/conversations/' + cid + '/messages?limit=200' }, 30000);
+        const arr = (r.data && r.data.data && (r.data.data.data || r.data.data.messages)) || [];
+        for (let k = arr.length - 1; k >= 0; k--) {
+          const mm = arr[k];
+          if (!mm || mm.role !== 'assistant') continue;
+          const txt = (Array.isArray(mm.parts) ? mm.parts : [])
+            .filter(p => p && p.type === 'text').map(p => String(p.text || '')).join('').trim();
+          if (txt.length > best.length) best = txt;
+          break;
+        }
+        if (best) break;
+      }
+    } catch {}
+    await new Promise(r => setTimeout(r, 2200));
+  }
+  return best.trim();
+}
+async function modeAgentGenerate({ system, prompt, image, audio }) {
+  const attachment = image || audio || null;
+  const deadline = Date.now() + (attachment ? 180000 : 150000);
   const budget = () => deadline - Date.now();
   const t0 = Date.now();
   let lastErr = null;
-  for (let attempt = 0; attempt < (image ? 2 : 1); attempt++) {
-    if (budget() < 15000 && attempt > 0) break;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0 && budget() < 45000) break;
     try {
       const cid = await maCreateConversation();
       const parts = [];
       let manifest = '';
-      if (image) {
-        const ext = image.mimeType === 'image/png' ? 'png' : (image.mimeType === 'image/webp' ? 'webp' : 'jpg');
-        const up = await maUploadFile(cid, image, 'question.' + ext, budget);
-        parts.push({ type: 'file', artifactId: up.artifactId, mediaType: image.mimeType, filename: up.name });
+      if (attachment) {
+        const ext = audio
+          ? (audio.mimeType.includes('ogg') ? 'ogg' : audio.mimeType.includes('mp4') || audio.mimeType.includes('m4a') ? 'm4a' : audio.mimeType.includes('mpeg') ? 'mp3' : 'webm')
+          : (image.mimeType === 'image/png' ? 'png' : (image.mimeType === 'image/webp' ? 'webp' : 'jpg'));
+        const name = (audio ? 'voice_' : 'photo_') + crypto.randomBytes(4).toString('hex') + '.' + ext;
+        const up = await maUploadFile(cid, attachment, name, budget);
+        parts.push({ type: 'file', artifactId: up.artifactId, mediaType: attachment.mimeType, filename: up.name });
         manifest = '\n\nالملفات المرفقة في /scratch/input/ — افتحها بالأدوات:\n• ' + up.name +
-          ' — صورة → استخدم view_image\nاقرا محتوى الصورة فعليًا قبل ما ترد.' +
-          (attempt ? '\nتنبيه: الصورة مرفقة فعليًا في هذه الرسالة، استخدم view_image أولًا وممنوع تقول إن مفيش صورة.' : '');
-        console.log('[abqarino] image uploaded ms=' + (Date.now() - t0) + ' attempt=' + attempt);
+          (audio
+            ? ' — تسجيل صوتي → اسمعه وفرّغه بالأدوات المتاحة ورد على اللي اتقال فيه فعلًا'
+            : ' — صورة → استخدم view_image') +
+          '\nاقرا محتوى الملف فعليًا قبل ما ترد.' +
+          (attempt ? '\nتنبيه: الملف مرفق فعليًا في هذه الرسالة، افتحه بالأدوات أولًا وممنوع تقول إنه موصلش.' : '');
+        console.log('[abqarino] ' + (audio ? 'voice' : 'image') + ' uploaded ms=' + (Date.now() - t0) + ' attempt=' + attempt);
       }
       parts.push({ type: 'text', text: system + '\n\n' + prompt + manifest });
       const payload = { service: 'chat', method: 'POST', path: '/v1/responses',
         body: { id: cid, message: { id: crypto.randomUUID(), role: 'user', parts } }, stream: true };
+      let out = null;
       for (let authTry = 0; authTry < 2; authTry++) {
-        await maEnsureAuth(authTry > 0);
-        const r = await maFetch('/mode/api/call', { body: payload, timeout: Math.max(10000, budget()) });
-        if (r.status === 401 && authTry === 0) { maState().jwt = ''; continue; }
-        if (r.status < 200 || r.status >= 300) {
-          const e = new Error('AI_UPSTREAM_' + r.status);
-          e.code = r.status === 429 ? 'AI_QUOTA' : 'AI_UNAVAILABLE';
-          e.status = r.status === 429 ? 429 : 502; throw e;
+        try { out = await maStreamOnce(payload, deadline); break; }
+        catch (e) {
+          if (e && e.status === 502 && /AI_UPSTREAM_401/.test(e.message) && authTry === 0) {
+            maState().jwt = ''; await maEnsureAuth(true); continue;
+          }
+          if (e && e.message === 'AI_STREAM_IDLE') { out = { text: '', clarify: null, done: false }; break; }
+          throw e;
         }
-        const reply = maParseStream(r.text);
-        const cleaned = sanitizeAiTeacherReply(reply);
-        console.log('[abqarino] ' + (image ? 'image' : 'text') + ' reply ms=' + (Date.now() - t0) + ' chars=' + cleaned.length);
-        if (cleaned && !(image && attempt === 0 &&
-            /(مفيش صورة|الصورة ما وصلتش|لم تصل الصورة|لا توجد صورة|no image)/i.test(cleaned)))
-          return { reply: cleaned, model: 'modeagent' };
-        const e = new Error('EMPTY_AI_RESPONSE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
       }
+      let reply = (out && out.text) || '';
+      if (out && out.clarify && !reply) {
+        await maClarifyDecline(cid, out.clarify.requestId);
+        reply = await maPollReply(cid, deadline);
+      } else if (!reply && budget() > 15000) {
+        reply = await maPollReply(cid, deadline);
+      }
+      const cleaned = sanitizeAiTeacherReply(reply);
+      console.log('[abqarino] ' + (audio ? 'voice' : image ? 'image' : 'text') +
+        ' reply ms=' + (Date.now() - t0) + ' chars=' + cleaned.length + ' attempt=' + attempt);
+      if (cleaned && !(attachment && attempt === 0 &&
+          /(مفيش صورة|الصورة ما وصلتش|لم تصل الصورة|لا توجد صورة|no image|مفيش تسجيل|التسجيل ما وصلش)/i.test(cleaned)))
+        return { reply: cleaned, model: 'modeagent' };
+      const e = new Error('EMPTY_AI_RESPONSE'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
     } catch (e) {
       lastErr = e;
-      console.log('[abqarino] ' + (image ? 'image' : 'text') + ' fail ms=' + (Date.now() - t0) +
-        ' attempt=' + attempt + ' err=' + (e && (e.code || e.name || e.message)));
-      if (!image || (e && e.code === 'AI_QUOTA')) throw e;
-      if (budget() < 20000) break;
+      console.log('[abqarino] fail ms=' + (Date.now() - t0) + ' attempt=' + attempt +
+        ' err=' + (e && (e.code || e.name || e.message)));
+      if (e && e.code === 'AI_QUOTA') throw e;
+      if (budget() < 45000) break;
     }
   }
   throw lastErr || Object.assign(new Error('AI_UNAVAILABLE'), { code: 'AI_UNAVAILABLE', status: 502 });
 }
 
-async function aiTeacherGenerate({ message, subject, history, image, mode }) {
+async function aiTeacherGenerate({ message, subject, history, image, audio, mode }) {
   if (!modeAgentConfigured()) {
     const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
     e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
@@ -2129,11 +2266,11 @@ async function aiTeacherGenerate({ message, subject, history, image, mode }) {
       return text ? ((h && h.role === 'model' ? 'المدرس: ' : 'الطالب: ') + text) : '';
     }).filter(Boolean).join('\n');
   const prompt = (hist ? 'سياق المحادثة اللي فاتت:\n' + hist + '\n\n' : '') +
-    'رسالة الطالب:\n' + (message || 'اقرأ الصورة واذكر المعطيات اللي شفتها، وحل السؤال اللي فيها باختصار.');
-  try { return await modeAgentGenerate({ system, prompt, image }); }
+    'رسالة الطالب:\n' + (message || (audio ? 'اسمع الفويس اللي بعته وجاوبني على اللي فيه.' : 'اقرأ الصورة واذكر المعطيات اللي شفتها، وحل السؤال اللي فيها باختصار.'));
+  try { return await modeAgentGenerate({ system, prompt, image, audio }); }
   catch (e) {
     if (e && e.name === 'AbortError') {
-      const t = new Error(image ? 'قراءة الصورة أخدت وقت طويل ومكملتش. جرّب تبعتها تاني، ولو اتكررت قرّب الصورة على السؤال بس.' : 'المدرس أخد وقت طويل، حاول تاني');
+      const t = new Error(image ? 'قراءة الصورة أخدت وقت طويل ومكملتش. جرّب تبعتها تاني، ولو اتكررت قرّب الصورة على السؤال بس.' : audio ? 'سماع الفويس أخد وقت طويل ومكملش، جرّب تبعته تاني.' : 'المدرس أخد وقت طويل، حاول تاني');
       t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
     }
     const err = new Error(e && e.code === 'AI_QUOTA'
@@ -2190,11 +2327,17 @@ async function aiTeacherApi(req, res, url) {
       return json(res, 400, { error: 'الصورة غير صالحة أو أكبر من الحد المسموح' }), true;
     image = { mimeType, data };
   }
-  if (body.audio)
-    return json(res, 400, { error: 'التسجيلات الصوتية مش بتتبعت لعبقرينو. حوّل صوتك لنص في خانة الكتابة الأول، وبعدين ابعت النص.',
-      code: 'AUDIO_NOT_ACCEPTED' }), true;
-  if (!message && !image)
-    return json(res, 400, { error: 'اكتب سؤالك أو ابعت صورة الأول' }), true;
+  let audio = null;
+  if (body.audio) {
+    const mimeType = String(body.audio.mimeType || '').split(';')[0].trim();
+    const data = String(body.audio.data || '').replace(/\s/g, '');
+    if (!['audio/webm','audio/ogg','audio/mp4','audio/mpeg','audio/x-m4a','audio/wav'].includes(mimeType) ||
+        !/^[A-Za-z0-9+/=]+$/.test(data) || data.length < 100 || data.length > 3_600_000)
+      return json(res, 400, { error: 'الفويس غير صالح أو أكبر من الحد المسموح' }), true;
+    audio = { mimeType, data };
+  }
+  if (!message && !image && !audio)
+    return json(res, 400, { error: 'اكتب سؤالك أو ابعت صورة أو فويس الأول' }), true;
   const mode = body.mode === 'vent' ? 'vent' : 'solve';
   const eff = aiEffectiveLimits(actor);
   if (eff.blocked)
@@ -2208,7 +2351,7 @@ async function aiTeacherApi(req, res, url) {
       code: 'AI_NOT_CONFIGURED', configured: false,
       ...aiRemainingFields(actor, eff),
       setup: 'أضف MODEAGENT_SERVER في متغيرات بيئة سيرفر المنصة ثم أعد التشغيل' }), true;
-  const daily = aiTeacherDailyAllowed(actor, !!image, mode === 'vent');
+  const daily = aiTeacherDailyAllowed(actor, !!image, mode === 'vent' || !!audio);
   if (!daily.ok)
     return json(res, 429, { error: daily.limit === 0
         ? (daily.kind === 'image'
@@ -2224,8 +2367,8 @@ async function aiTeacherApi(req, res, url) {
       limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
   try {
     const out = await aiTeacherGenerate({ message, subject: body.subject,
-      history: body.history, image, mode });
-    return json(res, 200, { ok: true, reply: out.reply, abqarinoReaction: abqarinoReactionFor(message,actor.id+message), model: out.model, mode,
+      history: body.history, image, audio, mode });
+    return json(res, 200, { ok: true, reply: out.reply, abqarinoReaction: abqarinoReactionFor(message || (audio ? 'فويس' : 'صورة'), actor.id + (message || Date.now())), model: out.model, mode,
       provider: aiTeacherProvider(),
       remainingToday: daily.remaining,
       remainingText: daily.remainingText, remainingImage: daily.remainingImage,
