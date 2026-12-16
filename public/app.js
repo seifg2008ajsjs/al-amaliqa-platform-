@@ -317,10 +317,10 @@ function wireOwnerFounder() {
   const bank = document.querySelector('[data-founder-bank]');
   if (!bank || bank.dataset.loaded) return; bank.dataset.loaded = '1';
   fetch('/api/health', {cache:'no-store'}).then(r => r.json()).then(h => {
-    bank.textContent = fmt(h.bank || h.questions || 78806);
+    bank.textContent = fmt(h.bank || h.questions || 79731);
     const books = document.querySelector('[data-founder-books]');
     if (books) books.textContent = fmt((h.books || 0) + (h.summaries || 0));
-  }).catch(() => { bank.textContent = fmt(78806); });
+  }).catch(() => { bank.textContent = fmt(79731); });
 }
 
 const store = {
@@ -331,8 +331,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-perf-smooth-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216du-perf-smooth';
+const ASSET_V = '20261216-arabic-playlist-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216dv-arabic-playlist';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
