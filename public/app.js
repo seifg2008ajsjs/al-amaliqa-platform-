@@ -79,6 +79,8 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
 };
 const nameWithBadge = (person, suffix) =>
   nameBadgeHTML(person && person.name, person, '', suffix);
+const REACTION_EMOJI={like:'👍',love:'❤️',fire:'🔥',clap:'👏'};
+const abqarinoReactionHTML=(type)=>type&&REACTION_EMOJI[type]?'<span class="abqarino-reaction" title="عبقرينو عمل ريأكشن"><img alt="" src="/icons3d/teacher.webp?v=20261216-abqarino-reactions-1"><b>عبقرينو</b><i>'+REACTION_EMOJI[type]+'</i></span>':'';
 
 /* QBank-only living profile signature: generated from real activity.
    Owner receives a permanent founder edition that no grant can imitate. */
@@ -146,7 +148,7 @@ function wireStories(prof, own, redraw) {
         (st.text ? '<p class="story-view-text">' + esc(st.text) + '</p>' : '') +
         '<div class="story-view-stats"><span>المشاهدات: <b>' +
         (st.mine ? fmt(st.views || 0) : 'لصاحب الاستوري') + '</b></span><span>اللايكات: <b>' +
-        fmt(st.likes || 0) + '</b></span></div>' +
+        fmt(st.likes || 0) + '</b></span>' + abqarinoReactionHTML(st.abqarinoReaction) + '</div>' +
         '<div class="story-view-actions"><button type="button" data-story-prev>اللي قبلها</button>' +
         '<button type="button" class="story-like' + (st.liked ? ' liked' : '') + '" data-story-like aria-pressed="' +
         (st.liked ? 'true' : 'false') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>' +
@@ -261,8 +263,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-story-likes-owner-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216de-story-likes-owner-insights';
+const ASSET_V = '20261216-abqarino-reactions-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216dg-abqarino-reactions';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -6671,7 +6673,7 @@ function postHTML(post) {
     (post.mine ? '<button type="button" class="btn ghost small" data-post-delete="' + esc(post.id) + '">حذف</button>'
       : '<button type="button" class="btn ghost small" data-post-report="' + esc(post.id) + '">إبلاغ</button>') +
     '</div><p class="post-text">' + esc(post.text) + '</p>' +
-    '<div class="chips post-reactions">' + reactionBtn('like','👍') + reactionBtn('love','❤️') + reactionBtn('fire','🔥') + '</div>' +
+    '<div class="chips post-reactions">' + reactionBtn('like','👍') + reactionBtn('love','❤️') + reactionBtn('fire','🔥') + reactionBtn('clap','👏') + abqarinoReactionHTML(post.abqarinoReaction) + '</div>' +
     '<div class="post-comments">' + (post.comments || []).map(c =>
       '<div class="post-comment">' + pubWrap(c.author.pubId,
         avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
@@ -8020,7 +8022,7 @@ async function chatThread(peerPub, seq) {
   const draw = (force) => {
     const key = JSON.stringify([data.messages.length,
       data.messages.length && data.messages[data.messages.length - 1].id,
-      data.canChat, data.blockedByMe, data.isFriend]);
+      data.canChat, data.blockedByMe, data.isFriend, JSON.stringify(data.messages.map(m=>[m.id,m.myReaction,m.reactions]))]);
     if (!force && key === lastKey) return;
     lastKey = key;
     const peer = data.peer;
@@ -8043,6 +8045,7 @@ async function chatThread(peerPub, seq) {
         '<p>' + esc(m.text) + '</p>' +
         '<span class="chat-meta">' + esc(notifTime(m.at)) +
         (m.mine ? (m.read ? ' • اتقرت ✓' : ' • اتبعتت') : '') + '</span>' +
+        '<span class="chat-reactions">' + ['like','love','fire','clap'].map(type=>'<button type="button" class="chat-reaction'+(m.myReaction===type?' on':'')+'" data-chat-react="'+esc(m.id)+'" data-reaction="'+type+'" aria-label="ريأكشن">'+REACTION_EMOJI[type]+((m.reactions&&m.reactions[type])?' '+fmt(m.reactions[type]):'')+'</button>').join('') + '</span>' +
         (m.mine ? '' : '<button type="button" class="chat-report-msg" data-report-msg="' +
           esc(m.id) + '">إبلاغ</button>') +
         '</div>').join('')
@@ -8086,6 +8089,10 @@ async function chatThread(peerPub, seq) {
     $('#chatReport').onclick = () => report('');
     main.querySelectorAll('[data-report-msg]').forEach(b => b.onclick = () =>
       report(b.dataset.reportMsg));
+    main.querySelectorAll('[data-chat-react]').forEach(b => b.onclick = async () => {
+      b.disabled=true; try{const d=await post('/api/chat/'+encodeURIComponent(peerPub)+'/react',{messageId:b.dataset.chatReact,type:b.dataset.reaction});
+      const ix=data.messages.findIndex(m=>m.id===d.message.id); if(ix>=0)data.messages[ix]=d.message; draw(true);}catch(e){err(e);b.disabled=false;}
+    });
     const addF = $('#chatAddFriend');
     if (addF) addF.onclick = async () => {
       addF.disabled = true;
@@ -12701,7 +12708,9 @@ async function viewTeacher() {
   }
   function msgHTML(m, tp, isLastModel) {
     const acts = m.role === 'model' && !m.error
-      ? '<div class="teacher-acts"><button type="button" data-teacher-copy="' + m.id + '">نسخ الرد</button>' +
+      ? '<div class="teacher-acts">' + abqarinoReactionHTML(m.abqarinoReaction) +
+        ['like','love','fire','clap'].map(type=>'<button type="button" class="teacher-reaction'+(m.myReaction===type?' on':'')+'" data-teacher-react="'+m.id+'" data-reaction="'+type+'" aria-label="ريأكشن على رد عبقرينو">'+REACTION_EMOJI[type]+'</button>').join('') +
+        '<button type="button" data-teacher-copy="' + m.id + '">نسخ الرد</button>' +
         (isLastModel && lastRequest && lastRequest.bucket === bucket()
           ? '<button type="button" data-teacher-regen="1">رد تاني</button>' : '') + '</div>'
       : m.error
@@ -12848,7 +12857,7 @@ async function viewTeacher() {
       configured = true;
       applyLimitState(d);
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
-        text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.', ts: Date.now() };
+        text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.', ts: Date.now(), abqarinoReaction: d.abqarinoReaction || '' };
       const list = chats[req.bucket] || (chats[req.bucket] = []);
       if (replaceModelId) {
         const ix = list.findIndex(m => m.id === replaceModelId);
@@ -13052,6 +13061,10 @@ async function viewTeacher() {
       const i = $('#teacherInput'); if (!i) return;
       i.value = b.dataset.teacherSuggest; i.focus();
       i.style.height = 'auto'; i.style.height = Math.min(120, i.scrollHeight) + 'px';
+    });
+    main.querySelectorAll('[data-teacher-react]').forEach(b => b.onclick = () => {
+      const m=msgs().find(x=>x.id===b.dataset.teacherReact); if(!m)return;
+      m.myReaction=m.myReaction===b.dataset.reaction?'':b.dataset.reaction; save(); draw(true);
     });
     main.querySelectorAll('[data-teacher-copy]').forEach(b => b.onclick = async () => {
       const m = msgs().find(x => x.id === b.dataset.teacherCopy); if (!m) return;

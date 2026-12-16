@@ -2327,3 +2327,14 @@ html[data-theme="light"] .verified-label-gold,html[data-theme="light"] .verified
 .owner-badge-choice .row{gap:10px;flex-wrap:wrap}
 .owner-badge-choice button{display:inline-flex;align-items:center;gap:6px}
 @media(prefers-reduced-motion:reduce){.owner-crown-mini,.owner-crown-glow{animation:none}}
+
+
+/* Abqarino + message reactions */
+.abqarino-reaction{display:inline-flex;align-items:center;gap:5px;padding:4px 9px 4px 5px;border-radius:999px;background:linear-gradient(135deg,rgba(34,211,238,.22),rgba(168,85,247,.20));border:1px solid rgba(103,232,249,.45);font-size:12px;font-weight:900;vertical-align:middle}
+.abqarino-reaction img{width:20px;height:20px;border-radius:50%;object-fit:cover}
+.abqarino-reaction i{font-style:normal;font-size:16px;line-height:1}
+.story-view-stats{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chat-reactions{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.chat-reaction,.teacher-reaction{border:1px solid rgba(148,163,184,.35);background:rgba(148,163,184,.12);border-radius:999px;padding:2px 7px;cursor:pointer;font-size:14px;line-height:1.5;color:inherit}
+.chat-reaction.on,.teacher-reaction.on{background:linear-gradient(135deg,#0891b2,#7c3aed);color:#fff;border-color:transparent;transform:scale(1.06)}
+.teacher-acts{align-items:center;flex-wrap:wrap}

@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216df-owner-3d-crown-badge-choice';
+const VERSION = 'qbank-altare-20261216dg-abqarino-reactions';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -2308,13 +2308,13 @@ async function aiTeacherApi(req, res, url) {
   const cacheKey = aiCacheKey(message, body.subject, mode, image);
   const cachedReply = aiCacheGet(cacheKey);
   if (cachedReply)
-    return json(res, 200, { ok: true, reply: cachedReply, model: 'modeagent', mode,
+    return json(res, 200, { ok: true, reply: cachedReply, abqarinoReaction: abqarinoReactionFor(message,actor.id+message), model: 'modeagent', mode,
       provider: aiTeacherProvider(), cached: true,
       ...aiRemainingFields(actor, eff) }), true;
   if (cacheKey && aiInflight.has(cacheKey)) {
     try {
       const shared = await aiInflight.get(cacheKey);
-      return json(res, 200, { ok: true, reply: shared.reply, model: shared.model, mode,
+      return json(res, 200, { ok: true, reply: shared.reply, abqarinoReaction: abqarinoReactionFor(message,actor.id+message), model: shared.model, mode,
         provider: aiTeacherProvider(), cached: true,
         ...aiRemainingFields(actor, eff) }), true;
     } catch { /* fall through to a fresh counted attempt */ }
@@ -2342,7 +2342,7 @@ async function aiTeacherApi(req, res, url) {
     try { out = await genPromise; }
     finally { if (cacheKey && aiInflight.get(cacheKey) === genPromise) aiInflight.delete(cacheKey); }
     aiCacheSet(cacheKey, out.reply);
-    return json(res, 200, { ok: true, reply: out.reply, model: out.model, mode,
+    return json(res, 200, { ok: true, reply: out.reply, abqarinoReaction: abqarinoReactionFor(message,actor.id+message), model: out.model, mode,
       cached: false, elapsedMs: Date.now() - startedAt,
       provider: aiTeacherProvider(),
       remainingToday: daily.remaining,
@@ -3623,6 +3623,14 @@ function postVisibleTo(post, viewer) {
   if (viewer && blockedBetween(viewer, author)) return false;
   return true;
 }
+const ABQARINO_REACTIONS=['like','love','fire','clap'];
+function abqarinoReactionFor(text,seed){const x=String(text||'').toLowerCase();
+ if(/(حزين|تعبان|مخنوق|زعلان|عيط|بكيت|خايف|قلقان|وحيد|مكسور|ضغط|مش قادر|يائس)/.test(x))return'love';
+ if(/(نجحت|خلصت|أنجزت|انجزت|فزت|كسبت|الأول|الاول|درجة كاملة|ممتاز|رائع|برافو|عاش|وحش)/.test(x))return'fire';
+ if(/(شكرا|شكرًا|بحب|حب|جميل|حلو|سعيد|فرحان|مبسوط)/.test(x))return'love';
+ if(/(ذاكرت|مذاكرة|درس|امتحان|سؤال|حل|راجعت|مراجعة|حفظت|فهمت)/.test(x))return'clap';
+ const h=[...String(seed||x)].reduce((a,c)=>a+c.charCodeAt(0),0);return ABQARINO_REACTIONS[h%3];}
+function cleanAbqarinoReaction(v,text,seed){return ABQARINO_REACTIONS.includes(v)?v:abqarinoReactionFor(text,seed);}
 function postView(post, viewer, now) {
   const author = userByPub(post.authorPub);
   const reactions = post.reactions && typeof post.reactions === 'object' ? post.reactions : {};
@@ -3631,7 +3639,7 @@ function postView(post, viewer, now) {
   return { id: post.id, text: post.text, at: post.at, editedAt: post.editedAt || null,
     author: socialPersonView(author, now), mine: !!(viewer && viewer.id === author.id),
     hidden: !!post.hiddenAt,
-    reactions: reactionCounts,
+    reactions: reactionCounts, abqarinoReaction: cleanAbqarinoReaction(post.abqarinoReaction,post.text,post.id),
     myReaction: viewer ? (reactions[ensurePub(viewer).pubId] || '') : '',
     comments: (post.comments || []).filter(c => !c.deletedAt && !c.hiddenAt)
       .filter(c => { const ca = userByPub(c.authorPub);
@@ -3686,7 +3694,7 @@ function storyView(story,viewer,now){ const author=userByPub(story.authorPub);
   return {id:story.id,text:story.text||'',image:story.image||'',at:story.at,expiresAt:story.expiresAt,
     author:socialPersonView(author,now||Date.now()),mine,
     seen:!!(viewerPub&&views.some(x=>x.pub===viewerPub)),
-    liked:!!(viewerPub&&likes.some(x=>x.pub===viewerPub)),likes:likes.length,
+    liked:!!(viewerPub&&likes.some(x=>x.pub===viewerPub)),likes:likes.length,abqarinoReaction:cleanAbqarinoReaction(story.abqarinoReaction,story.text,story.id),
     views:mine?views.length:undefined}; }
 function storyOwnerIdentity(pub,at){
   const u=userByPub(pub);
@@ -3755,9 +3763,10 @@ function chatConv(meUser, other, create) {
   if (conv && !Array.isArray(conv.messages)) conv.messages = [];
   return conv || null;
 }
-const chatMessageView = (m, meUser) => ({ id: m.id,
-  mine: m.fromPub === ensurePub(meUser).pubId,
-  text: m.text, at: m.at, read: !!m.readAt });
+const chatMessageView = (m, meUser) => { const reactions=m.reactions&&typeof m.reactions==='object'?m.reactions:{};
+ const counts={}; for(const type of Object.values(reactions)) if(ABQARINO_REACTIONS.includes(type))counts[type]=(counts[type]||0)+1;
+ return { id:m.id,mine:m.fromPub===ensurePub(meUser).pubId,text:m.text,at:m.at,read:!!m.readAt,
+ reactions:counts,myReaction:reactions[ensurePub(meUser).pubId]||'' }; };
 function chatUnreadFor(meUser) {
   ensurePub(meUser);
   let n = 0;
@@ -6663,7 +6672,7 @@ async function api(req, res, url) {
         const last=mine.sort((a,b)=>b.at-a.at)[0];
         if(last&&now-last.at<60000)return json(res,429,{error:'استنى دقيقة بين كل استوري والتانية'});
         const story={id:'story'+now.toString(36)+crypto.randomBytes(5).toString('base64url'),
-          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],hiddenAt:0,deletedAt:0};
+          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],abqarinoReaction:abqarinoReactionFor(text,meUser.pubId+now),hiddenAt:0,deletedAt:0};
         runtime.stories.push(story); if(runtime.stories.length>2000)runtime.stories=runtime.stories.slice(-2000);
         saveRuntime(); logEvent({id:meUser.id,name:meUser.name,username:meUser.username,action:'story:create'});
         return json(res,200,{ok:true,story:storyView(story,meUser,now)});
@@ -6723,7 +6732,7 @@ async function api(req, res, url) {
         if (last && now - last.at < 10 * 60 * 1000)
           return json(res, 429, { error: 'استنى ١٠ دقائق بين كل منشور والتاني' });
         const post = { id: 'post' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
-          authorPub: meUser.pubId, text, at: now, reactions: {}, comments: [],
+          authorPub: meUser.pubId, text, at: now, reactions: {}, abqarinoReaction: abqarinoReactionFor(text,meUser.pubId+now), comments: [],
           hiddenAt: 0, deletedAt: 0 };
         runtime.posts.push(post);
         if (runtime.posts.length > 5000) runtime.posts = runtime.posts.slice(-5000);
@@ -6755,7 +6764,7 @@ async function api(req, res, url) {
         if (rlS('post-react', 60)) return;
         const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
         const type = String(body.type || '');
-        if (!['like','love','fire',''].includes(type))
+        if (![...ABQARINO_REACTIONS,''].includes(type))
           return json(res, 400, { error: 'نوع التفاعل غير صالح' });
         if (!post.reactions || typeof post.reactions !== 'object') post.reactions = {};
         if (!type || post.reactions[meUser.pubId] === type) delete post.reactions[meUser.pubId];
@@ -7073,6 +7082,16 @@ async function api(req, res, url) {
         buttonText: 'افتح الرسائل', startapp: 'chat' });
       return json(res, 200, { ok: true, message: chatMessageView(msg, meUser),
         ...threadMeta() });
+    }
+    if (req.method === 'POST' && parts[3] === 'react') {
+      if (rlC('react', 60)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const type=String(body.type||''); if(![...ABQARINO_REACTIONS,''].includes(type))return json(res,400,{error:'نوع التفاعل غير صالح'});
+      const conv=chatConv(meUser,peer,false); const msg=conv&&conv.messages.find(m=>m.id===String(body.messageId||''));
+      if(!msg)return json(res,404,{error:'الرسالة مش موجودة'});
+      if(!msg.reactions||typeof msg.reactions!=='object')msg.reactions={};
+      if(!type||msg.reactions[meUser.pubId]===type)delete msg.reactions[meUser.pubId];else msg.reactions[meUser.pubId]=type;
+      saveRuntime(); return json(res,200,{ok:true,message:chatMessageView(msg,meUser)});
     }
     if (req.method === 'POST' && parts[3] === 'block') {
       if (rlC('block', 20)) return;
