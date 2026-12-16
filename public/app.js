@@ -13833,11 +13833,20 @@ async function viewTeacher() {
       list.push(reply);
       sending = false; liveStatus = ''; livePreview = ''; save(); draw();
     } catch (e) {
+      const rawMsg = String((e && e.message) || '');
+      const netErr = /network error|failed to fetch|load failed|networkerror/i.test(rawMsg);
+      /* connection dropped before any reply text: retry once quietly */
+      if (netErr && !req.__retried && !livePreview) {
+        sending = false; liveStatus = ''; livePreview = '';
+        await new Promise(r => setTimeout(r, 1500));
+        return ask({ ...req, __retried: true }, replaceModelId);
+      }
       if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
       if (e && e.data) applyLimitState(e.data);
       const list = chats[req.bucket] || (chats[req.bucket] = []);
       list.push({ id: 'e' + Date.now().toString(36), role: 'model', error: true, ts: Date.now(),
-        text: (e && e.message) || 'حصلت مشكلة، حاول تاني' });
+        text: netErr ? '❌ الاتصال اتقطع قبل ما يوصل الرد. دوس «حاول تاني» أو ابعت تاني بعد لحظة.'
+          : (rawMsg || 'حصلت مشكلة، حاول تاني') });
       sending = false; liveStatus = ''; livePreview = ''; save(); draw();
     }
   }

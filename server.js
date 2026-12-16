@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fg-story-contain';
+const VERSION = 'qbank-altare-20261217fh-abqarino-retry';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2066,11 +2066,11 @@ async function maLogin() {
      ip_limit -> restore by password, then restore-device as last resort. */
   const s = maState();
   let r = await maFetch('/accounts/api/signup',
-    { body: { password: s.password, device: s.deviceId }, auth: false, timeout: 60000 });
+    { body: { password: s.password, device: s.deviceId }, auth: false, timeout: 25000 });
   if (!(r.data && r.data.ok) && r.data && r.data.code === 'ip_limit')
-    r = await maFetch('/accounts/api/restore', { body: { password: s.password }, auth: false, timeout: 60000 });
+    r = await maFetch('/accounts/api/restore', { body: { password: s.password }, auth: false, timeout: 25000 });
   if (!(r.data && r.data.ok && r.data.account && r.data.account.jwt))
-    r = await maFetch('/accounts/api/restore-device', { body: { device: s.deviceId }, auth: false, timeout: 60000 });
+    r = await maFetch('/accounts/api/restore-device', { body: { device: s.deviceId }, auth: false, timeout: 25000 });
   if (r.data && r.data.ok && r.data.account && r.data.account.jwt) {
     s.jwt = String(r.data.account.jwt).trim();
     if (r.data.account.password) s.password = String(r.data.account.password);
@@ -2097,10 +2097,40 @@ async function maCall(envelope, timeout) {
   return r;
 }
 async function maCreateConversation() {
-  const r = await maCall({ service: 'chat', method: 'POST', path: '/v1/conversations', body: {} });
-  const cid = r.data && r.data.data && r.data.data.id;
-  if (!cid) { const e = new Error('AI_CONVERSATION_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e; }
-  return String(cid);
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await maCall({ service: 'chat', method: 'POST', path: '/v1/conversations', body: {} }, 25000);
+      const cid = r.data && r.data.data && r.data.data.id;
+      if (cid) return String(cid);
+      lastErr = new Error('AI_CONVERSATION_FAILED_' + (r.status || 0));
+      if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) break;
+    } catch (e) { lastErr = e; }
+    if (attempt < 2) await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+  }
+  console.log('[abqarino] create conversation failed: ' +
+    String((lastErr && lastErr.message) || lastErr).slice(0, 120));
+  const e = new Error('AI_CONVERSATION_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+}
+/* Cached live source probe (no secrets exposed): one conversation
+   create at most every 3 minutes, only when status is asked. */
+let maProbeCache = { ok: null, ms: null, at: 0 };
+let maProbePromise = null;
+async function maSourceProbe() {
+  if (Date.now() - maProbeCache.at < 180000) return maProbeCache;
+  if (maProbePromise) return maProbePromise;
+  maProbePromise = (async () => {
+    const t0 = Date.now();
+    try {
+      const r = await maCall({ service: 'chat', method: 'POST', path: '/v1/conversations', body: {} }, 20000);
+      const cid = r.data && r.data.data && r.data.data.id;
+      maProbeCache = { ok: !!cid, ms: Date.now() - t0, at: Date.now() };
+    } catch {
+      maProbeCache = { ok: false, ms: Date.now() - t0, at: Date.now() };
+    }
+    return maProbeCache;
+  })();
+  try { return await maProbePromise; } finally { maProbePromise = null; }
 }
 /* FocusCamp copy: one saved conversation per student + mode (+ subject
    on the platform, so subjects never mix), created ahead when the
@@ -2427,6 +2457,28 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
     } else if (!reply && !streamErr && budget() > 15000) {
       reply = await maPollReply(sess.cid, Math.min(deadline, Date.now() + 90000));
     }
+    /* Transient source/network failure on a text question: one retry on
+       a fresh conversation before telling the student anything. */
+    if (streamErr && !reply && !attachment && streamErr.code !== 'AI_QUOTA' && budget() > 45000) {
+      try {
+        status('🧮 الاتصال اتعثر، بحاول تاني...');
+        sess.cid = await maCreateConversation();
+        sess.seeded = false;
+        const retryPayload = { service: 'chat', method: 'POST', path: '/v1/responses',
+          body: { id: sess.cid, message: { id: crypto.randomUUID(), role: 'user',
+            parts: [{ type: 'text', text: aiTeacherSystem(subject, mode) +
+              '\n\n---\nرسالة الطالب:\n' + userText + manifest }] } },
+          stream: true };
+        const out2 = await maStreamOnce(retryPayload, deadline, delta, onEvent);
+        reply = (out2 && out2.text) || '';
+        if (!reply && budget() > 15000)
+          reply = await maPollReply(sess.cid, Math.min(deadline, Date.now() + 60000));
+        if (reply) streamErr = null;
+      } catch (e2) {
+        console.log('[abqarino] stream retry failed: ' +
+          String((e2 && e2.message) || e2).slice(0, 120));
+      }
+    }
     if (streamErr && !reply) {
       const timedOut = /timeout|timed out|abort/i.test(String(streamErr.message || ''));
       const err = new Error((image || audio) && timedOut
@@ -2492,7 +2544,9 @@ async function aiTeacherApi(req, res, url) {
   }
   if (url.pathname === '/api/ai-teacher/status' && req.method === 'GET') {
     const profile = aiTeacherProfileView();
+    const source = aiTeacherConfigured() ? await maSourceProbe() : { ok: false, ms: null, at: 0 };
     return json(res, 200, { ok: true, configured: aiTeacherConfigured(), trial: aiTrialView(),
+      source: { ok: source.ok, ms: source.ms, checkedAt: source.at },
       provider: aiTeacherProvider(),
       model: aiTeacherModel(),
       profile, name: profile.name, avatarUrl: profile.avatarUrl,
