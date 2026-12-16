@@ -2118,7 +2118,7 @@ html[data-theme="light"] .qb-signature.is-owner{background:radial-gradient(420px
     linear-gradient(115deg,transparent 30%,rgba(255,255,255,.10) 47%,transparent 62%);
   background-size:190px 170px,230px 210px,260px 240px,210px 230px,260% 100%;
   animation:qb-luxury-sparkle 9s linear infinite}
-.qb-owner-profile:after{content:"QB · FOUNDER 001";position:absolute;top:14px;inset-inline-start:16px;z-index:3;
+.qb-owner-profile:after{content:"QBank";position:absolute;top:14px;inset-inline-start:16px;z-index:3;
   font-size:10px;font-weight:900;letter-spacing:.22em;color:rgba(255,233,168,.88);
   text-shadow:0 2px 12px rgba(0,0,0,.65);pointer-events:none}
 .qb-founder-cover{background:
@@ -2190,3 +2190,15 @@ html[data-theme="light"] .qb-signature.is-owner{background:radial-gradient(420px
 @media(max-width:640px){.qb-founder-code{display:none}.qb-founder-seal{width:76px;height:76px;border-radius:24px}
   .qb-founder-live{grid-template-columns:repeat(2,1fr)}.qb-founder-timeline small{display:none}}
 @media(prefers-reduced-motion:reduce){.qb-owner-profile,.qb-owner-profile:before,.qb-founder-gear{animation:none}}
+
+/* Simple founder + verification explanation */
+.verified-label{font:inherit;cursor:pointer}
+.verification-detail-box{position:fixed;z-index:9999;inset-inline:16px;bottom:96px;max-width:520px;margin:auto;
+  padding:14px 16px;border-radius:18px;color:#fff;background:rgba(10,15,35,.94);
+  border:1px solid rgba(255,255,255,.18);box-shadow:0 18px 48px rgba(0,0,0,.45);
+  font-weight:800;line-height:1.7;text-align:center;opacity:0;transform:translateY(12px);
+  pointer-events:none;transition:.22s ease}
+.verification-detail-box.show{opacity:1;transform:none}
+.qb-founder-simple .qb-founder-seal{width:76px;height:76px;border-radius:24px;cursor:default}
+.qb-founder-simple .qb-founder-copy h2{font-size:clamp(24px,6vw,34px)}
+@media(max-width:640px){.qb-founder-simple .qb-founder-seal{width:64px;height:64px}}
