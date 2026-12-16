@@ -2396,3 +2396,36 @@ html[data-theme="light"] .verified-label-gold,html[data-theme="light"] .verified
 @media (prefers-reduced-motion:reduce){
   body::before,.hero{animation:none}
 }
+
+/* X dark social theme 2026-12-16: shape only, all existing icons kept.
+   Pure black, gray hairline borders, X blue. Previous aurora design is
+   restorable from backup-before-x-dark-20261216/ and the prior commit. */
+:root{--bg:#000;--surface:#000;--surface2:#16181c;--text:#e7e9ea;--dim:#71767b;
+  --border:#2f3336;--accent:#1d9bf0;--accent-strong:#1d9bf0;--on-accent:#fff;
+  --accent2:#1d9bf0;--violet:#1d9bf0;--radius:16px;--shadow-pop:none;
+  --hero-grad:linear-gradient(180deg,#000,#000)}
+html[data-theme="light"]{--bg:#fff;--surface:#fff;--surface2:#f7f9f9;--text:#0f1419;
+  --dim:#536471;--border:#eff3f4;--accent:#1d9bf0;--accent-strong:#1d9bf0;--on-accent:#fff}
+body{background:var(--bg)!important}
+body::before,body::after{display:none!important}
+.top{background:rgba(0,0,0,.85)!important;border-bottom:1px solid var(--border);backdrop-filter:blur(12px)}
+html[data-theme="light"] .top{background:rgba(255,255,255,.85)!important}
+.bottom{background:rgba(0,0,0,.9)!important;border-top:1px solid var(--border);backdrop-filter:blur(12px)}
+html[data-theme="light"] .bottom{background:rgba(255,255,255,.9)!important}
+.bottom button.on{color:var(--accent)!important}
+.hero{background:#000!important;border:1px solid var(--border);border-radius:16px;box-shadow:none!important;animation:fadeUp .3s ease both!important}
+.hero::before,.hero::after{display:none!important}
+html[data-theme="light"] .hero{background:#fff!important;color:var(--text)}
+.panel,.tile,.statstrip,.list-item,.lesson-box,.passage,.expl,.card{
+  background:var(--surface)!important;border:1px solid var(--border)!important;
+  border-radius:16px;box-shadow:none!important}
+.tile:active,.list-item:active{background:var(--surface2)!important}
+.btn,.btn-primary{background:var(--accent)!important;color:#fff!important;border-radius:999px!important;box-shadow:none!important}
+.chip,.pill{border:1px solid var(--border);border-radius:999px;background:transparent}
+.chip.on,.pill.on{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)}
+.opt{border:1px solid var(--border)!important;background:transparent!important;border-radius:16px}
+.opt.sel{border-color:var(--accent)!important;background:rgba(29,155,240,.1)!important}
+input,textarea,select{background:var(--surface2)!important;border:1px solid var(--border)!important;color:var(--text)!important;border-radius:999px}
+a{color:var(--accent)}
+.profile-cover{background:#16181c!important}
+.logo-box,.hero-logo{box-shadow:none!important;animation:none!important}
