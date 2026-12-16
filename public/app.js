@@ -394,8 +394,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-profile-photo-fix-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216en-profile-photo-fix';
+const ASSET_V = '20261216-conversations-list-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216eo-conversations-list';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -8378,8 +8378,18 @@ async function viewChat(peerPub) {
       matches(c.peer.name, c.lastMessage && c.lastMessage.text));
     const friends = data.friends.filter(f => matches(f.name, f.title));
     const suggested = data.suggested.filter(f => matches(f.name, f.title, f.branch, f.track));
+    const tp = teacherProfile();
+    const showTeacher = matches(tp.name, 'عبقرينو', 'مساعد ذكي');
     box.innerHTML =
-      '<section class="conversation-section"><h3>مثبت</h3><div class="panel conversation-panel">' +
+      '<section class="conversation-section qb-conv-pinned"><div class="conversation-panel">' +
+      (showTeacher
+        ? '<div class="conversation-row qb-conv-row">' +
+          '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span>' +
+          '<button class="conversation-main" type="button" data-go="teacher">' +
+          '<span class="conversation-title"><b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b>' +
+          '<span class="qb-conv-pin" aria-label="مثبت">📌</span></span>' +
+          '<span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></button></div>'
+        : '') +
       (showAnnouncements
         ? '<div class="conversation-row"><span class="conversation-official">Q</span>' +
           '<button class="conversation-main" type="button" data-go="notifications">' +
@@ -8393,26 +8403,26 @@ async function viewChat(peerPub) {
       '</div></section>' +
       '<section class="conversation-section"><h3>محادثاتي</h3>' +
       (conversations.length
-        ? '<div class="panel conversation-panel">' + conversations.map(c =>
+        ? '<div class="conversation-panel">' + conversations.map(c =>
             personRow(c.peer, (c.lastMessage.mine ? 'انت: ' : '') + c.lastMessage.text,
               { time: c.updatedAt, unread: c.unread })).join('') + '</div>'
-        : '<div class="panel center"><p class="muted">' + (query
+        : '<div class="conversation-empty center"><p class="muted">' + (query
             ? 'مفيش محادثة مطابقة لبحثك.'
             : 'لسه مفيش محادثات مع أصدقائك — ابدأ من أصدقائك تحت، أو فعّل استقبال الرسائل.') +
           '</p><button class="btn cyan" data-go="friends">روح لأصدقائي</button></div>') +
       '</section>' +
       (friends.length
         ? '<section class="conversation-section"><h3>أصدقائي — ابدأ محادثة</h3>' +
-          '<div class="panel conversation-panel">' + friends.map(f =>
+          '<div class="conversation-panel">' + friends.map(f =>
             personRow(f, f.online ? 'متصل الآن — دوس عشان تكلمه' : 'صديقك — دوس عشان تبعتله رسالة')).join('') +
           '</div></section>' : '') +
       '<section class="conversation-section"><h3>طلاب مقترحين</h3>' +
       (suggested.length
-        ? '<div class="panel conversation-panel">' + suggested.map(f =>
+        ? '<div class="conversation-panel">' + suggested.map(f =>
             personRow(f, [f.online ? 'متصل الآن' : '', f.branch, f.track, f.title,
               'مفعّل استقبال الرسائل'].filter(Boolean).join(' • '), { addFriend: true })).join('') +
           '</div><p class="muted conversation-privacy">المقترحين دول مفعّلين «استقبال الرسائل» بنفسهم. اللي بيظهر الاسم والصورة بس.</p>'
-        : '<div class="panel center"><p class="muted">' + (query
+        : '<div class="conversation-empty center"><p class="muted">' + (query
             ? 'مفيش طالب مقترح مطابق لبحثك.'
             : 'مفيش طلاب مقترحين دلوقتي — بنقترح بس اللي مفعّلين استقبال الرسائل بنفسهم.') +
           '</p></div>') +
@@ -8434,22 +8444,58 @@ async function viewChat(peerPub) {
     });
   };
   const draw = () => {
-    main.innerHTML = head('المحادثات',
-      'إعلانات QBank وأصدقائك في مكان واحد. اللي بيظهر: الاسم والصورة بس — اليوزرنيم والـ ID مش بيظهروا لحد.') +
-      '<div class="panel conversation-tools">' +
-      '<label class="f" for="chatSearch">ابحث في المحادثات والطلاب</label>' +
-      '<input class="in" id="chatSearch" type="search" placeholder="اكتب اسم طالب أو كلمة من رسالة…" value="' + esc(query) + '">' +
-      '<div class="switch-row"><span><b>استقبال الرسائل</b><br>' +
+    const ic = (path) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+    main.innerHTML = '<div class="qb-convs">' +
+      '<div class="qb-convs-head">' +
+      '<button type="button" class="qb-convs-ic" id="convMenu" aria-label="القائمة">' +
+        ic('<path d="M4 7h16M4 12h16M4 17h16"/>') + '</button>' +
+      '<span class="qb-convs-head-end">' +
+      '<button type="button" class="qb-convs-ic qb-convs-msg" id="convMsgs" aria-label="الرسائل">' +
+        ic('<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/>') +
+        (data.unreadTotal ? '<i>' + fmt(data.unreadTotal) + '</i>' : '') + '</button>' +
+      '<button type="button" class="qb-convs-ic" data-go="notifications" aria-label="الإشعارات">' +
+        ic('<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>') + '</button>' +
+      '<button type="button" class="qb-convs-ic" id="convSearchBtn" aria-label="بحث">' +
+        ic('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>') + '</button>' +
+      '</span></div>' +
+      '<h2 class="qb-convs-title">المحادثات</h2>' +
+      '<div class="qb-convs-search" id="convSearchWrap" hidden>' +
+      '<input class="in" id="chatSearch" type="search" placeholder="ابحث في المحادثات والطلاب…" value="' + esc(query) + '"></div>' +
+      '<button type="button" class="qb-convs-new" id="convNewDashed" aria-label="محادثة جديدة">+</button>' +
+      '<div id="chatErr"></div><div id="conversationLists"></div>' +
+      '<div class="switch-row qb-convs-accept"><span><b>استقبال الرسائل</b><br>' +
       '<span class="muted">' + (data.acceptMessages
         ? 'مفعّلة — أي طالب يقدر يبعتلك رسالة، واسمك ممكن يظهر في المقترحين.'
         : 'مقفولة — أصدقائك بس يقدروا يبعتولك، ومش هتظهر في المقترحين.') + '</span></span>' +
       '<input type="checkbox" id="chatAccept"' + (data.acceptMessages ? ' checked' : '') + '></div>' +
-      '<div id="chatErr"></div></div><div id="conversationLists"></div></div>';
+      '<button type="button" class="qb-convs-fab" id="convNewFab" aria-label="محادثة جديدة">' +
+        ic('<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/><path d="M12 8v8M8 12h8"/>') +
+      '</button></div>';
     const search = $('#chatSearch');
     search.addEventListener('input', () => {
       query = norm(search.value);
       renderLists();
     });
+    const menuBtn = $('#convMenu');
+    if (menuBtn) menuBtn.onclick = () => {
+      const d = document.getElementById('qbDrawerBtn'); if (d) d.click(); };
+    const searchBtn = $('#convSearchBtn');
+    if (searchBtn) searchBtn.onclick = () => {
+      const w = $('#convSearchWrap'); w.hidden = !w.hidden;
+      if (!w.hidden) search.focus(); };
+    const openNew = () => {
+      const people = [...data.friends, ...data.suggested];
+      openBottomSheet('محادثة جديدة',
+        people.length
+          ? people.map(f => sheetRow('data-new-chat="' + esc(f.pubId) + '"',
+              avatarHTML(f.photo, f.name, 'avatar-md'), esc(f.name),
+              f.online ? 'متصل الآن' : 'ابدأ محادثة')).join('')
+          : '<p class="muted">مفيش أصدقاء أو مقترحين دلوقتي — فعّل استقبال الرسائل أو ضيف صديق من أصدقائي.</p>',
+        el => el.querySelectorAll('[data-new-chat]').forEach(b => b.onclick = () => {
+          closeBottomSheet(); go('chat', b.dataset.newChat); }));
+    };
+    const dashed = $('#convNewDashed'); if (dashed) dashed.onclick = openNew;
+    const fab = $('#convNewFab'); if (fab) fab.onclick = openNew;
     const acc = $('#chatAccept');
     acc.onchange = async () => {
       try {

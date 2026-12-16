@@ -3336,3 +3336,39 @@ body:has(.qb-onepage) #channelBanner{display:none!important}
 #qbEditPhotoBtn i svg{width:17px;height:17px}
 .lb-pod-avatar{overflow:hidden}
 .hero-avatar{overflow:hidden}
+
+/* ===== conversations list like Seif screenshot 2026-12-16 ===== */
+.qb-convs{padding:6px 18px 110px;max-width:640px;margin:0 auto}
+.qb-convs-head{display:flex;align-items:center;justify-content:space-between;padding:8px 0 4px}
+.qb-convs-head-end{display:flex;align-items:center;gap:20px}
+.qb-convs-ic{background:none;border:0;color:var(--text);cursor:pointer;padding:4px;position:relative}
+.qb-convs-ic svg{width:27px;height:27px;display:block}
+.qb-convs-msg i{position:absolute;top:-4px;inset-inline-start:-6px;background:#e0245e;color:#fff;
+ font-style:normal;font-size:11px;font-weight:800;min-width:19px;height:19px;border-radius:999px;
+ display:grid;place-items:center;padding:0 5px}
+.qb-convs-title{font-size:32px;font-weight:900;margin:26px 0 18px}
+.qb-convs-search{margin:0 0 16px}
+.qb-convs-search input{width:100%;box-sizing:border-box;background:var(--surface2);
+ border:1px solid var(--border);border-radius:14px;color:var(--text);font-size:16px;padding:13px 16px;outline:none}
+.qb-convs-new{width:92px;height:92px;border-radius:50%;border:2px dashed var(--dim);
+ background:transparent;color:#1d9bf0;font-size:40px;font-weight:300;cursor:pointer;
+ display:grid;place-items:center;margin:4px 0 22px}
+.qb-convs .conversation-section{margin:8px 0}
+.qb-convs .conversation-section>h3{font-size:15px;color:var(--dim);margin:20px 0 4px}
+.qb-convs .conversation-panel{padding:0;background:transparent;border:0;box-shadow:none}
+.qb-convs .conversation-row{display:flex;align-items:center;gap:14px;padding:13px 0;border:0}
+.qb-convs .conversation-row .avatar{width:64px;height:64px;border:0;box-shadow:none;font-size:24px}
+.qb-convs .conversation-official{width:64px;height:64px;background:#1d9bf0;color:#fff;border:0;font-size:26px}
+.qb-convs .conversation-main{flex:1;min-width:0;text-align:start}
+.qb-convs .conversation-title{display:flex;align-items:center;gap:6px;font-size:18px}
+.qb-convs .conversation-title .notif-time{margin-inline-start:auto;color:var(--dim);font-size:13.5px;flex:none}
+.qb-conv-pinned .notif-time{background:var(--surface2);border-radius:999px;padding:3px 12px}
+.qb-convs .conversation-sub{color:var(--dim);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qb-conv-pin{font-size:13px}
+.qb-convs .chat-unread{background:#1d9bf0;color:#fff;border-radius:999px;min-width:24px;height:24px;
+ display:grid;place-items:center;font-size:12.5px;font-weight:800;padding:0 7px;flex:none}
+.qb-convs-accept{margin-top:26px}
+.qb-convs-fab{position:fixed;inset-inline-end:20px;bottom:calc(92px + env(safe-area-inset-bottom));
+ width:68px;height:68px;border-radius:50%;border:0;background:#1d9bf0;color:#fff;cursor:pointer;
+ display:grid;place-items:center;box-shadow:0 14px 34px rgba(29,155,240,.45);z-index:60}
+.qb-convs-fab svg{width:32px;height:32px}
