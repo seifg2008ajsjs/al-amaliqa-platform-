@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fb-ig-chat-layout';
+const VERSION = 'qbank-altare-20261217fc-clean-profile-stories';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2421,7 +2421,9 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
       err.code = streamErr.code || 'AI_UNAVAILABLE';
       err.status = streamErr.status || 502; throw err;
     }
-    const cleaned = sanitizeAiTeacherReply(reply);
+    let cleaned = sanitizeAiTeacherReply(reply);
+    if (/\b402\b|insufficient|balance|رصيد|تفريغ الصوت|transcription service|payment required/i.test(cleaned))
+      cleaned = 'معلش يا بطل، حصلت مشكلة مؤقتة عندي. ابعت سؤالك مكتوب أو صورة، وهحلّهولك على طول 💪';
     console.log('[abqarino] ' + (audio ? 'voice' : image ? 'image' : 'text') + ' reply ms=' +
       (Date.now() - t0) + ' chars=' + cleaned.length + ' seeded=' + sess.seeded);
     if (!cleaned) {
@@ -2572,7 +2574,7 @@ async function aiTeacherApi(req, res, url) {
         provider: aiTeacherProvider(), ...limitFields(daily) }), true;
     } catch (e) {
       aiTeacherDailyRefund(actor, daily);
-      return json(res, e.status || 502, { error: e.message || 'عبقرينو مش متاح دلوقتي',
+      return json(res, e.status || 502, { error: /\b402\b|insufficient|balance|رصيد|AI_[A-Z_]+/.test(String(e.message||'')) ? 'عبقرينو مش متاح دلوقتي، جرب تاني بعد لحظة.' : (e.message || 'عبقرينو مش متاح دلوقتي'),
         code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) }), true;
     }
   }
@@ -2595,7 +2597,7 @@ async function aiTeacherApi(req, res, url) {
       provider: aiTeacherProvider(), ...limitFields(daily) });
   } catch (e) {
     aiTeacherDailyRefund(actor, daily);
-    emit({ type: 'error', error: e.message || 'عبقرينو مش متاح دلوقتي',
+    emit({ type: 'error', error: /\b402\b|insufficient|balance|رصيد|AI_[A-Z_]+/.test(String(e.message||'')) ? 'عبقرينو مش متاح دلوقتي، جرب تاني بعد لحظة.' : (e.message || 'عبقرينو مش متاح دلوقتي'),
       code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) });
   }
   return res.end(), true;
@@ -3674,7 +3676,7 @@ function friendView(u, now) {
   ensurePub(u);
   const online = u.lastSeen > now - ONLINE_WINDOW_MS;
   return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
-    photo: publicPhoto(u), online,
+    photo: publicPhoto(u), online, lastSeenAt: +u.lastSeen || 0,
     status: online ? 'online' : 'offline',
     title: u.activeTitle || '',
     challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } };
@@ -3785,7 +3787,7 @@ function followersOf(u) {
 function socialPersonView(u, now) {
   ensurePub(u);
   return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
-    photo: publicPhoto(u), online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
+    photo: publicPhoto(u), ...presenceFields(u, now),
     title: u.activeTitle || '' };
 }
 function lammLessonCounts(u) {
@@ -4007,7 +4009,7 @@ function publicProfileView(u, meUser, now) {
   const isMe = !!(meUser && meUser.id === u.id);
   return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u), joinedAt: u.firstSeen || 0,
     photo: publicPhoto(u), cover: publicCover(u),
-    ...profileIdentityFields(u), online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
+    ...profileIdentityFields(u), ...presenceFields(u, now),
     acceptMessages: u.acceptMessages === true,
     isMe, isFriend: !isMe && areFriends(meUser, u),
     blockedByMe: !!(meUser && !isMe &&
@@ -4060,10 +4062,15 @@ function chatUnreadFor(meUser) {
   }
   return n;
 }
+function presenceFields(u, now) {
+  const t = now || Date.now();
+  const last = +u.lastSeen || 0;
+  return { online: last > t - ONLINE_WINDOW_MS, lastSeenAt: last };
+}
 function chatPeerView(u, now) {
   ensurePub(u);
   return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
-    photo: publicPhoto(u), online: u.lastSeen > now - ONLINE_WINDOW_MS };
+    photo: publicPhoto(u), ...presenceFields(u, now) };
 }
 const cleanChatText = (v) => String(v || '')
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
@@ -7355,7 +7362,18 @@ async function api(req, res, url) {
       const announcements = runtime.notifications
         .filter(n => n.userId === meUser.id && announcementTypes(n))
         .sort((a, b) => b.at - a.at);
-      return json(res, 200, { conversations, friends, suggested,
+      const storyGroups = (() => { pruneStories(now); const groups = new Map();
+        for (const st of (runtime.stories || []).filter(x => storyVisibleTo(x, meUser)).sort((a,b)=>b.at-a.at)) {
+          if (!groups.has(st.authorPub)) groups.set(st.authorPub, []);
+          if (groups.get(st.authorPub).length < 20) groups.get(st.authorPub).push(st);
+        }
+        return [...groups.values()].map(items => ({ author: socialPersonView(userByPub(items[0].authorPub), now),
+          stories: items.sort((a,b)=>a.at-b.at).map(x => storyView(x, meUser, now)),
+          unseen: items.some(x => !storyInteractionPubs(x.views).includes(meUser.pubId)),
+          mine: items[0].authorPub === meUser.pubId }))
+          .sort((a,b)=>((b.mine?1:0)-(a.mine?1:0)) || ((b.unseen?1:0)-(a.unseen?1:0))).slice(0, 40); })();
+      return json(res, 200, { conversations, friends, suggested, storyGroups,
+        me: { pubId: meUser.pubId, name: displayNameOf(meUser), photo: publicPhoto(meUser), verification: verificationOf(meUser) },
         announcements: { latest: announcements[0] ? notificationView(announcements[0]) : null,
           unread: announcements.filter(n => !n.readAt).length,
           total: announcements.length },

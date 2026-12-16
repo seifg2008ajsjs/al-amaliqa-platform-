@@ -104,10 +104,10 @@ function closeOwnerBadgeChooser() {
   const old = document.querySelector('.owner-badge-chooser-backdrop');
   if (old) old.remove();
 }
-function openOwnerBadgeChooser(current) {
+function openOwnerBadgeChooser(currentType) {
   if (!window.__qbOwnerSelf) return;
   closeOwnerBadgeChooser();
-  const cur = ['crown','blue','gold','none'].includes(current) ? current :
+  const cur = ['crown','blue','gold','none'].includes(currentType) ? currentType :
     (['crown','blue','gold','none'].includes(window.__qbOwnerBadgeType) ? window.__qbOwnerBadgeType : 'crown');
   const wrap = document.createElement('div');
   wrap.className = 'owner-badge-chooser-backdrop';
@@ -141,7 +141,7 @@ function openOwnerBadgeChooser(current) {
       box.classList.add('show');
       clearTimeout(box._hideTimer);
       box._hideTimer = setTimeout(() => box.classList.remove('show'), 4200);
-      if (typeof go === 'function' && typeof current !== 'undefined') go(current);
+      if (typeof go === 'function') go(typeof current !== 'undefined' ? current : 'profile');
     } catch (err) {
       wrap.querySelectorAll('button').forEach(b => { b.disabled = false; });
       msg.textContent = err.message || 'معرفناش نحفظ الاختيار، حاول تاني.';
@@ -270,6 +270,70 @@ function wireStories(prof, own, redraw) {
   });
 }
 
+async function shrinkImageDataUrl(file, maxSide, maxLen) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    let q = 0.82, out = c.toDataURL('image/jpeg', q);
+    while (out.length > maxLen && q > 0.45) { q -= 0.09; out = c.toDataURL('image/jpeg', q); }
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+function openStoryComposer(onDone) {
+  let image = '';
+  openBottomSheet('استوري جديدة',
+    '<div class="story-composer"><textarea class="in" id="storyText" maxlength="180" rows="3" placeholder="اكتب كلام للاستوري…"></textarea>' +
+    '<div id="storyPreview"></div>' +
+    '<label class="btn ghost small story-pick">اختار صورة<input type="file" id="storyFile" accept="image/*" class="visually-hidden"></label> ' +
+    '<button type="button" class="btn cyan small" id="storyPublish">انشر الاستوري</button>' +
+    '<p class="muted">الاستوري بتفضل ٢٤ ساعة، وصحابك يقدروا يشوفوها ويعملوا لايك.</p><div id="storyErr"></div></div>',
+    el => {
+      const file = el.querySelector('#storyFile');
+      file.onchange = async () => {
+        const f = file.files && file.files[0]; file.value = '';
+        if (!f) return;
+        try {
+          image = await shrinkImageDataUrl(f, 900, 240000);
+          el.querySelector('#storyPreview').innerHTML = '<img class="story-preview-img" alt="" src="' + image + '">';
+        } catch { el.querySelector('#storyErr').innerHTML = errBox(new Error('الصورة دي مش نافعة، اختار صورة تانية.')); }
+      };
+      el.querySelector('#storyPublish').onclick = async ev => {
+        const text = el.querySelector('#storyText').value.trim();
+        if (!text && !image) {
+          el.querySelector('#storyErr').innerHTML = errBox(new Error('اكتب كلام أو اختار صورة الأول.')); return;
+        }
+        ev.currentTarget.disabled = true;
+        try {
+          await post('/api/social/stories', { text, image });
+          closeBottomSheet();
+          if (onDone) onDone();
+        } catch (e) {
+          ev.currentTarget.disabled = false;
+          el.querySelector('#storyErr').innerHTML = errBox(e);
+        }
+      };
+    });
+}
+function openStoryGroup(group, onDone) {
+  if (!group || !group.author || !(group.stories || []).length) return;
+  const prof = { name: group.author.name, photo: group.author.photo,
+    verification: group.author.verification, stories: group.stories };
+  const holder = document.createElement('div');
+  holder.innerHTML = storyRailHTML(prof, !!group.mine);
+  const btn = holder.querySelector('[data-story-open]');
+  if (!btn) return;
+  const realMain = main;
+  /* wireStories binds inside `main`; temporarily mount the rail there hidden */
+  holder.style.display = 'none';
+  realMain.appendChild(holder);
+  wireStories(prof, !!group.mine, () => { holder.remove(); if (onDone) onDone(); });
+  holder.querySelector('[data-story-open]').click();
+}
 function profileSignatureHTML(prof, stats) {
   stats = stats || {};
   const owner = !!(prof && prof.verification && prof.verification.owner);
@@ -3086,12 +3150,34 @@ window.__coverFallback = function (img) {
   if (b.cover && img.src.indexOf('data:') !== 0) { img.src = b.cover; return; }
   img.outerHTML = '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
 };
+const QB_AVATAR_GRADS = [['#38bdf8','#6366f1'],['#f472b6','#a855f7'],['#34d399','#0ea5e9'],
+  ['#fbbf24','#f97316'],['#818cf8','#ec4899'],['#2dd4bf','#22c55e'],['#60a5fa','#22d3ee'],['#fb7185','#f59e0b']];
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
-  const initial = esc(displayNameOrStudent(name).charAt(0) || 'ط');
-  return '<span class="avatar ' + (cls || '') + '" aria-hidden="true">' +
-    '<span class="avatar-initial">' + initial + '</span>' +
+  const clean = displayNameOrStudent(name);
+  const initial = esc(clean.charAt(0) || 'ط');
+  let h = 0; for (const ch of clean) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const g = QB_AVATAR_GRADS[h % QB_AVATAR_GRADS.length];
+  return '<span class="avatar qb-avatar-default ' + (cls || '') + '" aria-hidden="true" style="background:linear-gradient(135deg,' +
+    g[0] + ',' + g[1] + ')">' +
+    '<span class="avatar-initial"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4z"/></svg><i>' + initial + '</i></span>' +
     (p ? '<img alt="" decoding="async" src="' + esc(p) + '" onerror="window.__avatarFallback(this)">' : '') + '</span>';
+}
+function presenceText(person) {
+  if (!person) return '';
+  if (person.online) return 'متصل الآن';
+  const t = +person.lastSeenAt || 0;
+  if (!t) return 'مش متصل دلوقتي';
+  const diff = Date.now() - t;
+  if (diff < 60000) return 'آخر ظهور من لحظات';
+  if (diff < 3600000) return 'آخر ظهور من ' + Math.max(1, Math.round(diff/60000)) + ' دقيقة';
+  if (diff < 86400000) return 'آخر ظهور من ' + Math.max(1, Math.round(diff/3600000)) + ' ساعة';
+  if (diff < 7*86400000) return 'آخر ظهور من ' + Math.max(1, Math.round(diff/86400000)) + ' يوم';
+  return 'آخر ظهور ' + new Date(t).toLocaleDateString('ar-EG', { day:'numeric', month:'long' });
+}
+function presenceLineHTML(person) {
+  return '<span class="online-line"><i class="' + (person && person.online ? 'online-dot' : 'offline-dot') +
+    '"></i>' + esc(presenceText(person)) + '</span>';
 }
 function fmtDate(v) {
   if (!v) return '—';
@@ -7375,6 +7461,8 @@ async function viewProfile4() {
       '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
       '<div class="exact-glass"><b>' + numW(s.correct || 0) + '</b><small>إجابة صح</small></div>' +
       '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
+    '<div class="story-add-row"><button type="button" class="btn cyan small" id="pStoryAdd">+ استوري جديدة</button>' +
+    '<span class="muted">صورة أو كلام · ٢٤ ساعة</span></div>' +
     storyRailHTML(prof, true) +
       profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
         streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
@@ -7425,6 +7513,8 @@ async function viewProfile4() {
     '</section>' +
     '</div>' + exactDock('profile');
   wireProfileTabs(main); wireOwnerFounder(); wireStories(prof, true, () => viewProfile4());
+  const storyAddBtn = $('#pStoryAdd');
+  if (storyAddBtn) storyAddBtn.onclick = () => openStoryComposer(() => viewProfile4());
   const editBtn = $('#pEditProfile'); if (editBtn) editBtn.onclick = () => go('settings');
   const settingsBtn = $('#pOpenSettings'); if (settingsBtn) settingsBtn.onclick = () => go('settings');
   const shareBtn = $('#pShareProfile');
@@ -8107,8 +8197,7 @@ async function viewPublicProfile(pubId) {
       '<div class="x-head-actions"><button class="x-follow-btn' + (prof.isFollowing ? ' following' : '') + '" id="ppFollow" type="button">' + (prof.isFollowing ? 'بيتابع' : 'متابعة') + '</button></div></div>' +
       '<div class="x-identity"><div class="exact-name-row"><h1>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1></div>' +
       xProfileMetaHTML(prof, { own: false }) + verifiedLabelHTML(prof) +
-      '<span class="online-line"><i class="' + (prof.online ? 'online-dot' : 'offline-dot') + '"></i>' +
-      (prof.online ? 'متصل الآن' : 'مش متصل دلوقتي') + '</span>' +
+      presenceLineHTML(prof) +
       '<span class="profile-badges">' +
       (ownerProf ? '<span class="badge-large qb-founder-badge">مؤسس العمالقة</span>' : (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
       (!ownerProf && prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '')) +
@@ -8333,12 +8422,12 @@ async function viewChat(peerPub) {
       (friends.length
         ? '<section class="conversation-section"><h3>أصدقائي — ابدأ محادثة</h3>' +
           '<div class="conversation-panel">' + friends.map(f =>
-            personRow(f, f.online ? 'متصل الآن — دوس عشان تكلمه' : 'صديقك — دوس عشان تبعتله رسالة')).join('') +
+            personRow(f, presenceText(f) + ' — دوس عشان تكلمه')).join('') +
           '</div></section>' : '') +
       '<section class="conversation-section"><h3>طلاب مقترحين</h3>' +
       (suggested.length
         ? '<div class="conversation-panel">' + suggested.map(f =>
-            personRow(f, [f.online ? 'متصل الآن' : '', f.branch, f.track, f.title,
+            personRow(f, [presenceText(f), f.branch, f.track, f.title,
               'مفعّل استقبال الرسائل'].filter(Boolean).join(' • '), { addFriend: true })).join('') +
           '</div><p class="muted conversation-privacy">المقترحين دول مفعّلين «استقبال الرسائل» بنفسهم. اللي بيظهر الاسم والصورة بس.</p>'
         : '<div class="conversation-empty center"><p class="muted">' + (query
@@ -8381,11 +8470,18 @@ async function viewChat(peerPub) {
       '<div class="qb-convs-search" id="convSearchWrap" hidden>' +
       '<input class="in" id="chatSearch" type="search" placeholder="ابحث في المحادثات والطلاب…" value="' + esc(query) + '"></div>' +
       '<button type="button" class="qb-convs-new" id="convNewDashed" aria-label="محادثة جديدة">+</button>' +
-      '<div class="ig-notes" aria-label="استوريهات وملاحظات">' +
+      '<div class="ig-notes" aria-label="الاستوريهات">' +
+      '<button type="button" class="ig-note" id="convStoryAdd"><span class="ig-ring ig-ring-add">' +
+        avatarHTML(data.me && data.me.photo, (data.me && data.me.name) || me.name, 'avatar-md') +
+        '<i class="ig-story-plus">+</i></span><b>استوريك</b><small>ضيف استوري</small></button>' +
+      (data.storyGroups || []).filter(g => !g.mine).slice(0, 20).map((g, gi) =>
+        '<button type="button" class="ig-note" data-story-group="' + gi + '"><span class="ig-ring' + (g.unseen ? '' : ' seen') + '">' +
+        avatarHTML(g.author.photo, g.author.name, 'avatar-md') + '</span><b>' + esc(g.author.name) + '</b><small>' +
+        esc(presenceText(g.author)) + '</small></button>').join('') +
       '<button type="button" class="ig-note" data-go="teacher"><span class="ig-ring"><img alt="" src="' + esc(teacherProfile().avatarUrl) + '"></span><b>' + esc(teacherProfile().name) + '</b><small>اسألني</small></button>' +
       (data.friends || []).slice(0, 12).map(f =>
         '<button type="button" class="ig-note" data-note-open="' + esc(f.pubId) + '"><span class="ig-ring' + (f.online ? '' : ' seen') + '">' +
-        avatarHTML(f.photo, f.name, 'avatar-md') + '</span><b>' + esc(f.name) + '</b><small>' + (f.online ? 'متصل الآن' : 'صديقك') + '</small></button>').join('') +
+        avatarHTML(f.photo, f.name, 'avatar-md') + '</span><b>' + esc(f.name) + '</b><small>' + esc(presenceText(f)) + '</small></button>').join('') +
       '</div>' +
       '<div id="chatErr"></div><div id="conversationLists"></div>' +
       '<div class="switch-row qb-convs-accept"><span><b>استقبال الرسائل</b><br>' +
@@ -8420,6 +8516,23 @@ async function viewChat(peerPub) {
           closeBottomSheet(); go('chat', b.dataset.newChat); }));
     };
     main.querySelectorAll('[data-note-open]').forEach(b => b.onclick = () => go('chat', b.dataset.noteOpen));
+    const storyAdd = $('#convStoryAdd');
+    if (storyAdd) storyAdd.onclick = () => {
+      const mine = (data.storyGroups || []).find(g => g.mine);
+      if (mine && mine.stories && mine.stories.length)
+        openBottomSheet('استوريك',
+          sheetRow('id="convStoryView"', icon('search'), 'شوف استوريهاتك', mine.stories.length + ' استوري نشطة') +
+          sheetRow('id="convStoryNew"', icon('pencil'), 'ضيف استوري جديدة', 'صورة أو كلام · ٢٤ ساعة'),
+          el => {
+            el.querySelector('#convStoryView').onclick = () => { closeBottomSheet(); openStoryGroup(mine, () => go('chat')); };
+            el.querySelector('#convStoryNew').onclick = () => { closeBottomSheet(); openStoryComposer(() => go('chat')); };
+          });
+      else openStoryComposer(() => go('chat'));
+    };
+    main.querySelectorAll('[data-story-group]').forEach(b => b.onclick = () => {
+      const groups = (data.storyGroups || []).filter(g => !g.mine);
+      openStoryGroup(groups[Number(b.dataset.storyGroup || 0)], () => go('chat'));
+    });
     const dashed = $('#convNewDashed'); if (dashed) dashed.onclick = openNew;
     const fab = $('#convNewFab'); if (fab) fab.onclick = openNew;
     const acc = $('#chatAccept');
@@ -8475,8 +8588,10 @@ async function chatThread(peerPub, seq) {
       return '<a class="xchat-file" href="' + esc(at.data) + '" download="' +
         esc(at.name || 'ملف') + '">' + esc(at.name || 'ملف') + '</a>';
     };
+    const chatBg = store.get('chatWallpaper', '');
     main.innerHTML =
-      '<div class="xchat">' +
+      '<div class="xchat' + (chatBg ? ' has-wallpaper' : '') + '"' +
+      (chatBg ? ' style="--chat-bg:url(' + chatBg + ')"' : '') + '>' +
       '<div class="xchat-head">' +
         '<button type="button" class="xchat-back" id="chatBack" aria-label="رجوع"><span dir="ltr">›</span></button>' +
         '<div class="xchat-id">' +
@@ -8484,6 +8599,7 @@ async function chatThread(peerPub, seq) {
             avatarHTML(peer.photo, peer.name, 'avatar-md') + '</button>' +
           '<span class="xchat-name-pill">' + nameWithBadge(peer) +
             (peer.online ? '<i class="xchat-online" aria-label="متصل الآن"></i>' : '') + '</span>' +
+          '<small class="xchat-presence">' + esc(presenceText(peer)) + '</small>' +
         '</div>' +
         '<button type="button" class="xchat-dots" id="chatDots" aria-label="خيارات المحادثة">•••</button>' +
       '</div>' +
@@ -8563,6 +8679,8 @@ async function chatThread(peerPub, seq) {
       openBottomSheet(peer.name,
         sheetRow('id="chatSheetChallenge"', icon3d('duel'), 'تحدي', 'اتحداه في بنك الأسئلة') +
         sheetRow('id="chatSheetProfile"', icon3d('profilebadge'), 'الملف الشخصي', '') +
+        sheetRow('id="chatSheetWallpaper"', icon('search'), 'خلفية الشات', 'حط صورة خلفية للمحادثة') +
+        (store.get('chatWallpaper', '') ? sheetRow('id="chatSheetWallpaperClear"', icon('trash'), 'شيل خلفية الشات', '') : '') +
         sheetRow('id="chatSheetBlock"', icon('ban'),
           data.blockedByMe ? 'فك الحظر' : 'حظر', '', !data.blockedByMe) +
         sheetRow('id="chatSheetReport"', icon('alert'), 'إبلاغ', '', true),
@@ -8572,6 +8690,25 @@ async function chatThread(peerPub, seq) {
             openFriendChallenge({ pubId: peer.pubId, name: peer.name }); };
           el.querySelector('#chatSheetProfile').onclick = () => {
             closeBottomSheet(); goProfile(); };
+          el.querySelector('#chatSheetWallpaper').onclick = () => {
+            closeBottomSheet();
+            const inp = document.createElement('input');
+            inp.type = 'file'; inp.accept = 'image/*'; inp.className = 'visually-hidden';
+            document.body.appendChild(inp);
+            inp.onchange = async () => {
+              const f = inp.files && inp.files[0]; inp.remove();
+              if (!f) return;
+              try {
+                const bg = await shrinkImageDataUrl(f, 1080, 700000);
+                store.set('chatWallpaper', bg);
+                draw(true);
+              } catch (e) { err(e); }
+            };
+            inp.click();
+          };
+          const wpClear = el.querySelector('#chatSheetWallpaperClear');
+          if (wpClear) wpClear.onclick = () => {
+            closeBottomSheet(); store.set('chatWallpaper', ''); draw(true); };
           el.querySelector('#chatSheetBlock').onclick = ev => {
             closeBottomSheet(); doBlock(ev.currentTarget); };
           el.querySelector('#chatSheetReport').onclick = () => {
@@ -13701,7 +13838,7 @@ async function viewTeacher() {
     const err = $('#teacherErr'); if (err) err.innerHTML = '';
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      showVoiceError('تحويل الصوت لنص مش متاح في المتصفح أو التطبيق ده. اكتب سؤالك، أو افتح المنصة من Chrome. مش هنبعت أي تسجيل صوتي لعبقرينو.');
+      showVoiceError('المايك مش متاح هنا. اكتب سؤالك في الخانة.');
       return;
     }
     const input = $('#teacherInput');
@@ -13734,10 +13871,10 @@ async function viewTeacher() {
         const code = String(ev?.error || '');
         if (code === 'aborted') return;
         voice.error = code === 'not-allowed' || code === 'service-not-allowed'
-          ? 'اسمح باستخدام المايك من إعدادات المتصفح عشان الصوت يتحول لنص. مفيش تسجيل صوتي هيتبعت.'
+          ? 'اسمح باستخدام المايك عشان كلامك يتكتب في الخانة.'
           : code === 'no-speech'
             ? 'ما سمعتش كلام واضح. جرّب تاني واتكلم قريب من المايك، أو اكتب سؤالك.'
-            : 'تحويل الصوت لنص وقف في المتصفح ده. اكتب سؤالك، ومفيش أي تسجيل صوتي اتبعت.';
+            : 'المايك وقف. اكتب سؤالك في الخانة.';
         finishVoice(true);
       };
       rec.onend = () => {
@@ -13751,7 +13888,7 @@ async function viewTeacher() {
     } catch {
       voice.sr = null; voice.state = 'idle'; voice.acceptResults = false;
       renderVoiceUI();
-      showVoiceError('تحويل الصوت لنص مش متاح هنا دلوقتي. اكتب سؤالك، ومفيش أي تسجيل صوتي هيتبعت لعبقرينو.');
+      showVoiceError('المايك مش متاح هنا دلوقتي. اكتب سؤالك في الخانة.');
       return;
     }
     if (input) input.blur();

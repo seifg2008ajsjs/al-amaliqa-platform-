@@ -3472,3 +3472,55 @@ body.qb-immersive .xchat-compose{border:1px solid var(--border);border-radius:99
 .teacher-sep{display:block;text-align:center;opacity:.55;margin:12px 0;letter-spacing:2px}
 .teacher-bubble blockquote{margin:10px 0;padding:11px 14px;border-radius:14px;line-height:1.85;
   background:rgba(34,197,94,.13);border-inline-start:3px solid #22c55e}
+
+/* ===== fc: clean default avatar, presence, chat wallpaper, stories, calm X profile ===== */
+.qb-avatar-default{border:0;color:#fff}
+.qb-avatar-default .avatar-initial{display:flex;align-items:center;justify-content:center}
+.qb-avatar-default .avatar-initial svg{width:62%;height:62%;fill:rgba(255,255,255,.92)}
+.qb-avatar-default .avatar-initial i{position:absolute;inset-inline-end:6%;bottom:2%;font-style:normal;font-weight:900;
+  font-size:.42em;line-height:1;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.45)}
+.xchat-presence{display:block;text-align:center;font-size:12px;color:var(--muted,#8b949e);margin-top:2px}
+.xchat.has-wallpaper{background-image:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--chat-bg);
+  background-size:cover;background-position:center;background-repeat:no-repeat}
+.xchat.has-wallpaper .xchat-thread{background:transparent}
+.story-add-row{display:flex;align-items:center;gap:10px;margin:10px 0;flex-wrap:wrap}
+.story-composer textarea{width:100%;box-sizing:border-box}
+.story-preview-img{width:100%;max-height:320px;object-fit:cover;border-radius:16px;margin:10px 0}
+.story-pick{display:inline-flex;align-items:center;cursor:pointer}
+.ig-ring-add{position:relative}
+.ig-story-plus{position:absolute;bottom:-2px;inset-inline-end:-2px;width:22px;height:22px;border-radius:50%;
+  background:#0095f6;color:#fff;font-style:normal;font-weight:900;display:flex;align-items:center;justify-content:center;
+  border:3px solid var(--bg,#000);z-index:2;line-height:1}
+.story-rail{display:flex;gap:14px;overflow-x:auto;padding:12px 2px;scrollbar-width:none}
+.story-rail::-webkit-scrollbar{display:none}
+.story-thumb{flex:none;background:none;border:0;color:inherit;display:flex;flex-direction:column;align-items:center;gap:5px;max-width:84px;cursor:pointer}
+.story-thumb .avatar{width:64px;height:64px;padding:3px;border-radius:50%;
+  background:linear-gradient(45deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5)}
+.story-thumb.seen .avatar{background:#3a3a3c}
+.story-thumb b{font-size:12px;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.story-thumb small{font-size:11px;color:var(--muted,#8b949e);max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* calm simple X profile: no clipping, no overlap, reserved back space */
+.x-profile{max-width:640px;margin:0 auto;width:100%;box-sizing:border-box;overflow-x:clip}
+.x-prof-topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;
+  padding:8px 12px;padding-inline-end:64px;backdrop-filter:blur(12px)}
+.x-prof-topbar-id{min-width:0;flex:1}
+.x-prof-topbar-id b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.x-prof-head{border-bottom:1px solid var(--border,rgba(255,255,255,.12));padding-bottom:14px}
+.x-identity{padding:0 16px}
+.x-identity h1{font-size:21px;margin:6px 0 2px;line-height:1.35}
+.x-bio{margin:6px 0;line-height:1.7}
+.x-meta{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--muted,#8b949e);font-size:14px;margin-top:6px}
+.x-meta svg{width:16px;height:16px;vertical-align:-3px;margin-inline-end:4px;fill:none;stroke:currentColor;stroke-width:1.8}
+.x-follow{display:flex;gap:18px;margin-top:10px;font-size:14px}
+.exact-profile-progress{margin:14px 16px 0}
+.profile-cover,.exact-cover{width:100%;aspect-ratio:3/1;overflow:hidden}
+.profile-cover-img{width:100%;height:100%;object-fit:cover;display:block}
+.x-avatar-row{display:flex;align-items:flex-end;justify-content:space-between;padding:0 16px;margin-top:-42px;position:relative;z-index:2}
+.profile-avatar-overlap .avatar,.exact-avatar-inner .avatar{width:88px;height:88px;border:4px solid var(--bg,#000)}
+html,body{overflow-x:clip}
+img{max-width:100%}
+@media (max-width:480px){
+  .x-identity{padding:0 14px}
+  .exact-profile-progress{margin-inline:14px}
+  .x-avatar-row{padding:0 14px}
+}
