@@ -242,8 +242,9 @@ function wireStories(prof, own, redraw) {
       post('/api/social/stories/' + encodeURIComponent(st.id) + '/view', {})
         .then(d => { if (d.story) Object.assign(st, d.story); }).catch(() => {});
       const authorPub = (st.author && st.author.pubId) || prof.pubId || '';
-      box.innerHTML = '<div class="ig-story-card">' +
-        (st.image ? '<img class="ig-story-img" alt="" src="' + esc(st.image) + '">' : '<div class="ig-story-bg"></div>') +
+      box.innerHTML = '<div class="ig-story-card' + (st.image ? ' has-img' : '') + (st.mine ? ' mine' : '') + '">' +
+        (st.image ? '<img class="ig-story-blur" alt="" aria-hidden="true" src="' + esc(st.image) + '">' +
+          '<img class="ig-story-img" alt="" src="' + esc(st.image) + '">' : '<div class="ig-story-bg"></div>') +
         '<div class="ig-story-shade"></div>' +
         '<div class="ig-story-progress">' + prof.stories.map((x,j) =>
           '<span class="ig-seg"><i class="' + (j < i ? 'done' : j === i ? 'run' : '') + '"></i></span>').join('') + '</div>' +

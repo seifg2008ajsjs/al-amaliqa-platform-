@@ -3540,7 +3540,10 @@ p,span,small,label,input,textarea,select{font-weight:650}
 /* Instagram-exact story viewer 2026-12-17 */
 .ig-story{position:fixed;inset:0;z-index:10000;background:#000;padding:0;display:block}
 .ig-story-card{position:relative;width:min(480px,100vw);height:100dvh;margin:0 auto;overflow:hidden;background:#111;color:#fff}
-.ig-story-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* story image: full picture, never cropped; blurred copy fills the frame */
+.ig-story-blur{position:absolute;inset:-48px;width:calc(100% + 96px);height:calc(100% + 96px);object-fit:cover;filter:blur(34px) brightness(.52) saturate(1.15);pointer-events:none}
+.ig-story-img{position:absolute;inset-inline:0;top:calc(env(safe-area-inset-top,0px) + 82px);bottom:calc(env(safe-area-inset-bottom,0px) + 152px);width:100%;height:calc(100% - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 234px);object-fit:contain;object-position:center;pointer-events:none}
+.ig-story-card.mine .ig-story-img{bottom:calc(env(safe-area-inset-bottom,0px) + 94px);height:calc(100% - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 176px)}
 .ig-story-bg{position:absolute;inset:0;background:linear-gradient(160deg,#7c3aed,#db2777 55%,#f59e0b)}
 .ig-story-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent 22%,transparent 68%,rgba(0,0,0,.65));pointer-events:none}
 .ig-story-progress{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);inset-inline:10px;display:flex;gap:4px;z-index:5}
@@ -3556,7 +3559,7 @@ p,span,small,label,input,textarea,select{font-weight:650}
 .ig-story-menu,.ig-story-x{margin-inline-start:auto;background:none;border:0;color:#fff;font-size:26px;line-height:1;padding:6px;cursor:pointer}
 .ig-story-x{margin-inline-start:0;font-size:34px}
 .ig-story-text{position:absolute;inset-inline:24px;top:38%;z-index:4;text-align:center;font-size:27px;line-height:1.65;font-weight:900;text-shadow:0 2px 14px rgba(0,0,0,.65);white-space:pre-wrap;pointer-events:none}
-.ig-tap{position:absolute;top:70px;bottom:120px;width:34%;z-index:3;background:none;border:0;cursor:pointer}
+.ig-tap{position:absolute;top:82px;bottom:152px;width:34%;z-index:3;background:none;border:0;cursor:pointer}
 .ig-tap-prev{inset-inline-start:0}.ig-tap-next{inset-inline-end:0;width:66%}
 .ig-story-bottom{position:absolute;inset-inline:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:6;display:flex;align-items:center;gap:10px}
 .ig-story-reply{flex:1;display:flex;align-items:center;border:1.5px solid rgba(255,255,255,.75);border-radius:999px;padding:4px 6px 4px 14px;background:rgba(0,0,0,.18)}
