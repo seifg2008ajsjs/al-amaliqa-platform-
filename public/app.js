@@ -12875,12 +12875,12 @@ async function viewTeacher() {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
-      const scale = Math.min(1, 1440 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      let quality = 0.84, dataUrl = canvas.toDataURL('image/jpeg', quality);
+      let quality = 0.86, dataUrl = canvas.toDataURL('image/jpeg', quality);
       while (dataUrl.length > 3_400_000 && quality > 0.45) { quality -= 0.12; dataUrl = canvas.toDataURL('image/jpeg', quality); }
       if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
       /* small thumbnail kept in history so the student sees what they sent */
@@ -12903,7 +12903,7 @@ async function viewTeacher() {
     let shown = 0;
     msg.text = '';
     save(); draw();
-    const step = Math.max(3, Math.ceil(words.length / 16));
+    const step = Math.max(2, Math.ceil(words.length / 55));
     clearInterval(streamTimer);
     streamTimer = setInterval(() => {
       if (current !== 'teacher') { clearInterval(streamTimer); msg.text = full; save(); return; }
@@ -12918,12 +12918,12 @@ async function viewTeacher() {
         chat.scrollTop = chat.scrollHeight;
       }
       if (shown >= words.length) { clearInterval(streamTimer); msg.text = full; save(); draw(); }
-    }, 18);
+    }, 42);
   }
   async function ask(req, replaceModelId) {
     if (sending) return;
     sending = true; draw();
-    const history = msgs().filter(m => !m.error).slice(-6)
+    const history = msgs().filter(m => !m.error).slice(-8)
       .map(m => ({ role: m.role, text: m.text }));
     try {
       if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
