@@ -13896,10 +13896,25 @@ VIEWS.teacher = viewTeacher;
     }
   }
 
+  /* One fixed back button, same spot on every internal page
+     (top inline-start), always exactly one step back. In-page back
+     buttons are hidden by CSS while this is on so there is never a
+     second, differently-placed back control. */
+  const fixedBack = document.createElement('button');
+  fixedBack.type = 'button';
+  fixedBack.id = 'qbFixedBack';
+  fixedBack.setAttribute('aria-label', 'رجوع');
+  fixedBack.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
+  fixedBack.hidden = true;
+  document.body.appendChild(fixedBack);
+  fixedBack.addEventListener('click', () => handleBack());
   function syncTelegramBack() {
+    const canBack = current !== 'applogin' && (index > 0 || current !== 'home' || !!topOverlayClose());
+    fixedBack.hidden = !canBack;
+    document.body.classList.toggle('qb-has-fixed-back', canBack);
     try {
       if (!tg || !tg.BackButton) return;
-      if (index > 0 || current !== 'home' || topOverlayClose()) tg.BackButton.show();
+      if (canBack) tg.BackButton.show();
       else tg.BackButton.hide();
     } catch {}
   }
@@ -13950,6 +13965,9 @@ VIEWS.teacher = viewTeacher;
   function handleBack() {
     const close = topOverlayClose();
     if (close) { close(); syncTelegramBack(); return; }
+    /* Quiz-setup internal step: one back = previous setup step. */
+    const setupBack = document.getElementById('setupBack');
+    if (setupBack) { setupBack.click(); syncTelegramBack(); return; }
     /* Exactly one step back to the previous page, even from home when
        home was reached from a section. Only the root home (index 0)
        has nowhere to go back to inside the platform. */
