@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fi-modeagent614';
+const VERSION = 'qbank-altare-20261217fj-abqarino-slow-source';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2101,15 +2101,15 @@ async function maCall(envelope, timeout) {
 }
 async function maCreateConversation() {
   let lastErr = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await maCall({ service: 'chat', method: 'POST', path: '/v1/conversations', body: {} }, 25000);
+      const r = await maCall({ service: 'chat', method: 'POST', path: '/v1/conversations', body: {} }, 50000);
       const cid = r.data && r.data.data && r.data.data.id;
       if (cid) return String(cid);
       lastErr = new Error('AI_CONVERSATION_FAILED_' + (r.status || 0));
       if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) break;
     } catch (e) { lastErr = e; }
-    if (attempt < 2) await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+    if (attempt < 1) await new Promise(r => setTimeout(r, 2000));
   }
   console.log('[abqarino] create conversation failed: ' +
     String((lastErr && lastErr.message) || lastErr).slice(0, 120));
@@ -2125,7 +2125,7 @@ async function maSourceProbe() {
   maProbePromise = (async () => {
     const t0 = Date.now();
     try {
-      const r = await maCall({ service: 'chat', method: 'POST', path: '/v1/conversations', body: {} }, 20000);
+      const r = await maCall({ service: 'chat', method: 'POST', path: '/v1/conversations', body: {} }, 50000);
       const cid = r.data && r.data.data && r.data.data.id;
       maProbeCache = { ok: !!cid, ms: Date.now() - t0, at: Date.now() };
     } catch {
@@ -2547,7 +2547,8 @@ async function aiTeacherApi(req, res, url) {
   }
   if (url.pathname === '/api/ai-teacher/status' && req.method === 'GET') {
     const profile = aiTeacherProfileView();
-    const source = aiTeacherConfigured() ? await maSourceProbe() : { ok: false, ms: null, at: 0 };
+    if (aiTeacherConfigured()) maSourceProbe().catch(() => {});
+    const source = maProbeCache;
     return json(res, 200, { ok: true, configured: aiTeacherConfigured(), trial: aiTrialView(),
       source: { ok: source.ok, ms: source.ms, checkedAt: source.at },
       provider: aiTeacherProvider(),
