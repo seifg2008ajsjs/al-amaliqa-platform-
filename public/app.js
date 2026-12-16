@@ -4,6 +4,23 @@ const $ = (s, el) => (el || document).querySelector(s);
 const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('ar-EG');
+
+/* Instagram-style scalloped verification seal. The type comes only from
+   the server; arbitrary client/profile fields can never create a badge. */
+function verifiedBadgeHTML(personOrType, extraClass) {
+  const v = personOrType && typeof personOrType === 'object'
+    ? personOrType.verification : personOrType;
+  const type = v && typeof v === 'object' ? v.type : v;
+  if (type !== 'blue' && type !== 'gold') return '';
+  const label = (v && v.label) || (type === 'gold' ? 'حساب رسمي' : 'حساب موثق');
+  return '<span class="verified-badge verified-' + type + (extraClass ? ' ' + extraClass : '') +
+    '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+    '<path class="verified-seal" d="M12 1.7l2.15 1.72 2.68-.48 1.13 2.5 2.58.82-.28 2.72 1.86 2.02-1.62 2.2.62 2.66-2.45 1.22-.72 2.64-2.72-.18L12 23.2l-2.23-1.66-2.72.18-.72-2.64-2.45-1.22.62-2.66L2.88 13.5l1.86-2.02-.28-2.72 2.58-.82 1.13-2.5 2.68.48L12 1.7z"/>' +
+    '<path class="verified-check" d="m8.35 12.35 2.35 2.35 4.95-5.15"/></svg></span>';
+}
+const nameWithBadge = (person, suffix) => esc((person && person.name) || 'طالب') +
+  verifiedBadgeHTML(person) + (suffix || '');
 const store = {
   get(k, d) { try { const v = localStorage.getItem('qbank_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qbank_' + k, JSON.stringify(v)); } catch {} },
@@ -12,8 +29,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261215-multi-lessons-1';
-const EXPECTED_VERSION = 'qbank-altare-20261215cp-multi-lessons';
+const ASSET_V = '20261216-verified-badges-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216cr-verified-badges';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -22,7 +39,8 @@ function teacherProfile() {
   return { name: String(p.name || 'عبقرينو').slice(0, 60),
     avatarUrl: /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(String(p.avatarUrl || ''))
       ? p.avatarUrl : '/icons3d/teacher.webp?v=' + ASSET_V,
-    hasCustomAvatar: !!p.hasCustomAvatar, updatedAt: +p.updatedAt || 0 };
+    hasCustomAvatar: !!p.hasCustomAvatar, updatedAt: +p.updatedAt || 0,
+    verification: { type:'gold', label:'مساعد QBank الرسمي', official:true } };
 }
 function setTeacherProfile(p) {
   if (!p || typeof p !== 'object') return;
@@ -2780,7 +2798,7 @@ async function viewProfile2() {
   const avg = (prof.avgScore !== undefined && prof.avgScore !== null) ? avgText(prof.avgScore) : fmt(localPct) + '٪';
   main.innerHTML = head('ملفي وإحصائياتي', 'صورتك وبياناتك بتظهر في لوحة الشرف والتحديات.') +
     '<div class="panel profile-head"><div id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
-    '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
+    '<div class="profile-head-info"><b>' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</b>' +
     '<label class="btn cyan small profile-upload" for="pPhoto">رفع صورة شخصية</label>' +
     '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
     (photo ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة</button>' : '') +
@@ -2924,6 +2942,7 @@ function viewAdmin3() {
   let chFilter = 'all', maintDraft = null, bcTitle = '', bcBody = '', bcBot = true;
   let contentKind = 'questions', contentTitle = '', contentBody = '', contentBot = true, adminNotice = '';
   let grantQuery = '', grantUserId = '', grantDuration = '0', grantExpiry = '';
+  let verifyQuery = '', verifyUserId = '', verifyType = 'blue', verifyLabel = '', verifyDuration = '0';
   let autoTimer = null;
   let gateState = panelSessionActive() ? 'open'
     : panelGestureArmed ? 'checking' : 'locked';
@@ -3133,6 +3152,46 @@ function viewAdmin3() {
         : '<p class="muted">مفيش صلاحيات خاصة لأي طالب دلوقتي.</p>') +
       '</div>';
   }
+  function verificationHTML(d) {
+    const all = d.users || [];
+    const q = verifyQuery.trim().toLowerCase();
+    const matches = all.filter(u => !q || [u.name,u.username,u.id]
+      .some(v => String(v || '').toLowerCase().includes(q))).slice(0,40);
+    if (!verifyUserId || !all.some(u => String(u.id) === String(verifyUserId)))
+      verifyUserId = matches[0] ? String(matches[0].id) : '';
+    const target = all.find(u => String(u.id) === String(verifyUserId)) || null;
+    const list = d.verifiedUsers || [];
+    return '<div class="panel" id="panel-verification"><h3 class="admin-h">توثيق الحسابات ' +
+      verifiedBadgeHTML('blue') + verifiedBadgeHTML('gold') + '</h3>' +
+      '<p class="muted">الأزرق للحساب الموثق، والذهبي للرسمي وصاحب QBank بس. التوثيق بيظهر في البروفايل والشات والمنشورات ولوحة الشرف والتحديات، والسحب بيشتغل فوراً.</p>' +
+      '<label class="f">ابحث بالاسم أو اليوزر أو الـ ID</label>' +
+      '<input class="in" id="aVerifySearch" placeholder="ابحث عن طالب…" value="' + esc(verifyQuery) + '">' +
+      '<label class="f">الحساب</label><select class="in" id="aVerifyUser">' +
+      (matches.length ? matches.map(u => '<option value="' + esc(u.id) + '"' +
+        (String(u.id) === String(verifyUserId) ? ' selected' : '') + '>' + esc(u.name || 'طالب') +
+        (u.username ? ' (@' + esc(u.username) + ')' : '') + ' — ID: ' + esc(u.id) +
+        (u.verification ? ' — موثق ' + (u.verification.type === 'gold' ? 'ذهبي' : 'أزرق') : '') + '</option>').join('')
+        : '<option value="">مفيش طالب مطابق</option>') + '</select>' +
+      (target ? '<p>الحالة الحالية: <b>' + nameWithBadge(target) + '</b> — ' +
+        esc(target.verification ? (target.verification.label || 'موثق') : 'مش موثق') + '</p>' : '') +
+      '<label class="f">نوع التوثيق</label><select class="in" id="aVerifyType">' +
+      [['blue','أزرق — حساب موثق'],['gold','ذهبي — حساب رسمي'],['none','سحب التوثيق']]
+        .filter(o => o[0] !== 'gold' || actorOwner())
+        .map(o => '<option value="' + o[0] + '"' + (verifyType === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
+      '<label class="f">وصف التوثيق (اختياري)</label>' +
+      '<input class="in" id="aVerifyLabel" maxlength="60" placeholder="مثال: مدرس / إدارة QBank / حساب رسمي" value="' + esc(verifyLabel) + '">' +
+      '<label class="f">المدة</label><select class="in" id="aVerifyDuration">' +
+      [['0','بدون انتهاء'],['30','30 يوم'],['90','90 يوم'],['365','سنة']]
+        .map(o => '<option value="' + o[0] + '"' + (verifyDuration === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
+      '<button class="btn cyan small" id="aVerifySave" style="margin-top:12px">حفظ التوثيق</button>' +
+      '<h4 class="admin-sub" style="margin-top:18px">الحسابات الموثقة (' + fmt(list.length) + ')</h4>' +
+      (list.length ? list.map(u => '<div class="kv"><span><b>' + nameWithBadge(u) + '</b>' +
+        (u.username ? ' <span class="muted" style="direction:ltr">@' + esc(u.username) + '</span>' : '') +
+        ' <span class="muted">ID: ' + esc(u.id) + '</span><br><span class="muted">' +
+        esc((u.verification && u.verification.label) || '') + '</span></span>' +
+        (u.record ? '<button class="btn ghost small" data-verify-revoke="' + esc(u.id) + '">سحب</button>' : '<span class="muted">تلقائي</span>') +
+        '</div>').join('') : '<p class="muted">مفيش حسابات موثقة لسه.</p>') + '</div>';
+  }
   function draw() {
     const body = $('#aBody'); if (!body || !data) return;
     const activeId = document.activeElement && document.activeElement.id;
@@ -3243,6 +3302,7 @@ function viewAdmin3() {
       '</div>' : '') +
 
       (actorOwner() ? sectionGrantsHTML(d) : '') +
+      ((actorOwner() || actorCan('verify')) ? verificationHTML(d) : '') +
       ((actorOwner() || actorCan('chats') || actorCan('pub')) ? adminChannelHTML(d) : '') +
       ((actorOwner() || actorCan('users')) ? '<div class="panel"><h3 class="admin-h">بلاغات الرسائل (' +
       fmt((d.chatReports || []).filter(r => r.status === 'open').length) + ' مفتوح)</h3>' +
@@ -3350,7 +3410,7 @@ function viewAdmin3() {
       (users.length ? users.map(u =>
         '<tr class="user-row' + (String(u.id) === String(selectedId) ? ' sel' : '') + '" data-user="' + esc(u.id) + '">' +
         '<td><span class="user-cell">' + avatarHTML(u.photo, u.name, 'avatar-sm') +
-        '<b>' + esc(u.name || 'طالب') + '</b>' + (u.verified ? ' <span class="verified" title="موثق بتوقيع تليجرام">✓</span>' : '') + '</span></td>' +
+        '<b>' + nameWithBadge(u) + '</b>' + '</span></td>' +
         '<td style="direction:ltr">' + (u.username ? '@' + esc(u.username) : '—') + '</td>' +
         '<td style="direction:ltr">' + esc(u.id) + '</td>' +
         '<td>' + fmtDate(u.firstSeen) + '</td><td>' + fmtDate(u.lastSeen) + '</td>' +
@@ -3377,7 +3437,7 @@ function viewAdmin3() {
     const kv = (k, v) => '<div class="kv"><span>' + k + '</span><b>' + v + '</b></div>';
     return '<div class="panel user-detail"><div class="profile-head">' +
       avatarHTML(u.photo, u.name, 'avatar-lg') +
-      '<div class="profile-head-info"><b>' + esc(u.name || 'طالب') + (u.verified ? ' ✓' : '') + '</b>' +
+      '<div class="profile-head-info"><b>' + nameWithBadge(u) + '</b>' +
       (u.username ? '<span class="muted" style="direction:ltr">@' + esc(u.username) + '</span>' : '') +
       '<span class="muted" style="direction:ltr">ID: ' + esc(u.id) + '</span>' +
       '<span>' + (u.online ? '<span class="online-dot"></span> متصل الآن' : 'غير متصل') +
@@ -3457,6 +3517,37 @@ function viewAdmin3() {
   }
 
   function wire() {
+    const vSearch = $('#aVerifySearch'), vUser = $('#aVerifyUser'),
+      vType = $('#aVerifyType'), vLabel = $('#aVerifyLabel'), vDur = $('#aVerifyDuration');
+    if (vSearch) vSearch.addEventListener('input', () => { verifyQuery = vSearch.value; draw();
+      const inp = $('#aVerifySearch'); if (inp) { inp.focus();
+        try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch {} } });
+    if (vUser) vUser.onchange = () => { verifyUserId = vUser.value; selectedId = verifyUserId; draw(); };
+    if (vType) vType.onchange = () => { verifyType = vType.value; };
+    if (vLabel) vLabel.oninput = () => { verifyLabel = vLabel.value; };
+    if (vDur) vDur.onchange = () => { verifyDuration = vDur.value; };
+    const saveVerification = async (id, type) => post('/api/admin/verification',
+      { id, type, label: verifyLabel.trim(), durationDays: +verifyDuration || 0 }, headers());
+    const vSave = $('#aVerifySave');
+    if (vSave) vSave.onclick = async () => {
+      const target = (data.users || []).find(u => String(u.id) === String(verifyUserId));
+      if (!target) return;
+      const action = verifyType === 'none' ? 'تسحب التوثيق من ' :
+        'توثق حساب ' + (verifyType === 'gold' ? 'ذهبي ' : 'أزرق ');
+      if (!confirm(action + (target.name || 'الطالب') + '؟')) return;
+      vSave.disabled = true;
+      try { await saveVerification(target.id, verifyType);
+        adminNotice = verifyType === 'none' ? 'اتسحب التوثيق فوراً.' : 'اتحفظ التوثيق وظهر جنب الاسم.';
+        await load(false);
+      } catch (e) { vSave.disabled = false; $('#aErr').innerHTML = errBox(e); }
+    };
+    main.querySelectorAll('[data-verify-revoke]').forEach(b => b.onclick = async () => {
+      if (!confirm('تسحب التوثيق من الحساب ده فوراً؟')) return;
+      b.disabled = true;
+      try { await saveVerification(b.dataset.verifyRevoke, 'none');
+        adminNotice = 'اتسحب التوثيق فوراً.'; await load(false);
+      } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
+    });
     main.querySelectorAll('[data-section-lock]').forEach(el => el.onchange = async () => {
       const section = el.dataset.sectionLock, locked = el.checked;
       const bc = $('#aSectionBroadcast');
@@ -4022,7 +4113,7 @@ function pubWrap(pubId, inner, cls) {
 function chPlayerRow(p, btn) {
   return '<div class="player-row">' + pubWrap(p.pubId,
       avatarHTML(p.photo, p.name, 'avatar-md') +
-      '<span class="player-info"><b>' + esc(p.name) + '</b>' +
+      '<span class="player-info"><b>' + nameWithBadge(p) + '</b>' +
       '<span class="online-line"><i class="online-dot"></i>' + chStatusText(p.status) + '</span></span>', 'pub-row') +
     (btn || '') + '</div>';
 }
@@ -4273,9 +4364,9 @@ function chVsHead(room) {
   const [a, b] = room.players;
   const side = (p, emptyLabel) => p
     ? '<div class="vs-player">' + (p.isMe
-        ? avatarHTML(p.photo, p.name, 'avatar-lg') + '<b>' + esc(p.name) + ' (أنت)</b>'
+        ? avatarHTML(p.photo, p.name, 'avatar-lg') + '<b>' + nameWithBadge(p, ' (أنت)') + '</b>'
         : pubWrap(p.pubId, avatarHTML(p.photo, p.name, 'avatar-lg') +
-            '<b>' + esc(p.name) + '</b>', 'pub-vs')) +
+            '<b>' + nameWithBadge(p) + '</b>', 'pub-vs')) +
       '<span class="muted">' + (room.status === 'playing' || room.status === 'finished'
         ? 'النتيجة: ' + fmt(p.score || 0)
         : p.ready ? 'جاهز ✓' : 'لسه مش جاهز') + '</span></div>'
@@ -4430,7 +4521,7 @@ async function chPlay(code) {
     main.innerHTML = head('تحدي مباشر — ' + esc(room.subjectName || ''),
       'سؤال ' + fmt(room.qIndex + 1) + ' من ' + fmt(room.settings.count)) +
       '<div class="panel ch-score">' +
-      '<span>' + avatarHTML(meP.photo, meP.name, 'avatar-sm') + ' <b>' + esc(meP.name) + '</b> ' + fmt(meP.score || 0) + '</span>' +
+      '<span>' + avatarHTML(meP.photo, meP.name, 'avatar-sm') + ' <b>' + nameWithBadge(meP) + '</b> ' + fmt(meP.score || 0) + '</span>' +
       '<b class="ch-vs">VS</b>' +
       '<span>' + fmt(opp ? opp.score || 0 : 0) + ' ' +
         pubWrap(opp && opp.pubId, '<b>' + esc(opp ? opp.name : '') + '</b> ' +
@@ -4611,7 +4702,7 @@ async function chLive() {
     const liveCard = (room) => {
       const [a, b] = room.players;
       return '<div class="panel live-card"><div class="live-players">' +
-        pubWrap(a.pubId, avatarHTML(a.photo, a.name, 'avatar-md') + '<b>' + esc(a.name) + '</b>', 'pub-live') +
+        pubWrap(a.pubId, avatarHTML(a.photo, a.name, 'avatar-md') + '<b>' + nameWithBadge(a) + '</b>', 'pub-live') +
         '<b class="live-score">' + fmt(a.score || 0) + ' — ' + fmt(b ? b.score || 0 : 0) + '</b>' +
         pubWrap(b && b.pubId, avatarHTML(b && b.photo, b && b.name, 'avatar-md') + '<b>' + esc(b ? b.name : '') + '</b>', 'pub-live') + '</div>' +
         '<p class="muted center">' + chSettingsSummary(room) +
@@ -4729,7 +4820,7 @@ async function chHistory() {
       '<div class="panel history-row">' +
       (h.opponent ? pubWrap(h.opponent.pubId,
           avatarHTML(h.opponent.photo, h.opponent.name, 'avatar-md') +
-          '<span class="player-info"><b>' + esc(h.opponent.name) + '</b>' +
+          '<span class="player-info"><b>' + nameWithBadge(h.opponent) + '</b>' +
           '<span class="muted">' + esc(h.subjectName) + ' • ' + fmt(h.settings.count) + ' أسئلة • ' +
           fmtDate(h.at) + (h.myScore !== null
             ? ' • النتيجة ' + fmt(h.myScore) + ' — ' + fmt(h.opponent.score) : '') + '</span></span>', 'pub-row')
@@ -4762,7 +4853,7 @@ window.__onPendingInvite = function (invite) {
   banner.className = 'invite-banner';
   banner.dataset.code = invite.code;
   banner.innerHTML = avatarHTML(invite.host.photo, invite.host.name, 'avatar-sm') +
-    '<span><b>' + esc(invite.host.name) + '</b> بيتحداك في ' + esc(invite.subjectName) +
+    '<span><b>' + nameWithBadge(invite.host) + '</b> بيتحداك في ' + esc(invite.subjectName) +
     (invite.lessonName ? ' — ' + esc(invite.lessonName) : '') + ' (' + fmt(invite.settings.count) +
     ' أسئلة)</span>' +
     '<button class="btn small" id="inviteAccept">قبول</button>' +
@@ -4807,7 +4898,7 @@ async function viewProfile3() {
   const cs = prof.challengeStats || { wins: 0, losses: 0, draws: 0 };
   main.innerHTML = head('ملفي وإحصائياتي') +
     '<div class="panel profile-hero"><div id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
-    '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
+    '<div class="profile-head-info"><b>' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</b>' +
     (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
     '<span class="online-line"><i class="online-dot"></i>متصل الآن</span>' +
     '<span class="profile-badges">' +
@@ -6277,7 +6368,7 @@ function postHTML(post) {
   return '<article class="panel post-card" data-post-card="' + esc(post.id) + '">' +
     '<div class="post-head">' + pubWrap(post.author.pubId,
       avatarHTML(post.author.photo, post.author.name, 'avatar-md') +
-      '<span class="player-info"><b>' + esc(post.author.name) + '</b>' +
+       '<span class="player-info"><b>' + nameWithBadge(post.author) + '</b>' +
       '<span class="muted">' + esc(notifTime(post.at)) + (post.hidden ? ' • مخفي بالإشراف' : '') + '</span></span>', 'pub-row') +
     (post.mine ? '<button type="button" class="btn ghost small" data-post-delete="' + esc(post.id) + '">حذف</button>'
       : '<button type="button" class="btn ghost small" data-post-report="' + esc(post.id) + '">إبلاغ</button>') +
@@ -6286,7 +6377,7 @@ function postHTML(post) {
     '<div class="post-comments">' + (post.comments || []).map(c =>
       '<div class="post-comment">' + pubWrap(c.author.pubId,
         avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
-      '<span><b>' + esc(c.author.name) + '</b> <span class="muted">' + esc(notifTime(c.at)) + '</span>' +
+       '<span><b>' + nameWithBadge(c.author) + '</b> <span class="muted">' + esc(notifTime(c.at)) + '</span>' +
       '<p>' + esc(c.text) + '</p></span>' +
       (c.mine ? '<button type="button" class="chat-report-msg" data-comment-delete="' + esc(post.id) + '|' + esc(c.id) + '">حذف</button>'
         : '<button type="button" class="chat-report-msg" data-comment-report="' + esc(post.id) + '|' + esc(c.id) + '">إبلاغ</button>') +
@@ -6583,7 +6674,7 @@ async function viewProfile4() {
           '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
           '<i class="exact-online-dot" aria-label="متصل الآن"></i></div>' +
         '<div class="exact-profile-id">' +
-          '<div class="exact-name-row"><h1 id="pHeadName">' + esc(prof.name) + '</h1>' +
+          '<div class="exact-name-row"><h1 id="pHeadName">' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</h1>' +
             '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
           '<p>' + esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي</p>' +
           '<div class="exact-follow-line"><span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span>' +
@@ -6918,7 +7009,7 @@ async function viewFriends(argCode) {
       '<div class="panel">' + (data.friends.length ? data.friends.map(p =>
         '<div class="player-row">' + pubWrap(p.pubId,
           avatarHTML(p.photo, p.name, 'avatar-md') +
-          '<span class="player-info"><b>' + esc(p.name) + '</b>' +
+          '<span class="player-info"><b>' + nameWithBadge(p) + '</b>' +
           '<span class="online-line"><i class="' + (p.online ? 'online-dot' : 'offline-dot') +
           '"></i>' + (p.online ? 'متصل الآن' : 'مش متصل دلوقتي') +
           (p.title ? ' • ' + esc(p.title) : '') + '</span></span>', 'pub-row') +
@@ -7325,7 +7416,7 @@ async function viewPublicProfile(pubId) {
         : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>') +
       '</div><div class="profile-premium-body">' +
       '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
-      '<div class="profile-head-info"><b>' + esc(prof.name) + '</b>' +
+      '<div class="profile-head-info"><b>' + esc(prof.name) + verifiedBadgeHTML(prof,'verified-lg') + '</b>' +
       (prof.title ? '<span class="profile-title">' + esc(prof.title) + '</span>' : '') +
       '<span class="online-line"><i class="' + (prof.online ? 'online-dot' : 'offline-dot') + '"></i>' +
       (prof.online ? 'متصل الآن' : 'مش متصل دلوقتي') + '</span>' +
@@ -7503,7 +7594,7 @@ async function viewChat(peerPub) {
     return '<div class="conversation-row">' +
       pubWrap(person.pubId, avatarHTML(person.photo, person.name, 'avatar-md'), 'conversation-avatar') +
       '<button class="conversation-main" type="button" data-chat-open="' + esc(person.pubId) + '">' +
-      '<span class="conversation-title"><b>' + esc(person.name) + '</b>' +
+      '<span class="conversation-title"><b>' + nameWithBadge(person) + '</b>' +
       (person.online ? '<i class="online-dot" title="متصل الآن"></i>' : '') +
       (opts.time ? '<span class="notif-time">' + esc(notifTime(opts.time)) + '</span>' : '') + '</span>' +
       '<span class="muted conversation-sub">' + esc(sub || '') + '</span></button>' +
@@ -7527,7 +7618,7 @@ async function viewChat(peerPub) {
       (showAnnouncements
         ? '<div class="conversation-row"><span class="conversation-official">Q</span>' +
           '<button class="conversation-main" type="button" data-go="notifications">' +
-          '<span class="conversation-title"><b>إعلانات QBank <span class="official-verified">✓</span></b>' +
+           '<span class="conversation-title"><b>إعلانات QBank' + verifiedBadgeHTML({verification:{type:'gold',label:'حساب QBank الرسمي'}}) + '</b>' +
           (latest ? '<span class="notif-time">' + esc(notifTime(latest.at)) + '</span>' : '') + '</span>' +
           '<span class="muted conversation-sub">' + esc(latest
             ? latest.title + (latest.body ? ' — ' + latest.body : '')
@@ -7627,7 +7718,7 @@ async function chatThread(peerPub, seq) {
       '<button class="back" id="chatBack">→ المحادثات</button><div class="view">' +
       '<div class="panel chat-head">' + pubWrap(peer.pubId,
         avatarHTML(peer.photo, peer.name, 'avatar-md') +
-        '<span class="player-info"><b>' + esc(peer.name) + '</b>' +
+        '<span class="player-info"><b>' + nameWithBadge(peer) + '</b>' +
         '<span class="online-line"><i class="' + (peer.online ? 'online-dot' : 'offline-dot') + '"></i>' +
         (peer.online ? 'متصل الآن' : 'مش متصل دلوقتي') +
         (data.isFriend ? ' • صديقك ✓' : '') + '</span></span>', 'pub-row') +
@@ -8219,7 +8310,7 @@ function adminChannelHTML(d) {
     '<div class="kv"><span>آخر تكريم يوم اتنشر</span><b>' +
     esc(c.lastHonorsDay || 'لسه مفيش') + '</b></div>' +
     '<div class="kv"><span>تكريم النهارده</span><b>' + (h.champion
-      ? '🏆 ' + esc(h.champion.name) + ' (' + fmt(h.champion.wins) + ' فوز) • 🎓 ' +
+      ? '🏆 ' + nameWithBadge(h.champion) + ' (' + fmt(h.champion.wins) + ' فوز) • 🎓 ' +
         esc(h.star ? h.star.name : '—') + ' (' + fmt(h.star ? h.star.winRate : 0) + '٪)'
       : 'لسه مفيش مباريات خلصت النهارده') + '</b></div>' +
     '<label class="f">معرف القناة (@اسم_القناة أو -100…)</label>' +
@@ -11095,7 +11186,7 @@ async function viewGames(arg) {
     '<div class="exact-section-head"><b>متصلون الآن — اتحدى حد</b></div>' +
     (d.online.length ? '<div class="exact-glass game-online">' + d.online.slice(0, 20).map(p =>
       '<div class="game-online-row">' + avatarHTML(p.photo, p.name, 'avatar-md') +
-      '<span><b>' + esc(p.name) + '</b><small>' +
+      '<span><b>' + nameWithBadge(p) + '</b><small>' +
         (p.status === 'playing' ? 'بيلعب تحدي دلوقتي' : 'متصل الآن') + '</small></span>' +
       '<button type="button" class="chip" data-game-challenge-xo="' + esc(p.pubId) + '" data-name="' + esc(p.name) + '">إكس أوه</button>' +
       '<button type="button" class="chip" data-game-challenge-chess="' + esc(p.pubId) + '" data-name="' + esc(p.name) + '">شطرنج</button></div>').join('') + '</div>'
@@ -11237,7 +11328,7 @@ function gameRoom(code, room) {
         [oppP, meP].filter(Boolean).map(p =>
           '<div class="game-player' + (room.status === 'playing' && room.turn === p.side ? ' turn' : '') + '">' +
           avatarHTML(p.photo, p.name, 'avatar-md') +
-          '<span><b>' + esc(p.name) + (p.isMe ? ' (أنت)' : '') + '</b><small>' +
+          '<span><b>' + nameWithBadge(p, p.isMe ? ' (أنت)' : '') + '</b><small>' +
             (room.game === 'xo' ? 'بيلعب ' + p.side : (p.side === 'w' ? 'الأبيض' : 'الأسود')) +
             (p.online ? ' · متصل' : '') + '</small>' +
             (room.game === 'chess' ? capturedHTML(room.state, p.side) : '') + '</span>' +
@@ -11669,7 +11760,7 @@ async function viewOnline() {
     if (seq !== onlineSeq || current !== 'online') return;
     const row = (p, isMe) => '<div class="exact-glass online-card">' +
       pubWrap(p.pubId, avatarHTML(p.photo, p.name, 'avatar-md') +
-        '<span class="player-info"><b>' + esc(p.name) + (isMe ? ' (أنت)' : '') + '</b>' +
+        '<span class="player-info"><b>' + nameWithBadge(p, isMe ? ' (أنت)' : '') + '</b>' +
         '<span class="online-line"><i class="online-dot"></i>' + chStatusText(p.status) + '</span></span>', 'pub-row') +
       (isMe ? '<span class="chip on">أنت</span>' :
         '<span class="online-actions">' +
@@ -12110,7 +12201,7 @@ async function viewLeaderboardExact() {
             const r = rankOf(u);
             return '<div class="lb-pod lb-pod-' + r + '">' +
               avatarOrInitial(u, 'lb-pod-avatar') +
-              '<b>' + esc(u.name || 'طالب') + (u.isMe ? ' (أنت)' : '') + '</b>' +
+              '<b>' + nameWithBadge(u, u.isMe ? ' (أنت)' : '') + '</b>' +
               '<span class="lb-pod-pts">' + numW(valueOf(u, active)) + '</span>' +
               '<div class="lb-pod-base">' + numW(r) + '</div></div>';
           }).join('') + '</div></div>' +
@@ -12118,7 +12209,7 @@ async function viewLeaderboardExact() {
             const r = rankOf(u);
             const inner = '<span class="lb-row-rank">' + numW(r) + '</span>' +
               avatarOrInitial(u, 'avatar-md') +
-              '<span class="lb-row-name"><b>' + esc(u.name || 'طالب') + (u.isMe ? ' (أنت)' : '') + '</b>' +
+              '<span class="lb-row-name"><b>' + nameWithBadge(u, u.isMe ? ' (أنت)' : '') + '</b>' +
               (u.title ? '<small>' + esc(u.title) + '</small>' : '') + '</span>' +
               '<b class="lb-row-pts">' + numW(valueOf(u, active)) + '</b>';
             return u.isMe
@@ -12128,7 +12219,7 @@ async function viewLeaderboardExact() {
           (meRow && meRank > 3 && !rest.includes(meRow)
             ? '<div class="exact-glass lb-row me"><span class="lb-row-rank">' + numW(meRank) + '</span>' +
               avatarOrInitial(meRow, 'avatar-md') +
-              '<span class="lb-row-name"><b>' + esc(meRow.name) + ' (أنت)</b></span>' +
+              '<span class="lb-row-name"><b>' + nameWithBadge(meRow, ' (أنت)') + '</b></span>' +
               '<b class="lb-row-pts">' + numW(valueOf(meRow, active)) + '</b></div>' : '')
         : '<div class="exact-glass center" style="padding:28px"><b>لسه مفيش أسماء هنا</b>' +
           '<p class="exact-muted">حل اختبار وكن أول اسم يظهر في لوحة الشرف.</p>' +
@@ -12331,7 +12422,7 @@ async function viewTeacher() {
       '<header class="teacher-chat-head">' +
         '<button type="button" class="teacher-head-btn" id="teacherHome" aria-label="رجوع للرئيسية" title="رجوع">‹</button>' +
         '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
-        '<div class="teacher-head-text"><b>' + esc(tp.name) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
+        '<div class="teacher-head-text"><b>' + esc(tp.name) + verifiedBadgeHTML(tp) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></small></div></div>' +
         '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
       '</header>' +

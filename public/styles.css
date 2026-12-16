@@ -1897,3 +1897,13 @@ body.teacher-keyboard-open .teacher-composer{position:sticky;z-index:80;bottom:c
 .whack-grid{grid-template-columns:repeat(3,1fr)}
 .dice-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0;text-align:center}
 .dice-row b{display:block;font-size:44px;margin-top:6px}
+
+/* Verified badges: polished scalloped seal, blue + gold */
+.verified-badge{display:inline-flex;align-items:center;justify-content:center;width:1.08em;height:1.08em;margin-inline-start:.22em;vertical-align:-.16em;flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
+.verified-badge svg{display:block;width:100%;height:100%;overflow:visible}
+.verified-badge .verified-seal{stroke:rgba(255,255,255,.72);stroke-width:.55;stroke-linejoin:round}
+.verified-badge .verified-check{fill:none;stroke:#fff;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 0 rgba(0,0,0,.18))}
+.verified-blue .verified-seal{fill:#0095f6}
+.verified-gold .verified-seal{fill:#e8a91c}
+.verified-lg{width:1.02em;height:1.02em}
+.conversation-title .verified-badge,.lb-row-name .verified-badge,.lb-pod .verified-badge{margin-inline-start:.18em}

@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216cq-english-units1-6';
+const VERSION = 'qbank-altare-20261216cr-verified-badges';
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -732,6 +732,40 @@ function onboardingView(u) {
     shouldShow: !!u && seenVersion < ONBOARDING_VERSION,
     seenAt: u ? (+u.onboardingSeenAt || 0) : 0 };
 }
+
+/* Verified badges are server-owned only. A student can never set this
+   through profile/social payloads; the panel endpoint below is the sole
+   grant/revoke path. Gold = owner/official, blue = verified person. */
+const VERIFICATION_TYPES = ['blue','gold'];
+function cleanVerification(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || !VERIFICATION_TYPES.includes(v.type)) return null;
+  const expiresAt = +v.expiresAt > 0 ? +v.expiresAt : null;
+  return { type:v.type, label:String(v.label || '').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
+    grantedAt:+v.grantedAt || 0, grantedBy:String(v.grantedBy || '').slice(0,64), expiresAt };
+}
+for (const u of Object.values(runtime.users || {}))
+  if (u && typeof u === 'object') u.verification = cleanVerification(u.verification);
+function verificationOf(u) {
+  if (!u || runtime.bans[u.id]) return null;
+  const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
+  if (ownerId && String(u.id) === ownerId)
+    return { type:'gold', label:'صاحب QBank', official:true, owner:true };
+  const v = cleanVerification(u.verification);
+  if (v && (!v.expiresAt || v.expiresAt > Date.now()))
+    return { type:v.type, label:v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق'),
+      official:v.type === 'gold', grantedAt:v.grantedAt || null, expiresAt:v.expiresAt || null };
+  const admins = runtime.settings && runtime.settings.panel && Array.isArray(runtime.settings.panel.admins)
+    ? runtime.settings.panel.admins : [];
+  if (admins.some(a => String(a.id) === String(u.id)))
+    return { type:'blue', label:'إدارة QBank', official:false, admin:true };
+  return null;
+}
+const verificationFields = (u) => ({ verification: verificationOf(u) });
+function stripFakeBadgeText(value) {
+  return String(value || '').replace(/[✔✓☑✅🟦🟨⭐🌟✨]/gu,' ')
+    .replace(/\b(موثق|موثقة|حساب رسمي|الإدارة الرسمية|verified|official)\b/giu,' ')
+    .replace(/\s+/g,' ').trim();
+}
 /* challenge channel (developer-panel configurable, persisted here;
    env CHALLENGE_CHANNEL_ID is the fallback, then the @Vs_Ta1 default) */
 if (!runtime.settings.challengeChannel || typeof runtime.settings.challengeChannel !== 'object')
@@ -780,7 +814,7 @@ const PANEL_PERMISSIONS = {
   broadcast: '📢 إذاعة شاملة', chats: '📡 إدارة الجروبات/القنوات',
   users: '👥 إدارة الأعضاء والحظر', admins: '🛡️ إدارة الأدمنز',
   buttons: '🎛️ إدارة الأزرار', pub: '📣 نظام النشر والتوزيع',
-  exams: '📝 امتحاناتي الخاصة',
+  exams: '📝 امتحاناتي الخاصة', verify: '✔️ منح التوثيق الأزرق',
 };
 const QUIZ_STYLES = {
   card_classic: '🃏 الكلاسيكي', gold: '🏆 الذهبي', cyan: '💎 السماوي',
@@ -1473,7 +1507,8 @@ function aiTeacherProfileView() {
     customName: t.name || '',
     avatarUrl: t.avatar ? '/api/ai-teacher/avatar?v=' + (t.updatedAt || 1)
       : '/icons3d/teacher.webp?v=' + VERSION,
-    hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0 };
+    hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0,
+    verification:{ type:'gold', label:'مساعد QBank الرسمي', official:true } };
 }
 /* ---- AI limits: global mode/caps + per-user overrides (owner panel) ----
    Persisted in runtime.settings.aiLimits and flushed immediately on
@@ -2084,13 +2119,13 @@ function duelView(d) {
         ? ensurePub(runtime.users[p.id]).pubId : null,
       name: (p.id && runtime.users[p.id] &&
         (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
-      answered: Array.isArray(p.answers),
+      verification: verificationOf(runtime.users[p.id]), answered: Array.isArray(p.answers),
       photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '',
       score: finished ? p.score : null })),
     questions: d.questions.map(q => finished ? fullQ(q) : { p: q.p, d: q.d, q: q.q, o: q.o }) };
   if (finished) view.answers = d.players.map(p => ({ name: (p.id && runtime.users[p.id] &&
     (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
-    answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '' }));
+    verification: verificationOf(runtime.users[p.id]), answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '' }));
   return view;
 }
 
@@ -2128,7 +2163,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
     streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
     bio:'', branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
     displayName:'', tgName:'', friendCode:'', friends:[], following:[], missionClaims:{}, pomoDays:{}, notifyBot:true, acceptMessages:false, showOnline:true, blockedPubs:[], sectionGrants:{}, onboardingSeenVersion:0, onboardingSeenAt:0,
-    verified:!!verified, banned:false };
+    verified:!!verified, verification:null, banned:false };
   if (u.bio === undefined) u.bio = '';
   if (u.branch === undefined) u.branch = '';
   if (u.track === undefined) u.track = '';
@@ -2139,6 +2174,7 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (u.scoreCount === undefined) u.scoreCount = 0;
   if (!u.pubId) u.pubId = newPubId();
   if (u.displayName === undefined) u.displayName = '';
+  u.verification = cleanVerification(u.verification);
   if (u.tgName === undefined) u.tgName = '';
   ensureFriendFields(u);
   if (u.notifyBot === undefined) u.notifyBot = true;
@@ -2412,7 +2448,7 @@ function lessonNameFor(subject, p) {
 }
 function challengePlayer(u) {
   ensurePub(u);
-  return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+  return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
     photo: publicPhoto(u), username: u.username || '' };
 }
 
@@ -2427,7 +2463,7 @@ function newGameCode() {
 }
 function gamePlayer(u, side) {
   ensurePub(u);
-  return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+  return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
     photo: publicPhoto(u), side, lastSeenAt: Date.now() };
 }
 const GAME_TIME_CONTROLS = {
@@ -2462,7 +2498,7 @@ function gameView(g, meId) {
   const now = Date.now();
   return { code: g.code, game: g.game, gameName: GAME_NAMES[g.game], status: g.status,
     isPublic: !!g.isPublic, targetPubId: g.targetPubId || null,
-    players: g.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo,
+    players: g.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo, verification: verificationOf(runtime.users[p.id]),
       side: p.side, isMe: p.id === meId, online: now - (p.lastSeenAt || 0) < 20000 })),
     state: g.state, turn: g.turn, winner: g.winner || null,
     winnerPubId: g.winnerPubId || null, reason: g.reason || null,
@@ -2763,7 +2799,7 @@ function createNotification(user, opts) {
     const old = runtime.notifications.find(n => n.userId === user.id && n.dedupeKey === opts.dedupeKey);
     if (old) return old;
   }
-  const actor = opts.actorUser ? { pubId: ensurePub(opts.actorUser).pubId, name: displayNameOf(opts.actorUser), photo: publicPhoto(opts.actorUser) }
+  const actor = opts.actorUser ? { pubId: ensurePub(opts.actorUser).pubId, name: displayNameOf(opts.actorUser), verification: verificationOf(opts.actorUser), photo: publicPhoto(opts.actorUser) }
     : (opts.actor || null);
   const n = { id: 'n' + Date.now().toString(36) + crypto.randomBytes(6).toString('base64url'),
     userId: user.id, type: String(opts.type || 'info').slice(0, 60),
@@ -3005,6 +3041,9 @@ function clearMyBlockingRooms(meUser, now, exceptCode, force) {
 }
 function challengeRoomView(room, now, viewerId, spectate) {
   const v = spectate ? CH.spectateView(room, now) : CH.roomView(room, now, viewerId);
+  for (const listName of ['players','scores']) if (Array.isArray(v[listName]))
+    v[listName] = v[listName].map((pl,i) => ({ ...pl,
+      verification: verificationOf(runtime.users[(room.players[i] || {}).id]) }));
   v.subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
   v.lessonName = room.lessonName || null;
   v.inviteLink = 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code;
@@ -3049,7 +3088,7 @@ function onlinePlayers(meUser, now) {
     .filter(u => u.lastSeen > now - ONLINE_WINDOW_MS && !runtime.bans[u.id] && !String(u.id).startsWith('anon-') && (!meUser || u.id !== meUser.id))
     .sort((a, b) => (busy.has(a.id) - busy.has(b.id)) || (b.lastSeen - a.lastSeen))
     .slice(0, 50)
-    .map(u => ({ pubId: ensurePub(u).pubId, name: u.displayName || u.name || 'طالب',
+    .map(u => ({ pubId: ensurePub(u).pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
       photo: publicPhoto(u),
       status: busy.has(u.id) ? 'playing' : (waiting.has(u.id) ? 'waiting' : 'online') }));
 }
@@ -3061,7 +3100,7 @@ function pendingInviteFor(u, now) {
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!room) return null;
   const host = room.players[0];
-  return { code: room.code, host: { pubId: host.pubId || null, name: host.name, photo: host.photo },
+  return { code: room.code, host: { pubId: host.pubId || null, name: host.name, photo: host.photo, verification: verificationOf(runtime.users[host.id]) },
     settings: room.settings, subjectName: (SUBJECTS[room.settings.subject] || [''])[0],
     lessonName: room.lessonName || null,
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)) };
@@ -3104,7 +3143,7 @@ function parseFriendCode(raw) {
 function friendView(u, now) {
   ensurePub(u);
   const online = u.lastSeen > now - ONLINE_WINDOW_MS;
-  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
     photo: publicPhoto(u), online,
     status: online ? 'online' : 'offline',
     title: u.activeTitle || '',
@@ -3118,7 +3157,7 @@ function friendsPayload(meUser, now) {
     .sort((a, b) => (b.lastSeen > now - ONLINE_WINDOW_MS) - (a.lastSeen > now - ONLINE_WINDOW_MS) ||
       b.lastSeen - a.lastSeen)
     .map(u => friendView(u, now));
-  return { me: { name: meUser.displayName || meUser.name || 'طالب',
+  return { me: { name: meUser.displayName || meUser.name || 'طالب', verification: verificationOf(meUser),
       photo: publicPhoto(meUser), friendCode: meUser.friendCode,
       friendLink: friendLinkOf(meUser) },
     friends, count: friends.length,
@@ -3175,7 +3214,7 @@ function challengeHistoryForUser(u, limit) {
         outcome: CH.outcomeFor(e, u.id, u.pubId),
         myScore: meP ? meP.score : null,
         opponent: opp ? { pubId: opp.pubId,
-          name: cur ? (cur.displayName || cur.name || 'طالب') : (opp.name || 'طالب'),
+          name: cur ? (cur.displayName || cur.name || 'طالب') : (opp.name || 'طالب'), verification: cur ? verificationOf(cur) : null,
           photo: cur ? publicPhoto(cur) : (opp.photo || ''), score: opp.score } : null };
     });
 }
@@ -3202,7 +3241,7 @@ function followersOf(u) {
 }
 function socialPersonView(u, now) {
   ensurePub(u);
-  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
     photo: publicPhoto(u), online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
     title: u.activeTitle || '' };
 }
@@ -3334,7 +3373,7 @@ function publicProfileView(u, meUser, now) {
   ensureChatFields(u);
   const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
   const isMe = !!(meUser && meUser.id === u.id);
-  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
     photo: publicPhoto(u), cover: publicCover(u),
     bio: u.bio || '', branch: u.branch || '', track: u.track || '',
     title: u.activeTitle || '', online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
@@ -3388,7 +3427,7 @@ function chatUnreadFor(meUser) {
 }
 function chatPeerView(u, now) {
   ensurePub(u);
-  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب',
+  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
     photo: publicPhoto(u), online: u.lastSeen > now - ONLINE_WINDOW_MS };
 }
 const cleanChatText = (v) => String(v || '')
@@ -3904,7 +3943,7 @@ function honorsForDay(day, mePubId) {
     if (!rec) return null;
     const cur = rec.pubId ? Object.values(runtime.users).find(u => u.pubId === rec.pubId) : null;
     return { pubId: rec.pubId,
-      name: cur ? displayNameOf(cur) : rec.name,
+      name: cur ? displayNameOf(cur) : rec.name, verification: cur ? verificationOf(cur) : null,
       photo: cur ? publicPhoto(cur) : rec.photo,
       wins: rec.wins, losses: rec.losses, draws: rec.draws, matches: rec.matches,
       /* score = today's correct answers in finished challenges.
@@ -6011,7 +6050,7 @@ async function api(req, res, url) {
     logEvent({ id: u.id, name: u.name, username: u.username, action: 'login:app' });
     flushRuntime();
     return json(res, 200, { ok: true, session: issueAppSession(u, deviceId),
-      me: { id: u.id, name: u.displayName || u.name, username: u.username || '',
+      me: { id: u.id, name: u.displayName || u.name, verification: verificationOf(u), username: u.username || '',
         photo: publicPhoto(u), friendCode: ensureFriendFields(u).friendCode,
         friendLink: friendLinkOf(u) },
       sectionAccess: sectionAccessForUser(u, req), maintenance: maintenanceState(),
@@ -6058,7 +6097,7 @@ async function api(req, res, url) {
       session: !canChallenge ? null : (isAppSession && !freshAuth
         ? issueAppSession(u, String(req.headers['x-qbank-device'] || '')) : issueSession(u)),
       appLogin: isAppSession,
-      me: { name: u.displayName || u.name, photo: publicPhoto(u),
+      me: { name: u.displayName || u.name, verification: verificationOf(u), photo: publicPhoto(u),
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
       maintenance: maintenanceState(), sectionAccess: sectionAccessForUser(u, req),
       notificationsUnread: unreadNotifications(u),
@@ -6977,7 +7016,7 @@ async function api(req, res, url) {
         .sort((a,b)=>b.createdAt-a.createdAt).slice(0,30)
         .map(r => challengeRoomView(r, now, meUser.id, false));
       return json(res, 200, { online, open, count: online.length + 1, myShowOnline: true,
-        me: { pubId: ensurePub(meUser).pubId, name: meUser.displayName || meUser.name || 'أنت', photo: publicPhoto(meUser), status: 'online', isMe: true },
+        me: { pubId: ensurePub(meUser).pubId, name: meUser.displayName || meUser.name || 'أنت', verification: verificationOf(meUser), photo: publicPhoto(meUser), status: 'online', isMe: true },
         pendingInvite: pendingInviteFor(meUser, now) });
     }
     if (req.method === 'GET' && parts[2] === 'live') {
@@ -7012,7 +7051,7 @@ async function api(req, res, url) {
             opponent: opp ? (() => { const cur = Object.values(runtime.users)
                 .find(x => x.pubId === opp.pubId);
               return { pubId: opp.pubId,
-                name: cur ? (cur.displayName || cur.name) : opp.name,
+                name: cur ? (cur.displayName || cur.name) : opp.name, verification: cur ? verificationOf(cur) : null,
                 photo: cur ? publicPhoto(cur) : opp.photo, score: opp.score }; })() : null };
         });
       return json(res, 200, { history: mine,
@@ -7232,7 +7271,7 @@ async function api(req, res, url) {
     if (req.method === 'GET' && parts[2] === 'top') {
       const top = Object.values(runtime.users).filter(u=>(u.pomoPoints||0)>0 || (u.studyMinutes||0)>0)
         .sort((a,b)=>(b.pomoPoints-a.pomoPoints)||(b.studyMinutes-a.studyMinutes)).slice(0,10)
-        .map(u=>({ pubId:ensurePub(u).pubId, name:u.displayName||u.name||'طالب', photo:publicPhoto(u), title:u.activeTitle||'', points:u.pomoPoints||0,
+        .map(u=>({ pubId:ensurePub(u).pubId, name:u.displayName||u.name||'طالب', verification:verificationOf(u), photo:publicPhoto(u), title:u.activeTitle||'', points:u.pomoPoints||0,
           minutes:Math.round(u.studyMinutes||0), streak:u.streak||0 }));
       return json(res, 200, { top });
     }
@@ -7316,7 +7355,7 @@ async function api(req, res, url) {
     return json(res, 200, { name: u.displayName || u.name,
       displayName: u.displayName || '', bio: u.bio || '',
       branch: u.branch || '', track: u.track || '',
-      friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
+      verification: verificationOf(u), friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       photo: publicPhoto(u), tgPhoto: u.tgPhoto || '',
       hasUploadedPhoto: !!u.photo,
       cover: publicCover(u),
@@ -7389,12 +7428,13 @@ async function api(req, res, url) {
       verifiedUser && verifiedUser.photo);
     const wantedName = body.displayName !== undefined ? body.displayName : body.name;
     if (wantedName !== undefined) {
-      const dn = String(wantedName || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+      let dn = String(wantedName || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
         .replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!verificationOf(u)) dn = stripFakeBadgeText(dn).slice(0, 60);
       if (dn) { u.displayName = dn; u.name = dn; }
       else { u.displayName = ''; u.name = u.tgName || u.name || 'طالب'; }
     }
-    if (body.bio !== undefined) u.bio = String(body.bio || '').slice(0, 160);
+    if (body.bio !== undefined) u.bio = (verificationOf(u) ? String(body.bio || '') : stripFakeBadgeText(body.bio)).slice(0, 160);
     if (body.branch !== undefined) u.branch = String(body.branch || '');
     if (body.track !== undefined) u.track = String(body.track || '').slice(0, 40);
     /* empty photo/cover NEVER wipes a saved image unless the student
@@ -7414,7 +7454,7 @@ async function api(req, res, url) {
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
     return json(res, 200, { ok: true, persisted, profile: { name: u.displayName || u.name,
       displayName: u.displayName || '',
-      friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
+      verification: verificationOf(u), friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       bio: u.bio || '', branch: u.branch || '', track: u.track || '',
       acceptMessages: ensureChatFields(u).acceptMessages === true,
       showOnline: true,
@@ -7493,7 +7533,7 @@ async function api(req, res, url) {
     };
     const all = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
       .map(u => ({ pubId: ensurePub(u).pubId, isMe: !!(meLb && meLb.id === u.id),
-        name: u.displayName || u.name, photo: publicPhoto(u),
+        name: u.displayName || u.name, verification: verificationOf(u), photo: publicPhoto(u),
         points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
         title: u.activeTitle || '', ...correctOf(u) }));
     const top = all.slice().sort((a, b) => b.points - a.points).slice(0, 20);
@@ -7586,7 +7626,7 @@ async function api(req, res, url) {
         avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - ONLINE_WINDOW_MS,
         challengeStats:u.challengeStats||{wins:0,losses:0,draws:0},
         displayName:u.displayName||'', tgName:u.tgName||'',
-        friendsCount:Array.isArray(u.friends)?u.friends.length:0, package:u.package||null,
+        friendsCount:Array.isArray(u.friends)?u.friends.length:0, package:u.package||null, verification:verificationOf(u), verificationRecord:cleanVerification(u.verification),
         sectionGrants:Object.fromEntries(SECTION_KEYS.map(k=>[k,sectionGrantView(u,k,now)])) }))
         .sort((x,y)=>y.lastSeen-x.lastSeen);
       if (search) users = users.filter(u => (u.name+' '+u.username+' '+u.id).toLowerCase().includes(search));
@@ -7679,6 +7719,7 @@ async function api(req, res, url) {
         bans: (actor.owner || panelCan(actor, 'users')) ? Object.keys(runtime.bans) : [],
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
         sectionGrants: actor.owner ? sectionGrantsList() : [],
+        verifiedUsers: (actor.owner || panelCan(actor, 'verify')) ? allUsers.filter(u => verificationOf(u)).map(u => ({ id:u.id, name:displayNameOf(u), username:u.username||'', verification:verificationOf(u), record:cleanVerification(u.verification) })) : [],
         botNotify: !!process.env.BOT_TOKEN,
         challengeChannel: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
           ? challengeChannelConfig() : { id: '', inviteLink: '', enabled: false },
@@ -7799,6 +7840,40 @@ async function api(req, res, url) {
         grant: sectionGrantView(target, section), sectionGrants: sectionGrantsList() });
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/admin/verification') {
+      if (!need('verify')) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const target = runtime.users[String(body.id || '').slice(0, 64)];
+      if (!target) return json(res, 404, { error: 'الطالب ده مش موجود في المنصة لسه' });
+      const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
+      if (ownerId && String(target.id) === ownerId)
+        return json(res, 400, { error: 'حساب صاحب QBank موثق ذهبي تلقائياً ومينفعش يتسحب' });
+      const type = String(body.type || 'none');
+      if (!['none','blue','gold'].includes(type)) return json(res, 400, { error: 'نوع توثيق غير معروف' });
+      if (type === 'gold' && !actor.owner)
+        return json(res, 403, { error: 'التوثيق الذهبي لصاحب QBank بس' });
+      if (type === 'none') {
+        target.verification = null;
+        createNotification(target, { type:'verification_revoked', title:'اتشالت علامة التوثيق',
+          body:'علامة التوثيق اتشالت من حسابك في QBank.', link:{ view:'profile' } });
+      } else {
+        let expiresAt = null;
+        if (body.expiresAt) { expiresAt = +body.expiresAt;
+          if (!Number.isFinite(expiresAt) || expiresAt <= Date.now())
+            return json(res, 400, { error: 'تاريخ الانتهاء لازم يكون في المستقبل' }); }
+        else if (+body.durationDays > 0)
+          expiresAt = Date.now() + Math.min(3650, Math.max(1, Math.round(+body.durationDays))) * 86400000;
+        target.verification = { type,
+          label: String(body.label || '').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
+          grantedAt: Date.now(), grantedBy: actor.id, expiresAt };
+        createNotification(target, { type:'verification_granted',
+          title: type === 'gold' ? 'حسابك بقى موثق ذهبي' : 'حسابك بقى موثق',
+          body:'علامة التوثيق ظهرت جنب اسمك في QBank.', link:{ view:'profile' } });
+      }
+      saveRuntime(); panelAudit(actor, 'verification-' + type, String(target.id));
+      return json(res, 200, { ok:true, id:target.id, verification:verificationOf(target),
+        record:cleanVerification(target.verification) });
+    }
     if (req.method === 'POST' && url.pathname === '/api/admin/broadcast') {
       if (!need('broadcast')) return;
 
