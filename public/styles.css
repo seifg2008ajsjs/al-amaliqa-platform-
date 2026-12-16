@@ -2636,3 +2636,69 @@ a:hover{text-decoration:underline}
 *{text-shadow:none!important}
 .hero-logo,.logo-box{animation:none;box-shadow:none}
 .exact-glass{background:var(--surface)!important;border:1px solid var(--border)!important;box-shadow:none!important;backdrop-filter:none}
+
+/* ===== X spec: profile tabs, educational posts, desktop 3 columns ===== */
+.x-profile .profile-tabs{display:flex;overflow-x:auto;scrollbar-width:none}
+.x-profile .profile-tabs::-webkit-scrollbar{display:none}
+.x-profile .profile-tabs button{flex:1 0 auto;white-space:nowrap}
+.x-post{border-radius:0;border-inline:0}
+.x-post-actions{display:flex;justify-content:space-between;max-width:425px;margin-top:4px}
+.x-act{display:inline-flex;align-items:center;gap:4px;background:none;border:0;color:var(--dim,#71767b);
+  font-size:13px;padding:6px;border-radius:999px;cursor:pointer}
+.x-act svg{width:18px;height:18px}
+.x-act.comment:hover{color:#1d9bf0;background:rgba(29,155,240,.1)}
+.x-act.repost:hover,.x-act.repost.on{color:#00ba7c}
+.x-act.repost:hover{background:rgba(0,186,124,.1)}
+.x-act.like:hover,.x-act.like.on{color:#f91880}
+.x-act.like:hover{background:rgba(249,24,128,.1)}
+.x-act.save:hover,.x-act.save.on{color:#1d9bf0}
+.x-act.save:hover{background:rgba(29,155,240,.1)}
+.x-act.views{cursor:default}
+.x-pdf-card{display:flex;align-items:center;gap:12px;border:1px solid var(--border,#2f3336);
+  border-radius:16px;padding:12px;margin-top:10px}
+.x-pdf-ic{color:#f4212e;display:inline-flex}.x-pdf-ic svg{width:34px;height:34px}
+.x-pdf-meta{flex:1;display:flex;flex-direction:column;min-width:0}
+.x-pdf-meta b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.x-pdf-meta small{color:var(--dim,#71767b)}
+.x-pdf-dl{border:1px solid #536471;border-radius:999px;padding:6px 14px;color:var(--text);font-weight:700;font-size:14px;white-space:nowrap}
+.x-poll{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.x-poll-opt{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:center;
+  border:1px solid #536471;background:transparent;color:var(--text);border-radius:8px;padding:9px 12px;
+  font-size:15px;cursor:pointer;text-align:start}
+.x-poll-opt i{position:absolute;inset-block:0;inset-inline-start:0;background:rgba(29,155,240,.35);width:0}
+.x-poll-opt.done i{background:#2f3336}
+.x-poll-opt.correct{border-color:#00ba7c}
+.x-poll-opt.correct i{background:rgba(0,186,124,.35)}
+.x-poll-opt span,.x-poll-opt b{position:relative}
+.x-poll-total{color:var(--dim,#71767b);font-size:13px}
+.x-composer-tools{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.x-composer-tools .in{margin-top:4px}
+.x-files-links{margin-top:12px}
+/* desktop rails hidden on mobile/tablet */
+.x-rail{display:none}
+@media (min-width:1100px){
+  body{padding-inline:0}
+  #app{max-width:600px;margin-inline:auto;border-inline:1px solid var(--border,#2f3336);min-height:100vh}
+  .bottom{display:none!important}
+  .x-rail{display:flex;flex-direction:column;position:fixed;top:0;height:100vh;overflow-y:auto;
+    padding:16px 12px;z-index:40}
+  .x-rail-nav{inset-inline-start:max(0px,calc(50% - 618px));width:275px;align-items:stretch}
+  .x-rail-side{inset-inline-end:max(0px,calc(50% - 618px));width:350px;gap:16px}
+  .x-rail-brand{display:flex;flex-direction:column;padding:8px 12px 16px}
+  .x-rail-brand b{font-size:26px;font-weight:800}
+  .x-rail-brand small{color:var(--dim,#71767b)}
+  .x-rail-link{background:none;border:0;color:var(--text);font-size:20px;text-align:start;
+    padding:12px;border-radius:999px;cursor:pointer;width:fit-content}
+  .x-rail-link:hover{background:rgba(231,233,234,.1)}
+  .x-rail-post{background:#1d9bf0;color:#fff;border:0;border-radius:999px;font-size:17px;font-weight:700;
+    padding:14px;margin-top:16px;cursor:pointer}
+  .x-rail-search input{width:100%;background:#202327;border:1px solid transparent;border-radius:999px;
+    color:var(--text);padding:12px 16px;font-size:15px}
+  .x-rail-search input:focus{outline:none;border-color:#1d9bf0;background:#000}
+  .x-rail-card{background:#16181c;border-radius:16px;padding:14px 16px}
+  .x-rail-card h3{margin:0 0 10px;font-size:20px;font-weight:800}
+  .x-trend{display:flex;flex-direction:column;gap:2px;background:none;border:0;color:var(--text);
+    text-align:start;padding:8px 0;cursor:pointer;width:100%}
+  .x-trend small{color:var(--dim,#71767b);font-size:13px}
+  .x-trend b{font-size:15px}
+}

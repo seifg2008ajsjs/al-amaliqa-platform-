@@ -375,8 +375,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-x-profile-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216dx-x-profile';
+const ASSET_V = '20261216-x-spec-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216ea-x-spec-home-normal';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -6847,20 +6847,58 @@ function ratingHTML(rating) {
     '<div class="kv"><span>الاستمرارية</span><b>' + fmt(r.consistency || 0) + '٪</b></div>' +
     '<p class="muted">طريقة الحساب: ' + esc(r.formula || '') + '. مفيش تقييم وهمي من الطلاب.</p></div></div>';
 }
+const X_ACT = {
+  comment:'<path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8Z"/>',
+  repost:'<path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8Z"/>',
+  save:'<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/>',
+  views:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  pdf:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>'
+};
+const xActIcon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + X_ACT[n] + '</svg>';
+function postAttachmentHTML(post) {
+  if (post.attachment && post.attachment.url)
+    return '<div class="x-pdf-card"><span class="x-pdf-ic">' + xActIcon('pdf') + '</span>' +
+      '<span class="x-pdf-meta"><b>' + esc(post.attachment.name || 'ملف PDF') + '</b>' +
+      '<small>' + esc(post.attachment.size || 'PDF') + '</small></span>' +
+      '<a class="x-pdf-dl" href="' + esc(post.attachment.url) + '" target="_blank" rel="noopener">تحميل PDF</a></div>';
+  if (post.poll && post.poll.options && post.poll.options.length) {
+    const voted = post.poll.myVote !== null && post.poll.myVote !== undefined;
+    return '<div class="x-poll">' + post.poll.options.map((o, i) => {
+      const pct = (post.poll.pcts || [])[i] || 0;
+      const cls = 'x-poll-opt' + (voted || post.mine ? ' done' : '') +
+        (post.poll.correct === i ? ' correct' : '') + (post.poll.myVote === i ? ' mine' : '');
+      return '<button type="button" class="' + cls + '" data-post-vote="' + esc(post.id) +
+        '" data-vote-idx="' + i + '"><i style="width:' + pct + '%"></i><span>' + esc(o) +
+        '</span>' + (voted || post.mine ? '<b>' + fmt(pct) + '٪</b>' : '') + '</button>';
+    }).join('') + '<small class="x-poll-total">' + fmt(post.poll.total || 0) + ' صوت' +
+      (post.poll.correct !== null && post.poll.correct !== undefined ? ' · الصح بالأخضر' : '') + '</small></div>';
+  }
+  return '';
+}
 function postHTML(post) {
   const reactions = post.reactions || {};
+  const likeCount = (reactions.like || 0) + (reactions.love || 0);
+  const liked = post.myReaction === 'like' || post.myReaction === 'love';
   const reactionBtn = (type, label) => '<button type="button" class="chip' +
     (post.myReaction === type ? ' on' : '') + '" data-post-react="' + esc(post.id) +
     '" data-reaction="' + type + '">' + label + ' ' + fmt(reactions[type] || 0) + '</button>';
-  return '<article class="panel post-card" data-post-card="' + esc(post.id) + '">' +
+  return '<article class="panel post-card x-post" data-post-card="' + esc(post.id) + '">' +
     '<div class="post-head">' + pubWrap(post.author.pubId,
       avatarHTML(post.author.photo, post.author.name, 'avatar-md') +
        '<span class="player-info"><b>' + nameWithBadge(post.author) + '</b>' +
       '<span class="muted">' + esc(notifTime(post.at)) + (post.hidden ? ' • مخفي بالإشراف' : '') + '</span></span>', 'pub-row') +
     (post.mine ? '<button type="button" class="btn ghost small" data-post-delete="' + esc(post.id) + '">حذف</button>'
       : '<button type="button" class="btn ghost small" data-post-report="' + esc(post.id) + '">إبلاغ</button>') +
-    '</div><p class="post-text">' + esc(post.text) + '</p>' +
-    '<div class="chips post-reactions">' + reactionBtn('like','👍') + reactionBtn('love','❤️') + reactionBtn('fire','🔥') + reactionBtn('clap','👏') + '</div>' +
+    '</div><p class="post-text">' + esc(post.text) + '</p>' + postAttachmentHTML(post) +
+    '<div class="x-post-actions">' +
+      '<button type="button" class="x-act comment" data-post-focus-comment="' + esc(post.id) + '" aria-label="تعليق">' + xActIcon('comment') + '<span>' + fmt((post.comments || []).length) + '</span></button>' +
+      '<button type="button" class="x-act repost' + (post.myReposted ? ' on' : '') + '" data-post-repost="' + esc(post.id) + '" aria-label="إعادة نشر">' + xActIcon('repost') + '<span>' + fmt(post.reposts || 0) + '</span></button>' +
+      '<button type="button" class="x-act like' + (liked ? ' on' : '') + '" data-post-react="' + esc(post.id) + '" data-reaction="like" aria-label="إعجاب">' + xActIcon('heart') + '<span>' + fmt(likeCount) + '</span></button>' +
+      '<button type="button" class="x-act save' + (post.mySaved ? ' on' : '') + '" data-post-save="' + esc(post.id) + '" aria-label="حفظ">' + xActIcon('save') + '<span>' + fmt(post.saves || 0) + '</span></button>' +
+      '<span class="x-act views" aria-label="مشاهدات">' + xActIcon('views') + '<span>' + fmt(post.views || 0) + '</span></span>' +
+    '</div>' +
+    '<div class="chips post-reactions">' + reactionBtn('fire','🔥') + reactionBtn('clap','👏') + '</div>' +
     '<div class="post-comments">' + (post.comments || []).map(c =>
       '<div class="post-comment">' + pubWrap(c.author.pubId,
         avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
@@ -6876,6 +6914,15 @@ function postHTML(post) {
 function postsHTML(posts, own) {
   return (own ? '<div class="panel post-composer"><label class="f" for="postText">شارك تقدمك أو نصيحة مذاكرة</label>' +
       '<textarea class="in" id="postText" maxlength="500" rows="3" placeholder="مثال: خلصت درس قانون أوم النهارده…"></textarea>' +
+      '<div class="x-composer-tools"><label>نوع المنشور <select class="in" id="postKind">' +
+      '<option value="text">منشور نصي</option><option value="question">سؤال باختيارات</option>' +
+      '<option value="file">ملف PDF / ملخص</option></select></label>' +
+      '<div id="postQuestionFields" hidden>' +
+      [1,2,3,4].map(i => '<input class="in" maxlength="80" placeholder="اختيار ' + i + '" data-poll-opt="' + (i-1) + '">').join('') +
+      '<label>رقم الاختيار الصح (اختياري) <input class="in" id="postPollCorrect" type="number" min="1" max="4" placeholder="١-٤"></label></div>' +
+      '<div id="postFileFields" hidden><input class="in" id="postFileName" maxlength="120" placeholder="اسم الملف، مثال: ملخص قوانين الكهربية.pdf">' +
+      '<input class="in" id="postFileUrl" maxlength="500" placeholder="رابط PDF آمن https://…pdf" dir="ltr">' +
+      '<input class="in" id="postFileSize" maxlength="30" placeholder="الحجم اختياري، مثال: ٢٫٤ ميجا"></div></div>' +
       '<div class="row"><button class="btn cyan small" id="postCreate" type="button">انشر</button>' +
       '<span class="muted">٣ منشورات في اليوم كحد أقصى، وبين كل منشور ١٠ دقائق.</span></div><div id="postErr"></div></div>' : '') +
     '<div id="postsList">' + ((posts && posts.length)
@@ -6899,11 +6946,43 @@ function wirePosts(root, state, redraw) {
     if (!text) return;
     create.disabled = true;
     try {
-      const d = await post('/api/social/posts', { text });
+      const kindEl = root.querySelector('#postKind');
+      const payload = { text };
+      if (kindEl && kindEl.value === 'question') {
+        const options = [...root.querySelectorAll('[data-poll-opt]')].map(i => i.value.trim()).filter(Boolean);
+        const corr = root.querySelector('#postPollCorrect');
+        const correct = corr && corr.value ? Number(corr.value) - 1 : null;
+        payload.poll = { options, correct };
+      } else if (kindEl && kindEl.value === 'file') {
+        payload.attachment = { name: (root.querySelector('#postFileName') || {}).value || '',
+          url: (root.querySelector('#postFileUrl') || {}).value || '',
+          size: (root.querySelector('#postFileSize') || {}).value || '' };
+      }
+      const d = await post('/api/social/posts', payload);
       state.posts.unshift(d.post);
       if (redraw) redraw();
     } catch (e) { create.disabled = false; err(e); }
   };
+  const kindSel = root.querySelector('#postKind');
+  if (kindSel) kindSel.onchange = () => {
+    const q = root.querySelector('#postQuestionFields'), f = root.querySelector('#postFileFields');
+    if (q) q.hidden = kindSel.value !== 'question';
+    if (f) f.hidden = kindSel.value !== 'file';
+  };
+  root.querySelectorAll('[data-post-vote]').forEach(b => b.onclick = async () => {
+    try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postVote) + '/vote',
+      { index: Number(b.dataset.voteIdx) }); replacePost(d.post); } catch (e) { err(e); }
+  });
+  root.querySelectorAll('[data-post-save],[data-post-repost]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.postSave || b.dataset.postRepost;
+    const act = b.dataset.postSave ? 'save' : 'repost';
+    try { const d = await post('/api/social/posts/' + encodeURIComponent(id) + '/' + act, {});
+      replacePost(d.post); } catch (e) { err(e); }
+  });
+  root.querySelectorAll('[data-post-focus-comment]').forEach(b => b.onclick = () => {
+    const input = root.querySelector('[data-comment-input="' + CSS.escape(b.dataset.postFocusComment) + '"]');
+    if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus(); }
+  });
   root.querySelectorAll('[data-post-react]').forEach(b => b.onclick = async () => {
     try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postReact) + '/react',
       { type: b.dataset.reaction }); replacePost(d.post); } catch (e) { err(e); }
@@ -6940,6 +7019,22 @@ function wirePosts(root, state, redraw) {
   root.querySelectorAll('[data-comment-report]').forEach(b => b.onclick = () => {
     const [postId, commentId] = b.dataset.commentReport.split('|'); report(postId, commentId);
   });
+}
+function profileSpecSectionsHTML(prof, own) {
+  const posts = prof.posts || [];
+  const files = posts.filter(p => p.attachment);
+  const questions = posts.filter(p => p.poll);
+  const empty = (t) => '<div class="panel center"><p class="muted">' + t + '</p></div>';
+  return '<section data-profile-tab="files" hidden>' +
+    (files.length ? files.map(postHTML).join('') : empty('لسه مفيش ملخصات أو ملفات منشورة هنا.')) +
+    '<div class="panel x-files-links"><b>من مكتبة QBank</b><div class="row">' +
+    '<button type="button" class="btn cyan small" data-go="summaries">الملخصات</button>' +
+    '<button type="button" class="btn ghost small" data-go="books">الكتب والمذكرات</button></div></div></section>' +
+    '<section data-profile-tab="questions" hidden>' +
+    (questions.length ? questions.map(postHTML).join('') : empty('لسه مفيش أسئلة منشورة هنا — انشر سؤال باختيارات من تبويب المنشورات.')) + '</section>' +
+    '<section data-profile-tab="likes" hidden>' +
+    ((prof.likedPosts && prof.likedPosts.length) ? prof.likedPosts.map(postHTML).join('')
+      : empty('لسه مفيش إعجابات — دوس قلب على أي منشور وهيظهر هنا.')) + '</section>';
 }
 function wireProfileTabs(root) {
   if (!root) return;
@@ -7204,7 +7299,8 @@ async function viewProfile4() {
     '<div class="row"><button class="btn cyan small" id="pCert" type="button">اعمل شهادتي</button>' +
     '<button class="btn ghost small" id="pJoinChannel" type="button">انضم لقناة التحديات</button></div>' +
     '<div id="pCertMsg" style="margin-top:8px"></div></div>' +
-    profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج'],['settings','الإعدادات']]) +
+    profileTabsHTML('posts', [['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج'],['settings','الإعدادات']]) +
+    profileSpecSectionsHTML(prof, true) +
     '<section data-profile-tab="challenges" hidden>' +
     '<div class="panel stat-grid">' +
     '<div class="statcell"><b>' + fmt((cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0)) + '</b><span>كل التحديات</span></div>' +
@@ -7939,7 +8035,8 @@ async function viewPublicProfile(pubId) {
       profileSignatureHTML(prof, { level: st.level && st.level.level,
         accuracy: st.avgScore, wins: st.wins, points: st.points }) +
       achievementsHTML(prof.achievements) +
-      profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['achievements','الإنجازات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم']]) +
+      profileTabsHTML('posts', [['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم']]) +
+      profileSpecSectionsHTML(prof, false) +
       '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
       '<div class="statcell"><b>' + fmt(st.points) + '</b><span>نقطة</span></div>' +
       '<div class="statcell"><b>' + fmt(st.quizzes) + '</b><span>اختبارات</span></div>' +
@@ -13637,4 +13734,29 @@ VIEWS.teacher = viewTeacher;
   document.addEventListener('click', () => setTimeout(syncTelegramBack, 0), true);
   new MutationObserver(() => syncTelegramBack())
     .observe(document.body, { childList: true });
+})();
+
+/* ===== X spec desktop 3-column rails (mobile untouched, home order normal) ===== */
+(function xDesktopRails() {
+  if (document.getElementById('xRailNav')) return;
+  const nav = document.createElement('aside');
+  nav.id = 'xRailNav'; nav.className = 'x-rail x-rail-nav'; nav.setAttribute('aria-label', 'تنقل QBank');
+  nav.innerHTML = '<div class="x-rail-brand"><b>QBank</b><small>منصتي التعليمية</small></div>' +
+    [['home','الرئيسية'],['quiz','استكشف المواد'],['notifications','الإشعارات'],['chat','الرسائل'],
+     ['summaries','المحفوظات والملخصات'],['duel','التحديات والمجموعات'],['profile','الملف الشخصي']]
+    .map(x => '<button type="button" class="x-rail-link" data-go="' + x[0] + '">' + x[1] + '</button>').join('') +
+    '<button type="button" class="x-rail-post" data-go="profile">انشر سؤال / ملخص</button>';
+  const side = document.createElement('aside');
+  side.id = 'xRailSide'; side.className = 'x-rail x-rail-side';
+  side.innerHTML = '<label class="x-rail-search"><input id="xRailSearch" type="search" placeholder="ابحث عن مواد، معلمين، أو أسئلة…"></label>' +
+    '<section class="x-rail-card"><h3>ماذا يحدث في التعليم</h3>' +
+    [['الترند في مصر · فيزياء','#ثانوية_عامة_2027'],['تعليم','#توقعات_الامتحان'],['مادة الكهربية','#فيزياء_الكهربية']]
+    .map(x => '<button type="button" class="x-trend" data-go="quiz"><small>' + x[0] + '</small><b>' + x[1] + '</b></button>').join('') +
+    '</section><section class="x-rail-card"><h3>مقترح للمتابعة</h3><div id="xRailSuggested"><p class="muted">افتح لوحة الشرف وشوف نخبة الطلاب.</p>' +
+    '<button type="button" class="btn cyan small" data-go="leaderboard">لوحة الشرف</button></div></section>';
+  document.body.appendChild(nav); document.body.appendChild(side);
+  const search = side.querySelector('#xRailSearch');
+  if (search) search.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && window.go) go('quiz');
+  });
 })();

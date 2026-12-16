@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dz-x-exact';
+const VERSION = 'qbank-altare-20261216ea-x-spec-home-normal';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3846,7 +3846,23 @@ function postView(post, viewer, now) {
   const reactions = post.reactions && typeof post.reactions === 'object' ? post.reactions : {};
   const reactionCounts = {};
   for (const type of Object.values(reactions)) reactionCounts[type] = (reactionCounts[type] || 0) + 1;
+  const poll = post.poll && Array.isArray(post.poll.options) ? (() => {
+    const votes = post.poll.votes && typeof post.poll.votes === 'object' ? post.poll.votes : {};
+    const counts = post.poll.options.map((_, i) => Object.values(votes).filter(v => v === i).length);
+    const total = counts.reduce((a, b) => a + b, 0);
+    const myVote = viewer && votes[ensurePub(viewer).pubId] !== undefined ? votes[ensurePub(viewer).pubId] : null;
+    const minePost = !!(viewer && viewer.id === author.id);
+    return { options: post.poll.options, counts, total,
+      pcts: counts.map(c => total ? Math.round(c / total * 100) : 0), myVote,
+      correct: (myVote !== null || minePost) && Number.isInteger(post.poll.correct) ? post.poll.correct : null };
+  })() : null;
+  const saves = Array.isArray(post.saves) ? post.saves : [];
+  const reposts = Array.isArray(post.reposts) ? post.reposts : [];
   return { id: post.id, text: post.text, at: post.at, editedAt: post.editedAt || null,
+    kind: post.kind || 'text', attachment: post.attachment || null, poll,
+    views: Number(post.views) || 0, saves: saves.length, reposts: reposts.length,
+    mySaved: !!(viewer && saves.includes(ensurePub(viewer).pubId)),
+    myReposted: !!(viewer && reposts.includes(ensurePub(viewer).pubId)),
     author: socialPersonView(author, now), mine: !!(viewer && viewer.id === author.id),
     hidden: !!post.hiddenAt,
     reactions: reactionCounts, abqarinoReaction: cleanAbqarinoReaction(post.abqarinoReaction,post.text,post.id),
@@ -3862,6 +3878,13 @@ function postsForAuthor(author, viewer, now, limit) {
   return (runtime.posts || []).filter(p => p.authorPub === ensurePub(author).pubId &&
       postVisibleTo(p, viewer))
     .sort((a, b) => b.at - a.at).slice(0, limit || 30)
+    .map(p => postView(p, viewer, now));
+}
+function likedPostsFor(u, viewer, now, limit) {
+  const pub = ensurePub(u).pubId;
+  return (runtime.posts || []).filter(p => postVisibleTo(p, viewer) &&
+      p.reactions && ['like','love'].includes(p.reactions[pub]))
+    .sort((a, b) => b.at - a.at).slice(0, limit || 12)
     .map(p => postView(p, viewer, now));
 }
 function giftTransactionsFor(u, limit) {
@@ -3958,6 +3981,7 @@ function publicProfileView(u, meUser, now) {
     isFollowing: !!(meUser && !isMe && ensureSocialFields(meUser).following.includes(u.pubId)),
     achievements: achievementsOf(u), rating: ratingOf(u),
     posts: postsForAuthor(u, meUser, now || Date.now(), 12),
+    likedPosts: likedPostsFor(u, meUser, now || Date.now(), 12),
     stories: storiesForAuthor(u, meUser, now || Date.now()),
     recentChallenges: challengeHistoryForUser(u, 12),
     challengeStats: { wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0 } };
@@ -6958,8 +6982,23 @@ async function api(req, res, url) {
         const last = mine.sort((a, b) => b.at - a.at)[0];
         if (last && now - last.at < 10 * 60 * 1000)
           return json(res, 429, { error: 'استنى ١٠ دقائق بين كل منشور والتاني' });
+        let kind = 'text', attachment = null, poll = null;
+        if (body.attachment && typeof body.attachment === 'object') {
+          const url = String(body.attachment.url || '').trim().slice(0, 500);
+          const name = cleanPostText(body.attachment.name, 120);
+          if (!/^https:\/\/[^\s]+\.pdf(\?[^\s]*)?$/i.test(url) || !name)
+            return json(res, 400, { error: 'رابط الملف لازم يكون PDF آمن https وله اسم' });
+          kind = 'file'; attachment = { name, url, size: cleanPostText(body.attachment.size, 30) };
+        } else if (body.poll && Array.isArray(body.poll.options)) {
+          const options = body.poll.options.map(o => cleanPostText(o, 80)).filter(Boolean).slice(0, 4);
+          if (options.length < 2) return json(res, 400, { error: 'السؤال محتاج اختيارين على الأقل' });
+          const correct = Number.isInteger(body.poll.correct) && body.poll.correct >= 0 &&
+            body.poll.correct < options.length ? body.poll.correct : null;
+          kind = 'question'; poll = { options, correct, votes: {} };
+        }
         const post = { id: 'post' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
-          authorPub: meUser.pubId, text, at: now, reactions: {}, abqarinoReaction: abqarinoReactionFor(text,meUser.pubId+now), comments: [],
+          authorPub: meUser.pubId, text, at: now, kind, attachment, poll, views: 0, saves: [], reposts: [],
+          reactions: {}, abqarinoReaction: abqarinoReactionFor(text,meUser.pubId+now), comments: [],
           hiddenAt: 0, deletedAt: 0 };
         runtime.posts.push(post);
         if (runtime.posts.length > 5000) runtime.posts = runtime.posts.slice(-5000);
@@ -6996,6 +7035,27 @@ async function api(req, res, url) {
         if (!post.reactions || typeof post.reactions !== 'object') post.reactions = {};
         if (!type || post.reactions[meUser.pubId] === type) delete post.reactions[meUser.pubId];
         else post.reactions[meUser.pubId] = type;
+        saveRuntime();
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
+      if (req.method === 'POST' && ['vote','save','repost'].includes(parts[4]) && !parts[5]) {
+        if (rlS('post-' + parts[4], 60)) return;
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        if (parts[4] === 'vote') {
+          if (!post.poll || !Array.isArray(post.poll.options))
+            return json(res, 400, { error: 'المنشور ده مش سؤال' });
+          const idx = Number(body.index);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= post.poll.options.length)
+            return json(res, 400, { error: 'اختيار غير صالح' });
+          if (!post.poll.votes || typeof post.poll.votes !== 'object') post.poll.votes = {};
+          post.poll.votes[meUser.pubId] = idx;
+        } else {
+          const key = parts[4] === 'save' ? 'saves' : 'reposts';
+          if (!Array.isArray(post[key])) post[key] = [];
+          const i = post[key].indexOf(meUser.pubId);
+          if (i >= 0) post[key].splice(i, 1); else post[key].push(meUser.pubId);
+        }
+        post.views = (Number(post.views) || 0) + 1;
         saveRuntime();
         return json(res, 200, { ok: true, post: postView(post, meUser, now) });
       }
@@ -8044,6 +8104,7 @@ async function api(req, res, url) {
         correctOnDay(u, cairoDayOfTs(Date.now() - (6 - i) * 86400000))),
       todayCorrect: correctOnDay(u, cairoDayOfTs(Date.now())),
       posts: postsForAuthor(u, u, Date.now(), 12),
+      likedPosts: likedPostsFor(u, u, Date.now(), 12),
       stories: storiesForAuthor(u, u, Date.now()),
       giftTransactions: giftTransactionsFor(u, 10),
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
