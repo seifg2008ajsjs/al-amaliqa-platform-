@@ -7418,15 +7418,15 @@ async function viewProfile4() {
           '<button type="button" class="exact-btn glass" id="pOpenSettings">إعدادات</button></div>' +
         '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
       '</div></div>' +
+    (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
+    profileTabsHTML('analytics', [['analytics','تحليلاتي وشهاداتي'],['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج']]) +
+    '<section data-profile-tab="analytics">' +
     '<div class="exact-stats">' +
       '<div class="exact-glass"><b class="gold">' + numW(points) + '</b><small>نقطة</small></div>' +
       '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
       '<div class="exact-glass"><b>' + numW(s.correct || 0) + '</b><small>إجابة صح</small></div>' +
       '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
     storyRailHTML(prof, true) +
-    (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
-    profileTabsHTML('analytics', [['analytics','تحليلاتي وشهاداتي'],['posts','المنشورات'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج']]) +
-    '<section data-profile-tab="analytics">' +
       profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
         streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
       exactWeekHTML(prof.weeklyCorrect, prof.todayCorrect, false) +
