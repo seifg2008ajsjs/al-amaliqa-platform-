@@ -149,7 +149,6 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
 const nameWithBadge = (person, suffix) =>
   nameBadgeHTML(person && person.name, person, '', suffix);
 const REACTION_EMOJI={like:'👍',love:'❤️',fire:'🔥',clap:'👏'};
-const abqarinoReactionHTML=(type)=>type&&REACTION_EMOJI[type]?'<span class="abqarino-reaction" title="عبقرينو عمل ريأكشن"><img alt="" src="/icons3d/teacher.webp?v=20261216-abqarino-restored-1"><b>عبقرينو</b><i>'+REACTION_EMOJI[type]+'</i></span>':'';
 
 /* QBank-only living profile signature: generated from real activity.
    Owner receives a permanent founder edition that no grant can imitate. */
@@ -217,7 +216,7 @@ function wireStories(prof, own, redraw) {
         (st.text ? '<p class="story-view-text">' + esc(st.text) + '</p>' : '') +
         '<div class="story-view-stats"><span>المشاهدات: <b>' +
         (st.mine ? fmt(st.views || 0) : 'لصاحب الاستوري') + '</b></span><span>اللايكات: <b>' +
-        fmt(st.likes || 0) + '</b></span>' + abqarinoReactionHTML(st.abqarinoReaction) + '</div>' +
+        fmt(st.likes || 0) + '</b></span>' + '</div>' +
         '<div class="story-view-actions"><button type="button" data-story-prev>اللي قبلها</button>' +
         '<button type="button" class="story-like' + (st.liked ? ' liked' : '') + '" data-story-like aria-pressed="' +
         (st.liked ? 'true' : 'false') + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>' +
@@ -332,8 +331,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-abqarino-restored-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216dq-abqarino-restored';
+const ASSET_V = '20261216-abqarino-15dec-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216dr-abqarino-15dec-exact';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3946,60 +3945,6 @@ function viewAdmin3() {
       '</p></div>';
   }
 
-  /* Voice note: record real audio and send it to Abqarino (uploaded as a
-     file artifact server-side). Dictation remains the fallback. */
-  async function startVoiceNote() {
-    if (sending || voice.state !== 'idle') return false;
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return false;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4']
-        .find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) || '';
-      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      voice.kind = 'note'; voice.recorder = rec; voice.stream = stream;
-      voice.chunks = []; voice.cancelled = false; voice.hold = false; voice.t0 = Date.now();
-      rec.ondataavailable = (e) => { if (e.data && e.data.size) voice.chunks.push(e.data); };
-      rec.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop());
-        const chunks = voice.chunks || []; const cancelled = voice.cancelled;
-        voice.recorder = null; voice.stream = null; voice.chunks = [];
-        if (cancelled || !chunks.length) { draw(true); return; }
-        const blob = new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] });
-        if (blob.size < 800) { showVoiceError('الفويس قصير جدًا، سجّل تاني.'); draw(true); return; }
-        if (blob.size > 2_600_000) { showVoiceError('الفويس طويل جدًا، خليه أقل من دقيقة.'); draw(true); return; }
-        const data = await new Promise((resolve, reject) => {
-          const fr = new FileReader();
-          fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
-          fr.onerror = reject; fr.readAsDataURL(blob);
-        });
-        const text = ($('#teacherInput')?.value || '').trim();
-        msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
-          text: text || '🎤 فويس' });
-        lastRequest = { text, subject, mode, bucket: bucket(), image: null,
-          audio: { mimeType: blob.type || 'audio/webm', data } };
-        draft = ''; save(); ask(lastRequest);
-      };
-      voice.state = 'recording';
-      rec.start(250);
-      renderVoiceUI();
-      clearInterval(voice.timer);
-      voice.timer = setInterval(() => {
-        paintWave();
-        if (Date.now() - voice.t0 >= 60000) finishVoiceNote(true);
-      }, 250);
-      return true;
-    } catch {
-      showVoiceError('اسمح باستخدام المايك عشان تبعت فويس لعبقرينو.');
-      return true;
-    }
-  }
-  function finishVoiceNote(send) {
-    if (voice.kind !== 'note' || voice.state !== 'recording') return;
-    voice.state = 'idle'; voice.cancelled = !send;
-    clearInterval(voice.timer);
-    try { voice.recorder && voice.recorder.stop(); } catch {}
-    renderVoiceUI();
-  }
   function wire() {
     const vSearch = $('#aVerifySearch'), vUser = $('#aVerifyUser'),
       vType = $('#aVerifyType'), vLabel = $('#aVerifyLabel'), vDur = $('#aVerifyDuration');
@@ -6870,7 +6815,7 @@ function postHTML(post) {
     (post.mine ? '<button type="button" class="btn ghost small" data-post-delete="' + esc(post.id) + '">حذف</button>'
       : '<button type="button" class="btn ghost small" data-post-report="' + esc(post.id) + '">إبلاغ</button>') +
     '</div><p class="post-text">' + esc(post.text) + '</p>' +
-    '<div class="chips post-reactions">' + reactionBtn('like','👍') + reactionBtn('love','❤️') + reactionBtn('fire','🔥') + reactionBtn('clap','👏') + abqarinoReactionHTML(post.abqarinoReaction) + '</div>' +
+    '<div class="chips post-reactions">' + reactionBtn('like','👍') + reactionBtn('love','❤️') + reactionBtn('fire','🔥') + reactionBtn('clap','👏') + '</div>' +
     '<div class="post-comments">' + (post.comments || []).map(c =>
       '<div class="post-comment">' + pubWrap(c.author.pubId,
         avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
@@ -12907,10 +12852,7 @@ async function viewTeacher() {
   }
   function msgHTML(m, tp, isLastModel) {
     const acts = m.role === 'model' && !m.error
-      ? '<div class="teacher-acts">' + abqarinoReactionHTML(m.abqarinoReaction) +
-        ['like','love','fire','clap'].map(type=>'<button type="button" class="teacher-reaction'+(m.myReaction===type?' on':'')+'" data-teacher-react="'+m.id+'" data-reaction="'+type+'" aria-label="ريأكشن على رد عبقرينو">'+REACTION_EMOJI[type]+'</button>').join('') +
-        '<button type="button" data-teacher-copy="' + m.id + '">نسخ الرد</button>' +
-        '<button type="button" data-teacher-listen="' + m.id + '">🔊 اسمع الرد</button>' +
+      ? '<div class="teacher-acts"><button type="button" data-teacher-copy="' + m.id + '">نسخ الرد</button>' +
         (isLastModel && lastRequest && lastRequest.bucket === bucket()
           ? '<button type="button" data-teacher-regen="1">رد تاني</button>' : '') + '</div>'
       : m.error
@@ -12942,7 +12884,7 @@ async function viewTeacher() {
       '<header class="teacher-chat-head">' +
         '<button type="button" class="teacher-head-btn" id="teacherHome" aria-label="رجوع للرئيسية" title="رجوع">‹</button>' +
         '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
-        '<div class="teacher-head-text"><b>' + nameBadgeHTML(tp.name, tp) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
+        '<div class="teacher-head-text"><b>' + esc(tp.name) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></small></div></div>' +
         '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
       '</header>' +
@@ -12973,7 +12915,7 @@ async function viewTeacher() {
         '<label class="teacher-attach" title="إرفاق صورة سؤال" aria-label="إرفاق صورة">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
         '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
-        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="تحويل الصوت إلى نص: دوس أو اضغط مطولًا" title="سجّل فويس وابعت لعبقرينو"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
+        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="تحويل الصوت إلى نص: دوس أو اضغط مطولًا" title="اتكلم والكلام هيتكتب في الخانة، من غير إرسال تسجيل صوتي"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
       '</div>';
     wire();
@@ -13000,13 +12942,13 @@ async function viewTeacher() {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
-      const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      let quality = 0.8, dataUrl = canvas.toDataURL('image/jpeg', quality);
-      while (dataUrl.length > 800_000 && quality > 0.5) { quality -= 0.08; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+      let quality = 0.86, dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 3_400_000 && quality > 0.45) { quality -= 0.12; dataUrl = canvas.toDataURL('image/jpeg', quality); }
       if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
       /* small thumbnail kept in history so the student sees what they sent */
       const tScale = Math.min(1, 420 / Math.max(canvas.width, canvas.height));
@@ -13028,7 +12970,7 @@ async function viewTeacher() {
     let shown = 0;
     msg.text = '';
     save(); draw();
-    const step = Math.max(2, Math.ceil(words.length / 20));
+    const step = Math.max(2, Math.ceil(words.length / 55));
     clearInterval(streamTimer);
     streamTimer = setInterval(() => {
       if (current !== 'teacher') { clearInterval(streamTimer); msg.text = full; save(); return; }
@@ -13043,117 +12985,36 @@ async function viewTeacher() {
         chat.scrollTop = chat.scrollHeight;
       }
       if (shown >= words.length) { clearInterval(streamTimer); msg.text = full; save(); draw(); }
-    }, 35);
+    }, 42);
   }
   async function ask(req, replaceModelId) {
     if (sending) return;
     sending = true; draw();
-    const askT0 = Date.now();
-    const tick = setInterval(() => {
-      const em = document.querySelector('.teacher-typing em');
-      if (em) em.textContent = (req.audio ? 'بيسمع الفويس وبيرد… ' : req.image ? 'بيقرأ الصورة وبيحل… ' : 'بيفكر وبيكتب… ') +
-        Math.floor((Date.now() - askT0) / 1000) + ' ثانية';
-    }, 1000);
     const history = msgs().filter(m => !m.error).slice(-8)
       .map(m => ({ role: m.role, text: m.text }));
     try {
       if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
-      const ctrl = ('AbortController' in window) ? new AbortController() : null;
-      const killer = ctrl ? setTimeout(() => ctrl.abort(), (req.image || req.audio) ? 195000 : 170000) : null;
-      let d;
-      let streamedReply = null;
-      try {
-        /* Real streaming: render Abqarino's reply as it arrives instead of
-           waiting for the whole answer, then fake-revealing it. */
-        const headers = { 'Content-Type': 'application/json', 'x-qbank-device': deviceId };
-        const tok = store.get('sessionToken', '');
-        if (tok) headers['x-qbank-session'] = tok;
-        const resp = await fetch('/api/ai-teacher/chat', { method: 'POST', headers,
-          signal: ctrl && ctrl.signal,
-          body: JSON.stringify({ message: req.text, subject: req.subject, mode: req.mode, history, stream: true,
-            image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null,
-            audio: req.audio ? { mimeType: req.audio.mimeType, data: req.audio.data } : null }) });
-        const ctype = resp.headers.get('content-type') || '';
-        if (!resp.ok || !ctype.includes('ndjson') || !resp.body || !resp.body.getReader) {
-          let data = null; try { data = await resp.json(); } catch {}
-          if (!resp.ok) throw Object.assign(new Error((data && data.error) || 'حصلت مشكلة، حاول تاني'),
-            { status: resp.status, data });
-          d = data;
-        } else {
-          const reader = resp.body.getReader();
-          const dec = new TextDecoder();
-          let buf = '';
-          const handleEvent = (line) => {
-            if (!line.trim()) return;
-            let ev; try { ev = JSON.parse(line); } catch { return; }
-            if (ev.type === 'delta' && ev.text) {
-              if (!streamedReply) {
-                streamedReply = { id: 'm' + Date.now().toString(36), role: 'model',
-                  text: ev.text, ts: Date.now(), abqarinoReaction: '', _streamed: true };
-                const list0 = chats[req.bucket] || (chats[req.bucket] = []);
-                if (replaceModelId) {
-                  const ix0 = list0.findIndex(m => m.id === replaceModelId);
-                  if (ix0 >= 0) list0.splice(ix0, 1);
-                }
-                list0.push(streamedReply);
-                clearInterval(tick);
-                if (bucket() === req.bucket) draw();
-              } else {
-                streamedReply.text = ev.text;
-                const chatEl = $('#teacherChat');
-                const bubble = chatEl && chatEl.querySelector('.teacher-row.model:last-of-type .teacher-bubble');
-                if (bubble && bucket() === req.bucket) {
-                  bubble.innerHTML = teacherReplyHTML(streamedReply.text, true) +
-                    '<small class="teacher-time">' + timeLabel(streamedReply.ts) + '</small>';
-                  chatEl.scrollTop = chatEl.scrollHeight;
-                }
-              }
-            } else if (ev.type === 'final') d = ev;
-            else if (ev.type === 'error')
-              throw Object.assign(new Error(ev.error || 'حصلت مشكلة، حاول تاني'),
-                { status: ev.status || 502, data: ev });
-          };
-          for (;;) {
-            const chunk = await reader.read();
-            if (chunk.done) { buf += dec.decode(); break; }
-            buf += dec.decode(chunk.value, { stream: true });
-            let ix;
-            while ((ix = buf.indexOf('\n')) >= 0) { handleEvent(buf.slice(0, ix)); buf = buf.slice(ix + 1); }
-          }
-          if (buf.trim()) handleEvent(buf);
-          if (!d) throw new Error('الرد طول ومكملش، حاول تاني.');
-        }
-      } catch (e2) {
-        if (e2 && e2.name === 'AbortError')
-          throw new Error(req.image
-            ? 'قراءة الصورة طولت ومكملتش. دوس «رد تاني» أو ابعت الصورة مقربة على السؤال بس.'
-            : 'الرد طول ومكملش، حاول تاني.');
-        throw e2;
-      } finally { if (killer) clearTimeout(killer); }
+      const d = await post('/api/ai-teacher/chat', { message: req.text, subject: req.subject, mode: req.mode, history,
+        image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null });
       configured = true;
       applyLimitState(d);
-      const reply = streamedReply || { id: 'm' + Date.now().toString(36), role: 'model',
-        text: '', ts: Date.now(), abqarinoReaction: '' };
-      reply.text = d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.';
-      reply.abqarinoReaction = d.abqarinoReaction || '';
+      const reply = { id: 'm' + Date.now().toString(36), role: 'model',
+        text: d.reply || 'معلش، ما وصلنيش رد واضح. حاول تاني.', ts: Date.now() };
       const list = chats[req.bucket] || (chats[req.bucket] = []);
-      if (!streamedReply) {
-        if (replaceModelId) {
-          const ix = list.findIndex(m => m.id === replaceModelId);
-          if (ix >= 0) list.splice(ix, 1);
-        }
-        list.push(reply);
+      if (replaceModelId) {
+        const ix = list.findIndex(m => m.id === replaceModelId);
+        if (ix >= 0) list.splice(ix, 1);
       }
-      clearInterval(tick); sending = false; save();
-      if (streamedReply) draw();
-      else if (bucket() === req.bucket) streamIn(reply); else draw();
+      list.push(reply);
+      sending = false; save();
+      if (bucket() === req.bucket) streamIn(reply); else draw();
     } catch (e) {
       if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
       if (e && e.data) applyLimitState(e.data);
       const list = chats[req.bucket] || (chats[req.bucket] = []);
       list.push({ id: 'e' + Date.now().toString(36), role: 'model', error: true, ts: Date.now(),
         text: (e && e.message) || 'حصلت مشكلة، حاول تاني' });
-      clearInterval(tick); sending = false; save(); draw();
+      sending = false; save(); draw();
     }
   }
   /* ---- keyboard/viewport stability ----
@@ -13201,9 +13062,7 @@ async function viewTeacher() {
     const form = $('#teacherForm'); if (!form) return;
     form.classList.toggle('recording', voice.state !== 'idle');
     const hint = form.querySelector('.tv-hint');
-    if (hint) hint.textContent = voice.kind === 'note'
-      ? 'بيسجل فويس… دوس إرسال عشان يروح لعبقرينو'
-      : voice.hold
+    if (hint) hint.textContent = voice.hold
       ? 'سيب عشان يوقف، والكلام هيفضل مكتوب'
       : 'بيسمع… الكلام هيتكتب في الخانة';
     paintWave();
@@ -13345,10 +13204,6 @@ async function viewTeacher() {
       i.value = b.dataset.teacherSuggest; i.focus();
       i.style.height = 'auto'; i.style.height = Math.min(120, i.scrollHeight) + 'px';
     });
-    main.querySelectorAll('[data-teacher-react]').forEach(b => b.onclick = () => {
-      const m=msgs().find(x=>x.id===b.dataset.teacherReact); if(!m)return;
-      m.myReaction=m.myReaction===b.dataset.reaction?'':b.dataset.reaction; save(); draw(true);
-    });
     main.querySelectorAll('[data-teacher-copy]').forEach(b => b.onclick = async () => {
       const m = msgs().find(x => x.id === b.dataset.teacherCopy); if (!m) return;
       const plain = m.text.replace(/\*\*/g, '').replace(/^>\s?/gm, '');
@@ -13360,17 +13215,6 @@ async function viewTeacher() {
         ta.remove();
       }
       setTimeout(() => { b.textContent = 'نسخ الرد'; }, 1600);
-    });
-    main.querySelectorAll('[data-teacher-listen]').forEach(b => b.onclick = () => {
-      const m = msgs().find(x => x.id === b.dataset.teacherListen); if (!m) return;
-      try {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(m.text.replace(/\*\*/g,'').replace(/^>\s?/gm,'').replace(/━+/g,''));
-        u.lang = 'ar-EG'; u.rate = 1;
-        const v = speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang));
-        if (v) u.voice = v;
-        speechSynthesis.speak(u);
-      } catch { showVoiceError('سماع الرد مش متاح في المتصفح ده.'); }
     });
     main.querySelectorAll('[data-teacher-regen]').forEach(b => b.onclick = () => {
       if (!lastRequest || sending) return;
@@ -13423,14 +13267,13 @@ async function viewTeacher() {
     const mic = $('#teacherMic');
     if (mic) {
       mic.oncontextmenu = (ev) => ev.preventDefault();
-      mic.onpointerdown = async (ev) => {
+      mic.onpointerdown = (ev) => {
         ev.preventDefault();
         if (sending || voice.state !== 'idle') return;
-        const ok = await startVoiceNote();
-        if (!ok) startVoice(true);
+        try { mic.setPointerCapture(ev.pointerId); } catch {}
+        startVoice(true);
       };
       const release = () => {
-        if (voice.kind === 'note') return;
         if (voice.state !== 'recording' || !voice.hold) return;
         if (Date.now() - voice.t0 >= 380) finishVoice(true);
         else { voice.hold = false; renderVoiceUI(); } /* quick tap: stay recording */
@@ -13439,9 +13282,9 @@ async function viewTeacher() {
       mic.onpointercancel = release;
     }
     const vSend = $('#teacherVoiceSend');
-    if (vSend) vSend.onclick = () => voice.kind === 'note' ? finishVoiceNote(true) : finishVoice(true);
+    if (vSend) vSend.onclick = () => finishVoice(true);
     const vCancel = $('#teacherVoiceCancel');
-    if (vCancel) vCancel.onclick = () => voice.kind === 'note' ? finishVoiceNote(false) : finishVoice(false);
+    if (vCancel) vCancel.onclick = () => finishVoice(false);
     if (input) {
       input.onfocus = () => {
         syncTeacherViewport();
