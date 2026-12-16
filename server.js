@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fc-clean-profile-stories';
+const VERSION = 'qbank-altare-20261217fd-abqarino-image-retry';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2351,10 +2351,27 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
           : image.mimeType === 'image/webp' ? 'webp' : 'jpg');
       const name = (audio ? 'voice_' : 'photo_') +
         crypto.randomBytes(4).toString('hex') + '.' + ext;
-      let up;
-      try { up = await maUploadFile(sess.cid, attachment, name, budget); }
-      catch (e) {
-        const err = new Error('❌ تعذر رفع الملف حالياً، جرب تبعته تاني.');
+      /* Upload retry: a stale saved conversation or an expired/single-use
+         upload URL used to fail the whole image at once. Retry on a fresh
+         conversation (new upload URL each attempt) before giving up. */
+      let up = null, upErr = null;
+      for (let attempt = 0; attempt < 3 && !up; attempt++) {
+        try { up = await maUploadFile(sess.cid, attachment, name, budget); }
+        catch (e) {
+          upErr = e;
+          console.log('[abqarino] upload attempt ' + (attempt + 1) + ' failed: ' +
+            String((e && e.message) || e).slice(0, 120));
+          if (attempt >= 2 || budget() < 30000) break;
+          status('🖼️ الرفع اتعثر، بحاول تاني بجلسة نضيفة...');
+          await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
+          try {
+            sess.cid = await maCreateConversation();
+            sess.seeded = false;
+          } catch { break; }
+        }
+      }
+      if (!up) {
+        const err = new Error('❌ عبقرينو مش قادر يستقبل الصورة دلوقتي (المصدر واقف مؤقتًا). استنى دقيقة وابعتها تاني، أو اكتب السؤال نصًا وهحلّهولك على طول.');
         err.code = 'AI_UNAVAILABLE'; err.status = 502; throw err;
       }
       parts.push({ type: 'file', artifactId: up.artifactId,
