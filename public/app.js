@@ -8,53 +8,24 @@ const fmt = (n) => Number(n || 0).toLocaleString('ar-EG');
 /* Instagram-style scalloped verification seal. The type comes only from
    the server; arbitrary client/profile fields can never create a badge. */
 function verifiedBadgeHTML(personOrType, extraClass) {
-  const v = personOrType && typeof personOrType === 'object'
-    ? personOrType.verification : personOrType;
+  const v = personOrType && typeof personOrType === 'object' ? personOrType.verification : personOrType;
   const type = v && typeof v === 'object' ? v.type : v;
   if (type !== 'blue' && type !== 'gold') return '';
   const label = (v && v.label) || (type === 'gold' ? 'حساب رسمي' : 'حساب موثق');
   const owner = !!(v && typeof v === 'object' && v.owner);
-  const gid = 'vb3d-' + (owner ? 'owner' : type);
-  /* Researched seal geometry: a compact scalloped rosette (the shape used
-     by Instagram/Telegram-style verification), drawn as a smooth 12-lobe
-     vector so it stays razor-sharp at 14px and at profile size. Layered
-     radial light, bevel rim, inner shade and a soft contact shadow give
-     the polished 3D read without turning it into a cartoon sticker. */
-  const seal = 'M12 1.35c.72 0 1.18.48 1.78.9.58.41 1.13.62 1.83.48.72-.15 1.33-.3 1.94.08.6.38.72 1.02 1.02 1.68.3.64.69 1.08 1.34 1.34.67.27 1.28.46 1.58 1.12.3.66.02 1.25-.18 1.94-.19.68-.16 1.27.18 1.9.35.64.72 1.17.48 1.86-.24.68-.82.95-1.43 1.29-.59.33-.98.76-1.23 1.43-.25.68-.42 1.29-1.06 1.62-.63.33-1.24.1-1.94-.02-.69-.12-1.27.02-1.86.42-.6.4-1.1.82-1.82.82s-1.22-.42-1.82-.82c-.59-.4-1.17-.54-1.86-.42-.7.12-1.31.35-1.94.02-.64-.33-.81-.94-1.06-1.62-.25-.67-.64-1.1-1.23-1.43-.61-.34-1.19-.61-1.43-1.29-.24-.69.13-1.22.48-1.86.34-.63.37-1.22.18-1.9-.2-.69-.48-1.28-.18-1.94.3-.66.91-.85 1.58-1.12.65-.26 1.04-.7 1.34-1.34.3-.66.42-1.3 1.02-1.68.61-.38 1.22-.23 1.94-.08.7.14 1.25-.07 1.83-.48.6-.42 1.06-.9 1.78-.9Z';
-  const palette = type === 'gold'
-    ? { hi:'#fff8cf', mid:'#ffd75e', base:'#f2b705', deep:'#a85f00', rim:'#fff0a6', glow:'rgba(247,201,72,.55)' }
-    : { hi:'#aee6ff', mid:'#29b6ff', base:'#0095f6', deep:'#0057c8', rim:'#c9f1ff', glow:'rgba(0,149,246,.45)' };
+  const seal = 'M12 1.7c.62 0 1.05.42 1.57.78.5.35.98.53 1.6.42.63-.12 1.16-.27 1.7.07.52.33.64.9.9 1.48.26.56.6.95 1.17 1.17.59.24 1.12.4 1.38.98.27.58.02 1.1-.16 1.7-.16.6-.14 1.11.16 1.67.3.56.63 1.02.42 1.63-.21.6-.72.84-1.26 1.13-.51.3-.85.67-1.07 1.25-.22.6-.37 1.13-.93 1.42-.55.29-1.08.09-1.7-.02-.6-.1-1.11.02-1.63.37-.52.35-.96.72-1.59.72s-1.07-.37-1.59-.72c-.52-.35-1.03-.47-1.63-.37-.62.11-1.15.31-1.7.02-.56-.29-.71-.82-.93-1.42-.22-.58-.56-.95-1.07-1.25-.54-.29-1.05-.53-1.26-1.13-.21-.61.12-1.07.42-1.63.3-.56.32-1.07.16-1.67-.18-.6-.43-1.12-.16-1.7.26-.58.79-.74 1.38-.98.57-.22.91-.61 1.17-1.17.26-.58.38-1.15.9-1.48.54-.34 1.07-.19 1.7-.07.62.11 1.1-.07 1.6-.42.52-.36.95-.78 1.57-.78Z';
   return '<span class="verified-badge verified-' + type + (owner ? ' verified-owner' : '') + (extraClass ? ' ' + extraClass : '') +
     '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
-    '<defs>' +
-      '<radialGradient id="' + gid + '-body" cx="34%" cy="26%" r="82%">' +
-        '<stop offset="0" stop-color="' + palette.hi + '"/>' +
-        '<stop offset=".34" stop-color="' + palette.mid + '"/>' +
-        '<stop offset=".72" stop-color="' + palette.base + '"/>' +
-        '<stop offset="1" stop-color="' + palette.deep + '"/></radialGradient>' +
-      '<linearGradient id="' + gid + '-rim" x1="0" y1="0" x2="1" y2="1">' +
-        '<stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>' +
-        '<stop offset=".45" stop-color="' + palette.rim + '" stop-opacity=".55"/>' +
-        '<stop offset="1" stop-color="' + palette.deep + '" stop-opacity=".9"/></linearGradient>' +
-      '<radialGradient id="' + gid + '-shade" cx="50%" cy="50%" r="50%">' +
-        '<stop offset=".62" stop-color="#000" stop-opacity="0"/>' +
-        '<stop offset=".88" stop-color="#000" stop-opacity=".10"/>' +
-        '<stop offset="1" stop-color="#000" stop-opacity=".28"/></radialGradient>' +
-      '<linearGradient id="' + gid + '-gloss" x1="0" y1="0" x2="0" y2="1">' +
-        '<stop offset="0" stop-color="#fff" stop-opacity=".75"/>' +
-        '<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
-    '</defs>' +
-    '<ellipse class="verified-contact" cx="12" cy="21.7" rx="7.2" ry="1.25"/>' +
-    '<path class="verified-seal verified-seal-depth" d="' + seal + '" transform="translate(0 .55)"/>' +
-    '<path class="verified-seal" fill="url(#' + gid + '-body)" stroke="url(#' + gid + '-rim)" d="' + seal + '"/>' +
-    '<path class="verified-inner-shade" fill="url(#' + gid + '-shade)" d="' + seal + '"/>' +
-    '<ellipse class="verified-gloss" cx="9.1" cy="6.4" rx="5.4" ry="3.1" fill="url(#' + gid + '-gloss)" transform="rotate(-24 9.1 6.4)"/>' +
+    '<path class="verified-seal" fill="' + (type === 'gold' ? '#f5b301' : '#0095f6') + '" d="' + seal + '"/>' +
     (owner
-      ? '<circle class="verified-owner-core" cx="12" cy="12" r="6.05"/>' +
-        '<path class="verified-owner-crown" d="M7.55 15.05 6.85 9.95l2.85 1.95L12 8.55l2.3 3.35 2.85-1.95-.7 5.1H7.55Zm.2 1.45h8.5v1.25h-8.5v-1.25Z"/>'
-      : '<path class="verified-check-shadow" d="m8.05 12.62 2.58 2.58 5.32-5.62"/>' +
-        '<path class="verified-check" d="m8.05 12.35 2.58 2.58 5.32-5.62"/>') +
+      ? '<defs><linearGradient id="owner-crown-shine" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#fff7ae"/><stop offset=".45" stop-color="#ffd21f"/>' +
+        '<stop offset=".72" stop-color="#ff9d00"/><stop offset="1" stop-color="#fff0a0"/></linearGradient></defs>' +
+        '<g class="verified-owner-crown-wrap"><path class="verified-owner-crown" fill="url(#owner-crown-shine)" ' +
+        'd="M6.7 15.2 5.9 9.4l3.15 2.05L12 7.55l2.95 3.9L18.1 9.4l-.8 5.8H6.7Zm.25 1.55h10.1v1.35H6.95v-1.35Z"/>' +
+        '<path class="verified-owner-shine" d="M7.2 15.8 13.5 8.2l1.15 1.15-6.3 7.6H7.2Z"/></g>'
+      : '<path class="verified-check" d="m8.15 12.35 2.5 2.5 5.2-5.45"/>') +
     '</svg></span>';
 }
 function verifiedLabelHTML(person) {
@@ -106,6 +77,84 @@ const nameWithBadge = (person, suffix) =>
 
 /* QBank-only living profile signature: generated from real activity.
    Owner receives a permanent founder edition that no grant can imitate. */
+
+function storyRailHTML(prof, own) {
+  const stories = Array.isArray(prof && prof.stories) ? prof.stories : [];
+  return '<section class="story-rail" aria-label="الاستوريهات">' +
+    (own ? '<button type="button" class="story-add" data-story-add><span>+</span><b>استوري</b><small>صورة أو كلام · ٢٤ ساعة</small></button>' : '') +
+    stories.map((st,i) => '<button type="button" class="story-thumb' + (st.seen ? ' seen' : '') +
+      '" data-story-open="' + i + '">' + avatarHTML(prof.photo, prof.name, 'avatar-md') +
+      '<b>' + esc(displayNameOrStudent(prof.name)) + '</b><small>' + (st.text ? esc(st.text.slice(0,28)) : 'استوري') + '</small></button>').join('') +
+    (!own && !stories.length ? '<p class="muted story-empty">مفيش استوري نشطة دلوقتي.</p>' : '') + '</section>';
+}
+async function compressStoryImage(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bmp.width * scale));
+  canvas.height = Math.max(1, Math.round(bmp.height * scale));
+  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  let out = canvas.toDataURL('image/jpeg', .78);
+  if (out.length > 240000) out = canvas.toDataURL('image/jpeg', .58);
+  return out;
+}
+function wireStories(prof, own, redraw) {
+  const add = main.querySelector('[data-story-add]');
+  if (add) add.onclick = () => {
+    const box = document.createElement('div'); box.className = 'story-editor';
+    box.innerHTML = '<div class="story-editor-card"><button type="button" class="story-close" aria-label="إغلاق">×</button>' +
+      '<h3>استوري جديدة</h3><p>هتفضل ظاهرة ٢٤ ساعة.</p>' +
+      '<textarea class="in" maxlength="180" rows="3" placeholder="اكتب حاجة…"></textarea>' +
+      '<label class="btn ghost small">اختار صورة<input type="file" accept="image/*" hidden></label>' +
+      '<img alt="" hidden><div class="story-msg"></div><button type="button" class="btn cyan">انشر الاستوري</button></div>';
+    document.body.appendChild(box);
+    let image = '';
+    const close = () => box.remove();
+    box.querySelector('.story-close').onclick = close;
+    box.addEventListener('click', e => { if (e.target === box) close(); });
+    box.querySelector('input[type=file]').onchange = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      try { image = await compressStoryImage(file); const img = box.querySelector('img'); img.src = image; img.hidden = false; }
+      catch { box.querySelector('.story-msg').textContent = 'الصورة دي مقدرناش نقراها.'; }
+    };
+    box.querySelector('.btn.cyan').onclick = async e => {
+      const btn = e.currentTarget, text = box.querySelector('textarea').value.trim();
+      if (!text && !image) { box.querySelector('.story-msg').textContent = 'اكتب كلام أو اختار صورة.'; return; }
+      btn.disabled = true;
+      try { const d = await post('/api/social/stories', { text, image });
+        prof.stories = [...(prof.stories || []), d.story]; close(); if (redraw) redraw(); }
+      catch (err) { btn.disabled = false; box.querySelector('.story-msg').textContent = err.message; }
+    };
+  };
+  main.querySelectorAll('[data-story-open]').forEach(btn => btn.onclick = () => {
+    let i = Number(btn.dataset.storyOpen || 0);
+    const box = document.createElement('div'); box.className = 'story-viewer';
+    document.body.appendChild(box);
+    const draw = () => {
+      const st = (prof.stories || [])[i]; if (!st) { box.remove(); return; }
+      st.seen = true; post('/api/social/stories/' + encodeURIComponent(st.id) + '/view', {}).catch(() => {});
+      box.innerHTML = '<div class="story-view-card">' +
+        '<div class="story-progress">' + prof.stories.map((x,j) => '<i class="' + (j <= i ? 'on' : '') + '"></i>').join('') + '</div>' +
+        '<div class="story-view-head">' + avatarHTML(prof.photo, prof.name, 'avatar-sm') + '<b>' + nameWithBadge(prof) + '</b>' +
+        '<button type="button" data-story-close aria-label="إغلاق">×</button></div>' +
+        (st.image ? '<img class="story-view-img" alt="" src="' + esc(st.image) + '">' : '') +
+        (st.text ? '<p class="story-view-text">' + esc(st.text) + '</p>' : '') +
+        '<div class="story-view-actions"><button type="button" data-story-prev>اللي قبلها</button>' +
+        (st.mine ? '<button type="button" data-story-delete>حذف</button>' : '<button type="button" data-story-report>بلاغ</button>') +
+        '<button type="button" data-story-next>اللي بعدها</button></div></div>';
+      box.querySelector('[data-story-close]').onclick = () => { box.remove(); if (redraw) redraw(); };
+      box.querySelector('[data-story-prev]').onclick = () => { i = Math.max(0, i - 1); draw(); };
+      box.querySelector('[data-story-next]').onclick = () => { i++; if (i >= prof.stories.length) { box.remove(); if (redraw) redraw(); } else draw(); };
+      const del = box.querySelector('[data-story-delete]');
+      if (del) del.onclick = async () => { await post('/api/social/stories/' + encodeURIComponent(st.id) + '/delete', {});
+        prof.stories.splice(i,1); if (prof.stories.length) draw(); else { box.remove(); if (redraw) redraw(); } };
+      const rep = box.querySelector('[data-story-report]');
+      if (rep) rep.onclick = async () => { await post('/api/social/stories/' + encodeURIComponent(st.id) + '/report', { reason: '' }); rep.textContent = 'وصل البلاغ'; rep.disabled = true; };
+    };
+    draw();
+  });
+}
+
 function profileSignatureHTML(prof, stats) {
   stats = stats || {};
   const owner = !!(prof && prof.verification && prof.verification.owner);
@@ -191,8 +240,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-alamaliqa-3d-badge-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216dc-alamaliqa-3d-badge';
+const ASSET_V = '20261216-stories-light-profile-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216dd-stories-light-profile';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -5066,7 +5115,9 @@ async function viewProfile3() {
   delete prof.username;
   try {
     await window.__sessionTick(true);
-    const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
+    const [d, cd] = await Promise.all([api('/api/profile?id=' + encodeURIComponent(myId())),
+      api('/api/certificates/mine').catch(() => ({certificates: []}))]);
+    prof.certificates = cd.certificates || [];
     if (d && typeof d === 'object')
       Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
   } catch {}
@@ -6791,7 +6842,9 @@ async function viewProfile4() {
   if (!safePhoto(prof.cover)) prof.cover = '';
   try {
     await window.__sessionTick(true);
-    const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
+    const [d, cd] = await Promise.all([api('/api/profile?id=' + encodeURIComponent(myId())),
+      api('/api/certificates/mine').catch(() => ({certificates: []}))]);
+    prof.certificates = cd.certificates || [];
     if (d && typeof d === 'object')
       Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
   } catch {}
@@ -6838,8 +6891,7 @@ async function viewProfile4() {
   const coverHTML = () => cover
     ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
     : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
-  let myCertificates = [];
-  try { const cd = await api('/api/certificates/mine'); myCertificates = cd.certificates || []; } catch {}
+  let myCertificates = prof.certificates || [];
   const lv = prof.level && typeof prof.level === 'object' ? prof.level : { level: 1, progress: 0, nextAt: 100 };
   const winTotal = (cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0);
   const winPct = winTotal ? Math.round((cs.wins || 0) / winTotal * 100) : 0;
@@ -6876,6 +6928,7 @@ async function viewProfile4() {
       '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
       '<div class="exact-glass"><b>' + numW(s.correct || 0) + '</b><small>إجابة صح</small></div>' +
       '<div class="exact-glass"><b class="orange">' + numW(prof.streak || store.get('streak', 0)) + '</b><small>يوم متتالي</small></div></div>' +
+    storyRailHTML(prof, true) +
     (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
     profileSignatureHTML(prof, { level: lv.level, accuracy: localPct,
       streak: prof.streak || store.get('streak', 0), wins: cs.wins, points }) +
@@ -6970,7 +7023,7 @@ async function viewProfile4() {
       ? ' — كودي: <span dir="ltr">' + esc(prof.friendCode || store.get('friendCode', '')) + '</span>' : '') +
     '</button></div>' +
     '</div></section></div>' + exactDock('profile');
-  wireProfileTabs(main); wireOwnerFounder();
+  wireProfileTabs(main); wireOwnerFounder(); wireStories(prof, true, () => viewProfile4());
   const openSettings = () => {
     const btn = main.querySelector('[data-profile-tab-btn="settings"]');
     if (btn) { btn.click(); btn.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -7587,6 +7640,7 @@ async function viewPublicProfile(pubId) {
     main.innerHTML = head('الملف الشخصي') + errBox(e) +
       '<button class="btn ghost" id="ppBack">رجوع</button></div>';
     $('#ppBack').onclick = () => go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom);
+    wireStories(prof, false, draw);
     return;
   }
   if (seq !== chatSeq || current !== 'pubprofile') return;
@@ -7620,6 +7674,7 @@ async function viewPublicProfile(pubId) {
       '<button class="btn ghost small" id="ppGift" type="button">إهداء نقاط 🎁</button></div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div></div>' +
+      storyRailHTML(prof, false) +
       (ownerProf ? ownerFounderHTML(prof, {wins:st.wins, points:st.points}, false) : '') +
       profileSignatureHTML(prof, { level: st.level && st.level.level,
         accuracy: st.avgScore, wins: st.wins, points: st.points }) +

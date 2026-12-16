@@ -2235,3 +2235,41 @@ html[data-theme="light"] .qb-signature.is-owner{background:radial-gradient(420px
 .qb-founder-seal .verified-badge{width:52px;height:52px;min-width:52px;min-height:52px;max-width:52px;max-height:52px;
   filter:drop-shadow(0 10px 20px rgba(247,201,72,.48)) drop-shadow(0 3px 5px rgba(0,0,0,.42))}
 @media(max-width:480px){.qb-founder-seal .verified-badge{width:46px;height:46px;min-width:46px;min-height:46px;max-width:46px;max-height:46px}}
+
+/* Screenshot-flat badges + light profile + stories */
+.verified-badge{width:.92em;height:.92em;min-width:15px;min-height:15px;max-width:18px;max-height:18px;filter:none!important;vertical-align:-.12em}
+.verified-lg,.exact-name-row .verified-lg,.profile-head-info .verified-lg{width:19px;height:19px;min-width:19px;min-height:19px;max-width:19px;max-height:19px}
+.verified-owner,.verified-owner.verified-lg{width:19px;height:19px;min-width:19px;min-height:19px;max-width:19px;max-height:19px;filter:none!important}
+.verified-badge .verified-check{stroke:#fff;stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round;filter:none}
+.qb-founder-seal .verified-badge{width:44px;height:44px;min-width:44px;min-height:44px;max-width:44px;max-height:44px}
+.qb-signature-core .verified-badge{width:28px;height:28px;min-width:28px;min-height:28px;max-width:28px;max-height:28px}
+.exact-profile-screen>section,.exact-profile-screen>.panel,.exact-profile-screen>.exact-two-cards{content-visibility:auto;contain-intrinsic-size:auto 320px}
+.exact-profile-screen .qb-signature:before,.exact-profile-screen .qb-signature-orbit i,.exact-profile-screen .qb-founder-aurora i{animation:none!important}
+.exact-profile-screen .exact-glass,.exact-profile-screen .panel{backdrop-filter:none!important}
+.story-rail{display:flex;gap:10px;overflow-x:auto;padding:12px 2px;scrollbar-width:none}
+.story-rail::-webkit-scrollbar{display:none}
+.story-add,.story-thumb{flex:0 0 92px;min-height:112px;border-radius:20px;border:1px solid rgba(148,163,184,.28);background:rgba(15,23,42,.72);color:inherit;font:inherit;padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;cursor:pointer}
+.story-add span{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:28px;background:linear-gradient(135deg,#22d3ee,#a855f7);color:#fff}
+.story-thumb .avatar{outline:3px solid #ec4899;outline-offset:2px}.story-thumb.seen .avatar{outline-color:#64748b}
+.story-thumb b,.story-thumb small,.story-add small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.story-empty{margin:8px}
+.story-editor,.story-viewer{position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,.88);display:grid;place-items:center;padding:16px}
+.story-editor-card,.story-view-card{width:min(440px,100%);max-height:92vh;overflow:auto;border-radius:24px;background:#0f172a;color:#fff;padding:18px;position:relative}
+.story-editor-card{display:flex;flex-direction:column;gap:12px}.story-editor-card img{width:100%;max-height:320px;object-fit:cover;border-radius:16px}
+.story-close{position:absolute;top:10px;inset-inline-end:12px;background:none;border:0;color:#fff;font-size:28px}
+.story-progress{display:flex;gap:4px;margin-bottom:12px}.story-progress i{height:3px;flex:1;background:rgba(255,255,255,.3);border-radius:99px}.story-progress i.on{background:#fff}
+.story-view-head{display:flex;align-items:center;gap:8px}.story-view-head button{margin-inline-start:auto;background:none;border:0;color:#fff;font-size:28px}
+.story-view-img{width:100%;max-height:62vh;object-fit:contain;border-radius:16px;margin-top:14px;background:#020617}
+.story-view-text{font-size:22px;line-height:1.7;text-align:center;padding:28px 8px;white-space:pre-wrap}
+.story-view-actions{display:flex;gap:8px}.story-view-actions button{flex:1;padding:10px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-weight:800}
+html[data-theme="light"] .story-add,html[data-theme="light"] .story-thumb{background:#fff}
+
+/* Owner premium animated crown (SVG, never emoji) */
+.verified-owner{overflow:visible}
+.verified-owner svg{overflow:visible}
+.verified-owner-crown-wrap{transform-origin:12px 12px;animation:qb-owner-crown-turn 2.8s ease-in-out infinite;filter:drop-shadow(0 1px 1px rgba(90,45,0,.45))}
+.verified-owner-crown{stroke:#8a5200;stroke-width:.45;stroke-linejoin:round}
+.verified-owner-shine{fill:rgba(255,255,255,.82);mix-blend-mode:screen;animation:qb-owner-shine 1.8s ease-in-out infinite}
+@keyframes qb-owner-crown-turn{0%,100%{transform:rotate(-7deg) scale(1)}50%{transform:rotate(7deg) scale(1.08)}}
+@keyframes qb-owner-shine{0%,100%{opacity:.15;transform:translateX(-1.5px)}50%{opacity:.95;transform:translateX(1.5px)}}
+@media(prefers-reduced-motion:reduce){.verified-owner-crown-wrap,.verified-owner-shine{animation:none}}

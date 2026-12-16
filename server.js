@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dc-alamaliqa-3d-badge';
+const VERSION = 'qbank-altare-20261216dd-stories-light-profile';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -685,7 +685,7 @@ function fillPastFigs(m) {
 const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.json');
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, games: {}, challengeHistory: [], challengeCooldowns: {},
-  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, aiTeacherUsage: {}, modeAgentAuth: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
+  notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], stories: [], storyReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, aiTeacherUsage: {}, modeAgentAuth: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
     sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, games: (r.games && typeof r.games === 'object' && !Array.isArray(r.games)) ? r.games : {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
@@ -693,6 +693,8 @@ try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime 
   chats: (r.chats && typeof r.chats === 'object' && !Array.isArray(r.chats)) ? r.chats : {},
   chatReports: Array.isArray(r.chatReports) ? r.chatReports : [],
   posts: Array.isArray(r.posts) ? r.posts : [],
+  stories: Array.isArray(r.stories) ? r.stories : [],
+  storyReports: Array.isArray(r.storyReports) ? r.storyReports : [],
   postReports: Array.isArray(r.postReports) ? r.postReports : [],
   pointTransactions: Array.isArray(r.pointTransactions) ? r.pointTransactions : [],
   certificates: Array.isArray(r.certificates) ? r.certificates : [],
@@ -3651,6 +3653,23 @@ function giftTransactionsFor(u, limit) {
       return { id: t.id, amount: t.amount, at: t.at, sent: t.fromPub === u.pubId,
         other: other ? socialPersonView(other, Date.now()) : null }; });
 }
+
+const STORY_TTL_MS = 24*60*60*1000;
+function pruneStories(now){ now=now||Date.now(); const before=(runtime.stories||[]).length;
+  runtime.stories=(runtime.stories||[]).filter(x=>x&&!x.deletedAt&&x.expiresAt>now).slice(-2000);
+  return before!==runtime.stories.length; }
+function storyVisibleTo(story,viewer){ if(!story||story.deletedAt||story.expiresAt<=Date.now())return false;
+  const author=userByPub(story.authorPub); if(!author||runtime.bans[author.id])return false;
+  if(story.hiddenAt&&!(viewer&&viewer.id===author.id))return false;
+  if(viewer&&blockedBetween(viewer,author)&&viewer.id!==author.id)return false; return true; }
+function storyView(story,viewer,now){ const author=userByPub(story.authorPub);
+  return {id:story.id,text:story.text||'',image:story.image||'',at:story.at,expiresAt:story.expiresAt,
+    author:socialPersonView(author,now||Date.now()),mine:!!(viewer&&viewer.id===author.id),
+    seen:!!(viewer&&(story.views||[]).includes(ensurePub(viewer).pubId)),
+    views:viewer&&viewer.id===author.id?(story.views||[]).length:undefined}; }
+function storiesForAuthor(author,viewer,now){ pruneStories(now);
+  return (runtime.stories||[]).filter(x=>x.authorPub===ensurePub(author).pubId&&storyVisibleTo(x,viewer))
+   .sort((a,b)=>a.at-b.at).slice(-20).map(x=>storyView(x,viewer,now)); }
 function publicProfileView(u, meUser, now) {
   ensureChatFields(u);
   const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
@@ -3678,8 +3697,9 @@ function publicProfileView(u, meUser, now) {
     followingCount: ensureSocialFields(u).following.length,
     isFollowing: !!(meUser && !isMe && ensureSocialFields(meUser).following.includes(u.pubId)),
     achievements: achievementsOf(u), rating: ratingOf(u),
-    posts: postsForAuthor(u, meUser, now || Date.now(), 30),
-    recentChallenges: challengeHistoryForUser(u, 30),
+    posts: postsForAuthor(u, meUser, now || Date.now(), 12),
+    stories: storiesForAuthor(u, meUser, now || Date.now()),
+    recentChallenges: challengeHistoryForUser(u, 12),
     challengeStats: { wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0 } };
 }
 const chatKeyOf = (a, b) => [ensurePub(a).pubId, ensurePub(b).pubId].sort().join('|');
@@ -6572,6 +6592,64 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, amount, points: totalPointsOf(meUser),
         recipientPoints: totalPointsOf(other), transaction: tx.id });
     }
+
+    if (parts[2] === 'stories') {
+      if (pruneStories(now)) saveRuntime();
+      if (req.method === 'GET' && !parts[3]) {
+        if (rlS('stories-list', 60)) return;
+        const groups=new Map();
+        for(const st of (runtime.stories||[]).filter(x=>storyVisibleTo(x,meUser)).sort((a,b)=>b.at-a.at)){
+          if(!groups.has(st.authorPub))groups.set(st.authorPub,[]);
+          if(groups.get(st.authorPub).length<20)groups.get(st.authorPub).push(st);
+        }
+        const list=[...groups.values()].map(items=>({author:socialPersonView(userByPub(items[0].authorPub),now),
+          stories:items.sort((a,b)=>a.at-b.at).map(x=>storyView(x,meUser,now)),
+          unseen:items.some(x=>!(x.views||[]).includes(meUser.pubId))}))
+          .sort((a,b)=>(b.unseen-a.unseen)||(b.stories.at(-1).at-a.stories.at(-1).at)).slice(0,60);
+        return json(res,200,{ok:true,groups:list});
+      }
+      if (req.method === 'POST' && !parts[3]) {
+        if (rlS('story-create', 12)) return;
+        const body=await readBody(req, 393216); if(!body)return json(res,400,{error:'طلب غير صالح أو كبير جداً'});
+        const text=cleanPostText(body.text,180); let image=String(body.image||'');
+        if(image){ const m=image.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+          const decoded=m?Math.floor(m[2].length*3/4)-(m[2].endsWith('==')?2:(m[2].endsWith('=')?1:0)):Infinity;
+          if(!m||image.length>260000||decoded>190*1024)return json(res,400,{error:'صورة الاستوري كبيرة أو غير صالحة'}); }
+        if(!text&&!image)return json(res,400,{error:'اكتب كلام أو اختار صورة للاستوري'});
+        const mine=(runtime.stories||[]).filter(x=>x.authorPub===meUser.pubId&&!x.deletedAt&&x.expiresAt>now);
+        if(mine.length>=10)return json(res,429,{error:'عندك ١٠ استوري نشطة — استنى لما واحدة تخلص'});
+        const last=mine.sort((a,b)=>b.at-a.at)[0];
+        if(last&&now-last.at<60000)return json(res,429,{error:'استنى دقيقة بين كل استوري والتانية'});
+        const story={id:'story'+now.toString(36)+crypto.randomBytes(5).toString('base64url'),
+          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],hiddenAt:0,deletedAt:0};
+        runtime.stories.push(story); if(runtime.stories.length>2000)runtime.stories=runtime.stories.slice(-2000);
+        saveRuntime(); logEvent({id:meUser.id,name:meUser.name,username:meUser.username,action:'story:create'});
+        return json(res,200,{ok:true,story:storyView(story,meUser,now)});
+      }
+      const story=(runtime.stories||[]).find(x=>x.id===String(parts[3]||''));
+      if(!story||!storyVisibleTo(story,meUser))return json(res,404,{error:'الاستوري مش موجودة أو خلصت'});
+      if(req.method==='POST'&&parts[4]==='view'&&!parts[5]){
+        if(story.authorPub!==meUser.pubId&&!(story.views||[]).includes(meUser.pubId)){
+          story.views=[...(story.views||[]),meUser.pubId].slice(-1000);saveRuntime();}
+        return json(res,200,{ok:true});
+      }
+      if(req.method==='POST'&&parts[4]==='delete'&&!parts[5]){
+        if(story.authorPub!==meUser.pubId)return json(res,403,{error:'تقدر تحذف استوريهاتك بس'});
+        story.deletedAt=now;story.image='';saveRuntime();return json(res,200,{ok:true});
+      }
+      if(req.method==='POST'&&parts[4]==='report'&&!parts[5]){
+        if(rlS('story-report',10))return;
+        if(story.authorPub===meUser.pubId)return json(res,400,{error:'متقدرش تبلّغ عن استوريك — احذفها لو مش عايزها'});
+        const body=await readBody(req); if(!body)return json(res,400,{error:'طلب غير صالح'});
+        if(!(runtime.storyReports||[]).some(r=>r.storyId===story.id&&r.reporterPub===meUser.pubId&&!r.resolvedAt)){
+          runtime.storyReports.push({id:'sr'+now.toString(36)+crypto.randomBytes(5).toString('base64url'),
+            storyId:story.id,reporterPub:meUser.pubId,reason:cleanPostText(body.reason,300),at:now,resolvedAt:0});
+          const distinct=new Set(runtime.storyReports.filter(r=>r.storyId===story.id&&!r.resolvedAt).map(r=>r.reporterPub)).size;
+          if(distinct>=3)story.hiddenAt=now; saveRuntime();}
+        return json(res,200,{ok:true});
+      }
+      return json(res,404,{error:'غير موجود'});
+    }
     if (parts[2] === 'posts') {
       if (req.method === 'POST' && !parts[3]) {
         if (rlS('post-create', 10)) return;
@@ -7650,7 +7728,7 @@ async function api(req, res, url) {
       exams: u.exams || 0, avgScore: avgScoreOf(u), streak: u.streak || 0,
       titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
       studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
-      recentChallenges: challengeHistoryForUser(u, 30),
+      recentChallenges: challengeHistoryForUser(u, 12),
       followers: (() => { const list = followersOf(u); return { count: list.length,
         people: list.slice(0, 12).map(x => socialPersonView(x, Date.now())) }; })(),
       followingCount: ensureSocialFields(u).following.length,
@@ -7661,8 +7739,9 @@ async function api(req, res, url) {
       weeklyCorrect: Array.from({ length: 7 }, (_, i) =>
         correctOnDay(u, cairoDayOfTs(Date.now() - (6 - i) * 86400000))),
       todayCorrect: correctOnDay(u, cairoDayOfTs(Date.now())),
-      posts: postsForAuthor(u, u, Date.now(), 30),
-      giftTransactions: giftTransactionsFor(u, 20),
+      posts: postsForAuthor(u, u, Date.now(), 12),
+      stories: storiesForAuthor(u, u, Date.now()),
+      giftTransactions: giftTransactionsFor(u, 10),
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
   }
   if (req.method === 'POST' && url.pathname === '/api/profile') {
