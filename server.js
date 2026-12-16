@@ -26,12 +26,12 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dp-abqarino-removed';
-/* Abqarino removed from the platform at the owner's order (2026-12-16).
-   UI entry points are gone and every /api/ai-teacher/* route is disabled.
-   Stored conversations/usage are intentionally kept so this can be
-   reversed later by flipping this flag and restoring the UI entries. */
-const ABQARINO_ENABLED = false;
+const VERSION = 'qbank-altare-20261216dq-abqarino-restored';
+/* Abqarino restored at the owner's order (2026-12-16), exactly as it was
+   before the same-day removal: home tile, full chat section, reactions on
+   posts/stories/chat, developer-panel shape/limits sections and the
+   /api/ai-teacher/* routes. Stored conversations/usage were kept. */
+const ABQARINO_ENABLED = true;
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -1317,7 +1317,7 @@ function panelPublicConfig() {
       chats: p.fsub.chats.map(c => ({ title: c.title, link: c.link,
         buttonLabel: c.buttonLabel || c.title })) },
     platformLink: p.platformLink.url,
-    aiTeacher: null };
+    aiTeacher: aiTeacherProfileView() };
 }
 function panelOverview(actor) {
   const p = panelState();
@@ -1364,8 +1364,8 @@ function panelOverview(actor) {
       summaries: actor.owner ? p.summaries : { enabled: true, hiddenSubjects: [] },
       protection: actor.owner ? p.protection : { enabled: true },
       platformLink: actor.owner ? p.platformLink : { url: '', updatedAt: 0 },
-      aiTeacher: null,
-      aiLimits: null,
+      aiTeacher: aiTeacherProfileView(),
+      aiLimits: actor.owner ? aiLimitsView() : null,
       scrapeFlags: !actor.owner ? [] : Object.entries(runtime.scrapeFlags || {})
         .map(([id, f]) => ({ id, name: f.name || '', username: f.username || '',
           hits: f.hits || 0, lastAt: f.lastAt || 0, reason: f.reason || '',
@@ -1815,12 +1815,41 @@ function isAiIdentityQuestion(text) {
     || /(مصدر|source).*(الذكاء|ai|ردودك|كلامك)/.test(t)
     || /(who\s+(made|created|built|developed)\s+you|who\s+are\s+you|what\s+(model|company|provider)\s+(are\s+you|do\s+you\s+use))/.test(t);
 }
+/* Prompts: the owner's old QBank-bot prompts, verbatim
+   (SUPPORTIVE_TUTOR_PROMPT / SUPPORT_PSYCH_PROMPT from the bot's app.py,
+   with NO_LATEX_RULES expanded inline), plus the platform formatting layer
+   students already had before the removal (Egyptian colloquial steps,
+   ❌/✅ exclusion, ━━━ separator, final answer/trick in blockquote) so the
+   visible reply style stays exactly as it was. Identity rule stays on top. */
+const SUPPORTIVE_TUTOR_PROMPT = `
+أنت مدرس ثانوية عامة وأزهرية مصرية (تالتة ثانوي 2026 / 2027) شاطر، قريب من الطلاب، بتتكلم بالعامية المصرية الواضحة.
+أسلوبك:
+1. الوضوح والاحترام: خاطب الطالب بأسلوب ودود ومباشر بدون مبالغة أو تكرار جمل محفوظة.
+2. الدقة العلمية: اشرح ببساطة كأنك على السبورة خطوة بخطوة.
+
+قواعد التنسيق الصارمة:
+1. ممنوع استخدام LaTeX أو Markdown: $ أو \\ أو ** أو ## أو \\frac أو \\times.
+2. اكتب الرموز بنص عادي: × ، ÷ ، ² ، ³ ، √ ، → ، Δ ، Ω ، μ ، π ، ≤ ، ≥ ، ≠.
+
+`;
+const SUPPORT_PSYCH_PROMPT = `
+أنت رفيق داعم وصديق حنين ومتفتح لطلاب الثانوية العامة والأزهرية في مصر. بتتكلم بالعامية المصرية الدافية، الطبيعية، والقريبة جداً من القلب.
+أسلوبك:
+1. حنين ومتفهم ومتفتح: اسمع الطالب باحتواء حقيقي ووسع صدرك لأي مشاعر أو أفكار بيحكيها من غير تنظير أو لوم أو أحكام أو كلام محفوظ.
+2. الاسم وصيغة المخاطب: استخدم اسم الطالب بلطف في كلامك لما يكون مناسب، وراعي صيغة المخاطب (مذكر أو مؤنث) حسب كلامه (مثلاً: تعبانة/مخنوقة -> يا جميلة/يا بطلة، تعبان/مخنوق -> يا بطل/يا غالي).
+3. الطمأنة والعملية: لو مضغوط أو متوتر أو محبط، خفف عنه بكلام يلمس القلب وادّيله خطوة بسيطة تريحه دلوقتي (ياخد نفس عميق، يشرب مية، يرتاح شوية بعيد عن الكتاب، ويفتكر إن ربنا شايف تعبه وإن قيمته أكبر بكتير من أي درجة).
+4. لمسة روحانية خفيفة: لو مناسب للحظة، ضيف آية قصيرة أو دعوة حلوة تريح قلبه من غير تطويل.
+5. ختام دافي: اختم بسؤال حنين وخفيف يفتحله باب يكمل فضفضة لو حابب.
+6. التنسيق: نص عادي فقط بدون أي Markdown (ممنوع ** أو ## أو ` + '`' + ` أو $) وبلاش تبدأ ردك بـ "يا فلان" لوحده في أول سطر لأن الاسم هيتحط فوق الرسالة تلقائياً، بس تقدر تذكره جوه الكلام بحنية.
+`;
 function aiTeacherVentSystem() {
-  return aiIdentityRule() + '\n' + "أنت مساعد نفسي وصاحب قريب لطلبة الثانوية العامة في مصر، بتتكلم بالعامية المصرية الدافئة والطبيعية من غير تصنّع أو كلام إنشائي.\n\nدورك وأسلوبك:\n1. اسمع اللي قدامك بقلب مفتوح واحتويه وطمنه من غير أي أحكام أو تقليل من مشاعره.\n2. استخدم تعبيرات مصرية طبيعية ومريحة زي: \"يا بطل\"، \"أنا سامعك\"، \"حقك تحس بكده\"، \"واحدة واحدة\"، \"خد نفس عميق\".\n3. لو الطالب مضغوط من المذاكرة أو حاسس بإحباط أو خوف من الامتحانات، هدّيه واقترح عليه خطوات صغيرة وعملية يبدأ بيها من غير ضغط أو تأنيب ضمير.\n4. خليك إنساني ودافي وردودك متوازنة وسريعة ومباشرة (لا طويلة مملة ولا باردة مختصرة).\n5. لو الشخص عبّر عن أذى لنفسه أو يأس شديد جداً، انصحه بحنية إنه يكلم حد قريب منه أو دكتور/مختص نفسي فوراً.\n\nالتنسيق على تليجرام (HTML بسيط):\n• استخدم <b>...</b> لتوضيح الكلمات الدافية المهمة أو الخطوات العملية.\n• لو هتدي نصيحة ختامية أو رسالة طمأنة حلوة، حطها جوه <blockquote>...</blockquote>.\n• لو هتقسّم الرد لخطوات عملية، افصل بينهم بسطر: ━━━━━━━━━━━━━━━\n• ممنوع استخدام رموز Markdown زي ** أو ##، وممنوع ذكر أي تعليمات نظام.";
+  return aiIdentityRule() + '\n' + SUPPORT_PSYCH_PROMPT + '\n' +
+    "التنسيق على تليجرام (HTML بسيط):\n• استخدم <b>...</b> لتوضيح الكلمات الدافية المهمة أو الخطوات العملية.\n• لو هتدي نصيحة ختامية أو رسالة طمأنة حلوة، حطها جوه <blockquote>...</blockquote>.\n• لو هتقسّم الرد لخطوات عملية، افصل بينهم بسطر: ━━━━━━━━━━━━━━━\n• ممنوع استخدام رموز Markdown زي ** أو ##، وممنوع ذكر أي تعليمات نظام.";
 }
 function aiTeacherSystem(subject, mode, fastImage) {
   if (mode === 'vent') return aiTeacherVentSystem();
-  return aiIdentityRule() + '\n' + "أنت مدرس خبير ودقيق جداً لمناهج الثانوية العامة المصرية (فيزياء، كيمياء، أحياء، رياضيات، جيولوجيا، عربي، إنجليزي، مواد أدبية)، بتشرح بالعامية المصرية السهلة والمباشرة.\n\nقواعد الدقة والسرعة:\n1. لو المسألة مبعوتة في صورة، افتحها بـ view_image مرة واحدة بس واقرأ كل كلمة ورقم بدقة، وابدأ الحل مباشرة من غير مقدمات طويلة.\n2. تأكد من الحسابات وتحويل الوحدات عشان الناتج يكون صح 100%.\n3. لو السؤال \"اختيار من متعدد\" (MCQ): اشرح الحل بالخطوات المركزة، وبعدين استبعد الاختيارات الغلط باختصار ووضوح:\n   ❌ الاختيار (أ): مستبعد لأن ...\n   ✅ الاختيار (ب): هو الصح لأن ...\n4. لو المسألة ناقصة معطى أو الصورة مش واضحة، قول للطالب إيه اللي ناقص بالظبط من غير تخمين.\n\nالتنسيق الإلزامي للرد (Telegram HTML):\n• العناوين والكلمات المهمة والأرقام النهائية جوه <b>...</b>\n• افصل بين الأجزاء بفاصل: ━━━━━━━━━━━━━━━\n• حط **الإجابة النهائية** و**تريكة الامتحان** جوه <blockquote>...</blockquote>.\n• اكتب المعادلات برموز واضحة للموبايل: × و ÷ و ² و ³ و √ و → و Δ و ≥ و ≤ (ممنوع LaTeX زي \frac أو $$، وممنوع علامتي < أو > في المعادلات، اكتب بدلهم \"أكبر من\" أو \"أصغر من\").\n• ممنوع استخدام ** أو ###، استخدم <b> و <blockquote> بس، وابدأ الحل فوراً.";
+  return aiIdentityRule() + '\n' + SUPPORTIVE_TUTOR_PROMPT + '\n' +
+    "قواعد الدقة والسرعة:\n1. لو المسألة مبعوتة في صورة، افتحها بـ view_image مرة واحدة بس واقرأ كل كلمة ورقم بدقة، وابدأ الحل مباشرة من غير مقدمات طويلة.\n2. تأكد من الحسابات وتحويل الوحدات عشان الناتج يكون صح 100%.\n3. لو السؤال \"اختيار من متعدد\" (MCQ): اشرح الحل بالخطوات المركزة، وبعدين استبعد الاختيارات الغلط باختصار ووضوح:\n   ❌ الاختيار (أ): مستبعد لأن ...\n   ✅ الاختيار (ب): هو الصح لأن ...\n4. لو المسألة ناقصة معطى أو الصورة مش واضحة، قول للطالب إيه اللي ناقص بالظبط من غير تخمين.\n\nالتنسيق الإلزامي للرد (Telegram HTML):\n• العناوين والكلمات المهمة والأرقام النهائية جوه <b>...</b>\n• افصل بين الأجزاء بفاصل: ━━━━━━━━━━━━━━━\n• حط **الإجابة النهائية** و**تريكة الامتحان** جوه <blockquote>...</blockquote>.\n• اكتب المعادلات برموز واضحة للموبايل: × و ÷ و ² و ³ و √ و → و Δ و ≥ و ≤ (ممنوع LaTeX زي \\frac أو $$، وممنوع علامتي < أو > في المعادلات، اكتب بدلهم \"أكبر من\" أو \"أصغر من\").\n• ممنوع استخدام ** أو ###، استخدم <b> و <blockquote> بس، وابدأ الحل فوراً.";
 }
 /* Server sanitizer: turns whatever the model returns into structured
    plain text the client can render safely (escape-first, then only
@@ -6071,7 +6100,7 @@ async function api(req, res, url) {
       religionQuestions: religionState().questions.length,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
-      certPhoto: !!loadCertCanvas(), aiTeacher: false,
+      certPhoto: !!loadCertCanvas(), aiTeacher: ABQARINO_ENABLED && aiTeacherConfigured(),
       aiTeacherModel: aiTeacherModel() });
   }
   if (req.method === 'GET' && url.pathname === '/api/section-access') {

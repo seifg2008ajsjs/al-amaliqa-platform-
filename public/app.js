@@ -149,7 +149,7 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
 const nameWithBadge = (person, suffix) =>
   nameBadgeHTML(person && person.name, person, '', suffix);
 const REACTION_EMOJI={like:'👍',love:'❤️',fire:'🔥',clap:'👏'};
-const abqarinoReactionHTML=()=>''; /* Abqarino removed */
+const abqarinoReactionHTML=(type)=>type&&REACTION_EMOJI[type]?'<span class="abqarino-reaction" title="عبقرينو عمل ريأكشن"><img alt="" src="/icons3d/teacher.webp?v=20261216-abqarino-restored-1"><b>عبقرينو</b><i>'+REACTION_EMOJI[type]+'</i></span>':'';
 
 /* QBank-only living profile signature: generated from real activity.
    Owner receives a permanent founder edition that no grant can imitate. */
@@ -301,6 +301,7 @@ function ownerFounderHTML(prof, stats, own) {
       '<div><b>' + fmt(stats.wins || 0) + '</b><small>فوز تحديات</small></div>' +
       '<div><b>' + fmt(stats.points || 0) + '</b><small>نقطة</small></div></div>' +
     '<div class="qb-founder-actions">' +
+      '<button type="button" data-go="teacher">عبقرينو</button>' +
       '<button type="button" data-go="duel">التحديات</button>' +
       '<button type="button" data-go="leaderboard">لوحة الشرف</button>' +
       (own ? '<button type="button" data-founder-panel>لوحة المطور</button>'
@@ -331,8 +332,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-owner-glowing-crown-badge-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216dh-owner-glowing-crown-badge';
+const ASSET_V = '20261216-abqarino-restored-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216dq-abqarino-restored';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -739,6 +740,7 @@ const GROUPS = [
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
+    ['teacher','teacher','عبقرينو','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
     ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة كتير','#a78bfa',''],
     ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه في البنك أو في اللعب','#3ddc84','online'],
     ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
@@ -883,7 +885,7 @@ function go(view, arg) {
   document.body.classList.remove('exact45');
   document.body.classList.remove('teacher-expanded-open');
   current = view;
-  if (view === 'support' || view === 'ai' || view === 'teacher') view = 'home';
+  if (view === 'support' || view === 'ai') view = 'teacher';
   const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   window.scrollTo(0, 0);
@@ -2172,7 +2174,7 @@ window.go = go;
   setTimeout(() => {
     if (param === 'certificates') go('certificates');
     else if (param === 'chat') go('chat');
-    else if (param === 'teacher') go('home');
+    else if (param === 'teacher') go('teacher');
     else if (/^ce_[A-Za-z0-9_-]{3,64}$/.test(param)) go('customexams', param.slice(3));
     else if (/^f_[A-Za-z0-9]{8}$/i.test(param)) go('friends', param.slice(2).toUpperCase());
     else if (/^g_[A-Za-z0-9]{6,10}$/i.test(param)) go('games', param);
@@ -9197,6 +9199,8 @@ function adminChannelHTML(d) {
         menuBtn('panel-library', '📚 لوحة تحكم المكتبة', 'danger') +
         menuBtn('panel-pomo', '⏱ لوحة تحكم البومودورو') + '</div>';
       h += menuBtn('panel-summaries', '📑 لوحة تحكم الملخصات (يدوي)', 'success');
+      h += menuBtn('panel-ai-teacher', '🤖 شكل عبقرينو (الاسم والصورة)', 'success');
+      h += menuBtn('panel-ai-limits', '🚦 حدود عبقرينو (عام + لكل طالب)', 'success');
       h += menuBtn('panel-maintenance', st.maintenance ? '🟢 إيقاف وضع الصيانة' : '🛠️ تفعيل وضع الصيانة', '');
       h += menuBtn('panel-protection', (p.protection && p.protection.enabled !== false)
         ? '🔒 حماية المحتوى (منع التحويل/الاسكرين): 🟢 مفعلة'
@@ -9467,7 +9471,7 @@ function adminChannelHTML(d) {
         '<label class="f">مواد مخفية (أكواد مفصولة بفاصلة)</label>' +
         '<input class="in" id="bpSumHidden" dir="ltr" value="' + esc((p.summaries.hiddenSubjects || []).join(',')) + '" placeholder="phys,chem">' +
         '<button class="btn cyan small" id="bpSumSave" type="button">حفظ الملخصات</button><div id="bpSumMsg"></div></div>';
-      if (false) { /* Abqarino removed: panel sections hidden */
+      { /* Abqarino shape + limits (owner) */
       const tp = p.aiTeacher || {};
       h += '<div class="panel panel-sub" id="panel-ai-teacher"><h3 class="admin-h">🤖 شكل عبقرينو</h3>' +
         '<div class="teacher-custom-preview"><img id="bpTeacherPreview" alt="" src="' +
@@ -13479,7 +13483,7 @@ async function viewTeacher() {
     if (current === 'teacher' && !sending) draw(true);
   } catch {}
 }
-/* Abqarino removed: teacher view is not registered. */
+VIEWS.teacher = viewTeacher;
 
 /* ================= back navigation (Telegram + APK + browser) =================
    The SPA previously changed sections without creating history entries
@@ -13501,7 +13505,7 @@ async function viewTeacher() {
   let suppressPop = 0;
 
   const normalize = (view, arg) => ({
-    view: (view === 'support' || view === 'ai' || view === 'teacher') ? 'home' : String(view || 'home'),
+    view: (view === 'support' || view === 'ai') ? 'teacher' : String(view || 'home'),
     arg: arg == null ? null : String(arg),
   });
   const sameEntry = (a, b) => !!a && !!b && a.view === b.view && a.arg === b.arg;
