@@ -19,7 +19,13 @@ function verifiedBadgeHTML(personOrType, extraClass) {
     '<path class="verified-seal" d="M12 1.7l2.15 1.72 2.68-.48 1.13 2.5 2.58.82-.28 2.72 1.86 2.02-1.62 2.2.62 2.66-2.45 1.22-.72 2.64-2.72-.18L12 23.2l-2.23-1.66-2.72.18-.72-2.64-2.45-1.22.62-2.66L2.88 13.5l1.86-2.02-.28-2.72 2.58-.82 1.13-2.5 2.68.48L12 1.7z"/>' +
     '<path class="verified-check" d="m8.35 12.35 2.35 2.35 4.95-5.15"/></svg></span>';
 }
-const nameWithBadge = (person, suffix) => esc((person && person.name) || 'طالب') +
+const PLACEHOLDER_NAMES = new Set(['anonymous participant','anonymous user','anonymous','participant','unknown user','unknown','telegram user','user','مشارك مجهول','مستخدم مجهول','مجهول','طالب']);
+const realDisplayName = (value) => {
+  const name = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  return PLACEHOLDER_NAMES.has(name.toLowerCase()) ? '' : name;
+};
+const displayNameOrStudent = (value) => realDisplayName(value) || 'طالب';
+const nameWithBadge = (person, suffix) => esc(displayNameOrStudent(person && person.name)) +
   verifiedBadgeHTML(person) + (suffix || '');
 const store = {
   get(k, d) { try { const v = localStorage.getItem('qbank_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -29,8 +35,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-verified-badges-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216cr-verified-badges';
+const ASSET_V = '20261216-real-telegram-name-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216cu-real-telegram-name';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -65,16 +71,16 @@ function setTeacherProfile(p) {
 
 /* Telegram Mini App */
 const tg = window.Telegram && window.Telegram.WebApp;
-let me = { id: '', name: store.get('name', '') };
+let me = { id: '', name: realDisplayName(store.get('name', '')) };
 try {
   if (tg) { tg.ready(); tg.expand(); }
   const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (u) me = { id: String(u.id || ''), username: u.username || '', photo: u.photo_url || '',
-    name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || '' };
+    name: realDisplayName([u.first_name, u.last_name].filter(Boolean).join(' ')) };
 } catch {}
 if (!me.id) { const savedLogin = store.get('appLogin', null);
   if (savedLogin && savedLogin.id) me = { id: String(savedLogin.id), username: savedLogin.username || '',
-    photo: savedLogin.photo || '', name: savedLogin.name || 'طالب', appLogin: true }; }
+    photo: savedLogin.photo || '', name: displayNameOrStudent(savedLogin.name), appLogin: true }; }
 if (!me.name) me.name = 'طالب';
 /* APK file only: remove any old PWA service worker/cache from earlier versions. */
 if ('serviceWorker' in navigator) {
@@ -1983,13 +1989,13 @@ window.__sessionTick = function (heartbeat) {
     .then(d => {
       if (d && d.banned) showBanned();
       if (d && d.session) store.set('sessionToken', d.session);
-      if (me.appLogin && d && d.me) store.set('appLogin', { id: me.id, name: d.me.name || me.name,
+      if (me.appLogin && d && d.me) store.set('appLogin', { id: me.id, name: displayNameOrStudent(d.me.name || me.name),
         username: me.username || '', photo: d.me.photo || me.photo || '',
         savedAt: Date.now() });
       if (d && d.me && d.me.photo) me.photo = d.me.photo;
-      if (d && d.me && d.me.name) { me.name = d.me.name; store.set('name', d.me.name);
-        if (profileCache && profileCache.name !== d.me.name) {
-          profileCache = Object.assign({}, profileCache, { name: d.me.name });
+      if (d && d.me && d.me.name) { me.name = displayNameOrStudent(d.me.name); store.set('name', me.name);
+        if (profileCache && profileCache.name !== me.name) {
+          profileCache = Object.assign({}, profileCache, { name: me.name });
           store.set('profile', profileCache); } }
       if (d && d.me && d.me.friendCode) {
         store.set('friendCode', d.me.friendCode);
@@ -2559,7 +2565,7 @@ window.__coverFallback = function (img) {
 };
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
-  const initial = esc(String(name || 'ط').trim().charAt(0) || 'ط');
+  const initial = esc(displayNameOrStudent(name).charAt(0) || 'ط');
   return '<span class="avatar ' + (cls || '') + '" aria-hidden="true">' +
     '<span class="avatar-initial">' + initial + '</span>' +
     (p ? '<img alt="" src="' + esc(p) + '" onerror="window.__avatarFallback(this)">' : '') + '</span>';
@@ -6914,7 +6920,7 @@ async function viewProfile4() {
     coverChanged = false; coverClear = true; setProfileImgBackup('cover', ''); drawCover();
     msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>'); };
   $('#pSave').onclick = async () => {
-    const name = $('#pName').value.trim();
+    const name = realDisplayName($('#pName').value);
     const payload = { tg_id: me.id, anon_id: me.anon || '', name, displayName: name,
       username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
       branch: $('#pBranch').value, track: $('#pTrack').value.trim(),
@@ -12196,7 +12202,7 @@ async function viewLeaderboardExact() {
   let active = 'today';
   const valueOf = (u, tab) => tab === 'today' ? (u.correctToday || 0)
     : tab === 'month' ? (u.correctMonth || 0) : (u.points || 0);
-  const initial = (name) => esc(String(name || 'ط').trim().charAt(0) || 'ط');
+  const initial = (name) => esc(displayNameOrStudent(name).charAt(0) || 'ط');
   const avatarOrInitial = (u, cls) => u.photo
     ? avatarHTML(u.photo, u.name, cls)
     : '<span class="lb-initial ' + cls + '">' + initial(u.name) + '</span>';

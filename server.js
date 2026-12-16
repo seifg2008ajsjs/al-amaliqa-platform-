@@ -26,7 +26,28 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216ct-abqarino-triple-tap-panel';
+const VERSION = 'qbank-altare-20261216cu-real-telegram-name';
+/* Telegram can hand the Mini App a placeholder identity label such as
+   "Anonymous participant" (and older clients persisted it as if it were a
+   chosen display name). It is never a student's real name: ignore it at
+   every identity boundary, prefer the verified Telegram first/last name,
+   and fall back in Arabic to «طالب» without exposing the username. */
+const PLACEHOLDER_NAMES = new Set(['anonymous participant','anonymous user','anonymous','participant','unknown user','unknown','telegram user','user','مشارك مجهول','مستخدم مجهول','مجهول','طالب']);
+function realName(value) {
+  const name = String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  return PLACEHOLDER_NAMES.has(name.toLowerCase()) ? '' : name;
+}
+function bestDisplayName(u) {
+  if (!u || typeof u !== 'object') return 'طالب';
+  return realName(u.displayName) || realName(u.tgName) || realName(u.name) || 'طالب';
+}
+function normalizeStoredUserName(u) {
+  if (!u || typeof u !== 'object') return u;
+  u.displayName = realName(u.displayName);
+  u.tgName = realName(u.tgName);
+  u.name = bestDisplayName(u);
+  return u;
+}
 const ONLINE_WINDOW_MS = 150000; /* presence: heartbeat 15s, window tolerates mobile timer throttling */
 const ONBOARDING_VERSION = 1; /* bump + add a card with introducedIn=version for one future card */
 const CH = require('./challenge-core');
@@ -745,6 +766,30 @@ function cleanVerification(v) {
 }
 for (const u of Object.values(runtime.users || {}))
   if (u && typeof u === 'object') u.verification = cleanVerification(u.verification);
+/* Repair names saved by older clients before this release. A placeholder
+   displayName must not hide a real Telegram name already stored in tgName;
+   snapshots in rooms/history/activity are refreshed from the user record
+   when possible and otherwise become «طالب». */
+for (const u of Object.values(runtime.users || {})) normalizeStoredUserName(u);
+{
+  const byId = new Map(Object.values(runtime.users || {}).filter(u => u && u.id).map(u => [String(u.id), u]));
+  const byPub = new Map(Object.values(runtime.users || {}).filter(u => u && u.pubId).map(u => [String(u.pubId), u]));
+  const fixSnapshot = (obj) => {
+    if (!obj || typeof obj !== 'object' || !('name' in obj)) return;
+    const cur = byId.get(String(obj.id || obj.tg_id || obj.userId || '')) || byPub.get(String(obj.pubId || ''));
+    obj.name = cur ? bestDisplayName(cur) : (realName(obj.name) || 'طالب');
+  };
+  for (const ev of runtime.activity || []) fixSnapshot(ev);
+  for (const q of runtime.queue || []) fixSnapshot(q);
+  for (const room of Object.values(runtime.challenges || {})) for (const p of (room && room.players) || []) fixSnapshot(p);
+  for (const room of Object.values(runtime.games || {})) for (const p of (room && room.players) || []) fixSnapshot(p);
+  for (const room of Object.values(runtime.duels || {})) for (const p of (room && room.players) || []) fixSnapshot(p);
+  for (const e of runtime.challengeHistory || []) for (const p of (e && e.players) || []) fixSnapshot(p);
+  for (const g of Object.values(runtime.pomoGroups || {})) {
+    if (g && Array.isArray(g.participants)) g.participants = g.participants.map(n => realName(n) || 'طالب');
+    if (g && 'owner' in g) g.owner = realName(g.owner) || 'طالب';
+  }
+}
 function verificationOf(u) {
   if (!u || runtime.bans[u.id]) return null;
   const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
@@ -1315,7 +1360,7 @@ function readBody(req, maxBytes) {
   });
 }
 const clampInt = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
-const cleanName = (v) => String(v || 'طالب').slice(0, 60).trim() || 'طالب';
+const cleanName = (v) => realName(v) || 'طالب';
 
 /* ---------- rate limiting (in-memory, per IP, fixed window) ---------- */
 const rateBuckets = new Map();
@@ -1352,7 +1397,7 @@ function flagScrape(actor, reason, rec) {
   let f = runtime.scrapeFlags[actor.id];
   if (!f || typeof f !== 'object') f = runtime.scrapeFlags[actor.id] = { hits: 0 };
   f.hits = (f.hits || 0) + 1; f.lastAt = now; f.reason = reason;
-  f.name = actor.displayName || actor.name || '';
+  f.name = realName(actor.displayName) || realName(actor.name) || '';
   f.username = actor.username || '';
   f.dayCount = rec ? rec.dayCount || 0 : 0;
   if (f.notifiedDay !== day) {
@@ -1582,7 +1627,7 @@ function aiLimitsView() {
         textLimit: o.textLimit, imageLimit: o.imageLimit,
         updatedAt: o.updatedAt,
         name: o.id && runtime.users[o.id]
-          ? (runtime.users[o.id].displayName || runtime.users[o.id].name || '') : '',
+          ? bestDisplayName(runtime.users[o.id]) : '',
         known: !!(o.id && runtime.users[o.id]) })) };
 }
 function aiOverrideFor(actor) {
@@ -2269,13 +2314,13 @@ function duelView(d) {
     players: d.players.map(p => ({ pubId: (p.id && runtime.users[p.id])
         ? ensurePub(runtime.users[p.id]).pubId : null,
       name: (p.id && runtime.users[p.id] &&
-        (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
+        bestDisplayName(runtime.users[p.id])) || cleanName(p.name),
       verification: verificationOf(runtime.users[p.id]), answered: Array.isArray(p.answers),
       photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '',
       score: finished ? p.score : null })),
     questions: d.questions.map(q => finished ? fullQ(q) : { p: q.p, d: q.d, q: q.q, o: q.o }) };
   if (finished) view.answers = d.players.map(p => ({ name: (p.id && runtime.users[p.id] &&
-    (runtime.users[p.id].displayName || runtime.users[p.id].name)) || p.name,
+    bestDisplayName(runtime.users[p.id])) || cleanName(p.name),
     verification: verificationOf(runtime.users[p.id]), answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '' }));
   return view;
 }
@@ -2300,7 +2345,7 @@ function verifyInitData(initData) {
     const ageSec = Date.now() / 1000 - authDate;
     if (!authDate || ageSec < -300 || ageSec > 24 * 3600) return null;
     return { id: String(user.id||''), username: user.username||'',
-      name: [user.first_name,user.last_name].filter(Boolean).join(' ') || user.username || '',
+      name: realName([user.first_name,user.last_name].filter(Boolean).join(' ')),
       photo: /^https:\/\/t\.me\//.test(String(user.photo_url || '')) ? String(user.photo_url) : '',
       authDate };
   } catch { return null; }
@@ -2343,11 +2388,19 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (u.tgPhoto === undefined) u.tgPhoto = '';
   if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
   if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) u.tgPhoto = String(tgPhoto).slice(0, 300);
-  if (verified && name) u.tgName = cleanName(name);
-  /* display name chosen by the student wins; heartbeat never overwrites it */
+  /* A placeholder coming from Telegram, local storage, or an old client is
+     ignored completely. Verified Telegram name refreshes tgName; a real
+     student-chosen displayName still wins, and an unverified/stale client
+     name can only fill a missing name, never replace the real one. */
+  u.displayName = realName(u.displayName);
+  u.tgName = realName(u.tgName);
+  const incomingName = realName(name);
+  if (verified && incomingName) u.tgName = incomingName;
   if (u.displayName) u.name = u.displayName;
-  else if (name) u.name = cleanName(name);
-  if (username) u.username = String(username).slice(0,64);
+  else if (u.tgName) u.name = u.tgName;
+  else if (incomingName && (verified || !realName(u.name))) u.name = incomingName;
+  else u.name = realName(u.name) || 'طالب';
+  if (username && (verified || !u.username)) u.username = String(username).slice(0,64);
   if (verified) u.verified = true;
   u.lastSeen = now; u.banned = !!runtime.bans[key];
   return u;
@@ -2599,7 +2652,7 @@ function lessonNameFor(subject, p) {
 }
 function challengePlayer(u) {
   ensurePub(u);
-  return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
+  return { id: u.id, pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), username: u.username || '' };
 }
 
@@ -2614,7 +2667,7 @@ function newGameCode() {
 }
 function gamePlayer(u, side) {
   ensurePub(u);
-  return { id: u.id, pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
+  return { id: u.id, pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), side, lastSeenAt: Date.now() };
 }
 const GAME_TIME_CONTROLS = {
@@ -2649,7 +2702,7 @@ function gameView(g, meId) {
   const now = Date.now();
   return { code: g.code, game: g.game, gameName: GAME_NAMES[g.game], status: g.status,
     isPublic: !!g.isPublic, targetPubId: g.targetPubId || null,
-    players: g.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo, verification: verificationOf(runtime.users[p.id]),
+    players: g.players.map(p => ({ pubId: p.pubId, name: runtime.users[p.id] ? displayNameOf(runtime.users[p.id]) : cleanName(p.name), photo: p.photo, verification: verificationOf(runtime.users[p.id]),
       side: p.side, isMe: p.id === meId, online: now - (p.lastSeenAt || 0) < 20000 })),
     state: g.state, turn: g.turn, winner: g.winner || null,
     winnerPubId: g.winnerPubId || null, reason: g.reason || null,
@@ -2919,13 +2972,13 @@ function sectionGrantsList() {
   for (const u of Object.values(runtime.users)) {
     for (const section of SECTION_KEYS) {
       const g = sectionGrantView(u, section, now);
-      if (g) out.push({ id: u.id, name: u.displayName || u.name || 'طالب',
+      if (g) out.push({ id: u.id, name: displayNameOf(u),
         username: u.username || '', section, sectionName: SECTION_NAMES[section], ...g });
     }
   }
   return out.sort((a, b) => (b.active - a.active) || (b.updatedAt - a.updatedAt));
 }
-const displayNameOf = (u) => (u && (u.displayName || u.name)) || 'طالب';
+const displayNameOf = (u) => bestDisplayName(u);
 function notificationView(n) {
   return { id: n.id, type: n.type, title: n.title, body: n.body || '', at: n.at,
     read: !!n.readAt, actor: n.actor || null, link: n.link || null };
@@ -3133,7 +3186,7 @@ function finalizeChallenge(room) {
     } catch {}
   }
   for (const p of room.players)
-    logEvent({ id: p.id, name: p.name, username: p.username || '',
+    logEvent({ id: p.id, name: runtime.users[p.id] ? displayNameOf(runtime.users[p.id]) : cleanName(p.name), username: p.username || '',
       action: 'challenge:' + (room.status === 'finished' ? 'finish' : room.finishReason || room.status),
       meta: { subject: room.settings.subject, detail: room.code } });
   saveRuntime();
@@ -3239,7 +3292,7 @@ function onlinePlayers(meUser, now) {
     .filter(u => u.lastSeen > now - ONLINE_WINDOW_MS && !runtime.bans[u.id] && !String(u.id).startsWith('anon-') && (!meUser || u.id !== meUser.id))
     .sort((a, b) => (busy.has(a.id) - busy.has(b.id)) || (b.lastSeen - a.lastSeen))
     .slice(0, 50)
-    .map(u => ({ pubId: ensurePub(u).pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
+    .map(u => ({ pubId: ensurePub(u).pubId, name: displayNameOf(u), verification: verificationOf(u),
       photo: publicPhoto(u),
       status: busy.has(u.id) ? 'playing' : (waiting.has(u.id) ? 'waiting' : 'online') }));
 }
@@ -3251,7 +3304,7 @@ function pendingInviteFor(u, now) {
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!room) return null;
   const host = room.players[0];
-  return { code: room.code, host: { pubId: host.pubId || null, name: host.name, photo: host.photo, verification: verificationOf(runtime.users[host.id]) },
+  return { code: room.code, host: { pubId: host.pubId || null, name: runtime.users[host.id] ? displayNameOf(runtime.users[host.id]) : cleanName(host.name), photo: host.photo, verification: verificationOf(runtime.users[host.id]) },
     settings: room.settings, subjectName: (SUBJECTS[room.settings.subject] || [''])[0],
     lessonName: room.lessonName || null,
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)) };
@@ -3294,7 +3347,7 @@ function parseFriendCode(raw) {
 function friendView(u, now) {
   ensurePub(u);
   const online = u.lastSeen > now - ONLINE_WINDOW_MS;
-  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), online,
     status: online ? 'online' : 'offline',
     title: u.activeTitle || '',
@@ -3308,7 +3361,7 @@ function friendsPayload(meUser, now) {
     .sort((a, b) => (b.lastSeen > now - ONLINE_WINDOW_MS) - (a.lastSeen > now - ONLINE_WINDOW_MS) ||
       b.lastSeen - a.lastSeen)
     .map(u => friendView(u, now));
-  return { me: { name: meUser.displayName || meUser.name || 'طالب', verification: verificationOf(meUser),
+  return { me: { name: displayNameOf(meUser), verification: verificationOf(meUser),
       photo: publicPhoto(meUser), friendCode: meUser.friendCode,
       friendLink: friendLinkOf(meUser) },
     friends, count: friends.length,
@@ -3365,7 +3418,7 @@ function challengeHistoryForUser(u, limit) {
         outcome: CH.outcomeFor(e, u.id, u.pubId),
         myScore: meP ? meP.score : null,
         opponent: opp ? { pubId: opp.pubId,
-          name: cur ? (cur.displayName || cur.name || 'طالب') : (opp.name || 'طالب'), verification: cur ? verificationOf(cur) : null,
+          name: cur ? displayNameOf(cur) : cleanName(opp.name), verification: cur ? verificationOf(cur) : null,
           photo: cur ? publicPhoto(cur) : (opp.photo || ''), score: opp.score } : null };
     });
 }
@@ -3392,7 +3445,7 @@ function followersOf(u) {
 }
 function socialPersonView(u, now) {
   ensurePub(u);
-  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
     title: u.activeTitle || '' };
 }
@@ -3524,7 +3577,7 @@ function publicProfileView(u, meUser, now) {
   ensureChatFields(u);
   const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
   const isMe = !!(meUser && meUser.id === u.id);
-  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), cover: publicCover(u),
     bio: u.bio || '', branch: u.branch || '', track: u.track || '',
     title: u.activeTitle || '', online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
@@ -3578,7 +3631,7 @@ function chatUnreadFor(meUser) {
 }
 function chatPeerView(u, now) {
   ensurePub(u);
-  return { pubId: u.pubId, name: u.displayName || u.name || 'طالب', verification: verificationOf(u),
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), online: u.lastSeen > now - ONLINE_WINDOW_MS };
 }
 const cleanChatText = (v) => String(v || '')
@@ -3997,7 +4050,7 @@ async function announceChallenge(room, hostUser) {
     return false;
   lastChannelPostByUser[hostUser.id] = now;
   const text = '⚔️ تحدي مفتوح في QBank!\n\n' +
-    (hostUser.displayName || hostUser.name || 'طالب') + ' بيتحدى أي حد\n' +
+    displayNameOf(hostUser) + ' بيتحدى أي حد\n' +
     '📚 الاختبار: ' + challengeSubjectLine(room) + '\n' +
     '❓ عدد الأسئلة: ' + room.settings.count + '\n\n' +
     '👀 ادخل العب أو اتفرج على المباراة!';
@@ -4082,7 +4135,7 @@ function honorsForDay(day, mePubId) {
     for (const p of e.players) {
       const key = p.pubId || ('name:' + p.name);
       let rec = byPub.get(key);
-      if (!rec) { rec = { pubId: p.pubId || null, name: p.name || 'طالب', photo: p.photo || '',
+      if (!rec) { rec = { pubId: p.pubId || null, name: cleanName(p.name), photo: p.photo || '',
         wins: 0, losses: 0, draws: 0, matches: 0, score: 0 }; byPub.set(key, rec); }
       rec.matches++; rec.score += +p.score || 0;
       if (!e.winnerPubId) rec.draws++;
@@ -4094,7 +4147,7 @@ function honorsForDay(day, mePubId) {
     if (!rec) return null;
     const cur = rec.pubId ? Object.values(runtime.users).find(u => u.pubId === rec.pubId) : null;
     return { pubId: rec.pubId,
-      name: cur ? displayNameOf(cur) : rec.name, verification: cur ? verificationOf(cur) : null,
+      name: cur ? displayNameOf(cur) : cleanName(rec.name), verification: cur ? verificationOf(cur) : null,
       photo: cur ? publicPhoto(cur) : rec.photo,
       wins: rec.wins, losses: rec.losses, draws: rec.draws, matches: rec.matches,
       /* score = today's correct answers in finished challenges.
@@ -6201,7 +6254,7 @@ async function api(req, res, url) {
     logEvent({ id: u.id, name: u.name, username: u.username, action: 'login:app' });
     flushRuntime();
     return json(res, 200, { ok: true, session: issueAppSession(u, deviceId),
-      me: { id: u.id, name: u.displayName || u.name, verification: verificationOf(u), username: u.username || '',
+      me: { id: u.id, name: displayNameOf(u), verification: verificationOf(u), username: u.username || '',
         photo: publicPhoto(u), friendCode: ensureFriendFields(u).friendCode,
         friendLink: friendLinkOf(u) },
       sectionAccess: sectionAccessForUser(u, req), maintenance: maintenanceState(),
@@ -6248,7 +6301,7 @@ async function api(req, res, url) {
       session: !canChallenge ? null : (isAppSession && !freshAuth
         ? issueAppSession(u, String(req.headers['x-qbank-device'] || '')) : issueSession(u)),
       appLogin: isAppSession,
-      me: { name: u.displayName || u.name, verification: verificationOf(u), photo: publicPhoto(u),
+      me: { name: displayNameOf(u), verification: verificationOf(u), photo: publicPhoto(u),
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
       maintenance: maintenanceState(), sectionAccess: sectionAccessForUser(u, req),
       notificationsUnread: unreadNotifications(u),
@@ -7167,7 +7220,7 @@ async function api(req, res, url) {
         .sort((a,b)=>b.createdAt-a.createdAt).slice(0,30)
         .map(r => challengeRoomView(r, now, meUser.id, false));
       return json(res, 200, { online, open, count: online.length + 1, myShowOnline: true,
-        me: { pubId: ensurePub(meUser).pubId, name: meUser.displayName || meUser.name || 'أنت', verification: verificationOf(meUser), photo: publicPhoto(meUser), status: 'online', isMe: true },
+        me: { pubId: ensurePub(meUser).pubId, name: displayNameOf(meUser), verification: verificationOf(meUser), photo: publicPhoto(meUser), status: 'online', isMe: true },
         pendingInvite: pendingInviteFor(meUser, now) });
     }
     if (req.method === 'GET' && parts[2] === 'live') {
@@ -7202,7 +7255,7 @@ async function api(req, res, url) {
             opponent: opp ? (() => { const cur = Object.values(runtime.users)
                 .find(x => x.pubId === opp.pubId);
               return { pubId: opp.pubId,
-                name: cur ? (cur.displayName || cur.name) : opp.name, verification: cur ? verificationOf(cur) : null,
+                name: cur ? displayNameOf(cur) : cleanName(opp.name), verification: cur ? verificationOf(cur) : null,
                 photo: cur ? publicPhoto(cur) : opp.photo, score: opp.score }; })() : null };
         });
       return json(res, 200, { history: mine,
@@ -7422,7 +7475,7 @@ async function api(req, res, url) {
     if (req.method === 'GET' && parts[2] === 'top') {
       const top = Object.values(runtime.users).filter(u=>(u.pomoPoints||0)>0 || (u.studyMinutes||0)>0)
         .sort((a,b)=>(b.pomoPoints-a.pomoPoints)||(b.studyMinutes-a.studyMinutes)).slice(0,10)
-        .map(u=>({ pubId:ensurePub(u).pubId, name:u.displayName||u.name||'طالب', verification:verificationOf(u), photo:publicPhoto(u), title:u.activeTitle||'', points:u.pomoPoints||0,
+        .map(u=>({ pubId:ensurePub(u).pubId, name:displayNameOf(u), verification:verificationOf(u), photo:publicPhoto(u), title:u.activeTitle||'', points:u.pomoPoints||0,
           minutes:Math.round(u.studyMinutes||0), streak:u.streak||0 }));
       return json(res, 200, { top });
     }
@@ -7503,7 +7556,7 @@ async function api(req, res, url) {
     if (!meUser || (id && meUser.id !== id))
       return json(res, 403, { error: 'الملف الشخصي خاص بصاحبه' });
     const u = meUser;
-    return json(res, 200, { name: u.displayName || u.name,
+    return json(res, 200, { name: displayNameOf(u),
       displayName: u.displayName || '', bio: u.bio || '',
       branch: u.branch || '', track: u.track || '',
       verification: verificationOf(u), friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
@@ -7582,8 +7635,12 @@ async function api(req, res, url) {
       let dn = String(wantedName || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
         .replace(/\s+/g, ' ').trim().slice(0, 60);
       if (!verificationOf(u)) dn = stripFakeBadgeText(dn).slice(0, 60);
-      if (dn) { u.displayName = dn; u.name = dn; }
-      else { u.displayName = ''; u.name = u.tgName || u.name || 'طالب'; }
+      dn = realName(dn);
+      /* Saving the form with the Telegram name (or a placeholder such as
+         "Anonymous participant"/«طالب») is not a custom display name.
+         Clear displayName so future Telegram name changes show through. */
+      if (dn && dn !== realName(u.tgName)) { u.displayName = dn; u.name = dn; }
+      else { u.displayName = ''; u.name = realName(u.tgName) || realName(u.name) || 'طالب'; }
     }
     if (body.bio !== undefined) u.bio = (verificationOf(u) ? String(body.bio || '') : stripFakeBadgeText(body.bio)).slice(0, 160);
     if (body.branch !== undefined) u.branch = String(body.branch || '');
@@ -7603,7 +7660,7 @@ async function api(req, res, url) {
     u.showOnline = true;
     const persisted = flushRuntime(); /* photo/cover must survive an immediate reload/restart */
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
-    return json(res, 200, { ok: true, persisted, profile: { name: u.displayName || u.name,
+    return json(res, 200, { ok: true, persisted, profile: { name: displayNameOf(u),
       displayName: u.displayName || '',
       verification: verificationOf(u), friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       bio: u.bio || '', branch: u.branch || '', track: u.track || '',
@@ -7684,7 +7741,7 @@ async function api(req, res, url) {
     };
     const all = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
       .map(u => ({ pubId: ensurePub(u).pubId, isMe: !!(meLb && meLb.id === u.id),
-        name: u.displayName || u.name, verification: verificationOf(u), photo: publicPhoto(u),
+        name: displayNameOf(u), verification: verificationOf(u), photo: publicPhoto(u),
         points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
         title: u.activeTitle || '', ...correctOf(u) }));
     const top = all.slice().sort((a, b) => b.points - a.points).slice(0, 20);
@@ -7724,7 +7781,7 @@ async function api(req, res, url) {
     }
     const metaIn = (body.meta && typeof body.meta === 'object') ? body.meta
       : { subject: body.subject, total: body.total, detail: body.detail };
-    logEvent({ id, name: body.name, username: body.username, action,
+    logEvent({ id, name: _u.name, username: _u.username, action,
       score: hasScore ? +body.score : null, meta: metaIn });
     saveRuntime();
     return json(res, 200, { ok: true, banned: false });
@@ -7776,7 +7833,7 @@ async function api(req, res, url) {
         photo:(u.photo && u.photo.length <= 170000) ? u.photo : '',
         avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - ONLINE_WINDOW_MS,
         challengeStats:u.challengeStats||{wins:0,losses:0,draws:0},
-        displayName:u.displayName||'', tgName:u.tgName||'',
+        displayName:u.displayName||'', tgName:realName(u.tgName),
         friendsCount:Array.isArray(u.friends)?u.friends.length:0, package:u.package||null, verification:verificationOf(u), verificationRecord:cleanVerification(u.verification),
         sectionGrants:Object.fromEntries(SECTION_KEYS.map(k=>[k,sectionGrantView(u,k,now)])) }))
         .sort((x,y)=>y.lastSeen-x.lastSeen);
@@ -7882,7 +7939,7 @@ async function api(req, res, url) {
         chatReports: !(actor.owner || panelCan(actor, 'users')) ? []
           : runtime.chatReports.slice(-100).reverse().map(r => {
           const rep2 = userByPub(r.reporterPub), repd = userByPub(r.reportedPub);
-          const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
+          const who = (x) => x ? { name: displayNameOf(x), username: x.username || '', id: x.id } : null;
           return { id: r.id, at: r.at, status: r.status, reason: r.reason || '',
             messageText: r.messageText || '', reporter: who(rep2), reported: who(repd) }; }),
         broadcasts: (actor.owner || panelCan(actor, 'broadcast'))
@@ -7895,7 +7952,7 @@ async function api(req, res, url) {
               ? (post.comments || []).find(c => c.id === r.commentId) : null;
             const author = userByPub(comment ? comment.authorPub : (post && post.authorPub));
             const reporter = userByPub(r.reporterPub);
-            const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
+            const who = (x) => x ? { name: displayNameOf(x), username: x.username || '', id: x.id } : null;
             return { id: r.id, postId: r.postId, commentId: r.commentId || '', at: r.at,
               reason: r.reason || '', text: comment ? comment.text : (post ? post.text : ''),
               hidden: !!(comment ? comment.hiddenAt : (post && post.hiddenAt)),
@@ -7903,7 +7960,7 @@ async function api(req, res, url) {
         pointTransactions: !(actor.owner || panelCan(actor, 'users')) ? []
           : (runtime.pointTransactions || []).slice(-50).reverse().map(t => {
           const from = userByPub(t.fromPub), to = userByPub(t.toPub);
-          const who = (x) => x ? { name: x.displayName || x.name, username: x.username || '', id: x.id } : null;
+          const who = (x) => x ? { name: displayNameOf(x), username: x.username || '', id: x.id } : null;
           return { id: t.id, amount: t.amount, at: t.at, from: who(from), to: who(to) }; }),
         duels: Object.keys(runtime.duels).length, stats,
         panelStats: panelOverview(actor).stats,
