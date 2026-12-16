@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dw-x-dark-social';
+const VERSION = 'qbank-altare-20261216dx-x-profile';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3933,7 +3933,7 @@ function publicProfileView(u, meUser, now) {
   ensureChatFields(u);
   const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
   const isMe = !!(meUser && meUser.id === u.id);
-  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u), joinedAt: u.firstSeen || 0,
     photo: publicPhoto(u), cover: publicCover(u),
     ...profileIdentityFields(u), online: u.lastSeen > (now || Date.now()) - ONLINE_WINDOW_MS,
     acceptMessages: u.acceptMessages === true,
@@ -8018,7 +8018,7 @@ async function api(req, res, url) {
     const u = meUser;
     return json(res, 200, { name: displayNameOf(u),
       displayName: u.displayName || '', ...profileIdentityFields(u),
-      verification: verificationOf(u), friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
+      verification: verificationOf(u), joinedAt: u.firstSeen || 0, friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
       photo: publicPhoto(u), tgPhoto: u.tgPhoto || '',
       hasUploadedPhoto: !!u.photo,
       cover: publicCover(u),

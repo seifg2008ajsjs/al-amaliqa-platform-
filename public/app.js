@@ -5,7 +5,7 @@ const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('ar-EG');
 
-/* Instagram-style scalloped verification seal. The type comes only from
+/* X-style scalloped verification seal. The type comes only from
    the server; arbitrary client/profile fields can never create a badge. */
 function verifiedBadgeHTML(personOrType, extraClass) {
   const v = personOrType && typeof personOrType === 'object' ? personOrType.verification : personOrType;
@@ -17,7 +17,7 @@ function verifiedBadgeHTML(personOrType, extraClass) {
   return '<span class="verified-badge verified-' + type + (owner ? ' verified-owner' : '') + (extraClass ? ' ' + extraClass : '') +
     '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
-    '<path class="verified-seal" fill="' + (type === 'gold' ? '#f5b301' : '#0095f6') + '" d="' + seal + '"/>' +
+    '<path class="verified-seal" fill="' + (type === 'gold' ? '#e8b923' : '#1d9bf0') + '" d="' + seal + '"/>' +
     '<path class="verified-check" d="m8.15 12.35 2.5 2.5 5.2-5.45"/>' +
     '</svg></span>';
 }
@@ -31,6 +31,50 @@ function verifiedLabelHTML(person) {
   return '<button type="button" class="verified-label verified-label-' + v.type + (v.owner ? ' verified-label-owner' : '') +
     '" data-verification-detail="' + esc(detail) + '" aria-label="معنى التوثيق: ' + esc(label) + '">' +
     verifiedBadgeHTML(person) + esc(label) + '</button>';
+}
+
+/* X profile meta: bio, place/track, link, joined month (real data only).
+   Username is shown only on the owner's own profile / Seif's public
+   @S_v_i_f; other students' usernames never leave the server. */
+function xJoinedText(ts) {
+  const n = Number(ts || 0);
+  if (!n) return '';
+  try { return 'انضم في ' + new Intl.DateTimeFormat('ar-EG', { month: 'long', year: 'numeric' }).format(new Date(n)); }
+  catch { return ''; }
+}
+function xProfileMetaHTML(prof, opts) {
+  opts = opts || {};
+  const owner = isOwnerProfile(prof);
+  const handle = owner ? '@S_v_i_f' : (opts.own && me.username ? '@' + String(me.username).replace(/^@/, '') : '');
+  const place = owner ? 'مؤسس العمالقة' : [prof.branch, prof.track].filter(Boolean).join(' · ');
+  const joined = xJoinedText(prof.joinedAt);
+  const pin = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>';
+  const link = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg>';
+  const cal = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  return (handle ? '<div class="x-handle" dir="ltr">' + esc(handle) + '</div>' : '') +
+    (prof.bio ? '<p class="x-bio">' + esc(prof.bio) + '</p>' : '') +
+    '<div class="x-meta">' +
+    (place ? '<span>' + pin + esc(place) + '</span>' : '') +
+    '<span>' + link + '<a href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">t.me/QuestionBank_1bot</a></span>' +
+    (joined ? '<span>' + cal + esc(joined) + '</span>' : '') +
+    '</div>' +
+    '<div class="x-follow"><span><b>' + numW(prof.followingCount || 0) + '</b> بيتابع</span>' +
+    '<span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span></div>';
+}
+function xRepliesHTML(prof) {
+  const replies = [];
+  (prof.posts || []).forEach(post => (post.comments || []).forEach(c => {
+    if (c.mine || (c.author && prof.pubId && c.author.pubId === prof.pubId))
+      replies.push({ post, c });
+  }));
+  if (!replies.length)
+    return '<div class="panel center"><p class="muted">لسه مفيش ردود ظاهرة هنا.</p></div>';
+  return replies.map(({post, c}) =>
+    '<article class="panel post-card x-reply"><div class="post-head">' +
+    avatarHTML(c.author.photo, c.author.name, 'avatar-md') +
+    '<span class="player-info"><b>' + nameWithBadge(c.author) + '</b>' +
+    '<span class="muted">رد على: ' + esc(String(post.text || '').slice(0, 80)) + ' · ' + esc(notifTime(c.at)) + '</span></span></div>' +
+    '<p class="post-text">' + esc(c.text) + '</p></article>').join('');
 }
 document.addEventListener('click', e => {
   const btn = e.target.closest && e.target.closest('[data-verification-detail]');
@@ -331,8 +375,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-arabic-playlist-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216dv-arabic-playlist';
+const ASSET_V = '20261216-x-profile-1';
+const EXPECTED_VERSION = 'qbank-altare-20261216dx-x-profile';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -5353,7 +5397,7 @@ async function viewProfile3() {
     (uploadedPhoto ? '<button class="chip" id="pPhotoRemove" type="button">حذف الصورة المرفوعة</button>' : '') +
     '</div></div>' +
     missionsHTML(prof.missions) + achievementsHTML(prof.achievements) +
-    profileTabsHTML('challenges', [['challenges','التحديات'],['posts','المنشورات'],['results','النتائج'],['rating','التقييم'],['settings','الإعدادات']]) +
+    profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج'],['settings','الإعدادات']]) +
     '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
     '<div class="statcell"><b>' + fmt(points) + '</b><span>نقطي</span></div>' +
     '<div class="statcell"><b>' + fmt((prof.level && prof.level.level) || 1) + '</b><span>مستواي</span></div>' +
@@ -7108,23 +7152,25 @@ async function viewProfile4() {
   const winPct = winTotal ? Math.round((cs.wins || 0) / winTotal * 100) : 0;
   const ownerProf = isOwnerProfile(prof);
   const trackChip = ownerProf ? 'مؤسس العمالقة' : [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
-  main.innerHTML = '<div class="exact-screen exact-profile-screen">' + exactTop('ملفي', 'حسابك وإنجازاتك') +
-    '<div class="exact-glass exact-profile-card' + (prof.verification && prof.verification.owner ? ' qb-owner-profile' : '') + '">' +
+  main.innerHTML = '<div class="exact-screen exact-profile-screen x-profile">' +
+    '<div class="x-prof-topbar"><button type="button" class="x-back" data-go="home" aria-label="رجوع">→</button>' +
+      '<div class="x-prof-topbar-id"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' +
+      '<small>' + numW((prof.posts || []).length) + ' منشور</small></div>' +
+      '<button type="button" class="exact-round" data-go="chat" aria-label="المحادثات">' + exactIcon('chat') + '</button>' +
+      '<button type="button" class="exact-round" data-go="notifications" aria-label="الإشعارات">' + exactIcon('bell') + '</button></div>' +
+    '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
       '<div class="exact-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QBank</b><span>مؤسس العمالقة</span></div>' : coverHTML()) +
-        '<button type="button" class="exact-cover-chip edit" id="pEditProfile">تعديل الملف</button>' +
-        '<span class="exact-cover-chip track">' + esc(trackChip) + '</span>' +
         '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
-      '<div class="exact-profile-main">' +
+      '<div class="x-avatar-row">' +
         '<div class="exact-avatar-ring" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
           '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
           '<i class="exact-online-dot" aria-label="متصل الآن"></i></div>' +
-        '<div class="exact-profile-id">' +
-          '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
-            '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
-          '<p>' + (ownerProf ? 'مؤسس العمالقة' : esc(prof.title || 'نجم العمالقة') + ' · تالتة ثانوي') + '</p>' + verifiedLabelHTML(prof) +
-          '<div class="exact-follow-line"><span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span>' +
-            '<span><b>' + numW(prof.followingCount || 0) + '</b> بيتابع</span>' +
-            '<span class="online">متصل الآن</span></div></div></div>' +
+        '<div class="x-head-actions"><button type="button" class="x-edit-btn" id="pEditProfile">تعديل الملف الشخصي</button></div></div>' +
+      '<div class="x-identity">' +
+        '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
+          '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
+        xProfileMetaHTML(prof, { own: true }) + verifiedLabelHTML(prof) +
+      '</div>' +
       '<div class="exact-profile-progress">' +
         '<div class="exact-level-line"><span>تقدمك للمستوى ' + numW((lv.level || 1) + 1) + '</span>' +
           '<span class="exact-points-line">' + numW(points) + ' / ' + numW(lv.nextAt || 0) + ' نقطة</span></div>' +
@@ -7158,8 +7204,8 @@ async function viewProfile4() {
     '<div class="row"><button class="btn cyan small" id="pCert" type="button">اعمل شهادتي</button>' +
     '<button class="btn ghost small" id="pJoinChannel" type="button">انضم لقناة التحديات</button></div>' +
     '<div id="pCertMsg" style="margin-top:8px"></div></div>' +
-    profileTabsHTML('challenges', [['challenges','التحديات'],['posts','المنشورات'],['results','النتائج'],['rating','التقييم'],['settings','الإعدادات']]) +
-    '<section data-profile-tab="challenges">' +
+    profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج'],['settings','الإعدادات']]) +
+    '<section data-profile-tab="challenges" hidden>' +
     '<div class="panel stat-grid">' +
     '<div class="statcell"><b>' + fmt((cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0)) + '</b><span>كل التحديات</span></div>' +
     '<div class="statcell"><b>' + fmt(cs.wins) + '</b><span>فوز</span></div>' +
@@ -7170,7 +7216,10 @@ async function viewProfile4() {
     '٪</b><span>نسبة الفوز</span></div></div>' +
     challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.') +
     '<button class="btn cyan" data-go="duel">روح للتحديات</button></section>' +
-    '<section data-profile-tab="posts" hidden>' + postsHTML(prof.posts || [], true) + '</section>' +
+    '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], true) + '</section>' +
+    '<section data-profile-tab="replies" hidden>' + xRepliesHTML(prof) + '</section>' +
+    '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + ratingHTML(prof.rating) + '</section>' +
+    '<section data-profile-tab="certificates" hidden>' + (myCertificates.length ? '<div class="panel">' + myCertificates.map(c => '<div class="kv"><span>' + esc(c.title || 'شهادة تكريم') + '</span><b>' + esc(c.date || '') + '</b></div>').join('') + '<button class="btn cyan small" data-go="certificates">افتح شهاداتي</button></div>' : '<div class="panel center"><p class="muted">لسه مفيش شهادات — اكسب تحدي أو ادخل تكريم اليوم وهتظهر هنا.</p></div>') + '</section>' +
     '<section data-profile-tab="rating" hidden>' + ratingHTML(prof.rating) + achievementsHTML(prof.achievements) + '</section>' +
     '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
     '<div class="statcell"><b>' + fmt(points) + '</b><span>النقاط</span></div>' +
@@ -7861,36 +7910,36 @@ async function viewPublicProfile(pubId) {
     const st = prof.stats || {};
     const cover = safePhoto(prof.cover);
     main.innerHTML =
-      '<button class="back" id="ppBack">→ رجوع</button><div class="view">' +
-      '<div class="panel profile-premium' + (prof.verification && prof.verification.owner ? ' qb-owner-profile' : '') + '">' +
+      '<div class="x-profile"><div class="x-prof-topbar"><button type="button" class="x-back" id="ppBack" aria-label="رجوع">→</button>' +
+      '<div class="x-prof-topbar-id"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' +
+      '<small>' + numW((prof.posts || []).length) + ' منشور</small></div></div>' +
+      '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
       '<div class="profile-cover' + (ownerProf ? ' qb-founder-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QBank</b><span>مؤسس العمالقة</span></div>' : cover
         ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
         : '<div class="profile-cover-empty"><b>QBank</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>' ) +
-      '</div><div class="profile-premium-body">' +
-      '<div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
-      '<div class="profile-head-info"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' + verifiedLabelHTML(prof) +
-      '<span class="profile-title">' + (ownerProf ? 'مؤسس العمالقة' : esc(prof.title || '')) + '</span>' +
+      '</div>' +
+      '<div class="x-avatar-row"><div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
+      '<div class="x-head-actions"><button class="x-follow-btn' + (prof.isFollowing ? ' following' : '') + '" id="ppFollow" type="button">' + (prof.isFollowing ? 'بيتابع' : 'متابعة') + '</button></div></div>' +
+      '<div class="x-identity"><div class="exact-name-row"><h1>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1></div>' +
+      xProfileMetaHTML(prof, { own: false }) + verifiedLabelHTML(prof) +
       '<span class="online-line"><i class="' + (prof.online ? 'online-dot' : 'offline-dot') + '"></i>' +
       (prof.online ? 'متصل الآن' : 'مش متصل دلوقتي') + '</span>' +
       '<span class="profile-badges">' +
       (ownerProf ? '<span class="badge-large qb-founder-badge">مؤسس العمالقة</span>' : (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
       (!ownerProf && prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '')) +
       (prof.isFriend ? '<span class="badge-large">صديقك ✓</span>' : '') + '</span>' +
-      (prof.bio ? '<span class="muted">' + esc(prof.bio) + '</span>' : '') +
       profileLevelHTML(st.level, st.points) +
-      followersHTML(prof.followers, prof.followingCount) +
       '<div class="row profile-main-actions">' +
-      '<button class="btn cyan small" id="ppFollow" type="button">' + (prof.isFollowing ? 'إلغاء المتابعة' : 'متابعة') + '</button>' +
       '<button class="btn small" id="ppChallengeTop" type="button">اتحداني ⚔️</button>' +
       '<button class="btn ghost small" id="ppGift" type="button">إهداء نقاط 🎁</button></div>' +
       '<div id="ppTopErr"></div>' +
-      '</div></div></div>' +
+      '</div></div>' +
       storyRailHTML(prof, false) +
       (ownerProf ? ownerFounderHTML(prof, {wins:st.wins, points:st.points}, false) : '') +
       profileSignatureHTML(prof, { level: st.level && st.level.level,
         accuracy: st.avgScore, wins: st.wins, points: st.points }) +
       achievementsHTML(prof.achievements) +
-      profileTabsHTML('challenges') +
+      profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['achievements','الإنجازات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم']]) +
       '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
       '<div class="statcell"><b>' + fmt(st.points) + '</b><span>نقطة</span></div>' +
       '<div class="statcell"><b>' + fmt(st.quizzes) + '</b><span>اختبارات</span></div>' +
@@ -7905,7 +7954,7 @@ async function viewPublicProfile(pubId) {
         ? '<div class="panel"><h3 class="admin-h">الألقاب</h3><div class="chips">' +
           prof.titles.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</div></div>' : '') +
       '</section>' +
-      '<section data-profile-tab="challenges">' +
+      '<section data-profile-tab="challenges" hidden>' +
       '<div class="panel stat-grid">' +
       '<div class="statcell"><b>' + fmt(st.challengeTotal || 0) + '</b><span>كل التحديات</span></div>' +
       '<div class="statcell"><b>' + fmt(st.wins) + '</b><span>فوز</span></div>' +
@@ -7914,7 +7963,9 @@ async function viewPublicProfile(pubId) {
       '<div class="statcell"><b>' + fmt(st.winRate || 0) + '٪</b><span>نسبة الفوز</span></div></div>' +
       challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية عند الطالب ده.') +
       '</section>' +
-      '<section data-profile-tab="posts" hidden>' + postsHTML(prof.posts || [], false) + '</section>' +
+      '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], false) + '</section>' +
+      '<section data-profile-tab="replies" hidden>' + xRepliesHTML(prof) + '</section>' +
+      '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + '</section>' +
       '<section data-profile-tab="rating" hidden>' + ratingHTML(prof.rating) + '</section>' +
       '<div class="panel"><div id="ppErr"></div><div class="row pub-actions">' +
       (prof.isFriend
