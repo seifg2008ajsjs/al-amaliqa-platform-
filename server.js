@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261216dg-abqarino-reactions';
+const VERSION = 'qbank-altare-20261216dh-owner-glowing-crown-badge';
 /* Telegram can hand the Mini App a placeholder identity label such as
    "Anonymous participant" (and older clients persisted it as if it were a
    chosen display name). It is never a student's real name: ignore it at
@@ -715,6 +715,11 @@ runtime.settings.maintenance.message = String(runtime.settings.maintenance.messa
    students (Seif 2026-12-13). Smart teacher re-added 2026-12-15 at
    Seif's request, env-key only (never a key in code/client). */
 delete runtime.settings.aiAssistant;
+/* Seif 2026-12-16: hide his verification seal by default; crown tap chooses none/blue/gold. */
+if (runtime.settings.ownerBadgeChoiceVersion !== 2) {
+  runtime.settings.ownerBadgeType = 'none';
+  runtime.settings.ownerBadgeChoiceVersion = 2;
+}
 if (!runtime.settings.sections || typeof runtime.settings.sections !== 'object')
   runtime.settings.sections = {};
 delete runtime.settings.sections.ai;
@@ -834,8 +839,10 @@ function verificationOf(u) {
   if (!u || runtime.bans[u.id]) return null;
   const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
   if (ownerId && String(u.id) === ownerId) {
-    const type = runtime.settings && runtime.settings.ownerBadgeType === 'blue' ? 'blue' : 'gold';
-    return { type, label:'مؤسس العمالقة', official:true, owner:true };
+    const badgeType = ['blue','gold'].includes(runtime.settings && runtime.settings.ownerBadgeType)
+      ? runtime.settings.ownerBadgeType : 'none';
+    return { type: badgeType === 'none' ? null : badgeType, badgeType,
+      label:'مؤسس العمالقة', official:true, owner:true };
   }
   const v = cleanVerification(u.verification);
   if (v && (!v.expiresAt || v.expiresAt > Date.now()))
@@ -6417,6 +6424,23 @@ async function api(req, res, url) {
     }
     return json(res, 200, { ok: true });
   }
+  /* Owner taps his crown to choose none/blue/gold. Signed session only;
+     the account must be the configured owner, never a delegated admin. */
+  if (req.method === 'POST' && url.pathname === '/api/owner/badge') {
+    const meUser = sessionUser(req);
+    if (!meUser || !isOwnerUser(meUser))
+      return json(res, 403, { error: 'التاج ده يقدر يغيّر علامته صاحب المنصة بس' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    if (rateLimited(req, res, 'owner-badge', 30, meUser.id)) return;
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const type = String(body.type || 'none');
+    if (!['none','blue','gold'].includes(type))
+      return json(res, 400, { error: 'اختار من غير علامة أو صفرا أو زرقا' });
+    runtime.settings.ownerBadgeType = type;
+    runtime.settings.ownerBadgeChoiceVersion = 2;
+    saveRuntime();
+    return json(res, 200, { ok:true, ownerBadgeType:type, verification:verificationOf(meUser) });
+  }
   /* session / presence */
   if (req.method === 'POST' && url.pathname === '/api/session') {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
@@ -8165,7 +8189,7 @@ async function api(req, res, url) {
         bans: (actor.owner || panelCan(actor, 'users')) ? Object.keys(runtime.bans) : [],
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
         sectionGrants: actor.owner ? sectionGrantsList() : [],
-        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (runtime.settings.ownerBadgeType === 'blue' ? 'blue' : 'gold') : null,
+        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (['blue','gold'].includes(runtime.settings.ownerBadgeType) ? runtime.settings.ownerBadgeType : 'none') : null,
         verifiedUsers: (actor.owner || panelCan(actor, 'verify')) ? allUsers.filter(u => verificationOf(u)).map(u => ({ id:u.id, name:displayNameOf(u), username:u.username||'', verification:verificationOf(u), record:cleanVerification(u.verification) })) : [],
         botNotify: !!process.env.BOT_TOKEN,
         challengeChannel: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
@@ -8296,9 +8320,10 @@ async function api(req, res, url) {
       const type = String(body.type || 'none');
       if (ownerId && String(target.id) === ownerId) {
         if (!actor.owner) return json(res, 403, { error: 'علامة صاحب QBank يقدر يغيرها صاحب المنصة بس' });
-        if (!['blue','gold'].includes(type))
-          return json(res, 400, { error: 'اختار علامة صفرا أو زرقا لحسابك' });
+        if (!['none','blue','gold'].includes(type))
+          return json(res, 400, { error: 'اختار من غير علامة أو صفرا أو زرقا لحسابك' });
         runtime.settings.ownerBadgeType = type;
+        runtime.settings.ownerBadgeChoiceVersion = 2;
         saveRuntime(); panelAudit(actor, 'owner-badge-' + type, String(target.id));
         return json(res, 200, { ok:true, id:target.id, ownerBadgeType:type,
           verification:verificationOf(target), record:null });

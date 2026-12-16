@@ -2338,3 +2338,34 @@ html[data-theme="light"] .verified-label-gold,html[data-theme="light"] .verified
 .chat-reaction,.teacher-reaction{border:1px solid rgba(148,163,184,.35);background:rgba(148,163,184,.12);border-radius:999px;padding:2px 7px;cursor:pointer;font-size:14px;line-height:1.5;color:inherit}
 .chat-reaction.on,.teacher-reaction.on{background:linear-gradient(135deg,#0891b2,#7c3aed);color:#fff;border-color:transparent;transform:scale(1.06)}
 .teacher-acts{align-items:center;flex-wrap:wrap}
+
+
+/* Owner glowing name + crown badge chooser (2026-12-16) */
+.verified-name-owner .verified-name-text{
+  color:#ffe45e!important;
+  background:linear-gradient(100deg,#fff7ad 0%,#ffd21f 34%,#fff3a3 52%,#f59e0b 76%,#ffe45e 100%);
+  background-size:220% 100%;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 5px rgba(255,193,7,.72)) drop-shadow(0 0 13px rgba(245,158,11,.38));
+  animation:qb-owner-name-light 2.8s ease-in-out infinite;
+}
+@keyframes qb-owner-name-light{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.owner-crown-button{appearance:none;border:0;background:transparent;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.owner-crown-button:focus-visible{outline:2px solid #ffd21f;outline-offset:2px;border-radius:8px}
+.owner-crown-founder{width:52px;height:46px;min-width:52px;min-height:46px}
+.qb-founder-seal{gap:7px}
+.owner-badge-chooser-backdrop{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,6,23,.72);backdrop-filter:blur(8px)}
+.owner-badge-chooser{position:relative;width:min(430px,100%);padding:24px;border-radius:26px;color:#fff;background:linear-gradient(150deg,#172554,#111827 58%,#3b2f05);border:1px solid rgba(255,210,31,.55);box-shadow:0 24px 70px rgba(0,0,0,.55),0 0 34px rgba(255,193,7,.22)}
+.owner-badge-chooser h3{margin:0 0 8px;font-size:23px;color:#ffe45e;text-shadow:0 0 14px rgba(255,193,7,.55)}
+.owner-badge-chooser p{margin:0;color:#dbeafe;line-height:1.7;font-weight:700}
+.owner-badge-chooser-close{position:absolute;top:12px;inset-inline-end:12px;width:38px;height:38px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:25px;cursor:pointer}
+.owner-badge-chooser-options{display:grid;gap:10px;margin-top:18px}
+.owner-badge-chooser-options button{display:grid;grid-template-columns:34px 1fr;column-gap:10px;align-items:center;text-align:right;padding:13px 15px;border-radius:18px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff;cursor:pointer}
+.owner-badge-chooser-options button.on{border-color:#ffd21f;background:rgba(255,210,31,.16);box-shadow:0 0 18px rgba(255,193,7,.25)}
+.owner-badge-chooser-options .verified-badge{width:28px;height:28px;min-width:28px;min-height:28px;max-width:28px;max-height:28px;grid-row:1/3}
+.owner-badge-none-mark{display:flex;align-items:center;justify-content:center;width:28px;height:28px;grid-row:1/3;border-radius:50%;background:rgba(255,255,255,.14);font-weight:900}
+.owner-badge-chooser-options b{font-size:17px}.owner-badge-chooser-options small{color:#bfdbfe;font-weight:700}
+.owner-badge-chooser-options button:disabled{opacity:.62;cursor:wait}
+.owner-badge-chooser-msg{min-height:28px;margin-top:12px!important;color:#ffe9a8!important}
+@media(prefers-reduced-motion:reduce){.verified-name-owner .verified-name-text{animation:none}}
