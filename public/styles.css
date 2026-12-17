@@ -3616,3 +3616,19 @@ p,span,small,label,input,textarea,select{font-weight:650}
 .qb-follow-person-copy b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qb-follow-person-copy small{color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qb-follow-chev{color:var(--dim);font-size:24px}
+
+/* bold prominent type + full approved logo (2026-12-17, Seif) */
+body{font-weight:700}
+p,span,small,label,input,textarea,select,li,td,th{font-weight:700}
+h1,h2,h3,h4,b,strong,button,.btn,.tile b,.group-title,.view h2.title{font-family:Cairo,"IBM Plex Sans Arabic",sans-serif;font-weight:900!important}
+.brand-name{font-family:Cairo,"IBM Plex Sans Arabic",sans-serif;font-size:23px!important;font-weight:900!important;letter-spacing:.2px;line-height:1.2}
+.logo-box{width:48px!important;height:48px!important;border-radius:14px!important;background:#0a0618!important;box-shadow:0 6px 20px rgba(124,58,237,.45)}
+.logo-box img.logo,.hero-logo img{object-fit:contain!important}
+.hero-logo{width:156px!important;height:156px!important;border-radius:30px!important;background:#0a0618!important;box-shadow:0 14px 38px rgba(124,58,237,.5),0 6px 18px rgba(245,193,92,.28)}
+@media(min-width:480px){.hero-logo{width:176px!important;height:176px!important}}
+.hero h2{font-size:33px!important;line-height:1.35!important;font-weight:900!important}
+.hero-brand{font-size:17px!important;font-weight:900!important;color:#f5c15c!important}
+.hero-sub,.hero-track{font-size:16px!important;font-weight:700!important}
+.hero-sub b{font-weight:900!important}
+.bottom button,.exact-dock button{font-weight:900!important}
+.tile .desc,.muted{font-weight:700!important}

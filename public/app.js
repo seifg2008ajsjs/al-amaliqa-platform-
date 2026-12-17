@@ -566,8 +566,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261217-quizgiant-4';
-const EXPECTED_VERSION = 'quizgiant-20261217gb-modern-logo';
+const ASSET_V = '20261217-quizgiant-5';
+const EXPECTED_VERSION = 'quizgiant-20261217gc-bold-full-logo';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
