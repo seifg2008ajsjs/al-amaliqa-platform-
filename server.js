@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fl-followers-sheet';
+const VERSION = 'qbank-altare-20261217fm-convs-restored';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();

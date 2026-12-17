@@ -1198,9 +1198,6 @@ function go(view, arg) {
   document.body.classList.remove('app-login-gate');
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
-  /* Seif 2026-12-17: conversations list starts straight at the stories —
-     no platform header on this page (other pages keep it). */
-  document.body.classList.toggle('qb-convs-clean', view === 'chat' && !arg);
   if (view === 'support' || view === 'ai') view = 'teacher';
   const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
@@ -8602,6 +8599,22 @@ async function viewChat(peerPub) {
   const draw = () => {
     const ic = (path) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
     main.innerHTML = '<div class="qb-convs">' +
+      '<div class="qb-convs-head">' +
+      '<button type="button" class="qb-convs-ic" id="convMenu" aria-label="القائمة">' +
+        ic('<path d="M4 7h16M4 12h16M4 17h16"/>') + '</button>' +
+      '<span class="qb-convs-head-end">' +
+      '<button type="button" class="qb-convs-ic qb-convs-msg" id="convMsgs" aria-label="الرسائل">' +
+        ic('<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/>') +
+        (data.unreadTotal ? '<i>' + fmt(data.unreadTotal) + '</i>' : '') + '</button>' +
+      '<button type="button" class="qb-convs-ic" data-go="notifications" aria-label="الإشعارات">' +
+        ic('<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>') + '</button>' +
+      '<button type="button" class="qb-convs-ic" id="convSearchBtn" aria-label="بحث">' +
+        ic('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>') + '</button>' +
+      '</span></div>' +
+      '<h2 class="qb-convs-title">المحادثات</h2>' +
+      '<div class="qb-convs-search" id="convSearchWrap" hidden>' +
+      '<input class="in" id="chatSearch" type="search" placeholder="ابحث في المحادثات والطلاب…" value="' + esc(query) + '"></div>' +
+      '<button type="button" class="qb-convs-new" id="convNewDashed" aria-label="محادثة جديدة">+</button>' +
       '<div class="ig-notes" aria-label="الاستوريهات">' +
       '<button type="button" class="ig-note" id="convStoryAdd"><span class="ig-ring ig-ring-add">' +
         avatarHTML(data.me && data.me.photo, (data.me && data.me.name) || me.name, 'avatar-md') +
@@ -8624,6 +8637,18 @@ async function viewChat(peerPub) {
       '<button type="button" class="qb-convs-fab" id="convNewFab" aria-label="محادثة جديدة">' +
         ic('<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/><path d="M12 8v8M8 12h8"/>') +
       '</button></div>';
+    const search = $('#chatSearch');
+    search.addEventListener('input', () => {
+      query = norm(search.value);
+      renderLists();
+    });
+    const menuBtn = $('#convMenu');
+    if (menuBtn) menuBtn.onclick = () => {
+      const d = document.getElementById('qbDrawerBtn'); if (d) d.click(); };
+    const searchBtn = $('#convSearchBtn');
+    if (searchBtn) searchBtn.onclick = () => {
+      const w = $('#convSearchWrap'); w.hidden = !w.hidden;
+      if (!w.hidden) search.focus(); };
     const openNew = () => {
       const people = [...data.friends, ...data.suggested];
       openBottomSheet('محادثة جديدة',
@@ -8653,6 +8678,7 @@ async function viewChat(peerPub) {
       const groups = (data.storyGroups || []).filter(g => !g.mine);
       openStoryGroup(groups[Number(b.dataset.storyGroup || 0)], () => go('chat'));
     });
+    const dashed = $('#convNewDashed'); if (dashed) dashed.onclick = openNew;
     const fab = $('#convNewFab'); if (fab) fab.onclick = openNew;
     const acc = $('#chatAccept');
     acc.onchange = async () => {
