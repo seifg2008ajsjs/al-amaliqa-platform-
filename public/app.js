@@ -55,12 +55,13 @@ function xProfileMetaHTML(prof, opts) {
   opts = opts || {};
   const owner = isOwnerProfile(prof);
   const handle = owner ? '@S_v_i_f' : (opts.own && me.username ? '@' + String(me.username).replace(/^@/, '') : '');
-  const place = owner ? 'مؤسس QuizGiant' : [prof.branch, prof.track].filter(Boolean).join(' · ');
+  const subtitle = handle || prof.title || [prof.branch, prof.track].filter(Boolean).join(' · ');
+  const place = owner ? 'مؤسس QuizGiant' : (prof.title ? [prof.branch, prof.track].filter(Boolean).join(' · ') : '');
   const joined = xJoinedText(prof.joinedAt);
   const pin = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>';
   const link = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg>';
   const cal = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
-  return (handle ? '<div class="x-handle" dir="ltr">' + esc(handle) + '</div>' : '') +
+  return (subtitle ? '<div class="x-handle"' + (handle ? ' dir="ltr"' : '') + '>' + esc(subtitle) + '</div>' : '') +
     (prof.bio ? '<p class="x-bio">' + esc(prof.bio) + '</p>' : '') +
     '<div class="x-meta">' +
     (place ? '<span>' + pin + esc(place) + '</span>' : '') +
@@ -74,14 +75,11 @@ function followCountsHTML(prof) {
   const followers = prof.followers || { count: 0, people: [] };
   const following = prof.following || { count: prof.followingCount || 0, people: [] };
   const pub = esc(prof.pubId || '');
-  const stack = (followers.people || []).slice(0, 5).map(person =>
-    avatarHTML(person.photo, person.name, 'avatar-sm')).join('');
   return '<div class="x-follow qb-follow-counts">' +
-    '<button type="button" class="qb-follow-count" data-follow-list="followers" data-follow-pub="' + pub + '">' +
-      (stack ? '<span class="qb-follower-stack">' + stack + '</span>' : '') +
-      '<b>' + numW(followers.count || 0) + '</b><span>متابِع</span></button>' +
     '<button type="button" class="qb-follow-count" data-follow-list="following" data-follow-pub="' + pub + '">' +
-      '<b>' + numW(following.count || prof.followingCount || 0) + '</b><span>بيتابع</span></button></div>';
+      '<b>' + numW(following.count || prof.followingCount || 0) + '</b><span>بيتابع</span></button>' +
+    '<button type="button" class="qb-follow-count" data-follow-list="followers" data-follow-pub="' + pub + '">' +
+      '<b>' + numW(followers.count || 0) + '</b><span>متابِع</span></button></div>';
 }
 async function openFollowSheet(pub, kind) {
   const title = kind === 'following' ? 'بيتابع' : 'المتابِعون';
@@ -567,7 +565,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261217gr-index-redistribution';
+const EXPECTED_VERSION = 'quizgiant-20261218gw-x-profile-exact';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7383,7 +7381,7 @@ function wireChallengeFilters(root, list, emptyText, meInfo) {
 }
 function profileTabsHTML(active, tabs) {
   const list = tabs || [['challenges','التحديات'],['results','النتائج'],['rating','التقييم']];
-  return '<div class="profile-tabs" role="tablist" style="grid-template-columns:repeat(' + list.length + ',1fr)">' +
+  return '<div class="profile-tabs x-profile-tabs" role="tablist">' +
     list.map(t => '<button type="button" role="tab" data-profile-tab-btn="' + t[0] + '"' +
         (active === t[0] ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' +
         t[1] + '</button>').join('') + '</div>';
@@ -7605,7 +7603,26 @@ function profileSpecSectionsHTML(prof, own) {
   const files = posts.filter(p => p.attachment);
   const questions = posts.filter(p => p.poll);
   const empty = (t) => '<div class="panel center"><p class="muted">' + t + '</p></div>';
-  return '<section data-profile-tab="files" hidden>' +
+  const engagement = (post) => Object.values(post.reactions || {}).reduce((a,b)=>a+(+b||0),0) +
+    (post.comments || []).length + (+post.reposts || 0);
+  const highlights = posts.slice().sort((a,b)=>engagement(b)-engagement(a)).slice(0,20);
+  const media = posts.filter(post => post.attachment && post.attachment.url);
+  return '<section data-profile-tab="highlights" hidden>' +
+    (highlights.length ? highlights.map(post =>
+      '<button type="button" class="x-highlight-row" data-profile-jump="posts">' +
+      avatarHTML(post.author && post.author.photo, post.author && post.author.name, 'avatar-md') +
+      '<span class="x-highlight-copy"><b>' + nameWithBadge(post.author || {}) + '</b>' +
+      '<span>' + esc(post.text || 'منشور مميز') + '</span>' +
+      '<small>' + fmt(engagement(post)) + ' تفاعل · ' + esc(notifTime(post.at)) + '</small></span></button>').join('')
+      : empty('لسه مفيش منشورات مميزة — أعلى منشوراتك تفاعلًا هتظهر هنا.')) + '</section>' +
+    '<section data-profile-tab="media" hidden>' +
+    (media.length ? '<div class="x-media-list">' + media.map(post =>
+      '<article class="x-media-card"><span class="x-media-ic">' + xActIcon('pdf') + '</span>' +
+      '<span class="x-media-copy"><b>' + esc(post.attachment.name || 'ملف PDF') + '</b>' +
+      '<small>' + esc(post.text || post.attachment.size || 'وسائط منشورة') + '</small></span>' +
+      '<a href="' + esc(post.attachment.url) + '" target="_blank" rel="noopener">فتح</a></article>').join('') + '</div>'
+      : empty('لسه مفيش وسائط أو ملفات منشورة هنا.')) + '</section>' +
+    '<section data-profile-tab="files" hidden>' +
     (files.length ? files.map(postHTML).join('') : empty('لسه مفيش ملخصات أو ملفات منشورة هنا.')) +
     '<div class="panel x-files-links"><b>من مكتبة QuizGiant</b><div class="row">' +
     '<button type="button" class="btn cyan small" data-go="summaries">الملخصات</button>' +
@@ -7618,6 +7635,10 @@ function profileSpecSectionsHTML(prof, own) {
 }
 function wireProfileTabs(root) {
   if (!root) return;
+  root.querySelectorAll('[data-profile-jump]').forEach(el => el.onclick = () => {
+    const btn = root.querySelector('[data-profile-tab-btn="' + el.dataset.profileJump + '"]');
+    if (btn) btn.click();
+  });
   root.querySelectorAll('[data-profile-tab-btn]').forEach(btn => btn.onclick = () => {
     const tab = btn.dataset.profileTabBtn;
     root.querySelectorAll('[data-profile-tab-btn]').forEach(b => {
@@ -7828,41 +7849,41 @@ async function viewProfile4() {
   const winPct = winTotal ? Math.round((cs.wins || 0) / winTotal * 100) : 0;
   const ownerProf = isOwnerProfile(prof);
   const trackChip = ownerProf ? 'مؤسس QuizGiant' : [prof.track || prof.branch || 'علمي علوم', '2027'].filter(Boolean).join(' · ');
-  main.innerHTML = '<div class="exact-screen exact-profile-screen x-profile">' +
-    '<div class="x-prof-topbar"><button type="button" class="x-back" data-back-step="1" aria-label="رجوع">→</button>' +
-      '<div class="x-prof-topbar-id"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' +
-      '<small>' + numW((prof.posts || []).length) + ' منشور</small></div>' +
-      '<button type="button" class="exact-round" data-go="chat" aria-label="المحادثات">' + exactIcon('chat') + '</button>' +
-      '<button type="button" class="exact-round" data-go="notifications" aria-label="الإشعارات">' + exactIcon('bell') + '</button>' +
-      '</div>' +
+  const xIconBtn = (attrs, label, path) => '<button type="button" class="x-icon-circle" ' + attrs +
+    ' aria-label="' + label + '" title="' + label + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg></button>';
+  const bellPath = '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>';
+  const mailPath = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>';
+  main.innerHTML = '<div class="exact-screen exact-profile-screen x-profile x-profile-exact">' +
     '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
-      '<div class="exact-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QuizGiant</b><span>مؤسس QuizGiant</span></div>' : coverHTML()) +
+      '<div class="exact-cover x-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QuizGiant</b><span>مؤسس QuizGiant</span></div>' : coverHTML()) +
+        '<div class="x-cover-tools"><button type="button" class="x-cover-btn" data-back-step="1" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
+        '<button type="button" class="x-cover-btn" data-go="settings" aria-label="خيارات البروفايل"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>' +
         '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
       '<div class="x-avatar-row">' +
         '<div class="exact-avatar-ring" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
           '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
           '<button type="button" class="p-photo-cam" id="pPhotoCam" aria-label="صورة البروفايل" title="صورة البروفايل">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>' +
-          '<i class="exact-online-dot" aria-label="متصل الآن"></i></div>' +
-        '<div class="x-head-actions"><button type="button" class="x-edit-btn" id="pEditProfile">الإعدادات</button></div></div>' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button></div>' +
+        '<div class="x-head-actions">' + xIconBtn('data-go="notifications"', 'الإشعارات', bellPath) +
+          xIconBtn('data-go="chat"', 'الرسائل', mailPath) +
+          '<button type="button" class="x-edit-btn" id="pEditProfile">تعديل الملف</button></div></div>' +
       '<div id="pPhotoMsg" aria-live="polite"></div>' +
       '<div class="x-identity">' +
-        '<div class="exact-name-row"><h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
-          '<span class="exact-level-badge">المستوى ' + numW(lv.level || 1) + '</span></div>' +
-        xProfileMetaHTML(prof, { own: true }) + verifiedLabelHTML(prof) +
-      '</div>' +
-      '<div class="exact-profile-progress">' +
-        '<div class="exact-level-line"><span>تقدمك للمستوى ' + numW((lv.level || 1) + 1) + '</span>' +
-          '<span class="exact-points-line">' + numW(points) + ' / ' + numW(lv.nextAt || 0) + ' نقطة</span></div>' +
-        '<div class="exact-bar"><i style="width:' + Math.max(0, Math.min(100, lv.progress || 0)) + '%"></i></div>' +
-        '<div class="exact-profile-actions">' +
-          '<button type="button" class="exact-btn grad" id="pShareProfile">شارك ملفي</button>' +
-          '<button type="button" class="exact-btn glass" id="pOpenSettings">إعدادات</button></div>' +
-        '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
+        '<h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
+        xProfileMetaHTML(prof, { own: true }) +
       '</div></div>' +
+    profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['highlights','المميزة'],['media','الوسائط'],['likes','الإعجابات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم'],['analytics','تحليلاتي وشهاداتي'],['achievements','الإنجازات'],['certificates','الشهادات'],['files','الملخصات والملفات'],['questions','الأسئلة']]) +
+    '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], true) + '</section>' +
+    '<section data-profile-tab="analytics" hidden>' +
     (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
-    profileTabsHTML('analytics', [['analytics','تحليلاتي وشهاداتي'],['posts','منشوراتي'],['challenges','التحديات'],['results','النتائج'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات']]) +
-    '<section data-profile-tab="analytics">' +
+    '<div class="exact-profile-progress">' +
+      '<div class="exact-level-line"><span>المستوى ' + numW(lv.level || 1) + ' · تقدمك للمستوى ' + numW((lv.level || 1) + 1) + '</span>' +
+        '<span class="exact-points-line">' + numW(points) + ' / ' + numW(lv.nextAt || 0) + ' نقطة</span></div>' +
+      '<div class="exact-bar"><i style="width:' + Math.max(0, Math.min(100, lv.progress || 0)) + '%"></i></div>' +
+      '<div class="exact-profile-actions">' +
+        '<button type="button" class="exact-btn grad" id="pShareProfile">شارك ملفي</button>' +
+        '<button type="button" class="exact-btn glass" id="pOpenSettings">إعدادات</button></div>' +
+      '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden"></div>' +
     '<div class="exact-stats">' +
       '<div class="exact-glass"><b class="gold">' + numW(points) + '</b><small>نقطة</small></div>' +
       '<div class="exact-glass"><b class="cyan">' + numW(localPct) + '%</b><small>الدقة</small></div>' +
@@ -7883,7 +7904,6 @@ async function viewProfile4() {
       '<button type="button" class="btn cyan small" id="pCertTab">اعمل شهادتي</button> ' +
       '<button type="button" class="btn ghost small" data-go="certificates">افتح شهاداتي</button>' +
       '<div id="pCertMsg" style="margin-top:8px"></div></div></section>' +
-    '<section data-profile-tab="posts" hidden>' + postsHTML(prof.posts || [], true) + '</section>' +
     profileSpecSectionsHTML(prof, true) +
     '<section data-profile-tab="challenges" hidden>' +
     '<div class="panel stat-grid">' +
@@ -8586,6 +8606,10 @@ async function viewPublicProfile(pubId) {
     main.innerHTML = head('الملف الشخصي') + errBox(e) +
       '<button class="btn ghost" id="ppBack">رجوع</button></div>';
     $('#ppBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom); };
+    const ppMore = $('#ppMore');
+    if (ppMore) ppMore.onclick = () => { const el = main.querySelector('.pub-actions'); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); };
+    const ppChatIcon = $('#ppChatIcon');
+    if (ppChatIcon) ppChatIcon.onclick = () => { if (prof.canChat) go('chat', prof.pubId); };
     wireStories(prof, false, draw);
     return;
   }
@@ -8595,36 +8619,40 @@ async function viewPublicProfile(pubId) {
     const ownerProf = isOwnerProfile(prof);
     const st = prof.stats || {};
     const cover = safePhoto(prof.cover);
+    const xIconBtn = (id, label, path, disabled) => '<button type="button" class="x-icon-circle" id="' + id +
+      '" aria-label="' + label + '" title="' + label + '"' + (disabled ? ' disabled' : '') +
+      '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg></button>';
     main.innerHTML =
-      '<div class="x-profile"><div class="x-prof-topbar"><button type="button" class="x-back" id="ppBack" aria-label="رجوع">→</button>' +
-      '<div class="x-prof-topbar-id"><b>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</b>' +
-      '<small>' + numW((prof.posts || []).length) + ' منشور</small></div></div>' +
+      '<div class="x-profile x-profile-exact">' +
       '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
-      '<div class="profile-cover' + (ownerProf ? ' qb-founder-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QuizGiant</b><span>مؤسس QuizGiant</span></div>' : cover
+      '<div class="profile-cover x-cover' + (ownerProf ? ' qb-founder-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QuizGiant</b><span>مؤسس QuizGiant</span></div>' : cover
         ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
         : '<div class="profile-cover-empty"><b>QuizGiant</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>' ) +
-      '</div>' +
+      '<div class="x-cover-tools"><button type="button" class="x-cover-btn" id="ppBack" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
+      '<button type="button" class="x-cover-btn" id="ppMore" aria-label="خيارات البروفايل"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>' +
       '<div class="x-avatar-row"><div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
-      '<div class="x-head-actions"><button class="x-follow-btn' + (prof.isFollowing ? ' following' : '') + '" id="ppFollow" type="button">' + (prof.isFollowing ? 'بيتابع' : 'متابعة') + '</button></div></div>' +
-      '<div class="x-identity"><div class="exact-name-row"><h1>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1></div>' +
-      xProfileMetaHTML(prof, { own: false }) + verifiedLabelHTML(prof) +
+      '<div class="x-head-actions">' +
+        xIconBtn('ppBellIcon', 'تنبيهات المتابعة', '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>', !prof.isFollowing) +
+        xIconBtn('ppChatIcon', 'رسالة', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', !prof.canChat) +
+        '<button class="x-follow-btn' + (prof.isFollowing ? ' following' : '') + '" id="ppFollow" type="button">' + (prof.isFollowing ? 'بيتابع' : 'متابعة') + '</button></div></div>' +
+      '<div class="x-identity"><h1>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
+      xProfileMetaHTML(prof, { own: false }) +
       presenceLineHTML(prof) +
-      '<span class="profile-badges">' +
-      (ownerProf ? '<span class="badge-large qb-founder-badge">مؤسس QuizGiant</span>' : (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
-      (!ownerProf && prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '')) +
-      (prof.isFriend ? '<span class="badge-large">صديقك ✓</span>' : '') + '</span>' +
-      profileLevelHTML(st.level, st.points) +
       '<div class="row profile-main-actions">' +
       '<button class="qx-cta-btn" id="ppChallengeTop" type="button">اتحداني</button>' +
       '<button class="qx-cta-btn" id="ppGift" type="button">إهداء نقاط</button></div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
-      (ownerProf ? ownerFounderHTML(prof, {wins:st.wins, points:st.points}, false) : '') +
-      profileTabsHTML('challenges', [['challenges','التحديات'],['posts','المنشورات'],['results','النتائج'],['rating','التقييم'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات']]) +
-      '<section data-profile-tab="posts" hidden>' + postsHTML(prof.posts || [], false) + '</section>' +
+      profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['highlights','المميزة'],['media','الوسائط'],['likes','الإعجابات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم'],['achievements','الإنجازات'],['files','الملخصات والملفات'],['questions','الأسئلة']]) +
+      '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], false) + '</section>' +
       profileSpecSectionsHTML(prof, false) +
-      '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
+      '<section data-profile-tab="results" hidden>' + profileLevelHTML(st.level, st.points) +
+      '<div class="panel"><span class="profile-badges">' +
+      (ownerProf ? '<span class="badge-large qb-founder-badge">مؤسس QuizGiant</span>' : (prof.branch ? '<span class="badge-large">' + esc(prof.branch) + '</span>' : '') +
+      (!ownerProf && prof.track ? '<span class="badge-large">' + esc(prof.track) + '</span>' : '')) +
+      (prof.isFriend ? '<span class="badge-large">صديقك ✓</span>' : '') + '</span></div>' +
+      '<div class="panel stat-grid">' +
       '<div class="statcell"><b>' + fmt(st.points) + '</b><span>نقطة</span></div>' +
       '<div class="statcell"><b>' + fmt(st.quizzes) + '</b><span>اختبارات</span></div>' +
       '<div class="statcell"><b>' + avgText(st.avgScore) + '</b><span>متوسط الدرجات</span></div>' +
@@ -8638,7 +8666,8 @@ async function viewPublicProfile(pubId) {
         ? '<div class="panel"><h3 class="admin-h">الألقاب</h3><div class="chips">' +
           prof.titles.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</div></div>' : '') +
       '</section>' +
-      '<section data-profile-tab="challenges">' +
+      '<section data-profile-tab="challenges" hidden>' +
+      (ownerProf ? ownerFounderHTML(prof, {wins:st.wins, points:st.points}, false) : '') +
       '<div class="panel stat-grid qx-stat-strip">' +
       '<div class="statcell"><b>' + fmt(st.challengeTotal || 0) + '</b><span>كل التحديات</span></div>' +
       '<div class="statcell"><b>' + fmt(st.wins) + '</b><span>فوز</span></div>' +
