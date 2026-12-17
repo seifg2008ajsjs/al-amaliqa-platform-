@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gl-chem-transition-9';
+const VERSION = 'quizgiant-20261217gm-section-font-lalezar';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();

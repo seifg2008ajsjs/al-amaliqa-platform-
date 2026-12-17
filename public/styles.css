@@ -3632,3 +3632,18 @@ h1,h2,h3,h4,b,strong,button,.btn,.tile b,.group-title,.view h2.title{font-family
 .hero-sub b{font-weight:900!important}
 .bottom button,.exact-dock button{font-weight:900!important}
 .tile .desc,.muted{font-weight:700!important}
+
+/* Section titles only: Lalezar (owner-approved preview 7, 2026-12-17).
+   Icons, colours, descriptions, questions and ordinary UI are untouched. */
+.group-title,.tile b,.view h2.title.section-font,.exact-top-title b.section-font{
+  font-family:Lalezar,Cairo,"IBM Plex Sans Arabic",sans-serif!important;
+  font-weight:400!important;letter-spacing:0!important}
+.group-title{font-size:25px!important;line-height:1.45!important}
+.tile b{font-size:21px!important;line-height:1.45!important;overflow-wrap:anywhere}
+.view h2.title.section-font{font-size:30px!important;line-height:1.45!important}
+.exact-top-title b.section-font{font-size:25px!important;line-height:1.35!important}
+@media(max-width:380px){
+  .group-title{font-size:24px!important}
+  .tile b{font-size:20px!important}
+  .view h2.title.section-font{font-size:28px!important}
+}

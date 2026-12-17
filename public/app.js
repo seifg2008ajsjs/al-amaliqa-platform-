@@ -567,7 +567,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261217gk-logo-stable';
+const EXPECTED_VERSION = 'quizgiant-20261217gm-section-font-lalezar';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1281,7 +1281,15 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
   }, true);
 })();
 const backBtn = () => '<button class="back" data-back-step="1">→ رجوع</button>';
-const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title">' + title + '</h2>' +
+/* Lalezar is only for home group/section titles and the matching opened
+   section title; descriptions, questions and ordinary UI keep their fonts. */
+const SECTION_FONT_TITLES = new Set([
+  ...SECTIONS.map(s => s[2]),
+  'تحدي 1 ضد 1', 'الكتب', 'بومودورو', 'آلة حاسبة علمية',
+  'جدول مذاكرة', 'دعوات ونقاط', 'دليل الاستخدام'
+]);
+const sectionFontClass = (title) => SECTION_FONT_TITLES.has(String(title || '').trim()) ? ' section-font' : '';
+const head = (title, sub) => backBtn() + '<div class="view"><h2 class="title' + sectionFontClass(title) + '">' + title + '</h2>' +
   (sub ? '<p class="sub">' + sub + '</p>' : '');
 
 /* ---------------- home (same layout as QuizGiant QuizGiant) ---------------- */
@@ -7495,7 +7503,7 @@ const numW = (n) => Number(n || 0).toLocaleString('en-US');
 const exactIcon = (name) => '<img alt="" src="/icons3d/' + name + '.webp?v=' + ASSET_V + '">';
 function exactTop(title, sub) {
   return '<div class="exact-top"><button type="button" class="exact-mark" data-go="home" aria-label="الرئيسية">Q</button>' +
-    '<div class="exact-top-title"><b>' + esc(title) + '</b><small>' + esc(sub || '') + '</small></div>' +
+    '<div class="exact-top-title"><b class="' + sectionFontClass(title).trim() + '">' + esc(title) + '</b><small>' + esc(sub || '') + '</small></div>' +
     '<div class="exact-spacer"></div>' +
     '<button type="button" class="exact-round" data-go="chat" aria-label="المحادثات">' + exactIcon('chat') + '</button>' +
     '<button type="button" class="exact-round" data-go="notifications" aria-label="الإشعارات">' + exactIcon('bell') + '<i class="exact-dot"></i></button></div>';
