@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gt-chem-ch345-1374';
+const VERSION = 'quizgiant-20261217gu-books-no-telegram';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1063,7 +1063,7 @@ function panelDefaults() {
     fsub: { enabled: false, chats: [], requiredCount: 0,
       message: 'اشترك في القنوات والجروبات دي الأول عشان تكمل استخدام المنصة يا بطل.',
       verifyLabel: '✅ اشتركت، تحقق دلوقتي' },
-    library: { enabled: true, telegramEnabled: true },
+    library: { enabled: true, telegramEnabled: false },
     pomodoro: { enabled: true, focusMinutes: 25, breakMinutes: 5, groupsEnabled: true },
     summaries: { enabled: true, hiddenSubjects: [] },
     protection: { enabled: true },
@@ -1457,7 +1457,7 @@ function panelOverview(actor) {
       quizStyle: p.quizStyle, quizStyles: QUIZ_STYLES,
       fsub: actor.owner ? p.fsub : { enabled: false, chats: [],
         requiredCount: 0, message: '', verifyLabel: '' },
-      library: actor.owner ? p.library : { enabled: true, telegramEnabled: true },
+      library: actor.owner ? p.library : { enabled: true, telegramEnabled: false },
       pomodoro: actor.owner ? p.pomodoro
         : { enabled: true, focusMinutes: 25, breakMinutes: 5, groupsEnabled: true },
       summaries: actor.owner ? p.summaries : { enabled: true, hiddenSubjects: [] },
@@ -6698,14 +6698,12 @@ async function api(req, res, url) {
     const items = pool.slice((page - 1) * per, page * per).map(b => {
       const sizeMb = Number(b.z) || 0;
       const large = sizeMb > BOOKS_TELEGRAM_MAX_MB;
-      const telegramOk = sizeMb === 0 || !large;
       return {
       i: b.i, t: b.t, s: b.s, c: b.c, y: b.y, z: b.z,
-      size_mb: sizeMb || null, large, telegram_ok: telegramOk,
+      size_mb: sizeMb || null, large,
       file_name: bookFileName(b),
       proxy_url: '/api/books/' + encodeURIComponent(String(b.i)) +
         '/download?t=' + bookDownloadToken(String(b.i), actorB.id),
-      telegram_url: telegramOk && panelState().library.telegramEnabled ? 'https://t.me/QuestionBank_1bot?start=book_' + b.i : null,
       /* upstream URL/token never leaves the server; proxy_url only */
       download_url: null };
     });
@@ -9733,7 +9731,7 @@ async function api(req, res, url) {
               { needsConnection: true });
         } else if (action === 'library-save') {
           p.library.enabled = body.enabled !== false;
-          p.library.telegramEnabled = body.telegramEnabled !== false;
+          p.library.telegramEnabled = false;
         } else if (action === 'pomodoro-save') {
           p.pomodoro.enabled = body.enabled !== false;
           p.pomodoro.groupsEnabled = body.groupsEnabled !== false;

@@ -2164,7 +2164,7 @@ async function viewBooks() {
   const opts = (obj) => Object.entries(obj || {}).map(([k, v]) =>
     '<option value="' + esc(k) + '">' + esc(typeof v === 'object' ? (v.name || k) : k) +
     ' (' + fmt(typeof v === 'object' ? v.count : v) + ')</option>').join('');
-  main.innerHTML = head('الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.') +
+  main.innerHTML = head('الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب مباشرة من المنصة.') +
     '<div class="panel"><label class="f">بحث بالعنوان</label>' +
     '<input class="in" id="bQ" placeholder="مثال: الامتحان فيزياء…">' +
     '<div class="row"><div><label class="f">المادة</label><select class="in" id="bSubject"><option value="">الكل</option>' + opts(idx.subjects) + '</select></div>' +
@@ -2189,7 +2189,7 @@ async function viewBooks() {
           ((b.proxy_url || b.download_url) ? '<a class="dl" href="' + esc(b.proxy_url || b.download_url) + '" download="' + esc(b.file_name || '') +
             '" data-proxy-url="' + esc(b.proxy_url || '') + '" data-dl-url="' + esc(b.download_url || '') +
             '" data-dl-name="' + esc(b.file_name || '') + '" data-dl-size="' + esc(b.size_mb || '') + '">تحميل</a>' : '') +
-          '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">على تليجرام</a></div>' +
+          '</div>' +
           '<div class="dl-status" hidden></div></div>').join('')
           : '<div class="panel center"><p class="muted">لا توجد نتائج مطابقة، جرّب كلمة تانية.</p></div>') +
         '<div class="pager"><button id="bPrev" ' + (d.page <= 1 ? 'disabled' : '') + '>السابق</button>' +
@@ -2506,7 +2506,7 @@ function viewGuide() {
     ['اختبر نفسك', 'اختار مجموعة ومادة ودرس وصعوبة وعدد أسئلة، جاوب براحتك والتصحيح والشرح هيظهروا في الآخر، وأخطاءك بتتحفظ في بنك أخطائي.'],
     ['تحدي 1 ضد 1', 'اعمل غرفة وابعت رابط المشاركة لصاحبك، أو ادخل بالكود اللي يبعتهولك. النتيجة تظهر لما الاتنين يخلّصوا.'],
     ['الملخصات', 'مجموعة ← مادة ← درس، واضغط أي صفحة لعرضها ملء الشاشة مع زوم وتنقّل.'],
-    ['الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.'],
+    ['الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب مباشرة من المنصة.'],
     ['النماذج الاسترشادية', 'نماذج رسمية لكل مادة، تحلها بالنماذج أو بالدرس أو بالباب وبمؤقت تختاره.'],
     ['امتحانات السنوات السابقة', 'امتحانات حقيقية مرتبة بالسنة والدور، وبالدرس أو بالباب زي النماذج.'],
     ['المقالي', 'قسم الأسئلة المقالية في كل المواد، بيفتح من الإدارة أو بصلاحية خاصة لطالب معين.'],
@@ -4979,7 +4979,7 @@ async function viewBooks2() {
   const opts = (obj) => Object.entries(obj || {}).map(([k, v]) =>
     '<option value="' + esc(k) + '">' + esc(typeof v === 'object' ? (v.name || k) : k) +
     ' (' + fmt(typeof v === 'object' ? v.count : v) + ')</option>').join('');
-  main.innerHTML = head('الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.') +
+  main.innerHTML = head('الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب مباشرة من المنصة.') +
     '<div class="panel"><label class="f">بحث بالعنوان</label>' +
     '<input class="in" id="bQ" placeholder="مثال: الامتحان فيزياء…">' +
     '<div class="row"><div><label class="f">المادة</label><select class="in" id="bSubject"><option value="">الكل</option>' + opts(idx.subjects) + '</select></div>' +
@@ -4995,14 +4995,12 @@ async function viewBooks2() {
         ' data-proxy-url="' + esc(b.proxy_url || '') + '" data-dl-url="' + esc(b.download_url || '') + '"' +
         ' data-dl-name="' + esc(b.file_name || '') + '" data-dl-size="' + esc(b.size_mb || '') + '">' +
         (b.large ? 'تحميل الكتاب كامل' + (size ? ' (' + esc(size) + ')' : '') : 'تحميل') + '</a>' : '';
-    const tgBtn = (b.telegram_ok && b.telegram_url)
-      ? '<a class="tg" href="' + esc(b.telegram_url) + '" target="_blank" rel="noopener">على تليجرام</a>' : '';
     const note = b.large
-      ? '<div class="book-note">كتاب كبير (' + esc(size) + ') — تليجرام مش بيبعت ملفات بالحجم ده عن طريق البوت، فالتحميل من المنصة هو الطريق الأسرع. يفضّل واي فاي.</div>' : '';
+      ? '<div class="book-note">كتاب كبير (' + esc(size) + ') — حمّله مباشرة من المنصة، ويفضّل واي فاي.</div>' : '';
     const badge = b.large ? ' <span class="badge-large">كبير</span>' : '';
     return '<div class="panel book" data-book-id="' + esc(b.i) + '"><b>' + esc(b.t) + badge + '</b>' +
       '<div class="meta">' + meta + '</div>' + note +
-      '<div class="acts">' + dl + tgBtn + '</div><div class="dl-status" hidden></div></div>';
+      '<div class="acts">' + dl + '</div><div class="dl-status" hidden></div></div>';
   }
   async function search() {
     const box = $('#bookResults'); if (!box) return;
@@ -10434,8 +10432,6 @@ function adminChannelHTML(d) {
       h += '<div class="panel panel-sub" id="panel-library"><h3 class="admin-h">📚 لوحة تحكم المكتبة</h3>' +
         '<div class="switch-row"><span>المكتبة مفتوحة للطلاب</span><input type="checkbox" id="bpLibOn"' +
         (p.library.enabled !== false ? ' checked' : '') + '></div>' +
-        '<div class="switch-row"><span>زر الإرسال على تيليجرام ظاهر</span><input type="checkbox" id="bpLibTg"' +
-        (p.library.telegramEnabled !== false ? ' checked' : '') + '></div>' +
         '<button class="btn cyan small" id="bpLibSave" type="button">حفظ المكتبة</button><div id="bpLibMsg"></div></div>';
       h += '<div class="panel panel-sub" id="panel-pomo"><h3 class="admin-h">⏱ لوحة تحكم البومودورو</h3>' +
         '<div class="switch-row"><span>البومودورو مفتوح للطلاب</span><input type="checkbox" id="bpPomoOn"' +
@@ -11057,7 +11053,7 @@ function adminChannelHTML(d) {
         'bpFsubMsgBox', 'اتحفظ الاشتراك الإجباري ✓');
     });
     on('bpLibSave', () => act({ action: 'library-save', enabled: checked('bpLibOn'),
-      telegramEnabled: checked('bpLibTg') }, 'bpLibMsg', 'اتحفظت المكتبة ✓'));
+      telegramEnabled: false }, 'bpLibMsg', 'اتحفظت المكتبة ✓'));
     on('bpPomoSave', () => act({ action: 'pomodoro-save', enabled: checked('bpPomoOn'),
       groupsEnabled: checked('bpPomoGroups'),
       focusMinutes: parseInt(val('bpPomoFocus'), 10) || 25,
