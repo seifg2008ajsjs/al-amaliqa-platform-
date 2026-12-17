@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fq-mistakes-remove';
+const VERSION = 'qbank-altare-20261217fr-challenge-multi-lessons';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -176,8 +176,8 @@ function shuffledQuestions(pool) {
   }
   return out;
 }
-function pickQuestions(code, { path: p, difficulty, count }) {
-  return shuffledQuestions(questionPool(code, { path: p, difficulty })).slice(0, count);
+function pickQuestions(code, { path: p, paths, difficulty, count }) {
+  return shuffledQuestions(questionPool(code, { path: p, paths, difficulty })).slice(0, count);
 }
 const questionKeyOf = (q) => q && q._addedId ? String(q._addedId)
   : (q && q._s && Number.isInteger(q._idx) ? q._s + ':' + q._idx : null);
@@ -3052,6 +3052,11 @@ function lessonNameFor(subject, p) {
   for (const ch of ((lessonsData().subjects[subject] || {}).chapters || []))
     for (const l of (ch.lessons || [])) if (String(l.path) === String(p)) return l.name;
   return null;
+}
+function lessonNamesFor(subject, paths) {
+  const list = (Array.isArray(paths) ? paths : []).map(p => lessonNameFor(subject, p)).filter(Boolean);
+  if (!list.length) return null;
+  return list.length <= 3 ? list.join(' + ') : list.length + ' دروس: ' + list.slice(0, 3).join(' + ') + '…';
 }
 function challengePlayer(u) {
   ensurePub(u);
@@ -8054,7 +8059,9 @@ async function api(req, res, url) {
         const opp = entry.players.find(p => p.pubId !== ensurePub(meUser).pubId);
         targetPubId = opp ? opp.pubId : null;
       } else {
-        settings = { subject: body.subject, path: body.path || null,
+        const chPaths = cleanLessonPaths(body.paths != null ? body.paths : body.path);
+        if (!chPaths) return json(res, 400, { error: 'درس غير صالح' });
+        settings = { subject: body.subject, path: chPaths[0] || null, paths: chPaths,
           count: +body.count, perQuestionSec: +body.perQuestionSec };
         targetPubId = body.targetPubId ? String(body.targetPubId).slice(0, 32) : null;
         isPublic = !!body.isPublic && !targetPubId;
@@ -8073,7 +8080,7 @@ async function api(req, res, url) {
         settings, targetPubId, isPublic, now });
       if (!created.ok) return json(res, 400, { error: created.message });
       const room = created.room;
-      room.lessonName = lessonNameFor(settings.subject, settings.path);
+      room.lessonName = lessonNamesFor(settings.subject, settings.paths);
       runtime.challenges[room.code] = room;
       saveRuntime();
       logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
@@ -8178,12 +8185,14 @@ async function api(req, res, url) {
     if (req.method === 'POST' && action === 'settings') {
       if (rl('settings', 20)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-      const settings = { subject: body.subject, path: body.path || null,
+      const chPaths = cleanLessonPaths(body.paths != null ? body.paths : body.path);
+      if (!chPaths) return json(res, 400, { error: 'درس غير صالح' });
+      const settings = { subject: body.subject, path: chPaths[0] || null, paths: chPaths,
         count: +body.count, perQuestionSec: +body.perQuestionSec };
       if (!SUBJECTS[settings.subject]) return json(res, 400, { error: 'مادة غير معروفة' });
       const r = CH.editSettings(room, meUser.id, settings, now);
       if (!r.ok) return json(res, 409, { error: r.message });
-      room.lessonName = lessonNameFor(settings.subject, settings.path);
+      room.lessonName = lessonNamesFor(settings.subject, settings.paths);
       saveRuntime();
       return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
     }
@@ -8194,7 +8203,7 @@ async function api(req, res, url) {
       if (!r.ok) return json(res, 409, { error: r.message });
       if (r.bothReady) {
         const questions = pickQuestions(room.settings.subject,
-          { path: room.settings.path, count: room.settings.count }).map(fullQ)
+          { path: room.settings.path, paths: room.settings.paths, count: room.settings.count }).map(fullQ)
           .filter(q => Array.isArray(q.o) && q.o.length >= 2 && Number.isInteger(q.c));
         if (questions.length < room.settings.count) {
           room.players.forEach(p => { p.ready = false; });

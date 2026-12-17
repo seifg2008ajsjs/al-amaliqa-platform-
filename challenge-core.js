@@ -23,8 +23,14 @@ function validSettings(s) {
   if (!COUNTS.includes(s.count)) return err('bad-count', 'عدد الأسئلة لازم يكون 5 أو 10 أو 15 أو 20');
   if (!PER_QUESTION_SEC.includes(s.perQuestionSec)) return err('bad-time', 'وقت السؤال غير صالح');
   if (!/^[a-z0-9_]{1,40}$/.test(String(s.subject || ''))) return err('bad-subject', 'مادة غير معروفة');
-  if (s.path != null && !/^[\w.]{1,16}$/.test(String(s.path))) return err('bad-path', 'درس غير صالح');
-  return ok({ settings: { subject: s.subject, path: s.path || null,
+  /* multi-lesson challenge (2026-12-17), same as «اختبر نفسك»:
+     paths = selected lessons, empty = «كل الدروس» (exclusive).
+     Legacy single `path` still accepted for old rooms/clients. */
+  let paths = Array.isArray(s.paths) ? s.paths : (s.path ? [s.path] : []);
+  paths = [...new Set(paths.map(x => String(x || '').trim()).filter(Boolean))];
+  if (paths.length > 30 || paths.some(x => !/^[\w.]{1,16}$/.test(x)))
+    return err('bad-path', 'درس غير صالح');
+  return ok({ settings: { subject: s.subject, path: paths[0] || null, paths,
     count: s.count, perQuestionSec: s.perQuestionSec } });
 }
 

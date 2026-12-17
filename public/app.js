@@ -4983,7 +4983,7 @@ async function chSettingsFormHTML(defaults) {
     '<label class="f">المادة</label><select class="in" id="chSubject">' +
     subs.map(x => '<option value="' + x.code + '"' + (x.code === d.subject ? ' selected' : '') + '>' +
       esc(x.name) + '</option>').join('') + '</select>' +
-    '<label class="f">الدرس (اختياري)</label><div id="chLessonSlot"></div>' +
+    '<label class="f">الدروس بأسمائها الحقيقية (درس أو أكتر)</label><div id="chLessonSlot"></div>' +
     '<div class="row"><div><label class="f">عدد الأسئلة</label><select class="in" id="chCount">' +
     [5,10,15,20].map(n => '<option' + (n === (d.count || 10) ? ' selected' : '') + '>' + n + '</option>').join('') +
     '</select></div><div><label class="f">وقت كل سؤال</label><select class="in" id="chPerQ">' +
@@ -4992,19 +4992,25 @@ async function chSettingsFormHTML(defaults) {
     '</select></div></div>' };
 }
 function wireChSettingsForm(data, defaults) {
-  let getPath = () => (defaults && defaults.path) || '';
+  /* multi-lesson challenge, exactly like «اختبر نفسك»: pick one or
+     more lessons, «كل الدروس» stays exclusive (empty selection). */
+  let getPaths = () => [];
   const fill = () => {
     const code = $('#chSubject').value;
-    $('#chLessonSlot').innerHTML = lessonPickerHTML(data.subjects[code]);
-    getPath = wireLessonPicker($('#lessonBox'));
-    if (defaults && defaults.path && code === defaults.subject) {
-      const b = main.querySelector('[data-path="' + defaults.path + '"]');
+    $('#chLessonSlot').innerHTML = lessonPickerHTML(data.subjects[code], true);
+    getPaths = wireLessonPicker($('#lessonBox'), true);
+    const wanted = defaults && code === defaults.subject
+      ? (Array.isArray(defaults.paths) && defaults.paths.length ? defaults.paths
+        : (defaults.path ? [defaults.path] : [])) : [];
+    wanted.forEach(p => {
+      const b = main.querySelector('#lessonBox [data-path="' + p + '"]');
       if (b) b.click();
-    }
+    });
   };
   $('#chSubject').addEventListener('change', fill); fill();
-  return () => ({ subject: $('#chSubject').value, path: getPath() || null,
-    count: +$('#chCount').value, perQuestionSec: +$('#chPerQ').value });
+  return () => { const paths = getPaths();
+    return { subject: $('#chSubject').value, paths, path: paths[0] || null,
+      count: +$('#chCount').value, perQuestionSec: +$('#chPerQ').value }; };
 }
 function chTabs(active) {
   return '<div class="chips mode-tabs">' +
@@ -5218,7 +5224,7 @@ async function chCreateForm(target, presetKind) {
   const form = await chSettingsFormHTML({});
   main.innerHTML = head(target ? 'تحدي ' + esc(target.name) : 'تحدي جديد',
     target ? 'هيوصله بانر «' + esc(me.name) + ' بيتحداك» جوه المنصة، ولو إشعارات البوت مفعّلة هيوصله على البوت كمان. الدعوة سارية 15 دقيقة.'
-           : 'اختار المادة والدرس وعدد الأسئلة — التحدي المفتوح هيظهر لكل الطلاب المتصلين وأي حد يدوس «ادخل التحدي» يلعب معاك على طول.') +
+           : 'اختار المادة والدروس وعدد الأسئلة — التحدي المفتوح هيظهر لكل الطلاب المتصلين وأي حد يدوس «ادخل التحدي» يلعب معاك على طول.') +
     (target ? '' : chTabs('create')) +
     '<div class="panel">' + form.html +
     (target ? '' :
