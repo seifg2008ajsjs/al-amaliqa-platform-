@@ -41,7 +41,7 @@ function validSettings(s) {
 function mkPlayer(p) {
   return { id: String(p.id), pubId: String(p.pubId), name: String(p.name || 'طالب').slice(0, 60),
     photo: String(p.photo || ''), username: String(p.username || ''),
-    ready: false, answers: [], score: 0, answerMs: 0, lastSeenAt: 0, leftAt: null, awaySince: null };
+    ready: false, answers: [], pendingAnswers: [], score: 0, answerMs: 0, lastSeenAt: 0, leftAt: null, awaySince: null };
 }
 
 /* opts: { code, host, settings, targetPubId|null, isPublic, now }
@@ -136,7 +136,7 @@ function startRoom(room, correctIndexes, now) {
   room.revealUntil = null;
   room.pausedAt = null;
   room._correct = correctIndexes.slice(); // server-only, stripped by every view
-  room.players.forEach(p => { p.answers = new Array(room.settings.count).fill(null);
+  room.players.forEach(p => { p.answers = new Array(room.settings.count).fill(null); p.pendingAnswers = new Array(room.settings.count).fill(null);
     p.score = 0; p.answerMs = 0; p.lastSeenAt = now; p.awaySince = null; p.leftAt = null; });
   return ok({ room });
 }
@@ -156,9 +156,13 @@ function normalizeRoom(room, now, opts) {
   const count = room.settings && room.settings.count || 0;
   for (const p of room.players) {
     if (!Array.isArray(p.answers)) p.answers = [];
-    for (let i = 0; i < count; i++)
+    if (!Array.isArray(p.pendingAnswers)) p.pendingAnswers = [];
+    for (let i = 0; i < count; i++) {
       if (p.answers[i] === undefined) p.answers[i] = null;
+      if (p.pendingAnswers[i] === undefined) p.pendingAnswers[i] = null;
+    }
     p.answers.length = Math.max(p.answers.length, count);
+    p.pendingAnswers.length = Math.max(p.pendingAnswers.length, count);
   }
   /* legacy rooms saved before this fix: a null inside a reveal window
      was a timeout, not an unanswered slot */
@@ -184,8 +188,10 @@ function normalizeRoom(room, now, opts) {
   return room;
 }
 
-/* Record one answer. First answer per question wins; late answers rejected
-   (the tick() timeout path records null instead). */
+/* Select/change a provisional answer. It is NOT scored or revealed until
+   the player presses confirm/next, or the question clock runs out; then
+   only the LAST selection is locked. This lets a misclick be corrected
+   without leaking whether any provisional pick was right or wrong. */
 function answer(room, byId, qIndex, choice, now) {
   normalizeRoom(room, now);
   if (room.status !== 'playing') return err('not-playing', 'التحدي مش شغال');
@@ -195,14 +201,42 @@ function answer(room, byId, qIndex, choice, now) {
   if (room.pausedAt) return err('paused', 'التحدي متوقف مؤقتًا — مستنيين الطرف التاني يرجع يكمل');
   if (room.revealUntil && now < room.revealUntil) return err('revealing', 'استنى السؤال اللي جاي');
   if (qIndex !== room.qIndex) return err('stale-question', 'السؤال ده خلص');
-  if (isAnswered(p.answers[qIndex])) return err('already-answered', 'جاوبت خلاص');
+  if (isAnswered(p.answers[qIndex])) return err('already-answered', 'إجابتك اتقفلت خلاص');
   if (now > questionDeadline(room)) return err('too-late', 'الوقت خلص');
   if (!Number.isInteger(choice) || choice < 0 || choice > 3) return err('bad-choice', 'اختيار غير صالح');
-  p.answers[qIndex] = choice;
-  p.answerMs += now - room.questionStartedAt;
-  if (choice === room._correct[qIndex]) p.score++;
+  p.pendingAnswers[qIndex] = choice;
+  return ok({ room, selected: choice });
+}
+
+function lockAnswer(room, p, qIndex, now, timedOut) {
+  if (isAnswered(p.answers[qIndex])) return false;
+  const pending = choiceOf(p.pendingAnswers[qIndex]);
+  p.answers[qIndex] = pending === null ? -1 : pending;
+  p.answerMs += timedOut ? room.settings.perQuestionSec * 1000
+    : Math.max(0, now - room.questionStartedAt);
+  if (pending !== null && pending === room._correct[qIndex]) p.score++;
+  return true;
+}
+
+/* Confirm/next locks the last provisional selection for this player.
+   The opponent may keep changing theirs until they confirm or time out;
+   reveal starts only when both are locked (or the clock locks both). */
+function confirmAnswer(room, byId, qIndex, now) {
+  normalizeRoom(room, now);
+  if (room.status !== 'playing') return err('not-playing', 'التحدي مش شغال');
+  const p = playerOf(room, byId);
+  if (!p) return err('not-player', 'أنت مش في الغرفة دي');
+  touchPlayer(room, byId, now);
+  if (room.pausedAt) return err('paused', 'التحدي متوقف مؤقتًا — مستنيين الطرف التاني يرجع يكمل');
+  if (room.revealUntil && now < room.revealUntil) return err('revealing', 'استنى السؤال اللي جاي');
+  if (qIndex !== room.qIndex) return err('stale-question', 'السؤال ده خلص');
+  if (isAnswered(p.answers[qIndex])) return ok({ room, already: true });
+  if (now > questionDeadline(room)) return err('too-late', 'الوقت خلص');
+  if (choiceOf(p.pendingAnswers[qIndex]) === null)
+    return err('no-selection', 'اختار إجابة الأول');
+  lockAnswer(room, p, qIndex, now, false);
   maybeReveal(room, now);
-  return ok({ room });
+  return ok({ room, locked: p.answers[qIndex] });
 }
 
 function maybeReveal(room, now) {
@@ -296,10 +330,7 @@ function tick(room, now) {
   }
   if (now > questionDeadline(room)) {
     for (const p of room.players)
-      if (!isAnswered(p.answers[room.qIndex])) {
-        p.answers[room.qIndex] = -1; // timed out (JSON-safe sentinel)
-        p.answerMs += room.settings.perQuestionSec * 1000;
-      }
+      lockAnswer(room, p, room.qIndex, now, true); // last pick, or -1 if none
     room.revealUntil = now + REVEAL_MS;
     return ok({ room, changed: true });
   }
@@ -374,6 +405,12 @@ function roomView(room, now, viewerId) {
       ready: !!p.ready, score: room.status === 'playing' || room.status === 'finished' ? p.score : null,
       isHost: p.id === room.hostId, isMe: !!mine && p.id === mine.id,
       answeredCurrent: room.status === 'playing' ? isAnswered(p.answers[room.qIndex]) : false,
+      selectedCurrent: room.status === 'playing' &&
+        (isAnswered(p.answers[room.qIndex]) || choiceOf(p.pendingAnswers[room.qIndex]) !== null),
+      currentChoice: room.status === 'playing' && mine && p.id === mine.id
+        ? (choiceOf(p.answers[room.qIndex]) !== null
+          ? choiceOf(p.answers[room.qIndex]) : choiceOf(p.pendingAnswers[room.qIndex]))
+        : null,
       away: !!p.awaySince })),
     createdAt: room.createdAt, expiresAt: room.expiresAt,
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)),
@@ -441,5 +478,5 @@ function rematchSettings(entry) { return Object.assign({}, entry.settings); }
 
 module.exports = { INVITE_TTL_MS, REVEAL_MS, FORFEIT_ABSENT_MS, PAUSE_ABSENT_MS, RESUME_GRACE_MS, COUNTS, PER_QUESTION_SEC,
   validSettings, createRoom, joinRoom, declineRoom, editSettings, setReady,
-  startRoom, answer, tick, cancelRoom, leaveRoom, touchPlayer, result, roomView, spectateView,
+  startRoom, answer, confirmAnswer, tick, cancelRoom, leaveRoom, touchPlayer, result, roomView, spectateView,
   historyEntry, outcomeFor, rematchSettings, questionDeadline, normalizeRoom, isAnswered };

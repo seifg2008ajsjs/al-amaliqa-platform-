@@ -5525,8 +5525,8 @@ async function chRoom(code, initialRoom) {
 async function chPlay(code) {
   stopChallengePoll();
   const seq = ++chSeq;
-  let room = null, selected = null, lastKey = '', offset = 0;
-  let sending = false, pollBusy = false, pollFails = 0;
+  let room = null, selected = null, selectedQ = -1, lastKey = '', offset = 0;
+  let sending = false, queuedChoice = null, pollBusy = false, pollFails = 0;
   let lastTimerText = '';
   window.__chActiveCode = code; window.__chLobbyResume = null;
   const guardToken = setActiveTest('challenge-live', async () => {
@@ -5540,10 +5540,13 @@ async function chPlay(code) {
     const meP = room.players.find(p => p.isMe) || room.players[0];
     const opp = room.players.find(p => !p.isMe) || room.players[1];
     const key = [room.qIndex, room.revealing, room.paused, opp && opp.away, meP.answeredCurrent, opp && opp.answeredCurrent,
+      meP.currentChoice, meP.selectedCurrent, opp && opp.selectedCurrent,
       meP.score, opp && opp.score].join('|');
     if (key === lastKey) return;
     lastKey = key;
-    if (!meP.answeredCurrent && !room.revealing && !sending) selected = null;
+    if (room.qIndex !== selectedQ) { selectedQ = room.qIndex; selected = meP.currentChoice; }
+    else if (!sending && meP.currentChoice !== null && meP.currentChoice !== undefined)
+      selected = meP.currentChoice;
     const q = room.question || { q: '', o: [] };
     const reveal = room.reveal;
     const myChoice = reveal ? (reveal.choices.find(c => c.pubId === meP.pubId) || {}).choice : selected;
@@ -5576,9 +5579,9 @@ async function chPlay(code) {
           if (oi === myChoice && oi !== reveal.correctIndex) { cls += ' wrong'; tag += '<span class="opt-tag bad">إجابتك ✗ غلط</span>'; }
           if (oi === myChoice && oi === reveal.correctIndex) tag = '<span class="opt-tag good">إجابتك ✓ صح</span>';
           if (opp && oi === oppChoice) tag += '<span class="opt-tag opp">إجابة ' + esc(opp.name) + '</span>';
-        } else if (oi === selected) cls += ' sel';
+        } else if (oi === selected) { cls += ' sel'; tag = '<span class="opt-tag">اختيارك الحالي</span>'; }
         return '<button type="button" class="' + cls + '" data-choice="' + oi + '"' +
-          (reveal || room.paused || meP.answeredCurrent || sending ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
+          (reveal || room.paused || meP.answeredCurrent ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
       }).join('') +
       '<p class="muted center" id="chPlayMsg">' +
         (room.paused ? 'التحدي متوقف مؤقتًا عند نفس السؤال وبنفس الوقت اللي فاضل — مستنيين ' +
@@ -5586,55 +5589,83 @@ async function chPlay(code) {
             ' يرجع يكمل. تقدر تخرج وترجع، هتلاقي «كمل التحدي».'
           : reveal ? (myChoice === reveal.correctIndex ? 'صح ✓' : myChoice === null || myChoice === undefined ? 'انتهى الوقت — بدون إجابة' : 'غلط ✗') +
             ' — السؤال اللي جاي بعد ثواني…'
-          : meP.answeredCurrent ? 'اتسجلت إجابتك ✓ — مستنيين ' + esc(opp ? opp.name : 'المنافس') + '…'
-          : 'دوس على إجابتك — أول إجابة هي اللي بتتحسب') + '</p>' +
+          : meP.answeredCurrent ? 'اتقفلت إجابتك ✓ — مستنيين ' + esc(opp ? opp.name : 'المنافس') + ' يقفل إجابته أو الوقت يخلص…'
+          : selected !== null && selected !== undefined
+            ? 'ده اختيارك الحالي — تقدر تغيّره براحتك، وآخر اختيار قبل التأكيد أو انتهاء الوقت هو اللي بيتحسب'
+            : 'اختار إجابتك — تقدر تغيّرها لحد ما تدوس تأكيد، وآخر اختيار هو اللي بيتحسب') + '</p>' +
+      (!reveal && !room.paused
+        ? '<button class="btn" id="chConfirm"' +
+          (meP.answeredCurrent || selected === null || selected === undefined ? ' disabled' : '') + '>' +
+          (meP.answeredCurrent ? 'إجابتك اتقفلت ✓' : 'تأكيد الإجابة — التالي') + '</button>'
+        : '') +
       (reveal && reveal.explanation ? explHTML(reveal.explanation) : '') +
       '<div id="chErr"></div>' +
       '<button class="btn ghost small" id="chForfeit">انسحاب</button></div></div>';
-    main.querySelectorAll('[data-choice]').forEach(b => b.onclick = async () => {
-      if (sending || selected !== null) return;
-      selected = +b.dataset.choice;
+    const sendSelection = async (qIndex, choice) => {
+      if (sending) { queuedChoice = choice; return; }
       sending = true;
-      const qIndex = room.qIndex, choice = selected;
-      /* instant visual lock, but only a server ack keeps it locked */
+      try {
+        const d = await post('/api/challenge/' + code + '/answer', { qIndex, choice });
+        room = d.room; offset = room.serverNow - Date.now();
+      } catch (e) {
+        if (e && e.data && e.data.room) { room = e.data.room; offset = room.serverNow - Date.now(); }
+        /* keep the local pick; confirm re-sends it before locking */
+      } finally {
+        sending = false;
+        if (queuedChoice !== null && seq === chSeq && current === 'duel') {
+          const nextChoice = queuedChoice; queuedChoice = null;
+          if (room && room.qIndex === qIndex && nextChoice !== choice)
+            sendSelection(qIndex, nextChoice);
+        }
+      }
+    };
+    main.querySelectorAll('[data-choice]').forEach(b => b.onclick = () => {
+      const meNow = room.players.find(p => p.isMe);
+      if (room.revealing || room.paused || (meNow && meNow.answeredCurrent)) return;
+      selected = +b.dataset.choice; selectedQ = room.qIndex;
       main.querySelectorAll('[data-choice]').forEach(x => {
-        x.disabled = true; x.classList.toggle('sel', +x.dataset.choice === choice);
+        const on = +x.dataset.choice === selected;
+        x.classList.toggle('sel', on);
+        const old = x.querySelector('.opt-tag'); if (old) old.remove();
+        if (on) x.insertAdjacentHTML('beforeend', '<span class="opt-tag">اختيارك الحالي</span>');
       });
-      const msg = $('#chPlayMsg'); if (msg) msg.textContent = 'بنبعت إجابتك…';
-      const acked = (rm) => {
-        if (!rm) return false;
-        if (rm.status !== 'playing' || rm.qIndex !== qIndex || rm.revealing || rm.paused) return true;
-        const me = rm.players.find(p => p.isMe);
-        return !!(me && me.answeredCurrent);
-      };
+      const btn = $('#chConfirm'); if (btn) btn.disabled = false;
+      const msg = $('#chPlayMsg');
+      if (msg) msg.textContent = 'ده اختيارك الحالي — تقدر تغيّره براحتك، وآخر اختيار قبل التأكيد أو انتهاء الوقت هو اللي بيتحسب';
+      sendSelection(room.qIndex, selected);
+    });
+    const confirmBtn = $('#chConfirm');
+    if (confirmBtn) confirmBtn.onclick = async () => {
+      if (selected === null || selected === undefined) return;
+      const qIndex = room.qIndex, choice = selected;
+      confirmBtn.disabled = true;
+      main.querySelectorAll('[data-choice]').forEach(x => { x.disabled = true; });
+      const msg = $('#chPlayMsg'); if (msg) msg.textContent = 'بنقفل آخر اختيار…';
       let lastErr = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          const d = await post('/api/challenge/' + code + '/answer', { qIndex, choice });
+          await post('/api/challenge/' + code + '/answer', { qIndex, choice });
+          const d = await post('/api/challenge/' + code + '/confirm', { qIndex });
           room = d.room; offset = room.serverNow - Date.now();
-          if (d.ack || acked(room)) {
-            sending = false; lastKey = ''; draw(); return;
-          }
-          lastErr = new Error('الإجابة لسه ما اتأكدتش من السيرفر');
+          lastKey = ''; draw(); return;
         } catch (e) {
           lastErr = e;
           if (e && e.data && e.data.room) { room = e.data.room; offset = room.serverNow - Date.now(); }
-          if (acked(room)) { sending = false; lastKey = ''; draw(); return; }
-          /* session may have rotated across a deploy: refresh + retry */
+          const me = room && room.players.find(p => p.isMe);
+          if (room && (room.status !== 'playing' || room.qIndex !== qIndex || room.revealing ||
+              (me && me.answeredCurrent))) { lastKey = ''; draw(); return; }
           if (window.__sessionTick) { try { await window.__sessionTick(true); } catch {} }
         }
         if (attempt < 2) await new Promise(r => setTimeout(r, 300 * (attempt + 1)));
-        if (seq !== chSeq || current !== 'duel') { sending = false; return; }
+        if (seq !== chSeq || current !== 'duel') return;
       }
-      /* never freeze on a failed send: unlock and let them tap again */
-      sending = false; selected = null; lastKey = '';
-      draw();
+      lastKey = ''; draw();
       const el = $('#chErr');
       if (el) el.innerHTML = errBox(new Error(
-        'إجابتك ما وصلتش — دوس عليها تاني بسرعة' +
+        'التأكيد ما وصلش — اختيارك لسه موجود، دوس تأكيد تاني' +
         (lastErr && lastErr.message ? ' (' + lastErr.message + ')' : '')));
       poll();
-    });
+    };
     $('#chForfeit').onclick = async () => {
       if (!confirm('تنسحب؟ الطرف التاني هيكسب المباراة.')) return;
       clearActiveTest(guardToken);
@@ -5741,21 +5772,26 @@ async function chSpectate(code) {
       (liveQ.figure ? '<img class="qfig" src="' + liveQ.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
       (liveQ.o || []).map((o, oi) => {
         const pa = pickOf(a), pb = b ? pickOf(b) : {};
-        const isRight = oi === room.liveCorrectIndex;
-        const tags = (pa.choice === oi ? '<span class="opt-tag ' + (isRight ? 'good' : 'bad') + '">' + esc(a.name) + (isRight ? ' ✓ صح' : ' ✗ غلط') + '</span>' : '') +
-          (b && pb.choice === oi ? '<span class="opt-tag ' + (isRight ? 'good' : 'bad') + '">' + esc(b.name) + (isRight ? ' ✓ صح' : ' ✗ غلط') + '</span>' : '') +
-          ((pa.choice !== null && pa.choice !== undefined) || (pb.choice !== null && pb.choice !== undefined)
-            ? (isRight ? '<span class="opt-tag good">الإجابة الصحيحة ✓</span>' : '') : '');
-        return '<div class="opt' + (isRight && tags ? ' right' : ((pa.choice === oi || pb.choice === oi) ? ' wrong' : '')) + '">' +
+        const revealed = room.liveCorrectIndex !== null && room.liveCorrectIndex !== undefined;
+        const isRight = revealed && oi === room.liveCorrectIndex;
+        const pickTag = (pl, pick) => pick.choice === oi
+          ? '<span class="opt-tag' + (revealed ? (isRight ? ' good' : ' bad') : '') + '">' + esc(pl.name) +
+            (revealed ? (isRight ? ' ✓ صح' : ' ✗ غلط')
+              : pick.confirmed ? ' — قفل اختياره ✓' : ' — اختياره الحالي، لسه يقدر يغيّر') + '</span>' : '';
+        const tags = pickTag(a, pa) + (b ? pickTag(b, pb) : '') +
+          (isRight ? '<span class="opt-tag good">الإجابة الصحيحة ✓</span>' : '');
+        return '<div class="opt' + (isRight ? ' right'
+          : revealed && (pa.choice === oi || pb.choice === oi) ? ' wrong'
+          : (pa.choice === oi || pb.choice === oi) ? ' sel' : '') + '">' +
           optLetter(oi) + ') ' + esc(o) + tags + '</div>';
       }).join('') +
-      '<p class="muted center">' + esc(a.name) + (a.answeredCurrent ? ' جاوب ✓' : ' لسه بيجاوب…') +
-      ' • ' + esc(b ? b.name : '') + (b && b.answeredCurrent ? ' جاوب ✓' : ' لسه بيجاوب…') + '</p></div>' : '';
+      '<p class="muted center">' + esc(a.name) + (a.answeredCurrent ? ' قفل إجابته ✓' : a.selectedCurrent ? ' اختار ولسه يقدر يغيّر' : ' لسه بيجاوب…') +
+      ' • ' + esc(b ? b.name : '') + (b && b.answeredCurrent ? ' قفل إجابته ✓' : b && b.selectedCurrent ? ' اختار ولسه يقدر يغيّر' : ' لسه بيجاوب…') + '</p></div>' : '';
     main.innerHTML = head('مشاهدة مباشرة لايف', chSettingsSummary(room)) + chVsHead(room) +
       '<div class="panel center"><div class="big-score">' + fmt(a.score || 0) + ' — ' +
       fmt(b ? b.score || 0 : 0) + '</div>' +
       '<p class="muted">' + (room.status === 'finished' ? 'المباراة خلصت.'
-        : room.status === 'playing' ? 'بتتفرج لايف حرفيًا — السؤال وإجابة كل واحد بتظهر أول ما يجاوب.'
+        : room.status === 'playing' ? 'بتتفرج لايف حرفيًا — اختيار كل واحد الحالي بيظهر وبيتحدث لو غيّره، والصح بيظهر بعد ما الإجابات تتقفل.'
           : 'المباراة لسه مبدأتش.') + '</p></div>' + liveHTML +
       ((room.revealedQuestions || []).length
         ? '<h3 style="margin:14px 0 10px">الأسئلة اللي خلصت</h3>' +

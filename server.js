@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gr-index-redistribution';
+const VERSION = 'quizgiant-20261217gs-answer-change-before-next';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3770,11 +3770,21 @@ function challengeRoomView(room, now, viewerId, spectate) {
     if (v.revealing && v.reveal) v.reveal.explanation = qs[room.qIndex].e || '';
     if (spectate) { /* Seif 2026-12-15: literal live spectating — current
        question + each player's pick the moment they answer */
-      v.liveChoices = room.players.map(p => ({ pubId: p.pubId,
-        choice: (typeof p.answers[room.qIndex] === 'number' && p.answers[room.qIndex] >= 0 ? p.answers[room.qIndex] : null),
-        timedOut: p.answers[room.qIndex] === -1 }));
-      v.liveCorrectIndex = (room._correct && typeof room._correct[room.qIndex] === 'number')
-        ? room._correct[room.qIndex] : null;
+      /* Provisional picks update live for spectators, but the correct
+         answer is withheld until both picks are locked (reveal window),
+         so changing an answer can never leak right/wrong early. */
+      v.liveChoices = room.players.map(p => {
+        const locked = typeof p.answers[room.qIndex] === 'number' && p.answers[room.qIndex] >= 0
+          ? p.answers[room.qIndex] : null;
+        const pending = Array.isArray(p.pendingAnswers) &&
+          typeof p.pendingAnswers[room.qIndex] === 'number' && p.pendingAnswers[room.qIndex] >= 0
+          ? p.pendingAnswers[room.qIndex] : null;
+        return { pubId: p.pubId, choice: locked !== null ? locked : pending,
+          confirmed: typeof p.answers[room.qIndex] === 'number',
+          timedOut: p.answers[room.qIndex] === -1 };
+      });
+      v.liveCorrectIndex = v.revealing && room._correct &&
+        typeof room._correct[room.qIndex] === 'number' ? room._correct[room.qIndex] : null;
     }
   }
   if (spectate) {
@@ -8400,7 +8410,7 @@ async function api(req, res, url) {
       return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
     }
     if (req.method === 'POST' && action === 'answer') {
-      if (rl('answer', 60)) return;
+      if (rl('answer', 180)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const at = Date.now();
       CH.touchPlayer(room, meUser.id, at);
@@ -8412,8 +8422,21 @@ async function api(req, res, url) {
         return json(res, 409, { ok: false, ack: false, code: r.code, error: r.message, room: view });
       /* explicit ack: the client only locks the answer when ack=true
          (or the room already moved on); otherwise it retries/unlocks */
-      return json(res, 200, { ok: r.ok, ack: r.ok || r.code === 'already-answered',
+      return json(res, 200, { ok: r.ok, ack: r.ok,
         code: r.code || null, room: view });
+    }
+    if (req.method === 'POST' && action === 'confirm') {
+      if (rl('confirm', 60)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const at = Date.now();
+      CH.touchPlayer(room, meUser.id, at);
+      tickChallenge(room, at);
+      const r = CH.confirmAnswer(room, meUser.id, +body.qIndex, Date.now());
+      tickChallenge(room, Date.now()); saveRuntime();
+      const view = challengeRoomView(room, Date.now(), meUser.id, false);
+      if (!r.ok && !['too-late','revealing','stale-question','paused'].includes(r.code))
+        return json(res, 409, { ok: false, ack: false, code: r.code, error: r.message, room: view });
+      return json(res, 200, { ok: r.ok, ack: r.ok, code: r.code || null, room: view });
     }
     if (req.method === 'POST' && action === 'leave') {
       if (rl('leave', 30)) return;
