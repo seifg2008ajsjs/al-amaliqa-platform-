@@ -567,7 +567,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-1';
-const EXPECTED_VERSION = 'quizgiant-20261217fx-final-name';
+const EXPECTED_VERSION = 'quizgiant-20261217fy-rafiq-owner';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1029,6 +1029,7 @@ const GROUPS = [
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['essay','quill','المقالي','أسئلة مقالية في كل المواد — اكتب إجابتك وتتصحح خطوة خطوة','#f472b6','essay'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
+    ['rafiq','rocket','رفيق','تجربة خاصة بيك بس يا سيف','#a78bfa',''],
     ['teacher','teacher','عبقرينو','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
     ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة كتير','#a78bfa',''],
     ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه في البنك أو في اللعب','#3ddc84','online'],
@@ -1397,7 +1398,7 @@ async function viewHome() {
     '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
     GROUPS.map(g =>
       '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
-      '<div class="grid">' + g[1].map(t =>
+      '<div class="grid">' + g[1].filter(t => t[0] !== 'rafiq' || window.__qbOwnerSelf).map(t =>
         '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
         '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
@@ -14260,6 +14261,25 @@ async function viewTeacher() {
   } catch {}
 }
 VIEWS.teacher = viewTeacher;
+
+async function viewRafiq(){
+ if(!window.__qbOwnerSelf){main.innerHTML=head('رفيق')+'<div class="panel center">رفيق للمالك بس.</div>';return;}
+ let msgs=store.get('rafiqChat',[]),pending=null,sending=false;
+ const draw=()=>{main.innerHTML=head('رفيق')+'<div class="panel"><div id="rafiqMsgs">'+msgs.map(m=>'<div class="teacher-msg '+(m.role==='user'?'user':'model')+'">'+esc(m.text).replace(/\n/g,'<br>')+'</div>').join('')+'</div><div id="rafiqStatus" class="muted"></div><textarea id="rafiqInput" rows="3" placeholder="اكلم رفيق بحريته…" style="width:100%"></textarea><div style="display:flex;gap:8px;margin-top:8px"><label class="btn ghost">صورة<input id="rafiqFile" type="file" accept="image/*" hidden></label><button class="btn cyan" id="rafiqSend">ابعت</button><button class="btn ghost" id="rafiqReset">محادثة جديدة</button></div></div>';
+  const box=$('#rafiqMsgs');box.scrollTop=box.scrollHeight;
+  $('#rafiqFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{pending={mimeType:f.type,data:String(r.result).split(',')[1]};$('#rafiqStatus').textContent='الصورة جاهزة: '+f.name;};r.readAsDataURL(f);};
+  $('#rafiqReset').onclick=async()=>{msgs=[];store.set('rafiqChat',msgs);await post('/api/rafiq/session',{reset:true}).catch(()=>{});draw();};
+  $('#rafiqSend').onclick=async()=>{if(sending)return;const text=$('#rafiqInput').value.trim();if(!text&&!pending)return;sending=true;msgs.push({role:'user',text:text||'[صورة]'});draw();$('#rafiqStatus').textContent='رفيق بيفكر…';
+   try{const headers={'Content-Type':'application/json'};const tok=store.get('sessionToken','');if(tok)headers.Authorization='Bearer '+tok;
+    const r=await fetch('/api/rafiq/chat',{method:'POST',headers,body:JSON.stringify({message:text,image:pending})});pending=null;
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='',reply='';
+    for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(!line.trim())continue;const ev=JSON.parse(line);if(ev.type==='delta'){$('#rafiqStatus').textContent=ev.text.slice(-500);}if(ev.type==='final')reply=ev.reply;if(ev.type==='error')throw new Error(ev.error);}}
+    msgs.push({role:'model',text:reply||'موصلش رد'});}catch(e){msgs.push({role:'model',text:'❌ '+(e.message||e)});}
+   msgs=msgs.slice(-60);store.set('rafiqChat',msgs);sending=false;draw();};};
+ draw();
+}
+VIEWS.rafiq=viewRafiq;
+
 
 /* ================= back navigation (Telegram + APK + browser) =================
    The SPA previously changed sections without creating history entries
