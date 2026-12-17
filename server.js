@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gg-clean';
+const VERSION = 'quizgiant-20261217gh-challenge-figure';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -291,7 +291,7 @@ function bankFigs(code) {
   return val;
 }
 const figOf = (q) => (q && q.fig) ? (bankFigs(q._s)[q.fig] || null) : null;
-const fullQ = (q) => { const f = figOf(q); const qid = questionKeyOf(q);
+const fullQ = (q) => { const f = q.figure || figOf(q); const qid = questionKeyOf(q);
   return { ...(qid ? { qid } : {}), p: q.p, d: q.d, t: q.t || 'mcq', q: q.q, o: q.o, c: q.c, e: q.e || '',
     ...(f ? { figure: f } : {}) }; };
 
@@ -3691,7 +3691,7 @@ function challengeRoomView(room, now, viewerId, spectate) {
   v.lessonName = room.lessonName || null;
   v.inviteLink = 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code;
   const qs = room.questions || [];
-  const strip = (q) => { const f = figOf(q);
+  const strip = (q) => { const f = q.figure || figOf(q);
     return { q: q.q, o: q.o, p: q.p || null, ...(f ? { figure: f } : {}) }; };
   if (room.status === 'playing' && qs[room.qIndex]) {
     v.question = strip(qs[room.qIndex]);
