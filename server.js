@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fo-rafiq-image-fallback';
+const VERSION = 'qbank-altare-20261217fp-rafiq-removed';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2676,164 +2676,6 @@ async function aiTeacherApi(req, res, url) {
       code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) });
   }
   return res.end(), true;
-}
-
-/* ---------- رفيق (owner-only trial AI, separate from عبقرينو) ----------
-   Catalog lives server-side in data/rafiq-endpoints.json; upstream
-   addresses are never sent to the client. No system prompt is added:
-   the owner's text/context is forwarded exactly as typed. Owner only:
-   every route requires the owner account (or dev without BOT_TOKEN). */
-const RAFIQ_CATALOG = (() => {
-  try {
-    const d = JSON.parse(fs.readFileSync(path.join(DATA, 'rafiq-endpoints.json'), 'utf8'));
-    const list = Array.isArray(d.endpoints) ? d.endpoints : [];
-    return list.filter(e => e && e.slug && e.endpoint);
-  } catch { return []; }
-})();
-const RAFIQ_BY_SLUG = new Map(RAFIQ_CATALOG.map(e => [e.slug, e]));
-const RAFIQ_TEXT_KEYS = ['prompt', 'text', 'q', 'query'];
-const RAFIQ_IMAGE_KEYS = ['image', 'imageurl', 'media'];
-function rafiqOwner(req) {
-  const actor = contentActor(req);
-  if (!actor) return null;
-  if (actor.dev || actor.owner) return actor;
-  const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
-  return ownerId && String(actor.id || '') === ownerId ? actor : null;
-}
-function rafiqPublic(e) {
-  const params = Array.isArray(e.params) ? e.params : [];
-  return { slug: e.slug, name: e.name, description: e.description || '',
-    type: e.type || '', category: e.category, categoryLabel: e.categoryLabel || '',
-    external: !!e.external, host: e.external ? (e.host || '') : '', url: e.external ? e.endpoint : '',
-    params: params.map(p => ({ key: p.key, label: p.label || p.key,
-      control: p.control || 'text', required: !!p.required,
-      placeholder: p.placeholder || '', hint: p.hint || '',
-      suggestions: Array.isArray(p.suggestions) ? p.suggestions : [] })),
-    chat: !e.external && e.type === 'text chat' && params.length > 0 && params.length <= 2 &&
-      params.some(p => RAFIQ_TEXT_KEYS.includes(p.key)) &&
-      params.every(p => RAFIQ_TEXT_KEYS.includes(p.key) || RAFIQ_IMAGE_KEYS.includes(p.key)),
-    imageTool: !e.external && ['image', 'video'].includes(e.category) &&
-      params.some(p => RAFIQ_TEXT_KEYS.includes(p.key)),
-    supportsImage: params.some(p => RAFIQ_IMAGE_KEYS.includes(p.key)) };
-}
-function rafiqExtractText(data) {
-  const keys = ['response','result','message','answer','text','content','output','reply','caption','description','data'];
-  const walk = (obj, depth) => {
-    if (depth > 3 || obj === null || typeof obj !== 'object') return null;
-    for (const k of keys) {
-      const v = obj[k];
-      if (typeof v === 'string' && v.trim() && !/^https?:\/\//.test(v))
-        return v.length > 60000 ? v.slice(0, 60000) : v;
-      if (v && typeof v === 'object') { const inner = walk(v, depth + 1); if (inner) return inner; }
-    }
-    return null;
-  };
-  const found = walk(data, 0);
-  return found && found.length > 40 ? found : (found || '');
-}
-function rafiqMedia(data) {
-  const out = { images: [], videos: [], audio: [], files: [] };
-  const IMG = /\.(png|jpe?g|webp|gif|avif|bmp|svg)(\?|#|$)/i;
-  const VID = /\.(mp4|webm|mov|m4v)(\?|#|$)/i;
-  const AUD = /\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)/i;
-  const KEY = /(image|img|photo|picture|pic|thumb|avatar|output|result|url|link|file|media|video|audio|src|path)/i;
-  const walk = (v, key, depth) => {
-    if (depth > 8 || v === null || v === undefined) return;
-    if (typeof v === 'string') {
-      const s = v.trim();
-      if (/^data:(image|video|audio)\//i.test(s)) {
-        if (/^data:image\//i.test(s)) out.images.push(s);
-        else if (/^data:video\//i.test(s)) out.videos.push(s);
-        else out.audio.push(s);
-        return;
-      }
-      if (/^https?:\/\//i.test(s)) {
-        if (VID.test(s)) out.videos.push(s);
-        else if (AUD.test(s)) out.audio.push(s);
-        else if (IMG.test(s) || (KEY.test(key) && !/\.(pdf|zip|docx?|xlsx?|csv|txt|json)($|\?)/i.test(s))) out.images.push(s);
-        else if (KEY.test(key)) out.files.push(s);
-      }
-      return;
-    }
-    if (Array.isArray(v)) return v.forEach(x => walk(x, key, depth + 1));
-    if (typeof v === 'object') Object.keys(v).forEach(k => walk(v[k], k, depth + 1));
-  };
-  walk(data, '', 0);
-  for (const k of Object.keys(out)) out[k] = [...new Set(out[k])].slice(0, 8);
-  return out;
-}
-async function rafiqCall(ep, params, method) {
-  const clean = {};
-  for (const p of ep.params || []) {
-    const v = params && params[p.key] !== undefined && params[p.key] !== null
-      ? String(params[p.key]) : '';
-    if (v.trim() !== '') clean[p.key] = v.slice(0, 4000000);
-  }
-  const missing = (ep.params || []).filter(p => p.required && !clean[p.key]).map(p => p.key);
-  if (missing.length) return { ok: false, status: 400, kind: 'error',
-    error: { code: 'missing_params', message: 'حقول مطلوبة فارغة: ' + missing.join('، ') } };
-  const qs = new URLSearchParams(clean);
-  const m = (String(method || 'GET').toUpperCase() === 'POST' || qs.toString().length > 6000)
-    ? 'POST' : 'GET';
-  const base = new URL(ep.endpoint);
-  const init = { method: m, headers: { Accept: 'application/json, text/plain, image/*, */*',
-    'User-Agent': 'PrexzyStudio/1.0' } };
-  let target;
-  if (m === 'GET') target = base.toString() + (qs.toString() ? '?' + qs.toString() : '');
-  else { target = base.toString();
-    init.headers['Content-Type'] = 'application/x-www-form-urlencoded; charset=utf-8';
-    init.body = qs.toString(); }
-  const started = Date.now();
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 70000);
-  init.signal = ctrl.signal;
-  try {
-    const r = await fetch(target, init);
-    clearTimeout(timer);
-    const ct = r.headers.get('content-type') || '';
-    const ms = Date.now() - started;
-    if (ct.startsWith('image/')) {
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length > 8 * 1024 * 1024) return { ok: false, status: r.status, ms, kind: 'error',
-        error: { code: 'too_large', message: 'الصورة الراجعة كبيرة جدًا' } };
-      return { ok: r.ok, status: r.status, ms, kind: 'image',
-        text: 'تم إنشاء الصورة.', media: { images: ['data:' + ct.split(';')[0] + ';base64,' + buf.toString('base64')],
-          videos: [], audio: [], files: [] }, raw: '' };
-    }
-    const rawText = (await r.text()).slice(0, 800000);
-    let data = null;
-    try { data = JSON.parse(rawText); } catch {}
-    const text = data ? (rafiqExtractText(data) || '') : rawText.trim().slice(0, 60000);
-    const media = data ? rafiqMedia(data) : { images: [], videos: [], audio: [], files: [] };
-    const out = { ok: r.ok, status: r.status, ms, kind: data ? 'json' : 'text',
-      text, media, raw: (data ? JSON.stringify(data, null, 2) : rawText).slice(0, 20000) };
-    if (!r.ok) out.error = { code: 'upstream_' + r.status,
-      message: 'المصدر رد بحالة ' + r.status + ' — جرّب نموذجًا آخر أو أعد المحاولة.' };
-    return out;
-  } catch (err) {
-    clearTimeout(timer);
-    const aborted = err && err.name === 'AbortError';
-    return { ok: false, status: 0, ms: Date.now() - started, kind: 'error',
-      error: { code: aborted ? 'timeout' : 'network',
-        message: aborted ? 'انتهت مهلة الانتظار (70 ثانية) قبل رد المصدر.'
-          : 'تعذّر الوصول إلى مصدر رفيق دلوقتي — جرّب تاني.' } };
-  }
-}
-async function rafiqApi(req, res, url) {
-  if (!url.pathname.startsWith('/api/rafiq/')) return false;
-  const actor = rafiqOwner(req);
-  if (!actor) return json(res, 403, { error: 'غير موجود' }), true;
-  if (url.pathname === '/api/rafiq/catalog' && req.method === 'GET')
-    return json(res, 200, { ok: true, name: 'رفيق',
-      endpoints: RAFIQ_CATALOG.map(rafiqPublic) }), true;
-  if (url.pathname !== '/api/rafiq/call' || req.method !== 'POST')
-    return json(res, 404, { error: 'غير موجود' }), true;
-  const body = await readBody(req, 12 * 1024 * 1024);
-  if (!body) return json(res, 400, { error: 'طلب غير صالح أو المرفق كبير جدًا' }), true;
-  const ep = RAFIQ_BY_SLUG.get(String(body.slug || ''));
-  if (!ep || ep.external) return json(res, 404, { error: 'مسار غير معروف' }), true;
-  const out = await rafiqCall(ep, body.params || {}, body.method);
-  return json(res, 200, { ...out, slug: ep.slug, model: ep.name }), true;
 }
 
 /* ---------- adhkar images (Seif's morning/evening cards, WebP) ----------
@@ -6421,7 +6263,6 @@ async function api(req, res, url) {
       rateLimited(req, res, 'profile-save', 20)) return;
 
   if (await aiTeacherApi(req, res, url)) return;
-  if (await rafiqApi(req, res, url)) return;
   if (await customExamsApi(req, res, url)) return;
   if (await quranApi(req, res, url)) return;
   /* ---- developer-panel unlock/session (no visible entry in the UI) ---- */
