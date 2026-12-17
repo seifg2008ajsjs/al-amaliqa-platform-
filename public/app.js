@@ -67,9 +67,61 @@ function xProfileMetaHTML(prof, opts) {
     '<span>' + link + '<a href="https://t.me/QuestionBank_1bot/Quiz" target="_blank" rel="noopener">t.me/QuestionBank_1bot</a></span>' +
     (joined ? '<span>' + cal + esc(joined) + '</span>' : '') +
     '</div>' +
-    '<div class="x-follow"><span><b>' + numW(prof.followingCount || 0) + '</b> بيتابع</span>' +
-    '<span><b>' + numW(prof.followers ? prof.followers.count : 0) + '</b> متابِع</span></div>';
+    followCountsHTML(prof);
 }
+
+function followCountsHTML(prof) {
+  const followers = prof.followers || { count: 0, people: [] };
+  const following = prof.following || { count: prof.followingCount || 0, people: [] };
+  const pub = esc(prof.pubId || '');
+  const stack = (followers.people || []).slice(0, 5).map(person =>
+    avatarHTML(person.photo, person.name, 'avatar-sm')).join('');
+  return '<div class="x-follow qb-follow-counts">' +
+    '<button type="button" class="qb-follow-count" data-follow-list="followers" data-follow-pub="' + pub + '">' +
+      (stack ? '<span class="qb-follower-stack">' + stack + '</span>' : '') +
+      '<b>' + numW(followers.count || 0) + '</b><span>متابِع</span></button>' +
+    '<button type="button" class="qb-follow-count" data-follow-list="following" data-follow-pub="' + pub + '">' +
+      '<b>' + numW(following.count || prof.followingCount || 0) + '</b><span>بيتابع</span></button></div>';
+}
+async function openFollowSheet(pub, kind) {
+  const title = kind === 'following' ? 'بيتابع' : 'المتابِعون';
+  openBottomSheet(title, '<p class="muted center">بنحمّل القائمة…</p>');
+  try {
+    await ensureSocialSession();
+    const d = await api('/api/social/follow-list?pub=' + encodeURIComponent(pub || '') +
+      '&kind=' + encodeURIComponent(kind));
+    const people = d.people || [];
+    const body = !d.canView
+      ? '<div class="panel center"><b>القائمة دي خاصة</b><p class="muted">صاحب الحساب مخلي ' +
+        (kind === 'following' ? 'اللي بيتابعهم' : 'متابعينه') + ' مش ظاهرين للكل.</p></div>'
+      : !people.length
+        ? '<div class="panel center"><b>لسه مفيش حد هنا</b><p class="muted">' +
+          (kind === 'following' ? 'مش بيتابع حد لسه.' : 'محدش تابعه لسه.') + '</p></div>'
+        : '<div class="qb-follow-sheet-list">' + people.map(person =>
+            '<button type="button" class="qb-follow-person" data-follow-person="' + esc(person.pubId || '') + '">' +
+            avatarHTML(person.photo, person.name, 'avatar-md') +
+            '<span class="qb-follow-person-copy"><b>' + nameWithBadge(person) + '</b>' +
+            '<small>' + esc(person.username ? '@' + person.username + ' · ' : '') +
+            esc(person.title || presenceText(person)) + '</small></span>' +
+            '<span class="qb-follow-chev" aria-hidden="true">‹</span></button>').join('') + '</div>' +
+          (d.count > people.length ? '<p class="muted center">ظاهر أول ' + numW(people.length) +
+            ' من ' + numW(d.count) + '</p>' : '');
+    openBottomSheet(title + ' · ' + numW(d.count || 0), body, el => {
+      el.querySelectorAll('[data-follow-person]').forEach(btn => btn.onclick = () => {
+        closeBottomSheet(); go('pubprofile', btn.dataset.followPerson);
+      });
+    });
+  } catch (e) {
+    openBottomSheet(title, errBox(e));
+  }
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest && e.target.closest('[data-follow-list]');
+  if (!btn) return;
+  e.preventDefault();
+  openFollowSheet(btn.dataset.followPub, btn.dataset.followList);
+});
+
 function xRepliesHTML(prof) {
   const replies = [];
   (prof.posts || []).forEach(post => (post.comments || []).forEach(c => {
@@ -8366,7 +8418,7 @@ async function viewPublicProfile(pubId) {
         await ensureSocialSession();
         const d = await post('/api/social/follow',
           { pubId: prof.pubId, following: !prof.isFollowing });
-        prof.isFollowing = d.isFollowing; prof.followers = d.followers;
+        prof.isFollowing = d.isFollowing; prof.followers = d.followers; if (d.following) prof.following = d.following;
         draw();
       } catch (e) { followBtn.disabled = false; err(e); }
     };

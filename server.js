@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fk-convs-clean';
+const VERSION = 'qbank-altare-20261217fl-followers-sheet';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3865,6 +3865,27 @@ function socialPersonView(u, now) {
     photo: publicPhoto(u), ...presenceFields(u, now),
     title: u.activeTitle || '' };
 }
+function followingOf(u) {
+  ensureSocialFields(u);
+  return u.following.map(pub => userByPub(pub))
+    .filter(x => x && x.id !== u.id && !runtime.bans[x.id])
+    .sort((a, b) => b.lastSeen - a.lastSeen);
+}
+function followListView(u, meUser, kind, now) {
+  const list = kind === 'following' ? followingOf(u) : followersOf(u);
+  const isMe = !!(meUser && meUser.id === u.id);
+  const pref = cleanPrivacyPrefs(null, ensureChatFields(u))[kind] || 'everyone';
+  const canView = isMe || isOwnerUser(meUser) || pref === 'everyone' ||
+    (pref === 'friends' && areFriends(meUser, u));
+  return { count: list.length, canView, privacy: pref,
+    people: canView ? list.slice(0, 100).map(x => {
+      const person = socialPersonView(x, now || Date.now());
+      /* Username only for the platform owner; Telegram ID never leaves. */
+      if (isOwnerUser(meUser) && x.username)
+        person.username = String(x.username).replace(/^@/, '');
+      return person;
+    }) : [] };
+}
 function lammLessonCounts(u) {
   let done = 0, stable = 0, doneToday = 0;
   const today = cairoDay();
@@ -4118,8 +4139,8 @@ function publicProfileView(u, meUser, now) {
         studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
         streak: u.streak || 0 }; })(),
     titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
-    followers: (() => { const list = followersOf(u); return { count: list.length,
-      people: list.slice(0, 12).map(x => socialPersonView(x, now || Date.now())) }; })(),
+    followers: followListView(u, meUser, 'followers', now),
+    following: followListView(u, meUser, 'following', now),
     followingCount: ensureSocialFields(u).following.length,
     isFollowing: !!(meUser && !isMe && ensureSocialFields(meUser).following.includes(u.pubId)),
     achievements: achievementsOf(u), rating: ratingOf(u),
@@ -6972,6 +6993,16 @@ async function api(req, res, url) {
       return json(res, 200, { ok: true, reward: def.reward, points: totalPointsOf(meUser),
         missions: missionsView(meUser), achievements: achievementsOf(meUser) });
     }
+    if (req.method === 'GET' && parts[2] === 'follow-list' && !parts[3]) {
+      if (rlS('follow-list', 60)) return;
+      const other = userByPub(q.get('pub'));
+      if (!other || runtime.bans[other.id]) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
+      const kind = q.get('kind') === 'following' ? 'following' : 'followers';
+      if (blockedBetween(meUser, other) && !isOwnerUser(meUser))
+        return json(res, 403, { error: 'القائمة مش متاحة بسبب الحظر' });
+      return json(res, 200, { ok: true, kind, name: displayNameOf(other),
+        ...followListView(other, meUser, kind, now) });
+    }
     if (req.method === 'POST' && parts[2] === 'follow' && !parts[3]) {
       if (rlS('follow', 30)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
@@ -6992,9 +7023,9 @@ async function api(req, res, url) {
       } else if (!following && already) {
         meUser.following = meUser.following.filter(x => x !== other.pubId); saveRuntime();
       }
-      const list = followersOf(other);
       return json(res, 200, { ok: true, isFollowing: following,
-        followers: { count: list.length, people: list.slice(0, 12).map(x => socialPersonView(x, now)) } });
+        followers: followListView(other, meUser, 'followers', now),
+        following: followListView(other, meUser, 'following', now) });
     }
     if (req.method === 'POST' && parts[2] === 'gift' && !parts[3]) {
       if (rlS('gift', 10)) return;
@@ -8290,8 +8321,9 @@ async function api(req, res, url) {
       titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
       studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
       recentChallenges: challengeHistoryForUser(u, 12),
-      followers: (() => { const list = followersOf(u); return { count: list.length,
-        people: list.slice(0, 12).map(x => socialPersonView(x, Date.now())) }; })(),
+      pubId: ensurePub(u).pubId,
+      followers: followListView(u, u, 'followers', Date.now()),
+      following: followListView(u, u, 'following', Date.now()),
       followingCount: ensureSocialFields(u).following.length,
       achievements: achievementsOf(u), rating: ratingOf(u), missions: missionsView(u),
       rank: (() => { const mine = (u.points || 0) + (u.pomoPoints || 0);

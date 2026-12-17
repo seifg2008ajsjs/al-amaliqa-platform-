@@ -3607,3 +3607,20 @@ body.qb-convs-clean header.top{display:none!important}
 body.qb-convs-clean #app{padding-top:10px}
 body.qb-convs-clean .qb-convs{padding-top:2px}
 body.qb-convs-clean.qb-has-fixed-back .ig-notes{padding-inline-start:58px}
+
+
+/* followers / following sheet (2026-12-17) */
+.qb-follow-counts{align-items:center;flex-wrap:wrap}
+.qb-follow-count{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;color:var(--dim);font:inherit;font-weight:800;padding:4px 2px;cursor:pointer}
+.qb-follow-count b{color:var(--text);font-size:16px}
+.qb-follower-stack{display:inline-flex;direction:ltr}
+.qb-follower-stack .avatar{width:30px;height:30px;border:2px solid var(--bg);margin-inline-start:-9px}
+.qb-follower-stack .avatar:first-child{margin-inline-start:0}
+.qb-follow-sheet-list{display:flex;flex-direction:column;gap:4px;max-height:62vh;overflow:auto;padding:2px}
+.qb-follow-person{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;color:var(--text);font:inherit;text-align:start;padding:9px 8px;border-radius:16px;cursor:pointer}
+.qb-follow-person:hover,.qb-follow-person:focus-visible{background:var(--surface2,rgba(127,127,127,.14))}
+.qb-follow-person .avatar{width:52px;height:52px;flex:0 0 52px}
+.qb-follow-person-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.qb-follow-person-copy b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qb-follow-person-copy small{color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qb-follow-chev{color:var(--dim);font-size:24px}
