@@ -791,7 +791,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && panelSessionToken && !panelSessionActive())
     lockPanelSession('خلصت جلسة لوحة المطور واتقفلت');
 });
-const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
+const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', essay: 'المقالي', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
 async function api(path, opts) {
   opts = opts || {};
   if (panelSessionToken && /^\/api\/(admin\/|models|past-exams|profile|quran-mem|religion|custom-exams|section-access)/.test(path))
@@ -1027,6 +1027,7 @@ const GROUPS = [
     ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
     ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
+    ['essay','quill','المقالي','أسئلة مقالية في كل المواد — اكتب إجابتك وتتصحح خطوة خطوة','#f472b6','essay'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
     ['teacher','teacher','عبقرينو','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
     ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة كتير','#a78bfa',''],
@@ -1156,7 +1157,7 @@ async function sectionIsLocked(section) {
   if (access && access[section]) return !access[section].accessible;
   try { const h = await api('/api/health');
     healthCache = h;
-    if (!h.sectionLocks || !h.sectionLocks[section]) return ['models','past','lamm'].includes(section);
+    if (!h.sectionLocks || !h.sectionLocks[section]) return ['models','past','lamm','essay'].includes(section);
     return h.sectionLocks[section].locked === true;
   } catch { return true; }
 }
@@ -1199,7 +1200,7 @@ function go(view, arg) {
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
   if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
@@ -1335,6 +1336,7 @@ async function viewHome() {
     if (kind === 'bank') return h ? fmt(h.bankTotal) : '٨٠٬٠٩٠';
     if (kind === 'models') return h && h.sectionAccess && !h.sectionAccess.models.accessible ? '🔒 مقفول' : h ? fmt(h.models) : '١٠';
     if (kind === 'past') return h && h.sectionAccess && !h.sectionAccess.past.accessible ? '🔒 مقفول' : h && h.pastExams ? fmt(h.pastExams) : 'قريباً';
+    if (kind === 'essay') return !h || (h.sectionAccess && h.sectionAccess.essay && !h.sectionAccess.essay.accessible) ? '🔒 مقفول' : 'قريباً';
     if (kind === 'lamm') { if (h && h.sectionAccess && !h.sectionAccess.lamm.accessible) return '🔒 مقفول';
       const lp = store.get('lammState', null);
       const plan = lp && lp.plans && lp.active ? lp.plans[lp.active] : null;
@@ -2501,6 +2503,7 @@ function viewGuide() {
     ['الكتب', 'ابحث بالعنوان أو صفّي بالمادة والتصنيف والنظام، وحمّل الكتاب أو افتحه على تليجرام.'],
     ['النماذج الاسترشادية', 'نماذج رسمية لكل مادة، تحلها بالنماذج أو بالدرس أو بالباب وبمؤقت تختاره.'],
     ['امتحانات السنوات السابقة', 'امتحانات حقيقية مرتبة بالسنة والدور، وبالدرس أو بالباب زي النماذج.'],
+    ['المقالي', 'قسم الأسئلة المقالية في كل المواد، بيفتح من الإدارة أو بصلاحية خاصة لطالب معين.'],
     ['لمّ المتراكم', 'اختار المادة وعلّم على الدروس المتراكمة وعدد الأيام، وهنقسمها خطة يومية: ملخص وأسئلة، والدرس يخلص لو جبت فوق 80٪.'],
     ['الآلة الحاسبة', 'زر الآلة الحاسبة موجود مع كل سؤال في الاختبارات والنماذج والتحدي، وبيفتح فوق السؤال من غير ما إجابتك أو وقتك يضيعوا.'],
     ['القرآن والأذكار', 'ابحث عن قارئ وسورة وشغّل التلاوة، والمشغل بيكمل معاك وانت بتحل. والأذكار صور صباح ومساء مع زوم.'],
@@ -3935,7 +3938,7 @@ function viewAdmin3() {
       (grantDuration === 'custom'
         ? '<label class="f">ينتهي في</label><input class="in" id="aGrantExpiry" type="datetime-local" value="' + esc(grantExpiry) + '">'
         : '') +
-      (target ? [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم'],['quranmem','تحفيظ القرآن'],['religion','أسئلة الدين']]
+      (target ? [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم'],['essay','المقالي'],['quranmem','تحفيظ القرآن'],['religion','أسئلة الدين']]
         .map(([k, label]) => {
           const g = target.sectionGrants && target.sectionGrants[k];
           const active = !!(g && g.active);
@@ -4110,8 +4113,8 @@ function viewAdmin3() {
       '<p class="muted" style="margin-top:8px">تقدر تدخل اللوحة حتى والصيانة شغالة.</p></div>' +
       '<div><h4 class="admin-sub">قفل الأقسام 🔒</h4>' +
       '<p class="muted">الأقسام المقفولة الطالب يشوف شاشة «القسم ده مقفول حالياً» وبياناتها مش بتطلع من السيرفر أصلاً. انت تقدر تعاينها من هنا طول ما جلسة اللوحة مفتوحة.</p>' +
-      [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم'],['quranmem','تحفيظ القرآن'],['religion','أسئلة الدين']].map(([k, label]) => {
-        const locked = d.sectionLocks && d.sectionLocks[k] ? d.sectionLocks[k].locked === true : ['models','past','lamm'].includes(k);
+      [['models','النماذج الاسترشادية'],['past','امتحانات السنوات السابقة'],['lamm','لمّ المتراكم'],['essay','المقالي'],['quranmem','تحفيظ القرآن'],['religion','أسئلة الدين']].map(([k, label]) => {
+        const locked = d.sectionLocks && d.sectionLocks[k] ? d.sectionLocks[k].locked === true : ['models','past','lamm','essay'].includes(k);
         return '<div class="switch-row"><span>' + (locked ? '🔒 ' : '🔓 ') + label + ' — ' +
           (locked ? 'مقفول على الطلاب' : 'مفتوح للطلاب') + '</span>' +
           '<input type="checkbox" data-section-lock="' + k + '"' + (locked ? ' checked' : '') + '></div>' +
@@ -14791,3 +14794,22 @@ VIEWS.teacher = viewTeacher;
   VIEWS.settings = viewSettings;
   window.__qbOpenDrawer = openDrawer;
 })();
+
+/* ================= المقالي (2026-12-17): locked section shell.
+   go() already shows the locked screen for students; this view is
+   only reached by the owner preview, a granted student, or after
+   the owner unlocks the section from the developer panel. ===== */
+async function viewEssay() {
+  loading('بنفتح قسم المقالي…');
+  try { await api('/api/essay'); } catch (e) {
+    if (e && e.data && e.data.sectionLocked) return viewSectionLocked('essay');
+    if (!panelIsOwner()) throw e;
+  }
+  main.innerHTML = head('المقالي', 'أسئلة مقالية في كل المواد — اكتب إجابتك وتتصحح خطوة خطوة') +
+    '<div class="panel center" style="padding:38px 20px">' +
+    '<span class="tile-ic">' + icon3d('quill') + '</span>' +
+    '<h2 class="title" style="margin-top:14px">قسم المقالي بيجهز</h2>' +
+    '<p class="sub">القسم اتعمل ومقفول على الطلاب لحد ما الأسئلة المقالية تجهز، وهيتفتح من الإدارة أول ما يبقى جاهز إن شاء الله.</p>' +
+    '<button class="btn gold pill" data-go="home">رجوع للرئيسية</button></div></div>';
+}
+VIEWS.essay = viewEssay;

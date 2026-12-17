@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fr-challenge-multi-lessons';
+const VERSION = 'qbank-altare-20261217ft-essay-locked';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -713,7 +713,7 @@ const RUNTIME_FILE = process.env.RUNTIME_FILE || path.join(ROOT, 'data-runtime.j
 const DEFAULT_MAINTENANCE_MESSAGE = 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.';
 let runtime = { duels: {}, activity: [], bans: {}, users: {}, queue: [], pomoGroups: {}, challenges: {}, games: {}, challengeHistory: [], challengeCooldowns: {},
   notifications: [], broadcasts: [], chats: {}, chatReports: [], posts: [], postReports: [], stories: [], storyReports: [], pointTransactions: [], certificates: [], appLoginCodes: {}, appLoginGuard: {}, aiTeacherUsage: {}, modeAgentAuth: {}, customExams: { exams: [], trash: [], attempts: [], seeded: {}, tombstones: {} }, settings: { maintenance: { enabled: false, message: DEFAULT_MAINTENANCE_MESSAGE, updatedAt: 0 },
-    sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
+    sections: { models: { locked: true, updatedAt: 0 }, past: { locked: true, updatedAt: 0 }, lamm: { locked: true, updatedAt: 0 }, essay: { locked: true, updatedAt: 0 }, quranmem: { locked: false, updatedAt: 0 }, religion: { locked: false, updatedAt: 0 } } } };
 try { const r = readJSON(RUNTIME_FILE); if (r && typeof r === 'object') runtime = { duels: r.duels || {}, activity: r.activity || [], bans: r.bans || {}, users: r.users || {}, queue: r.queue || [], pomoGroups: r.pomoGroups || {}, challenges: r.challenges || {}, games: (r.games && typeof r.games === 'object' && !Array.isArray(r.games)) ? r.games : {}, challengeHistory: r.challengeHistory || [], challengeCooldowns: r.challengeCooldowns || {},
   notifications: Array.isArray(r.notifications) ? r.notifications : [],
   broadcasts: Array.isArray(r.broadcasts) ? r.broadcasts : [],
@@ -755,7 +755,7 @@ if (runtime.settings.ownerBadgeChoiceVersion !== 3) {
 if (!runtime.settings.sections || typeof runtime.settings.sections !== 'object')
   runtime.settings.sections = {};
 delete runtime.settings.sections.ai;
-const SECTION_DEFAULT_LOCKED = { models: true, past: true, lamm: true, quranmem: false, religion: false };
+const SECTION_DEFAULT_LOCKED = { models: true, past: true, lamm: true, essay: true, quranmem: false, religion: false };
 for (const key of Object.keys(SECTION_DEFAULT_LOCKED)) {
   const cur = runtime.settings.sections[key];
   runtime.settings.sections[key] = (cur && typeof cur === 'object' && typeof cur.locked === 'boolean')
@@ -769,7 +769,7 @@ for (const u of Object.values(runtime.users || {})) {
   const raw = (u && u.sectionGrants && typeof u.sectionGrants === 'object' && !Array.isArray(u.sectionGrants))
     ? u.sectionGrants : {};
   const clean = {};
-  for (const key of ['models', 'past', 'lamm', 'quranmem', 'religion']) {
+  for (const key of ['models', 'past', 'lamm', 'essay', 'quranmem', 'religion']) {
     const g = raw[key];
     if (g && typeof g === 'object')
       clean[key] = { grantedAt: +g.grantedAt || 0, updatedAt: +g.updatedAt || 0,
@@ -3352,7 +3352,7 @@ const maintenanceState = () => ({
   message: String((runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.message) || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500),
   updatedAt: (runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.updatedAt) || 0,
 });
-const SECTION_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
+const SECTION_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', essay: 'المقالي', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
 const SECTION_KEYS = Object.keys(SECTION_NAMES);
 const sectionLocksState = () => Object.fromEntries(SECTION_KEYS.map(k => [k, {
   locked: runtime.settings.sections[k] && typeof runtime.settings.sections[k].locked === 'boolean'
@@ -6274,7 +6274,8 @@ async function api(req, res, url) {
   /* section locks: no student data at all from locked sections (403),
      an unlocked developer-panel session passes through */
   const lockedSection = url.pathname.startsWith('/api/models') ? 'models'
-    : url.pathname.startsWith('/api/past-exams') ? 'past' : null;
+    : url.pathname.startsWith('/api/past-exams') ? 'past'
+    : url.pathname.startsWith('/api/essay') ? 'essay' : null;
   if (lockedSection && !canAccessSection(req, lockedSection))
     return json(res, 403, { error: 'القسم ده مقفول حالياً', sectionLocked: true, section: lockedSection });
   if (url.pathname === '/api/questions' && rateLimited(req, res, 'questions', 60)) return;
@@ -6412,6 +6413,12 @@ async function api(req, res, url) {
       quranTextBundled: !!bundledQuranText(),
       certPhoto: !!loadCertCanvas(), aiTeacher: ABQARINO_ENABLED && aiTeacherConfigured(),
       aiTeacherModel: aiTeacherModel() });
+  }
+  /* المقالي: section shell only for now; the lock guard above returns
+     403 for students until the owner unlocks it globally or grants a
+     specific student from the developer panel. */
+  if (req.method === 'GET' && url.pathname === '/api/essay') {
+    return json(res, 200, { ok: true, section: 'essay', items: [] });
   }
   if (req.method === 'GET' && url.pathname === '/api/section-access') {
     return json(res, 200, { sectionLocks: sectionLocksState(),
