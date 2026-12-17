@@ -2751,8 +2751,13 @@ window.__sessionTick = function (heartbeat) {
         username: me.username || '', photo: d.me.photo || me.photo || '',
         savedAt: Date.now() });
       if (d && d.me && d.me.photo) me.photo = d.me.photo;
-      if (d && d.me) { window.__qbOwnerSelf = !!(d.me.verification && d.me.verification.owner);
-        window.__qbOwnerBadgeType = (d.me.verification && d.me.verification.badgeType) || 'none'; }
+      if (d && d.me) { const wasOwner = window.__qbOwnerSelf;
+        window.__qbOwnerSelf = !!(d.me.verification && d.me.verification.owner);
+        window.__qbOwnerBadgeType = (d.me.verification && d.me.verification.badgeType) || 'none';
+        /* Home may render before this session reply lands, filtering out
+           the owner-only رفيق tile; re-render once owner is known. */
+        if (!wasOwner && window.__qbOwnerSelf && current === 'home' &&
+            !document.querySelector('[data-go="rafiq"]')) go('home'); }
       if (d && d.me && d.me.name) { me.name = displayNameOrStudent(d.me.name); store.set('name', me.name);
         if (profileCache && profileCache.name !== me.name) {
           profileCache = Object.assign({}, profileCache, { name: me.name });
