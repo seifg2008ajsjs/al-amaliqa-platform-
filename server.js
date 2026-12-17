@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gh-challenge-figure';
+const VERSION = 'quizgiant-20261217gi-challenge-resume';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3749,6 +3749,33 @@ function pendingInviteFor(u, now) {
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)) };
 }
 
+/* A student's own unfinished challenge, for the «كمل التحدي» banner on
+   re-entering the platform (Seif 2026-12-17): leaving pauses the match,
+   this summary lets them jump straight back to the same question. */
+function activeChallengeFor(u, now) {
+  if (!u) return null;
+  tickAllChallenges(now);
+  const room = Object.values(runtime.challenges)
+    .filter(r => ['open', 'ready', 'playing'].includes(r.status) &&
+      r.players.some(p => p.id === u.id))
+    .sort((a, b) => (b.startedAt || b.createdAt) - (a.startedAt || a.createdAt))[0];
+  if (!room) return null;
+  const meP = room.players.find(p => p.id === u.id);
+  const opp = room.players.find(p => p.id !== u.id) || null;
+  const oppUser = opp ? runtime.users[opp.id] : null;
+  return { code: room.code, status: room.status,
+    paused: !!(room.status === 'playing' && room.pausedAt),
+    qIndex: room.status === 'playing' ? room.qIndex : null,
+    count: room.settings.count,
+    myScore: meP ? meP.score : 0, oppScore: opp ? opp.score : 0,
+    subjectName: (SUBJECTS[room.settings.subject] || [room.settings.subject])[0],
+    lessonName: room.lessonName || null,
+    opponent: opp ? { pubId: opp.pubId,
+      name: oppUser ? displayNameOf(oppUser) : cleanName(opp.name),
+      photo: oppUser ? publicPhoto(oppUser) : opp.photo,
+      verification: verificationOf(oppUser), away: !!opp.awaySince } : null };
+}
+
 /* ---------- friends (inside platform only) ----------
    Personal friend code/link is the only handle a student shares; the
    public view is name+photo+online only. Username/Telegram ID never
@@ -6923,6 +6950,7 @@ async function api(req, res, url) {
       acceptMessages: ensureChatFields(u).acceptMessages === true,
       notifyBot: u.notifyBot !== false,
       pendingInvite: canChallenge ? pendingInviteFor(u, Date.now()) : null,
+      activeChallenge: canChallenge ? activeChallengeFor(u, Date.now()) : null,
       onboarding: onboardingView(u) });
   }
   /* first-entry onboarding seen marker: signed session only, versioned */
@@ -8012,7 +8040,8 @@ async function api(req, res, url) {
         .map(r => challengeRoomView(r, now, meUser.id, false));
       return json(res, 200, { online, open, count: online.length + 1, myShowOnline: true,
         me: { pubId: ensurePub(meUser).pubId, name: displayNameOf(meUser), verification: verificationOf(meUser), photo: publicPhoto(meUser), status: 'online', isMe: true },
-        pendingInvite: pendingInviteFor(meUser, now) });
+        pendingInvite: pendingInviteFor(meUser, now),
+        activeChallenge: activeChallengeFor(meUser, now) });
     }
     if (req.method === 'GET' && parts[2] === 'live') {
       if (rl('live', 30)) return;
@@ -8114,9 +8143,10 @@ async function api(req, res, url) {
     const action = parts[3] || '';
     /* a player actively polling/answering IS present: stamp presence
        before the tick so a reconnect never forfeits them */
-    if (isPlayer && (action === 'state' || action === 'answer')) {
-      const p = room.players.find(x => x.id === meUser.id);
-      if (p) p.lastSeenAt = Date.now();
+    if (isPlayer && (action === 'state' || action === 'answer' || action === 'join' || !action)) {
+      /* returning to the room resumes a paused match from the same
+         question/time once both players are present again */
+      CH.touchPlayer(room, meUser.id, Date.now());
     }
     tickChallenge(room, Date.now());
     if (req.method === 'GET' && !action) {
@@ -8128,8 +8158,8 @@ async function api(req, res, url) {
     if (req.method === 'GET' && action === 'state') {
       if (rl('state', 120)) return;
       if (!isPlayer) return json(res, 403, { error: 'أنت مش في الغرفة دي' });
-      const p = room.players.find(x => x.id === meUser.id); if (p) p.lastSeenAt = Date.now();
-      tickChallenge(room, Date.now());
+      CH.touchPlayer(room, meUser.id, Date.now());
+      tickChallenge(room, Date.now()); saveRuntime();
       return json(res, 200, { room: challengeRoomView(room, Date.now(), meUser.id, false) });
     }
     if (req.method === 'GET' && action === 'spectate') {
@@ -8234,17 +8264,28 @@ async function api(req, res, url) {
       if (rl('answer', 60)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       const at = Date.now();
-      const p = room.players.find(x => x.id === meUser.id); if (p) p.lastSeenAt = at;
+      CH.touchPlayer(room, meUser.id, at);
       tickChallenge(room, at);
       const r = CH.answer(room, meUser.id, +body.qIndex, +body.choice, Date.now());
       tickChallenge(room, Date.now()); saveRuntime();
       const view = challengeRoomView(room, Date.now(), meUser.id, false);
-      if (!r.ok && !['already-answered','too-late','revealing','stale-question'].includes(r.code))
+      if (!r.ok && !['already-answered','too-late','revealing','stale-question','paused'].includes(r.code))
         return json(res, 409, { ok: false, ack: false, code: r.code, error: r.message, room: view });
       /* explicit ack: the client only locks the answer when ack=true
          (or the room already moved on); otherwise it retries/unlocks */
       return json(res, 200, { ok: r.ok, ack: r.ok || r.code === 'already-answered',
         code: r.code || null, room: view });
+    }
+    if (req.method === 'POST' && action === 'leave') {
+      if (rl('leave', 30)) return;
+      await readBody(req).catch(() => null);
+      /* خروج مؤقت: pause at the same question/time — NOT a forfeit.
+         «انسحاب» (cancel) is the only immediate forfeit. */
+      const r = CH.leaveRoom(room, meUser.id, Date.now());
+      tickChallenge(room, Date.now()); saveRuntime();
+      if (!r.ok) return json(res, 409, { error: r.message });
+      return json(res, 200, { ok: true, paused: !!room.pausedAt,
+        room: challengeRoomView(room, Date.now(), meUser.id, false) });
     }
     if (req.method === 'POST' && action === 'cancel') {
       if (rl('cancel', 10)) return;

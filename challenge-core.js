@@ -11,7 +11,9 @@
 
 const INVITE_TTL_MS = 15 * 60 * 1000;      // invite/open room lifetime
 const REVEAL_MS = 1600;                    // correct-answer reveal between questions
-const FORFEIT_ABSENT_MS = 60 * 1000;       // disconnect during play => forfeit
+const PAUSE_ABSENT_MS = 6 * 1000;          // no poll for 6s => pause, never forfeit
+const RESUME_GRACE_MS = 15 * 60 * 1000;    // away player may return & resume for 15 min
+const FORFEIT_ABSENT_MS = RESUME_GRACE_MS; // legacy export name
 const COUNTS = [5, 10, 15, 20];
 const PER_QUESTION_SEC = [10, 15, 20, 30, 45, 60];
 
@@ -39,7 +41,7 @@ function validSettings(s) {
 function mkPlayer(p) {
   return { id: String(p.id), pubId: String(p.pubId), name: String(p.name || 'طالب').slice(0, 60),
     photo: String(p.photo || ''), username: String(p.username || ''),
-    ready: false, answers: [], score: 0, answerMs: 0, lastSeenAt: 0, leftAt: null };
+    ready: false, answers: [], score: 0, answerMs: 0, lastSeenAt: 0, leftAt: null, awaySince: null };
 }
 
 /* opts: { code, host, settings, targetPubId|null, isPublic, now }
@@ -58,7 +60,7 @@ function createRoom(opts) {
     players: [mkPlayer(opts.host)],
     createdAt: now, expiresAt: now + INVITE_TTL_MS,
     startedAt: null, finishedAt: null, finishReason: null, // completed|forfeit|cancelled|expired|declined
-    qIndex: 0, questionStartedAt: null, revealUntil: null,
+    qIndex: 0, questionStartedAt: null, revealUntil: null, pausedAt: null,
     channelMessageId: null,
   };
   room.players[0].lastSeenAt = now;
@@ -75,7 +77,7 @@ function joinRoom(room, guest, now) {
      checking status first made all of those fail «الغرفة مش متاحة». */
   if (isPlayer(room, guest.id) &&
       ['open', 'ready', 'playing'].includes(room.status)) {
-    const p = playerOf(room, guest.id); if (p) p.lastSeenAt = now;
+    touchPlayer(room, guest.id, now);
     return ok({ room, already: true });
   }
   if (room.status === 'ready' || room.status === 'playing')
@@ -132,9 +134,10 @@ function startRoom(room, correctIndexes, now) {
   room.qIndex = 0;
   room.questionStartedAt = now;
   room.revealUntil = null;
+  room.pausedAt = null;
   room._correct = correctIndexes.slice(); // server-only, stripped by every view
   room.players.forEach(p => { p.answers = new Array(room.settings.count).fill(null);
-    p.score = 0; p.answerMs = 0; p.lastSeenAt = now; });
+    p.score = 0; p.answerMs = 0; p.lastSeenAt = now; p.awaySince = null; p.leftAt = null; });
   return ok({ room });
 }
 
@@ -166,7 +169,7 @@ function normalizeRoom(room, now, opts) {
      grace and at least 10s on the current question, so a deploy in
      the middle of a match never forfeits or freezes it */
   if (opts && opts.resume && room.status === 'playing' && now) {
-    room.players.forEach(p => { p.lastSeenAt = now; });
+    room.players.forEach(p => { p.lastSeenAt = now; p.awaySince = null; }); room.pausedAt = null;
     if (room.revealUntil) {
       if (room.revealUntil < now + 1000) room.revealUntil = now + REVEAL_MS;
     } else if (room.questionStartedAt) {
@@ -188,7 +191,8 @@ function answer(room, byId, qIndex, choice, now) {
   if (room.status !== 'playing') return err('not-playing', 'التحدي مش شغال');
   const p = playerOf(room, byId);
   if (!p) return err('not-player', 'أنت مش في الغرفة دي');
-  p.lastSeenAt = now;
+  touchPlayer(room, byId, now);
+  if (room.pausedAt) return err('paused', 'التحدي متوقف مؤقتًا — مستنيين الطرف التاني يرجع يكمل');
   if (room.revealUntil && now < room.revealUntil) return err('revealing', 'استنى السؤال اللي جاي');
   if (qIndex !== room.qIndex) return err('stale-question', 'السؤال ده خلص');
   if (isAnswered(p.answers[qIndex])) return err('already-answered', 'جاوبت خلاص');
@@ -207,6 +211,53 @@ function maybeReveal(room, now) {
     room.revealUntil = now + REVEAL_MS;
 }
 
+
+/* ---------- leave / pause / resume (Seif 2026-12-17) ----------
+   Leaving the challenge (navigation, closing the platform, disconnect)
+   PAUSES the match at the exact question with the exact time left.
+   Returning within RESUME_GRACE_MS resumes from the same point.
+   Only the explicit «انسحاب» button (cancelRoom) forfeits at once. */
+function markAway(room, p, since) {
+  if (!p.awaySince) p.awaySince = since || p.lastSeenAt || Date.now();
+  p.leftAt = p.awaySince;
+  if (room.status === 'playing' && !room.pausedAt)
+    room.pausedAt = Math.min(p.awaySince, Date.now());
+}
+function leaveRoom(room, byId, now) {
+  if (['finished', 'cancelled', 'expired'].includes(room.status))
+    return err('done', 'التحدي خلص خلاص');
+  const p = playerOf(room, byId);
+  if (!p) return err('not-player', 'أنت مش في الغرفة دي');
+  markAway(room, p, now);
+  return ok({ room, paused: !!room.pausedAt });
+}
+function resumeIfBothPresent(room, now) {
+  if (room.status !== 'playing' || !room.pausedAt) return false;
+  if (room.players.some(p => p.awaySince)) return false;
+  const shift = Math.max(0, now - room.pausedAt);
+  if (room.questionStartedAt) room.questionStartedAt += shift;
+  if (room.revealUntil) room.revealUntil += shift;
+  if (room.startedAt) room.startedAt += shift;
+  room.pausedAt = null;
+  return true;
+}
+function touchPlayer(room, byId, now) {
+  const p = playerOf(room, byId);
+  if (!p) return null;
+  p.lastSeenAt = now; p.awaySince = null; p.leftAt = null;
+  resumeIfBothPresent(room, now);
+  return p;
+}
+function detectAway(room, now) {
+  if (room.status !== 'playing') return false;
+  let changed = false;
+  for (const p of room.players)
+    if (!p.awaySince && p.lastSeenAt && now - p.lastSeenAt > PAUSE_ABSENT_MS) {
+      markAway(room, p, p.lastSeenAt); changed = true;
+    }
+  return changed;
+}
+
 /* Server tick (called on every state poll / answer / list request — no
    background timer needed): timeouts, reveal advance, expiry, forfeit. */
 function tick(room, now) {
@@ -219,22 +270,20 @@ function tick(room, now) {
   }
   if (room.status !== 'playing') return ok({ room, changed: false });
 
-  // forfeit: a player silent >60s while the opponent is present;
-  // both silent >60s (stale/abandoned match) also ends it — never blocks forever
-  const [a, b] = room.players;
-  const absent = (p) => now - p.lastSeenAt > FORFEIT_ABSENT_MS;
-  if (absent(a) && absent(b)) {
-    finish(room, now, 'forfeit');
-    return ok({ room, changed: true });
+  // leaving/disconnect pauses at the exact question + time left;
+  // the away player has RESUME_GRACE_MS to come back and continue
+  detectAway(room, now);
+  if (room.pausedAt) {
+    const expiredAway = room.players.some(p =>
+      p.awaySince && now - p.awaySince > RESUME_GRACE_MS);
+    if (expiredAway) { finish(room, now, 'forfeit'); return ok({ room, changed: true }); }
+    return ok({ room, changed: false, paused: true });
   }
   // max-duration sweep: a match can never outlive its questions + grace
+  // (paused time is shifted out of startedAt on resume, so it never counts)
   if (room.startedAt && now > room.startedAt +
       room.settings.count * (room.settings.perQuestionSec * 1000 + REVEAL_MS) + 120000) {
     finish(room, now, 'completed');
-    return ok({ room, changed: true });
-  }
-  if (absent(a) !== absent(b)) {
-    finish(room, now, 'forfeit');
     return ok({ room, changed: true });
   }
   if (room.revealUntil) {
@@ -274,9 +323,9 @@ function cancelRoom(room, byId, now) {
   if (room.status === 'playing') {
     const p = playerOf(room, byId);
     if (!p) return err('not-player', 'أنت مش في الغرفة دي');
-    p.lastSeenAt = 0; // opponent wins by forfeit on next tick; if both gone, tick keeps it playing until max duration sweep
+    p.awaySince = now - RESUME_GRACE_MS - 1; p.leftAt = now; p.lastSeenAt = Math.min(p.lastSeenAt || 0, now - 1); // explicit انسحاب: opponent wins at once
     const other = room.players.find(x => x.id !== String(byId));
-    if (other && now - other.lastSeenAt <= FORFEIT_ABSENT_MS) finish(room, now, 'forfeit');
+    finish(room, now, 'forfeit');
     return ok({ room });
   }
   if (room.hostId === String(byId)) {
@@ -294,7 +343,7 @@ function cancelRoom(room, byId, now) {
 
 function finish(room, now, reason) {
   room.status = 'finished'; room.finishReason = reason; room.finishedAt = now;
-  room.revealUntil = null;
+  room.revealUntil = null; room.pausedAt = null;
   return room;
 }
 
@@ -324,16 +373,21 @@ function roomView(room, now, viewerId) {
     players: room.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo,
       ready: !!p.ready, score: room.status === 'playing' || room.status === 'finished' ? p.score : null,
       isHost: p.id === room.hostId, isMe: !!mine && p.id === mine.id,
-      answeredCurrent: room.status === 'playing' ? isAnswered(p.answers[room.qIndex]) : false })),
+      answeredCurrent: room.status === 'playing' ? isAnswered(p.answers[room.qIndex]) : false,
+      away: !!p.awaySince })),
     createdAt: room.createdAt, expiresAt: room.expiresAt,
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)),
     qIndex: room.status === 'playing' ? room.qIndex : null,
-    questionDeadline: room.status === 'playing' && !room.revealUntil ? questionDeadline(room) : null,
-    revealing: !!(room.status === 'playing' && room.revealUntil && now < room.revealUntil),
+    paused: !!(room.status === 'playing' && room.pausedAt),
+    pausedAt: room.status === 'playing' ? (room.pausedAt || null) : null,
+    resumeGraceSec: Math.round(RESUME_GRACE_MS / 1000),
+    questionDeadline: room.status === 'playing' && !room.revealUntil
+      ? (room.pausedAt ? questionDeadline(room) + (now - room.pausedAt) : questionDeadline(room)) : null,
+    revealing: !!(room.status === 'playing' && !room.pausedAt && room.revealUntil && now < room.revealUntil),
     serverNow: now,
   };
   // correct answer + choices revealed only during reveal window / after finish
-  if (view.revealing || room.status === 'finished') {
+  if (view.revealing || (view.paused && room.revealUntil) || room.status === 'finished') {
     const qi = room.status === 'finished' ? null : room.qIndex;
     if (qi !== null) {
       view.reveal = { qIndex: qi, correctIndex: room._correct[qi],
@@ -385,7 +439,7 @@ function outcomeFor(entry, myId, myPubId) {
 /* Rematch = brand-new room, same settings, targeted at the opponent. */
 function rematchSettings(entry) { return Object.assign({}, entry.settings); }
 
-module.exports = { INVITE_TTL_MS, REVEAL_MS, FORFEIT_ABSENT_MS, COUNTS, PER_QUESTION_SEC,
+module.exports = { INVITE_TTL_MS, REVEAL_MS, FORFEIT_ABSENT_MS, PAUSE_ABSENT_MS, RESUME_GRACE_MS, COUNTS, PER_QUESTION_SEC,
   validSettings, createRoom, joinRoom, declineRoom, editSettings, setReady,
-  startRoom, answer, tick, cancelRoom, result, roomView, spectateView,
+  startRoom, answer, tick, cancelRoom, leaveRoom, touchPlayer, result, roomView, spectateView,
   historyEntry, outcomeFor, rematchSettings, questionDeadline, normalizeRoom, isAnswered };

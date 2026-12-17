@@ -1099,11 +1099,15 @@ function showExamGuard(onLeave, onStay) {
   el.setAttribute('aria-label', 'انت في اختبار دلوقتي');
   el.innerHTML = '<div class="exam-guard-sheet">' +
     '<h3 class="exam-guard-title">انت في اختبار دلوقتي</h3>' +
-    '<p class="muted exam-guard-sub">' + (activeTest.kind === 'challenge'
+    '<p class="muted exam-guard-sub">' + (activeTest.kind === 'challenge-live'
+      ? 'لو خرجت دلوقتي التحدي هيتوقف مؤقتًا، ولما ترجع هتكمل من نفس السؤال وبنفس الوقت اللي فاضل.'
+      : activeTest.kind === 'challenge'
       ? 'لو خرجت دلوقتي هتتحسب سايب المباراة والطرف التاني هيكسب. كمّل، انت قدها!'
       : 'لو خرجت دلوقتي الاختبار هيتلغي وإجاباتك مش هتتحسب. كمّل، انت قدها!') + '</p>' +
     '<button type="button" class="btn exam-guard-stay">ارجع أكمل</button>' +
-    '<button type="button" class="btn ghost exam-guard-leave">إلغاء الاختبار والخروج</button></div>';
+    '<button type="button" class="btn ghost exam-guard-leave">' +
+    (activeTest.kind === 'challenge-live' ? 'خروج مؤقتًا — هرجع أكمل' : 'إلغاء الاختبار والخروج') +
+    '</button></div>';
   document.body.appendChild(el);
   examGuard = { el, token: activeTest, onLeave, onStay };
   const stay = () => { const g = examGuard; closeExamGuard(); if (g && g.onStay) g.onStay(); };
@@ -2762,6 +2766,7 @@ window.__sessionTick = function (heartbeat) {
         store.set('friendCode', d.me.friendCode);
         store.set('friendLink', d.me.friendLink || ''); }
       if (window.__onPendingInvite) window.__onPendingInvite(d && d.pendingInvite);
+      if (window.__onActiveChallenge) window.__onActiveChallenge(d && d.activeChallenge);
       if (window.__onSessionData) window.__onSessionData(d);
       return d;
     }).catch(() => null);
@@ -5168,6 +5173,30 @@ function lobbyLiveCard(room) {
       '<span>' + avatarHTML(b && b.photo, b && b.name, 'avatar-md') + '<b>' + esc(b ? b.name : '') + '</b></span>' +
     '</span><small class="lobby-live-sub">' + esc(room.subjectName || room.settings.subject) + ' • شاهد</small></button>';
 }
+function chResumeText(ac) {
+  if (!ac) return '';
+  const opp = ac.opponent ? ac.opponent.name : 'منافسك';
+  return ac.status === 'playing'
+    ? 'عندك تحدي شغال ضد ' + opp + ' — سؤال ' + fmt((ac.qIndex || 0) + 1) +
+      ' من ' + fmt(ac.count) + ' • النتيجة ' + fmt(ac.myScore) + ' — ' + fmt(ac.oppScore) +
+      (ac.paused ? ' • متوقف مؤقتًا لحد ما ترجع' : '')
+    : 'عندك غرفة تحدي ضد ' + opp + ' في ' + (ac.subjectName || '') + ' — ارجع كمّلها';
+}
+function chResumeCardHTML(ac) {
+  return '<div class="panel center" style="border:2px solid var(--accent,#7c5cff)">' +
+    '<p style="font-weight:900;font-size:17px;margin:4px 0">' + esc(chResumeText(ac)) + '</p>' +
+    '<button type="button" class="btn" data-ch-resume="' + esc(ac.code) + '">كمل التحدي</button></div>';
+}
+function wireChResumeCard() {
+  main.querySelectorAll('[data-ch-resume]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await ensureChallengeSession();
+      const d = await chJoin(b.dataset.chResume);
+      go('duel'); chRoom(b.dataset.chResume, d.room);
+    } catch (e) { b.disabled = false; if (!e.cancelled) alert(e.message); }
+  });
+}
 async function chOnline() {
   const seq = chSeq;
   const draw = async () => {
@@ -5176,7 +5205,9 @@ async function chOnline() {
       api('/api/challenge/live').catch(() => ({ live: [] }))]);
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
     const live = liveD.live || [];
+    window.__chLobbyResume = d.activeChallenge ? d.activeChallenge.code : null;
     main.innerHTML = '<div class="lobby">' +
+      (d.activeChallenge ? chResumeCardHTML(d.activeChallenge) : '') +
       '<div class="lobby-head"><h2>لوبي التحديات</h2>' +
       '<span class="lobby-live-count"><span class="live-dot"></span>' + fmt(live.length) + ' مباشر • ' + fmt(d.count) + ' متصل</span></div>' +
       '<div class="lobby-live-strip">' +
@@ -5205,7 +5236,7 @@ async function chOnline() {
         '<p class="muted">' + chSettingsSummary(room) + '</p></div>'; }).join('')
         : '<div class="panel center lobby-panel"><p class="muted">مفيش تحديات مفتوحة دلوقتي.</p></div>') +
       '</div>';
-    wireChTabs(); wireLobbyChannel();
+    wireChTabs(); wireLobbyChannel(); wireChResumeCard();
     const inv = document.getElementById('lobbyInviteLink');
     if (inv) inv.onclick = () => chCreateForm(null, 'link');
     main.querySelectorAll('[data-spectate]').forEach(b => b.onclick = () => chSpectate(b.dataset.spectate));
@@ -5283,6 +5314,7 @@ function chVsHead(room) {
 }
 async function chRoom(code, initialRoom) {
   stopChallengePoll();
+  window.__chActiveCode = code; window.__chLobbyResume = null;
   const seq = ++chSeq;
   let room = initialRoom || null;
   let editing = false;
@@ -5307,9 +5339,9 @@ async function chRoom(code, initialRoom) {
     const meP = room.players.find(p => p.isMe);
     if (room.players.length >= 2) window.__chNotifyMsg = '';
     const isHost = meP && meP.isHost;
-    if (!guardToken) guardToken = setActiveTest('challenge', async () => {
+    if (!guardToken) guardToken = setActiveTest('challenge-live', async () => {
       stopChallengePoll(); ++chSeq;
-      try { await post('/api/challenge/' + code + '/cancel', {}); } catch {}
+      try { await post('/api/challenge/' + code + '/leave', {}); } catch {}
     });
     const invite = room.inviteLink;
     const share = 'https://t.me/share/url?url=' + encodeURIComponent(invite) +
@@ -5402,9 +5434,10 @@ async function chPlay(code) {
   let room = null, selected = null, lastKey = '', offset = 0;
   let sending = false, pollBusy = false, pollFails = 0;
   let lastTimerText = '';
-  const guardToken = setActiveTest('challenge', async () => {
+  window.__chActiveCode = code; window.__chLobbyResume = null;
+  const guardToken = setActiveTest('challenge-live', async () => {
     stopChallengePoll(); ++chSeq;
-    try { await post('/api/challenge/' + code + '/cancel', {}); } catch {}
+    try { await post('/api/challenge/' + code + '/leave', {}); } catch {}
   });
   const draw = () => {
     if (!room || seq !== chSeq || current !== 'duel') return;
@@ -5412,7 +5445,7 @@ async function chPlay(code) {
     if (room.status !== 'playing') { clearActiveTest(guardToken); return chRoom(code, room); }
     const meP = room.players.find(p => p.isMe) || room.players[0];
     const opp = room.players.find(p => !p.isMe) || room.players[1];
-    const key = [room.qIndex, room.revealing, meP.answeredCurrent, opp && opp.answeredCurrent,
+    const key = [room.qIndex, room.revealing, room.paused, opp && opp.away, meP.answeredCurrent, opp && opp.answeredCurrent,
       meP.score, opp && opp.score].join('|');
     if (key === lastKey) return;
     lastKey = key;
@@ -5434,7 +5467,8 @@ async function chPlay(code) {
           avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm')) + '</span></div>' +
       '<div class="panel"><div class="qhead"><span>السؤال ' + fmt(room.qIndex + 1) + '</span>' +
       '<span class="timer ch-timer" id="chQTimer">' +
-      (room.revealing ? '<span id="chQTimerLabel">كشف الإجابة</span>'
+      (room.paused ? '<span id="chQTimerLabel">متوقف مؤقتًا ⏸</span>'
+        : room.revealing ? '<span id="chQTimerLabel">كشف الإجابة</span>'
         : '<span id="chQTimerLabel">باقي</span> <b class="ch-timer-num" id="chQTimerNum">' +
           (timerLeft === null ? '--' : String(timerLeft).padStart(2, '0')) +
           '</b> <span id="chQTimerUnit">ثانية</span>') + '</span>' +
@@ -5450,10 +5484,13 @@ async function chPlay(code) {
           if (opp && oi === oppChoice) tag += '<span class="opt-tag opp">إجابة ' + esc(opp.name) + '</span>';
         } else if (oi === selected) cls += ' sel';
         return '<button type="button" class="' + cls + '" data-choice="' + oi + '"' +
-          (reveal || meP.answeredCurrent || sending ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
+          (reveal || room.paused || meP.answeredCurrent || sending ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
       }).join('') +
       '<p class="muted center" id="chPlayMsg">' +
-        (reveal ? (myChoice === reveal.correctIndex ? 'صح ✓' : myChoice === null || myChoice === undefined ? 'انتهى الوقت — بدون إجابة' : 'غلط ✗') +
+        (room.paused ? 'التحدي متوقف مؤقتًا عند نفس السؤال وبنفس الوقت اللي فاضل — مستنيين ' +
+            esc(opp && opp.away ? opp.name : 'الطرف التاني') +
+            ' يرجع يكمل. تقدر تخرج وترجع، هتلاقي «كمل التحدي».'
+          : reveal ? (myChoice === reveal.correctIndex ? 'صح ✓' : myChoice === null || myChoice === undefined ? 'انتهى الوقت — بدون إجابة' : 'غلط ✗') +
             ' — السؤال اللي جاي بعد ثواني…'
           : meP.answeredCurrent ? 'اتسجلت إجابتك ✓ — مستنيين ' + esc(opp ? opp.name : 'المنافس') + '…'
           : 'دوس على إجابتك — أول إجابة هي اللي بتتحسب') + '</p>' +
@@ -5472,7 +5509,7 @@ async function chPlay(code) {
       const msg = $('#chPlayMsg'); if (msg) msg.textContent = 'بنبعت إجابتك…';
       const acked = (rm) => {
         if (!rm) return false;
-        if (rm.status !== 'playing' || rm.qIndex !== qIndex || rm.revealing) return true;
+        if (rm.status !== 'playing' || rm.qIndex !== qIndex || rm.revealing || rm.paused) return true;
         const me = rm.players.find(p => p.isMe);
         return !!(me && me.answeredCurrent);
       };
@@ -5541,7 +5578,7 @@ async function chPlay(code) {
   const paintTimer = () => {
     if (seq !== chSeq || current !== 'duel') return;
     const num = $('#chQTimerNum');
-    if (room && num && !room.revealing && room.questionDeadline) {
+    if (room && num && !room.revealing && !room.paused && room.questionDeadline) {
       const left = Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000));
       if (String(left) !== lastTimerText) {
         lastTimerText = String(left);
@@ -5556,6 +5593,7 @@ async function chPlay(code) {
 function chResult(code, room) {
   stopChallengePoll();
   clearActiveTest();
+  if (window.__chActiveCode === code) window.__chActiveCode = null;
   const meP = room.players.find(p => p.isMe) || room.players[0];
   const opp = room.players.find(p => !p.isMe) || room.players[1];
   const result = room.result || {};
@@ -5715,6 +5753,56 @@ window.__onPendingInvite = function (invite) {
     try { await post('/api/challenge/' + invite.code + '/decline', {}); } catch {}
   };
 };
+/* «كمل التحدي» banner: shown on re-entering the platform (and anywhere
+   outside the room) while the student's challenge is unfinished/paused */
+window.__onActiveChallenge = function (ac) {
+  let banner = document.getElementById('chResumeBanner');
+  const inRoom = ac && current === 'duel' && window.__chActiveCode === ac.code &&
+    activeTest && activeTest.kind === 'challenge-live';
+  const inLobby = ac && current === 'duel' && window.__chLobbyResume === ac.code;
+  if (!ac || inRoom || inLobby) { if (banner) banner.remove(); return; }
+  if (banner && banner.dataset.key === ac.code + '|' + ac.status + '|' + ac.qIndex + '|' + ac.paused) return;
+  if (banner) banner.remove();
+  banner = document.createElement('div');
+  banner.id = 'chResumeBanner';
+  banner.className = 'invite-banner';
+  banner.dataset.key = ac.code + '|' + ac.status + '|' + ac.qIndex + '|' + ac.paused;
+  banner.innerHTML = (ac.opponent ? avatarHTML(ac.opponent.photo, ac.opponent.name, 'avatar-sm') : '') +
+    '<span><b>' + esc(chResumeText(ac)) + '</b></span>' +
+    '<button class="btn small" id="chResumeBtn">كمل التحدي</button>' +
+    '<button class="btn ghost small" id="chResumeForfeit">انسحاب</button>';
+  document.body.appendChild(banner);
+  banner.querySelector('#chResumeBtn').onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      await ensureChallengeSession();
+      const d = await chJoin(ac.code);
+      banner.remove();
+      go('duel'); chRoom(ac.code, d.room);
+    } catch (err) { e.target.disabled = false; if (!err.cancelled) alert(err.message); }
+  };
+  banner.querySelector('#chResumeForfeit').onclick = async () => {
+    if (!confirm('تنسحب من التحدي؟ الطرف التاني هيكسب المباراة.')) return;
+    try { await ensureChallengeSession(); await post('/api/challenge/' + ac.code + '/cancel', {}); } catch {}
+    banner.remove();
+    if (window.__sessionTick) window.__sessionTick(true);
+  };
+};
+/* closing/backgrounding the platform pauses the match at once (the
+   server also detects a silent disconnect within seconds) */
+function chLeaveBeacon() {
+  const code = window.__chActiveCode;
+  if (!code || !activeTest || activeTest.kind !== 'challenge-live') return;
+  try {
+    fetch('/api/challenge/' + code + '/leave', { method: 'POST', keepalive: true,
+      headers: { 'Content-Type': 'application/json',
+        'x-qbank-session': store.get('sessionToken', '') || '',
+        'x-qbank-device': deviceId || '' },
+      body: '{}' }).catch(() => {});
+  } catch {}
+}
+window.addEventListener('pagehide', chLeaveBeacon);
+document.addEventListener('visibilitychange', () => { if (document.hidden) chLeaveBeacon(); });
 VIEWS.duel = viewChallenge;
 
 /* ---- premium profile (name+photo public; username/ID never shown) ---- */
