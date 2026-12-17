@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fn-rafiq-owner';
+const VERSION = 'qbank-altare-20261217fo-rafiq-image-fallback';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2772,9 +2772,10 @@ async function rafiqCall(ep, params, method) {
   const missing = (ep.params || []).filter(p => p.required && !clean[p.key]).map(p => p.key);
   if (missing.length) return { ok: false, status: 400, kind: 'error',
     error: { code: 'missing_params', message: 'حقول مطلوبة فارغة: ' + missing.join('، ') } };
-  const m = String(method || 'GET').toUpperCase() === 'POST' ? 'POST' : 'GET';
-  const base = new URL(ep.endpoint);
   const qs = new URLSearchParams(clean);
+  const m = (String(method || 'GET').toUpperCase() === 'POST' || qs.toString().length > 6000)
+    ? 'POST' : 'GET';
+  const base = new URL(ep.endpoint);
   const init = { method: m, headers: { Accept: 'application/json, text/plain, image/*, */*',
     'User-Agent': 'PrexzyStudio/1.0' } };
   let target;

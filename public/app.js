@@ -14831,15 +14831,23 @@ VIEWS.teacher = viewTeacher;
     }
   }
   async function callRetry(ep, params, method) {
-    let res = await call(ep, params, method);
+    const big = JSON.stringify(params || {}).length > 1700;
+    const first = big ? 'POST' : method;
+    let res = await call(ep, params, first);
     const empty = res.ok && !res.text && !(res.media && (res.media.images.length + res.media.videos.length));
     if ((!res.ok || empty) && !(res.error && res.error.code === 'timeout')) {
-      const alt = await call(ep, params, method === 'POST' ? 'GET' : 'POST');
+      if (big) await new Promise(r => setTimeout(r, 1200));
+      const alt = await call(ep, params, big ? 'POST' : (first === 'POST' ? 'GET' : 'POST'));
       if (alt.ok && (alt.text || (alt.media && alt.media.images.length))) return alt;
       if (!res.ok && alt.ok) return alt;
+      if (big && !alt.ok) res = alt;
     }
     return res;
   }
+  /* Image models verified working with a real photo (2026-12-17); tried in
+     this order when the chosen model 503s on an attached image. */
+  const RAFIQ_IMAGE_FALLBACK = ['nemotron-3-5-bolt-e4b', 'nemotron-3-5-super-vl-120b-a12b',
+    'nemotron-3-nano-omni-30b-a3b-reasoning', 'product-chat', 'askgpt5', 'minimax-m3-1-flash'];
   function resultText(res) { return res && res.ok ? String(res.text || '').trim() : ''; }
   function hasMedia(res) { return !!(res && res.media &&
     (res.media.images.length + res.media.videos.length + res.media.audio.length + res.media.files.length)); }
@@ -14909,19 +14917,44 @@ VIEWS.teacher = viewTeacher;
       return res;
     };
     try {
-      let res = await attempt(build(buildContext(S.messages)));
-      const bad = !res.ok && [400, 413, 414, 422].includes(res.status);
-      if ((bad || (!resultText(res) && !hasMedia(res))) && lastText && S.messages.length > 1) {
+      let usedEp = ep, switchedFrom = '';
+      let res = ik ? await attempt(build(buildContext(S.messages))) : null;
+      const bad = res && !res.ok && [400, 413, 414, 422].includes(res.status);
+      if (res && (bad || (!resultText(res) && !hasMedia(res))) && lastText && S.messages.length > 1) {
         const short = await attempt(build(lastText));
         if (resultText(short) || hasMedia(short) || short.ok) res = short;
       }
-      if (res.ok && (resultText(res) || hasMedia(res)))
+      if (S.pendingImage && (!res || !res.ok || (!resultText(res) && !hasMedia(res)))) {
+        const tried = new Set([ep.slug]);
+        const queue = [...RAFIQ_IMAGE_FALLBACK,
+          ...chatModels().filter(e => imgKey(e)).map(e => e.slug)]
+          .filter((slug, i, a) => a.indexOf(slug) === i && !tried.has(slug) && !S.hidden.has(slug));
+        for (const slug of queue) {
+          const alt = bySlug(slug);
+          if (!alt || !alt.chat || !imgKey(alt)) continue;
+          const st = $('#rafiqStatus');
+          if (st) st.textContent = 'النموذج وقع — بجرب ' + alt.name + '…';
+          const params = {}; params[textKey(alt)] = lastText || 'حل اللي في الصورة';
+          params[imgKey(alt)] = S.pendingImage;
+          const r2 = await callRetry(alt, params, 'POST');
+          if (r2.ok && (resultText(r2) || hasMedia(r2))) {
+            res = r2; usedEp = alt; switchedFrom = ep.name;
+            S.chatSlug = alt.slug; store.set('rafiqChatModel', alt.slug);
+            const btn = $('#rafiqModelBtn');
+            if (btn) btn.innerHTML = '<b>' + esc(alt.name) + '</b><small>يدعم الصور · ' +
+              chatModels().length + ' نموذج</small>';
+            break;
+          }
+        }
+      }
+      if (res && res.ok && (resultText(res) || hasMedia(res)))
         S.messages.push({ role: 'bot', text: resultText(res) || 'تم إنشاء النتيجة.', at: Date.now(),
-          ms: res.ms, model: ep.name, media: hasMedia(res) ? res.media : null, raw: res.raw || '' });
-      else if (res.ok)
+          ms: res.ms, model: usedEp.name + (switchedFrom ? ' · اتبدل تلقائيًا من ' + switchedFrom : ''),
+          media: hasMedia(res) ? res.media : null, raw: res.raw || '' });
+      else if (res && res.ok)
         S.messages.push({ role: 'error', text: 'وصل رد فارغ من النموذج. جرّب نموذجًا آخر أو أعد المحاولة.', at: Date.now() });
       else
-        S.messages.push({ role: 'error', text: (res.error && res.error.message) || 'فشل الطلب', at: Date.now() });
+        S.messages.push({ role: 'error', text: (res && res.error && res.error.message) || 'فشل الطلب', at: Date.now() });
     } catch (e) {
       S.messages.push({ role: 'error', text: 'تعذّر إكمال الطلب: ' + e.message, at: Date.now() });
     } finally { S.busy = false; saveChat(); renderChatLog(); }
@@ -14936,7 +14969,7 @@ VIEWS.teacher = viewTeacher;
       msg.attach = { kind: S.attach.kind, name: S.attach.name, thumb: S.attach.thumb, size: S.attach.size };
       if (S.attach.kind === 'text')
         msg.text = (t ? t + '\n\n' : '') + '— محتوى الملف المرفق (' + S.attach.name + ') —\n' + S.attach.text.slice(0, 8000);
-      else { msg.attach.sent = supported; S.pendingImage = supported ? S.attach.dataUrl : null; }
+      else { msg.attach.sent = supported; S.pendingImage = S.attach.dataUrl; }
     } else S.pendingImage = null;
     S.attach = null; renderAttach();
     S.messages.push(msg); saveChat(); renderChatLog();
@@ -14961,13 +14994,31 @@ VIEWS.teacher = viewTeacher;
   }
   function fileToDataUrl(file) { return new Promise((res, rej) => {
     const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }); }
+  function compressImage(file, maxSide, quality) { return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', quality));
+      } catch { URL.revokeObjectURL(url); resolve(null); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  }); }
   async function handleFile(file) {
     if (!file) return;
     try {
       if (file.type.startsWith('image/')) {
-        if (file.size > 3 * 1024 * 1024) { alert('الصورة أكبر من 3 م.ب'); return; }
-        const dataUrl = await fileToDataUrl(file);
-        S.attach = { kind: 'image', name: file.name, size: file.size, dataUrl, thumb: dataUrl };
+        if (file.size > 12 * 1024 * 1024) { alert('الصورة أكبر من 12 م.ب'); return; }
+        const dataUrl = await compressImage(file, 1024, 0.82) || await fileToDataUrl(file);
+        const thumb = await compressImage(file, 160, 0.7) || dataUrl;
+        S.attach = { kind: 'image', name: file.name, size: file.size, dataUrl, thumb };
       } else if (/\.(txt|md|json|csv|js|py|html|css)$/i.test(file.name) || /^text\//.test(file.type)) {
         if (file.size > 200 * 1024) { alert('الملف أكبر من 200 ك.ب'); return; }
         S.attach = { kind: 'text', name: file.name, size: file.size, text: await file.text(), thumb: null };
@@ -15146,9 +15197,10 @@ VIEWS.teacher = viewTeacher;
       if (inp) { inp.value = b.dataset.val; inp.dispatchEvent(new Event('input')); } });
     box.querySelectorAll('[data-rafiq-upload]').forEach(inp => inp.onchange = async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
-      if (f.size > 3 * 1024 * 1024) { alert('الصورة أكبر من 3 م.ب'); return; }
+      if (f.size > 12 * 1024 * 1024) { alert('الصورة أكبر من 12 م.ب'); return; }
       const target = box.querySelector('[data-rafiq-param="' + inp.dataset.rafiqUpload + '"]');
-      if (target) { target.value = await fileToDataUrl(f); target.dispatchEvent(new Event('input')); } });
+      if (target) { target.value = await compressImage(f, 1024, 0.82) || await fileToDataUrl(f);
+        target.dispatchEvent(new Event('input')); } });
     const run = $('#rafiqRun');
     if (run) run.onclick = async () => {
       const params = {};
