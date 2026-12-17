@@ -1,5 +1,5 @@
 'use strict';
-/* Quizora games core — XO + full chess rules, shared by server (authority
+/* QuizGiant games core — XO + full chess rules, shared by server (authority
    for friend games) and browser (computer opponent). No points/betting.
    Board: 64-array, index 0=a8 .. 63=h1. Pieces: 'P','N','B','R','Q','K'
    white uppercase, black lowercase, '' empty.
