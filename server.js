@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gc-bold-full-logo';
+const VERSION = 'quizgiant-20261217gd-bold-full-logo-apk';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -9778,6 +9778,12 @@ const server = http.createServer(async (req, res) => {
       try {
         const buf = cachedIconBuf(path.join(PUBLIC, 'icons', iconMatch[1] + '.png.b64.txt'));
         return send(res, 200, buf, 'image/png', { 'Cache-Control': 'public, max-age=2592000, immutable' });
+      } catch { return json(res, 404, { error: 'غير موجود' }); }
+    }
+    if (rel === '/QuizGiant.apk') {
+      try {
+        const buf = cachedIconBuf(path.join(PUBLIC, 'QuizGiant.apk.b64.txt'));
+        return send(res, 200, buf, 'application/vnd.android.package-archive', { 'Content-Disposition': 'attachment; filename="QuizGiant.apk"', 'Cache-Control': 'no-cache' });
       } catch { return json(res, 404, { error: 'غير موجود' }); }
     }
     /* 3D design icons ship as base64 text (text-only deploy), served as WebP */
