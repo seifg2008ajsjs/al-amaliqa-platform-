@@ -922,7 +922,7 @@ const ICONS = {
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
 };
 /* Approved aurora design (mockups 43-47): vivid 3D icons, light WebP */
-const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', chess:'chess', models:'exam', past:'clipboard', duel:'swords',
+const ICON3D = { quiz:'quiz3d', teacher:'teacher', rafiq:'atom', games:'gamepad', xo:'xo', chess:'chess', models:'exam', past:'clipboard', duel:'swords',
   customexams:'customexams', mistakes:'mistakes', leaderboard:'trophy', lamm:'steps',
   summaries:'summaries', books:'bookshelf', pomodoro:'pomodoro', camp:'camp', schedule:'schedule',
   calculator:'calculator', azkar:'beads', quranlisten:'quranlisten', quranmem:'rehal', religion:'religion',
@@ -1029,6 +1029,7 @@ const GROUPS = [
     ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
     ['teacher','teacher','عبقرينو','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
+    ['rafiq','rafiq','رفيق','تجربة المالك بس — نماذج وأدوات كتير من غير برومبت','#a78bfa','rafiq'],
     ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة كتير','#a78bfa',''],
     ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه في البنك أو في اللعب','#3ddc84','online'],
     ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
@@ -1199,7 +1200,7 @@ function go(view, arg) {
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
+  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', rafiq:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
   if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
@@ -1351,6 +1352,7 @@ async function viewHome() {
     if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
     if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
     if (kind === 'teacher') return h ? (h.aiTeacher ? 'متاح دلوقتي' : 'قريبًا') : 'اسأل بالصورة';
+    if (kind === 'rafiq') return 'للمالك بس';
     if (kind === 'mistakes') return mistakes ? fmt(mistakes) : '';
     if (kind === 'days') return fmt(days) + ' يوم';
     if (kind === 'points') return st.points ? fmt(st.points) : '';
@@ -1395,7 +1397,7 @@ async function viewHome() {
     '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
     GROUPS.map(g =>
       '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
-      '<div class="grid">' + g[1].map(t =>
+      '<div class="grid">' + g[1].filter(t => t[0] !== 'rafiq' || window.__qbOwnerSelf).map(t =>
         '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
         '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
@@ -2725,7 +2727,9 @@ window.__sessionTick = function (heartbeat) {
         savedAt: Date.now() });
       if (d && d.me && d.me.photo) me.photo = d.me.photo;
       if (d && d.me) { window.__qbOwnerSelf = !!(d.me.verification && d.me.verification.owner);
-        window.__qbOwnerBadgeType = (d.me.verification && d.me.verification.badgeType) || 'none'; }
+        window.__qbOwnerBadgeType = (d.me.verification && d.me.verification.badgeType) || 'none';
+        if (window.__qbOwnerSelf && current === 'home' &&
+            !document.querySelector('.tile[data-go="rafiq"]')) go('home'); }
       if (d && d.me && d.me.name) { me.name = displayNameOrStudent(d.me.name); store.set('name', me.name);
         if (profileCache && profileCache.name !== me.name) {
           profileCache = Object.assign({}, profileCache, { name: me.name });
@@ -14748,4 +14752,572 @@ VIEWS.teacher = viewTeacher;
   }
   VIEWS.settings = viewSettings;
   window.__qbOpenDrawer = openDrawer;
+})();
+
+/* ================= رفيق — owner-only trial AI (separate from عبقرينو) =================
+   Full Prexzy feature set, owner only, no system prompt, no عبقرينو limits.
+   Upstream addresses stay on the server; the client only knows slugs. */
+(function () {
+  const TEXT_KEYS = ['prompt', 'text', 'q', 'query'];
+  const IMG_KEYS = ['image', 'imageurl', 'media'];
+  const S = {
+    eps: [], bySlug: new Map(), tab: 'chat', query: '', cat: 'all', favOnly: false,
+    favs: new Set(store.get('rafiqFavs', [])), history: store.get('rafiqHistory', []),
+    drafts: store.get('rafiqDrafts', {}), slug: null, method: store.get('rafiqMethod', 'GET'),
+    resultTab: 'result', running: false, last: null,
+    chatSlug: store.get('rafiqChatModel', 'gemini'),
+    imageSlug: store.get('rafiqImageModel', ''),
+    messages: store.get('rafiqChat', []), busy: false, attach: null, pendingImage: null,
+    hidden: new Set(store.get('rafiqHidden', [])), showHidden: false,
+    testResults: {}, testing: false, stopTest: false, modelQuery: '', modelCap: 'all',
+  };
+  const bySlug = (slug) => S.bySlug.get(slug);
+  const textKey = (ep) => { const p = ep && ep.params.find(x => TEXT_KEYS.includes(x.key)); return p ? p.key : null; };
+  const imgKey = (ep) => { const p = ep && ep.params.find(x => IMG_KEYS.includes(x.key)); return p ? p.key : null; };
+  const chatModels = () => S.eps.filter(e => e.chat && (S.showHidden || !S.hidden.has(e.slug)));
+  const imageTools = () => S.eps.filter(e => e.imageTool);
+  const saveFavs = () => store.set('rafiqFavs', [...S.favs]);
+  const saveChat = () => store.set('rafiqChat', S.messages.slice(-40).map(m =>
+    m.media ? { ...m, media: { images: (m.media.images || []).filter(u => !String(u).startsWith('data:')),
+      videos: m.media.videos || [], audio: m.media.audio || [], files: m.media.files || [] } } : m));
+  const timeLabel2 = (ts) => { try { return new Date(ts).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  function md(src) {
+    const lines = String(src || '').split('\n'); let html = '', inCode = false, code = [], list = null;
+    const inline = (t) => esc(t)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+    const closeList = () => { if (list) { html += '</' + list + '>'; list = null; } };
+    for (const line of lines) {
+      if (/^```/.test(line)) {
+        if (inCode) { html += '<pre class="rafiq-code" dir="ltr">' + esc(code.join('\n')) + '</pre>'; code = []; inCode = false; }
+        else { closeList(); inCode = true; }
+        continue;
+      }
+      if (inCode) { code.push(line); continue; }
+      const h = line.match(/^(#{1,4})\s+(.*)$/);
+      if (h) { closeList(); html += '<b class="rafiq-h">' + inline(h[2]) + '</b>'; continue; }
+      const li = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+      if (li) { const t = /^\s*\d/.test(line) ? 'ol' : 'ul';
+        if (list !== t) { closeList(); list = t; html += '<' + t + ' class="rafiq-list">'; }
+        html += '<li>' + inline(li[1]) + '</li>'; continue; }
+      closeList();
+      if (/^\s*>\s?/.test(line)) html += '<blockquote class="rafiq-quote">' + inline(line.replace(/^\s*>\s?/, '')) + '</blockquote>';
+      else if (line.trim()) html += '<p>' + inline(line) + '</p>';
+    }
+    if (inCode) html += '<pre class="rafiq-code" dir="ltr">' + esc(code.join('\n')) + '</pre>';
+    closeList();
+    return html || '<p></p>';
+  }
+  function mediaHTML(media) {
+    if (!media) return '';
+    let h = '';
+    (media.images || []).forEach(u => { h += '<figure class="rafiq-media"><img alt="نتيجة رفيق" loading="lazy" src="' + esc(u) + '">' +
+      '<figcaption><a href="' + esc(u) + '" download="rafiq-image" target="_blank" rel="noopener">تنزيل الصورة</a></figcaption></figure>'; });
+    (media.videos || []).forEach(u => { h += '<video class="rafiq-media-v" controls preload="metadata" src="' + esc(u) + '"></video>'; });
+    (media.audio || []).forEach(u => { h += '<audio controls preload="metadata" src="' + esc(u) + '"></audio>'; });
+    (media.files || []).forEach(u => { h += '<p><a href="' + esc(u) + '" target="_blank" rel="noopener">فتح الملف الناتج</a></p>'; });
+    return h;
+  }
+  async function call(ep, params, method) {
+    const t0 = performance.now();
+    try {
+      const d = await post('/api/rafiq/call', { slug: ep.slug, method: method || 'GET', params });
+      if (d.ms === undefined) d.ms = Math.round(performance.now() - t0);
+      return d;
+    } catch (e) {
+      return { ok: false, status: e.status || 0, ms: Math.round(performance.now() - t0), kind: 'error',
+        error: { code: 'client', message: e.message || 'فشل الطلب' } };
+    }
+  }
+  async function callRetry(ep, params, method) {
+    let res = await call(ep, params, method);
+    const empty = res.ok && !res.text && !(res.media && (res.media.images.length + res.media.videos.length));
+    if ((!res.ok || empty) && !(res.error && res.error.code === 'timeout')) {
+      const alt = await call(ep, params, method === 'POST' ? 'GET' : 'POST');
+      if (alt.ok && (alt.text || (alt.media && alt.media.images.length))) return alt;
+      if (!res.ok && alt.ok) return alt;
+    }
+    return res;
+  }
+  function resultText(res) { return res && res.ok ? String(res.text || '').trim() : ''; }
+  function hasMedia(res) { return !!(res && res.media &&
+    (res.media.images.length + res.media.videos.length + res.media.audio.length + res.media.files.length)); }
+
+  /* ---------- chat ---------- */
+  function buildContext(messages) {
+    const turns = messages.filter(m => m.role === 'user' || m.role === 'bot').slice(-12);
+    if (turns.length <= 1) return turns.length ? String(turns[0].text).slice(0, 12000) : '';
+    const body = turns.map(m => (m.role === 'user' ? 'المستخدم: ' : 'المساعد: ') +
+      String(m.text).slice(0, 5000)).join('\n');
+    return body.length > 12000 ? body.slice(body.length - 12000) : body;
+  }
+  function msgHTML(m, i) {
+    if (m.role === 'user') {
+      const att = m.attach ? '<div class="rafiq-attach-tag">' +
+        (m.attach.thumb ? '<img alt="" src="' + esc(m.attach.thumb) + '">' : '') +
+        '<span>' + esc(m.attach.name) + '</span>' +
+        (m.attach.kind === 'image' && m.attach.sent === false ? '<small>لم تُرسل — النموذج لا يدعم الصور</small>' : '') + '</div>' : '';
+      return '<div class="rafiq-row user"><div class="rafiq-bubble user">' + esc(m.text) + att +
+        (m.imageRequest ? '<small class="rafiq-tag">توليد صورة · ' + esc(m.imageRequest) + '</small>' : '') +
+        '<small class="rafiq-meta">' + timeLabel2(m.at) + '</small></div></div>';
+    }
+    if (m.role === 'error')
+      return '<div class="rafiq-row"><div class="rafiq-bubble err">' + esc(m.text) +
+        '<div class="rafiq-acts"><button type="button" data-rafiq-retry="1">إعادة المحاولة</button></div></div></div>';
+    return '<div class="rafiq-row"><div class="rafiq-bubble bot"><div class="rafiq-md" data-keep-emoji>' + md(m.text) + '</div>' +
+      mediaHTML(m.media) +
+      '<div class="rafiq-acts"><span>' + esc(m.model || '') + (m.ms ? ' · ' + (m.ms / 1000).toFixed(2) + ' ث' : '') +
+      ' · ' + timeLabel2(m.at) + '</span>' +
+      '<button type="button" data-rafiq-copy="' + i + '">نسخ</button>' +
+      (m.raw ? '<button type="button" data-rafiq-raw="' + i + '">الرد الخام</button>' : '') + '</div>' +
+      (m.raw ? '<pre class="rafiq-raw" data-rafiq-rawbox="' + i + '" hidden>' + esc(m.raw) + '</pre>' : '') +
+      '</div></div>';
+  }
+  function renderChatLog() {
+    const log = $('#rafiqLog'); if (!log) return;
+    const sugg = ['اشرح لي الذكاء الاصطناعي ببساطة', 'اكتب لي قصيدة قصيرة عن القاهرة',
+      'أعطني 5 أفكار لمشروع صغير', 'صحّح هذه الجملة: أنا ذاهب إلى المدرسة أمس'];
+    log.innerHTML = S.messages.length ? S.messages.map(msgHTML).join('') +
+      (S.busy ? '<div class="rafiq-row"><div class="rafiq-bubble bot rafiq-typing"><i></i><i></i><i></i></div></div>' : '')
+      : '<div class="rafiq-empty"><b>ابدأ الدردشة مع رفيق</b>' +
+        '<p>رسالتك بتروح للنموذج المختار زي ما هي، من غير برومبت ومن غير حدود عبقرينو.</p>' +
+        '<div class="rafiq-suggests">' + sugg.map(s =>
+          '<button type="button" data-rafiq-suggest="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>';
+    log.scrollTop = log.scrollHeight;
+    const st = $('#rafiqStatus');
+    if (st) st.textContent = S.busy ? 'جارٍ الرد…' :
+      (S.messages.length && S.messages[S.messages.length - 1].role === 'error' ? 'فشل آخر رد' : 'جاهز');
+  }
+  async function requestReply() {
+    const ep = bySlug(S.chatSlug);
+    if (!ep) return;
+    S.busy = true; renderChatLog();
+    const key = textKey(ep), ik = imgKey(ep);
+    const lastUser = [...S.messages].reverse().find(m => m.role === 'user');
+    const lastText = lastUser ? String(lastUser.text).slice(0, 1200) : '';
+    const build = (prompt) => { const p = {}; p[key] = prompt;
+      if (ik && S.pendingImage) p[ik] = S.pendingImage; return p; };
+    const attempt = async (params) => {
+      const approxLen = JSON.stringify(params).length;
+      const preferred = approxLen <= 1700 ? 'GET' : 'POST';
+      let res = await callRetry(ep, params, preferred);
+      if (!resultText(res) && !hasMedia(res) && !(res.error && res.error.code === 'timeout')) {
+        const alt = await call(ep, params, preferred === 'GET' ? 'POST' : 'GET');
+        if (resultText(alt) || hasMedia(alt) || (!res.ok && alt.ok)) res = alt;
+      }
+      return res;
+    };
+    try {
+      let res = await attempt(build(buildContext(S.messages)));
+      const bad = !res.ok && [400, 413, 414, 422].includes(res.status);
+      if ((bad || (!resultText(res) && !hasMedia(res))) && lastText && S.messages.length > 1) {
+        const short = await attempt(build(lastText));
+        if (resultText(short) || hasMedia(short) || short.ok) res = short;
+      }
+      if (res.ok && (resultText(res) || hasMedia(res)))
+        S.messages.push({ role: 'bot', text: resultText(res) || 'تم إنشاء النتيجة.', at: Date.now(),
+          ms: res.ms, model: ep.name, media: hasMedia(res) ? res.media : null, raw: res.raw || '' });
+      else if (res.ok)
+        S.messages.push({ role: 'error', text: 'وصل رد فارغ من النموذج. جرّب نموذجًا آخر أو أعد المحاولة.', at: Date.now() });
+      else
+        S.messages.push({ role: 'error', text: (res.error && res.error.message) || 'فشل الطلب', at: Date.now() });
+    } catch (e) {
+      S.messages.push({ role: 'error', text: 'تعذّر إكمال الطلب: ' + e.message, at: Date.now() });
+    } finally { S.busy = false; saveChat(); renderChatLog(); }
+  }
+  async function sendChat(text) {
+    const t = String(text || '').trim();
+    if ((!t && !S.attach) || S.busy) return;
+    const ep = bySlug(S.chatSlug);
+    const supported = !!(ep && imgKey(ep));
+    const msg = { role: 'user', text: t || 'أرفقت ملفًا', at: Date.now() };
+    if (S.attach) {
+      msg.attach = { kind: S.attach.kind, name: S.attach.name, thumb: S.attach.thumb, size: S.attach.size };
+      if (S.attach.kind === 'text')
+        msg.text = (t ? t + '\n\n' : '') + '— محتوى الملف المرفق (' + S.attach.name + ') —\n' + S.attach.text.slice(0, 8000);
+      else { msg.attach.sent = supported; S.pendingImage = supported ? S.attach.dataUrl : null; }
+    } else S.pendingImage = null;
+    S.attach = null; renderAttach();
+    S.messages.push(msg); saveChat(); renderChatLog();
+    await requestReply();
+    S.pendingImage = null;
+  }
+  function renderAttach() {
+    const strip = $('#rafiqAttachStrip'); if (!strip) return;
+    if (!S.attach) { strip.hidden = true; strip.innerHTML = ''; return; }
+    const ep = bySlug(S.chatSlug);
+    const warn = S.attach.kind === 'image' && ep && !imgKey(ep);
+    strip.hidden = false;
+    strip.innerHTML = '<span class="rafiq-attach-chip">' +
+      (S.attach.thumb ? '<img alt="" src="' + esc(S.attach.thumb) + '">' : '') +
+      '<b>' + esc(S.attach.name) + '</b><small>' + (S.attach.kind === 'image' ? 'صورة' : 'ملف نصي') + '</small>' +
+      '<button type="button" id="rafiqAttachRemove" aria-label="إزالة المرفق">×</button></span>' +
+      (warn ? '<span class="rafiq-warn">النموذج الحالي لا يدعم الصور — سيُرسل النص فقط. ' +
+        '<button type="button" id="rafiqPickImageModel">اختر نموذجًا يدعم الصور</button></span>' : '');
+    $('#rafiqAttachRemove').onclick = () => { S.attach = null; renderAttach(); };
+    const pick = $('#rafiqPickImageModel');
+    if (pick) pick.onclick = () => { S.modelCap = 'image'; renderModelSheet(); };
+  }
+  function fileToDataUrl(file) { return new Promise((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); }); }
+  async function handleFile(file) {
+    if (!file) return;
+    try {
+      if (file.type.startsWith('image/')) {
+        if (file.size > 3 * 1024 * 1024) { alert('الصورة أكبر من 3 م.ب'); return; }
+        const dataUrl = await fileToDataUrl(file);
+        S.attach = { kind: 'image', name: file.name, size: file.size, dataUrl, thumb: dataUrl };
+      } else if (/\.(txt|md|json|csv|js|py|html|css)$/i.test(file.name) || /^text\//.test(file.type)) {
+        if (file.size > 200 * 1024) { alert('الملف أكبر من 200 ك.ب'); return; }
+        S.attach = { kind: 'text', name: file.name, size: file.size, text: await file.text(), thumb: null };
+      } else { alert('نوع الملف غير مدعوم — صورة أو ملف نصي'); return; }
+      renderAttach();
+    } catch (e) { alert('تعذّر قراءة الملف: ' + e.message); }
+  }
+  async function generateImage(slug) {
+    const ep = bySlug(slug); if (!ep || S.busy) return;
+    S.imageSlug = slug; store.set('rafiqImageModel', slug); updateImageChip();
+    const input = $('#rafiqInput');
+    const typed = input ? input.value.trim() : '';
+    const lastUser = [...S.messages].reverse().find(m => m.role === 'user');
+    const prompt = typed || (lastUser ? String(lastUser.text).slice(0, 800) : '');
+    if (!prompt) { alert('اكتب وصف الصورة أولًا'); return; }
+    closeBottomSheet();
+    S.busy = true;
+    S.messages.push({ role: 'user', text: prompt, at: Date.now(), imageRequest: ep.name });
+    saveChat(); renderChatLog();
+    try {
+      const res = await callRetry(ep, { [textKey(ep)]: prompt }, 'GET');
+      if (res.ok && (hasMedia(res) || resultText(res)))
+        S.messages.push({ role: 'bot', text: resultText(res) || 'تم إنشاء الصورة.', at: Date.now(),
+          ms: res.ms, model: ep.name, media: hasMedia(res) ? res.media : null, raw: res.raw || '' });
+      else S.messages.push({ role: 'error', text: (res.error && res.error.message) || 'تعذّر توليد الصورة', at: Date.now() });
+    } finally {
+      S.busy = false;
+      if (input && input.value.trim() === prompt) input.value = '';
+      saveChat(); renderChatLog();
+    }
+  }
+  function updateImageChip() {
+    const chip = $('#rafiqImageChip'); if (!chip) return;
+    const ep = bySlug(S.imageSlug);
+    chip.hidden = !(ep && ep.imageTool);
+    if (ep) chip.textContent = 'صورة: ' + ep.name;
+  }
+  function renderModelSheet() {
+    const q = S.modelQuery.trim().toLowerCase();
+    let list = chatModels();
+    if (S.modelCap === 'image') list = list.filter(e => imgKey(e));
+    if (S.modelCap === 'text') list = list.filter(e => !imgKey(e));
+    if (q) list = list.filter(e => (e.name + ' ' + e.slug + ' ' + e.description + ' ' + e.categoryLabel).toLowerCase().includes(q));
+    const failed = Object.values(S.testResults).filter(r => !r.ok).length;
+    openBottomSheet('اختيار النموذج (' + list.length + ')',
+      '<input id="rafiqModelSearch" class="rafiq-input" placeholder="ابحث بالاسم…" value="' + esc(S.modelQuery) + '">' +
+      '<div class="rafiq-chips">' +
+      [['all', 'الكل'], ['text', 'نص فقط'], ['image', 'يدعم الصور']].map(([k, label]) =>
+        '<button type="button" class="rafiq-chip' + (S.modelCap === k ? ' on' : '') + '" data-rafiq-cap="' + k + '">' + label + '</button>').join('') +
+      '<button type="button" class="rafiq-chip" id="rafiqCheckAll">' + (S.testing ? 'إيقاف الفحص' : 'فحص الكل') + '</button>' +
+      (failed ? '<button type="button" class="rafiq-chip" id="rafiqHideFailed">إخفاء المعطّل (' + failed + ')</button>' : '') +
+      (S.hidden.size ? '<button type="button" class="rafiq-chip" id="rafiqShowHidden">' +
+        (S.showHidden ? 'إخفاء المخفي' : 'إظهار المخفي (' + S.hidden.size + ')') + '</button>' : '') +
+      '</div><div class="rafiq-model-list">' +
+      (list.length ? list.map(e => { const r = S.testResults[e.slug];
+        return '<button type="button" class="rafiq-model' + (e.slug === S.chatSlug ? ' on' : '') +
+          '" data-rafiq-model="' + esc(e.slug) + '"><span><b>' + esc(e.name) + '</b>' +
+          '<small>' + esc(e.categoryLabel) + (imgKey(e) ? ' · يدعم الصور' : '') + '</small></span>' +
+          (r ? '<em class="' + (r.ok ? 'ok' : 'bad') + '">' + (r.ok ? '✓ ' + r.ms + 'ms' : '✗ ' + r.status) + '</em>' : '') +
+          '</button>'; }).join('') : '<p class="muted center">لا يوجد نموذج بهذا الاسم.</p>') +
+      '</div>',
+      (el) => {
+        const search = el.querySelector('#rafiqModelSearch');
+        search.oninput = () => { S.modelQuery = search.value; const v = search.value;
+          renderModelSheet(); const n = $('#rafiqModelSearch');
+          if (n) { n.focus(); n.setSelectionRange(v.length, v.length); } };
+        el.querySelectorAll('[data-rafiq-cap]').forEach(b => b.onclick = () => { S.modelCap = b.dataset.rafiqCap; renderModelSheet(); });
+        el.querySelectorAll('[data-rafiq-model]').forEach(b => b.onclick = () => {
+          S.chatSlug = b.dataset.rafiqModel; store.set('rafiqChatModel', S.chatSlug);
+          closeBottomSheet(); viewRafiq(); });
+        const check = el.querySelector('#rafiqCheckAll');
+        if (check) check.onclick = () => S.testing ? (S.stopTest = true) : checkAllModels();
+        const hide = el.querySelector('#rafiqHideFailed');
+        if (hide) hide.onclick = () => { Object.entries(S.testResults).forEach(([slug, r]) => { if (!r.ok) S.hidden.add(slug); });
+          store.set('rafiqHidden', [...S.hidden]); renderModelSheet(); };
+        const show = el.querySelector('#rafiqShowHidden');
+        if (show) show.onclick = () => { S.showHidden = !S.showHidden; renderModelSheet(); };
+      });
+  }
+  async function checkAllModels() {
+    S.testing = true; S.stopTest = false; renderModelSheet();
+    for (const ep of chatModels()) {
+      if (S.stopTest) break;
+      const res = await call(ep, { [textKey(ep)]: 'اختبار اتصال. أجب بكلمة واحدة فقط: متصل' }, 'GET');
+      S.testResults[ep.slug] = { ok: !!(res.ok && (resultText(res) || hasMedia(res))), ms: res.ms || 0, status: res.status || 0 };
+      if (document.querySelector('.qb-sheet')) renderModelSheet();
+    }
+    S.testing = false;
+    if (document.querySelector('.qb-sheet')) renderModelSheet();
+  }
+  function renderImageSheet() {
+    openBottomSheet('أدوات توليد الصور والفيديو',
+      '<div class="rafiq-model-list">' + imageTools().map(e =>
+        '<button type="button" class="rafiq-model' + (e.slug === S.imageSlug ? ' on' : '') +
+        '" data-rafiq-image-tool="' + esc(e.slug) + '"><span><b>' + esc(e.name) + '</b>' +
+        '<small>' + esc(e.categoryLabel) + '</small></span></button>').join('') + '</div>',
+      (el) => el.querySelectorAll('[data-rafiq-image-tool]').forEach(b =>
+        b.onclick = () => generateImage(b.dataset.rafiqImageTool)));
+  }
+
+  /* ---------- catalog / tools ---------- */
+  const CATS = [['all', 'الكل'], ['chat', 'محادثة عامة'], ['models', 'نماذج لغوية'],
+    ['image', 'صور'], ['video', 'فيديو'], ['search', 'بحث وتسوّق'], ['write', 'كتابة وقصص'],
+    ['code', 'برمجة'], ['tools', 'أدوات متخصصة'], ['sites', 'مواقع دردشة']];
+  function catalogList() {
+    const q = S.query.trim().toLowerCase();
+    return S.eps.filter(e => {
+      if (S.cat !== 'all' && e.category !== S.cat) return false;
+      if (S.favOnly && !S.favs.has(e.slug)) return false;
+      if (!q) return true;
+      return (e.name + ' ' + e.slug + ' ' + e.description + ' ' + e.categoryLabel).toLowerCase()
+        .split(/\s+/).join(' ').includes(q);
+    });
+  }
+  function endpointFormHTML(ep) {
+    if (ep.external)
+      return '<p class="muted">موقع دردشة خارجي — يُفتح في المتصفح.</p>' +
+        '<a class="btn cyan" href="' + esc(ep.url) + '" target="_blank" rel="noopener">فتح الموقع</a>';
+    const draft = S.drafts[ep.slug] || {};
+    const field = (p) => {
+      const v = draft[p.key] || '';
+      const label = '<label class="rafiq-label">' + esc(p.label) + (p.required ? ' *' : '') + '</label>';
+      const sug = p.suggestions && p.suggestions.length
+        ? '<div class="rafiq-chips">' + p.suggestions.map(s =>
+            '<button type="button" class="rafiq-chip" data-rafiq-sug="' + esc(p.key) + '" data-val="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' : '';
+      if (p.control === 'textarea')
+        return label + '<textarea class="rafiq-input" rows="4" data-rafiq-param="' + esc(p.key) +
+          '" placeholder="' + esc(p.placeholder || '') + '">' + esc(v) + '</textarea>' + sug;
+      const type = p.control === 'number' ? 'number' : 'text';
+      const upload = IMG_KEYS.includes(p.key)
+        ? '<label class="btn ghost small rafiq-upload">رفع صورة<input type="file" accept="image/*" hidden data-rafiq-upload="' + esc(p.key) + '"></label>' : '';
+      return label + '<input class="rafiq-input" type="' + type + '" data-rafiq-param="' + esc(p.key) +
+        '" placeholder="' + esc(p.placeholder || '') + '" value="' + esc(v) + '">' + upload + sug +
+        (p.hint ? '<small class="muted">' + esc(p.hint) + '</small>' : '');
+    };
+    const req = ep.params.filter(p => p.required), opt = ep.params.filter(p => !p.required);
+    return '<div class="rafiq-method"><span>الطريقة</span>' +
+      ['GET', 'POST'].map(m => '<button type="button" class="rafiq-chip' + (S.method === m ? ' on' : '') +
+        '" data-rafiq-method="' + m + '">' + m + '</button>').join('') + '</div>' +
+      req.map(field).join('') +
+      (opt.length ? '<details class="rafiq-optional"><summary>حقول اختيارية (' + opt.length + ')</summary>' +
+        opt.map(field).join('') + '</details>' : '') +
+      '<button type="button" class="btn cyan rafiq-run" id="rafiqRun" ' + (S.running ? 'disabled' : '') + '>' +
+      (S.running ? 'جارٍ الإرسال…' : 'إرسال') + '</button><div id="rafiqResult"></div>';
+  }
+  function resultHTML(res) {
+    if (!res) return '';
+    const head = '<div class="rafiq-res-head"><span class="rafiq-badge ' + (res.ok ? 'ok' : 'bad') + '">' +
+      (res.ok ? 'نجاح' : 'خطأ') + ' · ' + (res.status || 0) + '</span><span>' +
+      ((res.ms || 0) / 1000).toFixed(2) + ' ث</span></div>';
+    const tabs = '<div class="rafiq-chips">' +
+      [['result', 'النتيجة'], ['raw', 'الرد الخام'], ['details', 'تفاصيل الطلب']].map(([k, label]) =>
+        '<button type="button" class="rafiq-chip' + (S.resultTab === k ? ' on' : '') +
+        '" data-rafiq-restab="' + k + '">' + label + '</button>').join('') +
+      '<button type="button" class="rafiq-chip" id="rafiqCopyResult">نسخ</button></div>';
+    let body = '';
+    if (S.resultTab === 'raw') body = '<pre class="rafiq-raw">' + esc(res.raw || res.text || '') + '</pre>';
+    else if (S.resultTab === 'details')
+      body = '<div class="rafiq-details"><p>النموذج: <b>' + esc(res.model || '') + '</b></p>' +
+        '<p>الحالة: ' + (res.status || 0) + ' · الزمن: ' + (res.ms || 0) + 'ms · النوع: ' + esc(res.kind || '') + '</p></div>';
+    else if (!res.ok) body = '<div class="err">' + esc((res.error && res.error.message) || 'فشل الطلب') + '</div>';
+    else body = (res.text ? '<div class="rafiq-md" data-keep-emoji>' + md(res.text) + '</div>' : '') +
+      mediaHTML(res.media) + (!res.text && !hasMedia(res) ? '<p class="muted">استجابة فارغة.</p>' : '');
+    return head + tabs + body;
+  }
+  function wireEndpoint(ep) {
+    const box = $('#rafiqEndpoint'); if (!box) return;
+    box.querySelectorAll('[data-rafiq-method]').forEach(b => b.onclick = () => {
+      S.method = b.dataset.rafiqMethod; store.set('rafiqMethod', S.method); viewRafiq(); });
+    box.querySelectorAll('[data-rafiq-param]').forEach(inp => inp.oninput = () => {
+      S.drafts[ep.slug] = S.drafts[ep.slug] || {};
+      S.drafts[ep.slug][inp.dataset.rafiqParam] = inp.value;
+      store.set('rafiqDrafts', S.drafts); });
+    box.querySelectorAll('[data-rafiq-sug]').forEach(b => b.onclick = () => {
+      const inp = box.querySelector('[data-rafiq-param="' + b.dataset.rafiqSug + '"]');
+      if (inp) { inp.value = b.dataset.val; inp.dispatchEvent(new Event('input')); } });
+    box.querySelectorAll('[data-rafiq-upload]').forEach(inp => inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      if (f.size > 3 * 1024 * 1024) { alert('الصورة أكبر من 3 م.ب'); return; }
+      const target = box.querySelector('[data-rafiq-param="' + inp.dataset.rafiqUpload + '"]');
+      if (target) { target.value = await fileToDataUrl(f); target.dispatchEvent(new Event('input')); } });
+    const run = $('#rafiqRun');
+    if (run) run.onclick = async () => {
+      const params = {};
+      box.querySelectorAll('[data-rafiq-param]').forEach(inp => { if (inp.value.trim()) params[inp.dataset.rafiqParam] = inp.value; });
+      const missing = ep.params.filter(p => p.required && !params[p.key]);
+      if (missing.length) { alert('حقول مطلوبة فارغة: ' + missing.map(p => p.label).join('، ')); return; }
+      S.running = true; run.disabled = true; run.textContent = 'جارٍ الإرسال…';
+      const approxLen = JSON.stringify(params).length;
+      const method = approxLen > 1700 && S.method === 'GET' ? 'POST' : S.method;
+      const res = await callRetry(ep, params, method);
+      S.running = false; S.last = res; S.resultTab = 'result';
+      S.history = [{ slug: ep.slug, name: ep.name, at: Date.now(), ok: !!res.ok,
+        preview: String(Object.values(params)[0] || '').slice(0, 80), params },
+        ...S.history.filter(h => h.slug !== ep.slug || h.preview !== String(Object.values(params)[0] || '').slice(0, 80))].slice(0, 12);
+      store.set('rafiqHistory', S.history);
+      const out = $('#rafiqResult');
+      if (out) { out.innerHTML = resultHTML(res); wireResult(res); }
+      run.disabled = false; run.textContent = 'إرسال';
+      renderHistoryStrip();
+    };
+    if (S.last && S.last.slug === ep.slug) {
+      const out = $('#rafiqResult');
+      if (out) { out.innerHTML = resultHTML(S.last); wireResult(S.last); }
+    }
+  }
+  function wireResult(res) {
+    document.querySelectorAll('[data-rafiq-restab]').forEach(b => b.onclick = () => {
+      S.resultTab = b.dataset.rafiqRestab;
+      const out = $('#rafiqResult');
+      if (out) { out.innerHTML = resultHTML(res); wireResult(res); } });
+    const copy = $('#rafiqCopyResult');
+    if (copy) copy.onclick = () => { try { navigator.clipboard.writeText(res.text || res.raw || ''); copy.textContent = 'اتنسخ'; } catch {} };
+  }
+  function renderHistoryStrip() {
+    const strip = $('#rafiqHistory'); if (!strip) return;
+    strip.innerHTML = S.history.length
+      ? '<b>السجل</b>' + S.history.map((h, i) =>
+          '<button type="button" class="rafiq-chip" data-rafiq-history="' + i + '">' +
+          (h.ok ? '✓ ' : '✗ ') + esc(h.name) + (h.preview ? ' · ' + esc(h.preview) : '') + '</button>').join('')
+      : '';
+    strip.querySelectorAll('[data-rafiq-history]').forEach(b => b.onclick = () => {
+      const h = S.history[Number(b.dataset.rafiqHistory)]; if (!h) return;
+      S.slug = h.slug; S.drafts[h.slug] = h.params || {}; store.set('rafiqDrafts', S.drafts);
+      S.tab = 'catalog'; viewRafiq(); });
+  }
+
+  async function viewRafiq() {
+    if (!window.__qbOwnerSelf) {
+      main.innerHTML = '<div class="panel center"><p class="sub">غير موجود.</p>' +
+        '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
+      return;
+    }
+    if (!S.eps.length) {
+      loading('بنجهّز رفيق…');
+      try {
+        const d = await api('/api/rafiq/catalog');
+        S.eps = d.endpoints || [];
+        S.bySlug = new Map(S.eps.map(e => [e.slug, e]));
+        if (!chatModels().some(e => e.slug === S.chatSlug))
+          S.chatSlug = (chatModels().find(e => e.slug === 'gemini') || chatModels()[0] || {}).slug;
+      } catch (e) {
+        main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="home">رجوع للرئيسية</button>';
+        return;
+      }
+    }
+    const ep = bySlug(S.chatSlug);
+    const tabs = [['chat', 'المحادثة'], ['catalog', 'النماذج والأدوات'], ['sites', 'المواقع']];
+    let body = '';
+    if (S.tab === 'chat') {
+      body = '<div class="rafiq-chat-tools">' +
+        '<button type="button" class="rafiq-model-btn" id="rafiqModelBtn"><b>' + esc(ep ? ep.name : 'اختر نموذجًا') + '</b>' +
+        '<small>' + (ep && imgKey(ep) ? 'يدعم الصور · ' : '') + chatModels().length + ' نموذج</small></button>' +
+        '<button type="button" class="rafiq-chip" id="rafiqTest">فحص الاتصال</button>' +
+        '<button type="button" class="rafiq-chip" id="rafiqNewChat">محادثة جديدة</button>' +
+        '<span class="rafiq-status" id="rafiqStatus">جاهز</span></div>' +
+        '<section class="rafiq-log" id="rafiqLog" aria-live="polite"></section>' +
+        '<div id="rafiqAttachStrip" hidden></div>' +
+        '<form class="rafiq-composer" id="rafiqForm">' +
+        '<label class="rafiq-attach-btn" title="إرفاق صورة أو ملف نصي">' + icon('image') +
+        '<input type="file" id="rafiqFile" accept="image/*,.txt,.md,.json,.csv,.js,.py,.html,.css" hidden></label>' +
+        '<button type="button" class="rafiq-attach-btn" id="rafiqImageBtn" title="توليد صورة">' + icon('palette') + '</button>' +
+        '<button type="button" class="rafiq-chip" id="rafiqImageChip" hidden></button>' +
+        '<textarea id="rafiqInput" rows="1" maxlength="12000" enterkeyhint="send" placeholder="اكتب لرفيق…"></textarea>' +
+        '<button class="rafiq-send" type="submit" aria-label="إرسال">' + icon('send') + '</button></form>';
+    } else {
+      const list = S.tab === 'sites' ? S.eps.filter(e => e.category === 'sites' &&
+          (!S.query.trim() || (e.name + ' ' + e.host).toLowerCase().includes(S.query.trim().toLowerCase())))
+        : catalogList();
+      const sel = bySlug(S.slug);
+      body = '<input id="rafiqSearch" class="rafiq-input" placeholder="ابحث بالاسم أو الوصف…" value="' + esc(S.query) + '">' +
+        (S.tab === 'catalog' ? '<div class="rafiq-chips">' + CATS.map(([k, label]) =>
+          '<button type="button" class="rafiq-chip' + (S.cat === k ? ' on' : '') + '" data-rafiq-cat="' + k + '">' + label + '</button>').join('') +
+          '<button type="button" class="rafiq-chip' + (S.favOnly ? ' on' : '') + '" id="rafiqFavOnly">المفضلة</button></div>' +
+          '<div class="rafiq-history" id="rafiqHistory"></div>' : '') +
+        '<div class="rafiq-grid">' + (list.length ? list.map(e =>
+          '<article class="rafiq-card' + (S.slug === e.slug ? ' on' : '') + '">' +
+          '<button type="button" class="rafiq-card-main" data-rafiq-open="' + esc(e.slug) + '">' +
+          '<b>' + esc(e.name) + '</b><small>' + esc(e.categoryLabel) + (e.supportsImage ? ' · صور' : '') + '</small>' +
+          '<span>' + esc(e.description || '') + '</span></button>' +
+          '<button type="button" class="rafiq-fav' + (S.favs.has(e.slug) ? ' on' : '') +
+          '" data-rafiq-fav="' + esc(e.slug) + '" aria-label="مفضلة">' + icon('heart2') + '</button></article>').join('')
+          : '<p class="muted center">لا نتائج.</p>') + '</div>' +
+        (sel ? '<section class="rafiq-endpoint" id="rafiqEndpoint"><h3>' + esc(sel.name) + '</h3>' +
+          '<p class="muted">' + esc(sel.description || '') + '</p>' + endpointFormHTML(sel) + '</section>' : '');
+    }
+    main.innerHTML = '<section class="rafiq-screen">' +
+      '<header class="rafiq-head"><span class="rafiq-avatar"><img alt="" src="/icons3d/atom.webp?v=' + ASSET_V + '"></span>' +
+      '<div><h2>رفيق</h2><small>تجربة المالك بس · من غير برومبت · من غير حدود عبقرينو</small></div></header>' +
+      '<nav class="rafiq-tabs">' + tabs.map(([k, label]) =>
+        '<button type="button" class="' + (S.tab === k ? 'on' : '') + '" data-rafiq-tab="' + k + '">' + label + '</button>').join('') +
+      '</nav>' + body + '</section>';
+    main.querySelectorAll('[data-rafiq-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.rafiqTab; viewRafiq(); });
+    if (S.tab === 'chat') {
+      renderChatLog(); renderAttach(); updateImageChip();
+      $('#rafiqModelBtn').onclick = renderModelSheet;
+      $('#rafiqImageBtn').onclick = renderImageSheet;
+      const chip = $('#rafiqImageChip');
+      if (chip) chip.onclick = () => generateImage(S.imageSlug);
+      $('#rafiqNewChat').onclick = () => { S.messages = []; S.attach = null; saveChat(); renderChatLog(); renderAttach(); };
+      $('#rafiqTest').onclick = async () => {
+        const e2 = bySlug(S.chatSlug); if (!e2 || S.busy) return;
+        S.busy = true;
+        S.messages.push({ role: 'user', text: 'فحص الاتصال بـ ' + e2.name, at: Date.now() });
+        renderChatLog();
+        const res = await call(e2, { [textKey(e2)]: 'اختبار اتصال. أجب بكلمة واحدة فقط: متصل' }, 'GET');
+        S.busy = false;
+        S.messages.push(res.ok && resultText(res)
+          ? { role: 'bot', text: resultText(res), at: Date.now(), ms: res.ms, model: e2.name + ' · فحص', raw: res.raw || '' }
+          : { role: 'error', text: (res.error && res.error.message) || 'فشل الفحص', at: Date.now() });
+        saveChat(); renderChatLog();
+      };
+      const form = $('#rafiqForm'), input = $('#rafiqInput');
+      form.onsubmit = (ev) => { ev.preventDefault(); const v = input.value; input.value = ''; sendChat(v); };
+      input.onkeydown = (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); } };
+      $('#rafiqFile').onchange = (ev) => handleFile(ev.target.files && ev.target.files[0]);
+      const log = $('#rafiqLog');
+      log.addEventListener('click', (ev) => {
+        const sug = ev.target.closest('[data-rafiq-suggest]');
+        if (sug) { sendChat(sug.dataset.rafiqSuggest); return; }
+        const copy = ev.target.closest('[data-rafiq-copy]');
+        if (copy) { const m = S.messages[Number(copy.dataset.rafiqCopy)];
+          if (m) { try { navigator.clipboard.writeText(m.text); copy.textContent = 'اتنسخ'; } catch {} } return; }
+        const raw = ev.target.closest('[data-rafiq-raw]');
+        if (raw) { const box = log.querySelector('[data-rafiq-rawbox="' + raw.dataset.rafiqRaw + '"]');
+          if (box) box.hidden = !box.hidden; return; }
+        if (ev.target.closest('[data-rafiq-retry]')) {
+          while (S.messages.length && S.messages[S.messages.length - 1].role === 'error') S.messages.pop();
+          saveChat(); requestReply();
+        }
+      });
+    } else {
+      const search = $('#rafiqSearch');
+      search.oninput = () => { S.query = search.value; const v = search.value;
+        viewRafiq().then(() => { const n = $('#rafiqSearch');
+          if (n) { n.focus(); n.setSelectionRange(v.length, v.length); } }); };
+      main.querySelectorAll('[data-rafiq-cat]').forEach(b => b.onclick = () => { S.cat = b.dataset.rafiqCat; viewRafiq(); });
+      const favOnly = $('#rafiqFavOnly');
+      if (favOnly) favOnly.onclick = () => { S.favOnly = !S.favOnly; viewRafiq(); };
+      main.querySelectorAll('[data-rafiq-fav]').forEach(b => b.onclick = () => {
+        const slug = b.dataset.rafiqFav;
+        S.favs.has(slug) ? S.favs.delete(slug) : S.favs.add(slug);
+        saveFavs(); viewRafiq(); });
+      main.querySelectorAll('[data-rafiq-open]').forEach(b => b.onclick = () => {
+        S.slug = b.dataset.rafiqOpen; S.last = null; viewRafiq().then(() => {
+          const el = $('#rafiqEndpoint'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }); });
+      renderHistoryStrip();
+      const sel = bySlug(S.slug);
+      if (sel) wireEndpoint(sel);
+    }
+  }
+  VIEWS.rafiq = viewRafiq;
 })();
