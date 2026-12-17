@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gu-books-no-telegram';
+const VERSION = 'quizgiant-20261218gv-social-x-posts-profile-heroes';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -7387,6 +7387,18 @@ async function api(req, res, url) {
       return json(res,404,{error:'غير موجود'});
     }
     if (parts[2] === 'posts') {
+      if (req.method === 'GET' && !parts[3]) {
+        if (rlS('posts-feed', 60)) return;
+        const mode = q.get('mode') === 'following' ? 'following' : 'all';
+        const followed = new Set(meUser.following || []);
+        const feed = (runtime.posts || [])
+          .filter(post => postVisibleTo(post, meUser) &&
+            (mode === 'all' || post.authorPub === meUser.pubId || followed.has(post.authorPub)))
+          .sort((a, b) => b.at - a.at).slice(0, 60)
+          .map(post => postView(post, meUser, now));
+        return json(res, 200, { ok: true, mode, posts: feed,
+          me: socialPersonView(meUser, now) });
+      }
       if (req.method === 'POST' && !parts[3]) {
         if (rlS('post-create', 10)) return;
         const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
@@ -8717,20 +8729,23 @@ async function api(req, res, url) {
     const meLb = sessionUser(req);
     const today = cairoDay(), month = today.slice(0, 7);
     const correctOf = (u) => {
-      let d = 0, m = 0;
+      let d = 0, m = 0, w = 0;
+      const weekDays = new Set(Array.from({ length: 7 }, (_, i) => cairoDayOfTs(Date.now() - i * 86400000)));
       const cd = (u.correctDays && typeof u.correctDays === 'object') ? u.correctDays : {};
       for (const [day, n] of Object.entries(cd)) {
         if (day === today) d += +n || 0;
         if (day.startsWith(month)) m += +n || 0;
+        if (weekDays.has(day)) w += +n || 0;
       }
       for (const e of runtime.challengeHistory) {
         if (e.status !== 'finished' || !e.at || !Array.isArray(e.players)) continue;
         const day = cairoDayOfTs(e.at);
-        if (day !== today && !day.startsWith(month)) continue;
+        if (day !== today && !day.startsWith(month) && !weekDays.has(day)) continue;
         const p = e.players.find(x => x.pubId && x.pubId === u.pubId);
         if (!p) continue;
         if (day === today) d += +p.score || 0;
         if (day.startsWith(month)) m += +p.score || 0;
+        if (weekDays.has(day)) w += +p.score || 0;
       }
       const attempts = (runtime.customExams && runtime.customExams.attempts) || [];
       for (const at of attempts) {
@@ -8742,8 +8757,9 @@ async function api(req, res, url) {
         const correct = +at.correctCount || 0;
         if (day === today) d += correct;
         if (day.startsWith(month)) m += correct;
+        if (weekDays.has(day)) w += correct;
       }
-      return { correctToday: d, correctMonth: m };
+      return { correctToday: d, correctWeek: w, correctMonth: m };
     };
     const all = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
       .map(u => ({ pubId: ensurePub(u).pubId, isMe: !!(meLb && meLb.id === u.id),
@@ -8755,7 +8771,9 @@ async function api(req, res, url) {
       .sort((a, b) => b.correctToday - a.correctToday || b.points - a.points).slice(0, 20);
     const correctMonth = all.filter(u => u.correctMonth > 0)
       .sort((a, b) => b.correctMonth - a.correctMonth || b.points - a.points).slice(0, 20);
-    return json(res, 200, { top, correctToday, correctMonth, day: today, month });
+    const correctWeek = all.filter(u => u.correctWeek > 0)
+      .sort((a, b) => b.correctWeek - a.correctWeek || b.points - a.points).slice(0, 20);
+    return json(res, 200, { top, correctToday, correctWeek, correctMonth, day: today, month });
   }
 
   /* activity + admin */

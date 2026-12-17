@@ -920,7 +920,7 @@ const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', che
   customexams:'customexams', mistakes:'mistakes', leaderboard:'trophy', lamm:'steps',
   summaries:'summaries', books:'bookshelf', pomodoro:'pomodoro', camp:'camp', schedule:'schedule',
   calculator:'calculator', azkar:'beads', quranlisten:'quranlisten', quranmem:'rehal', religion:'religion',
-  profilebadge:'profilebadge', friends:'friends', online:'speech', chat:'chat', invite:'invite', addbot:'addbot', guide:'guide',
+  profilebadge:'profilebadge', posts:'chat', friends:'friends', online:'speech', chat:'chat', invite:'invite', addbot:'addbot', guide:'guide',
   notebook:'mistakes', scroll:'summaries', tent:'camp', calc:'calculator', moon:'beads',
   bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
@@ -1028,7 +1028,7 @@ const GROUPS = [
     ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه في البنك أو في اللعب','#3ddc84','online'],
     ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
     ['mistakes','mistakes','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
-    ['leaderboard','leaderboard','لوحة الشرف','ترتيب الطلاب بالنقاط','#f5c15c',''],
+    ['leaderboard','leaderboard','الأبطال','منصة التتويج وترتيب الكل والأسبوع والشهر','#f5c15c',''],
   ]],
   ['المذاكرة والأدوات', [
     ['lamm','lamm','لمّ المتراكم','علّم على الدروس المتراكمة وهنعملك خطة يومية لحد ما تخلّصها','#ff8fb2','lamm'],
@@ -1045,6 +1045,7 @@ const GROUPS = [
   ]],
   ['حسابي والمجتمع', [
     ['profile','profilebadge','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
+    ['posts','posts','المنشورات','شارك تقدمك وتابع زمايلك زي منصات التواصل','#2196f3',''],
     ['friends','friends','أصدقائي','ضيف صاحبك بكوده الشخصي واتحداه مباشرة — الاسم والصورة بس','#34d3be',''],
     ['chat','chat','المحادثات','إعلانات QuizGiant وأصدقائك في مكان واحد','#5cc8ff',''],
     ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
@@ -1198,7 +1199,7 @@ function go(view, arg) {
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
+  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
   if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
@@ -3781,7 +3782,7 @@ async function viewLeaderboard2() {
     '<div class="profile-head-info"><b>' + esc(myName) + ' (أنت)</b>' +
     '<span class="muted">نقاطي: ' + fmt(s.points) + ' • اختبارات: ' + fmt(s.exams) +
     ' • نسبة الصح: ' + fmt(pct) + '٪</span></div></div>';
-  loading('بنحمّل لوحة الشرف…');
+  loading('بنحمّل الأبطال…');
   let top = [], lbData = {};
   try {
     const d = await api('/api/leaderboard');
@@ -7331,22 +7332,29 @@ function challengeOutcomeText(outcome) {
   return outcome === 'win' ? 'فوز ✓' : outcome === 'loss' ? 'خسارة' :
     outcome === 'draw' ? 'تعادل' : 'انتهت';
 }
-function recentChallengesHTML(list, emptyText) {
+function recentChallengesHTML(list, emptyText, meInfo) {
   if (!list || !list.length)
-    return '<div class="panel center"><p class="muted">' + esc(emptyText || 'لسه مفيش تحديات منتهية.') + '</p></div>';
-  return '<div class="panel conversation-panel">' + list.map(e => {
+    return '<div class="qx-empty"><p>' + esc(emptyText || 'لسه مفيش تحديات منتهية.') + '</p></div>';
+  const meName = (meInfo && meInfo.name) || me.name || 'أنت';
+  const mePhoto = meInfo && meInfo.photo;
+  return '<div class="qx-vs-list">' + list.map(e => {
     const opp = e.opponent || {};
-    return '<div class="conversation-row">' +
-      (opp.pubId ? pubWrap(opp.pubId, avatarHTML(opp.photo, opp.name, 'avatar-md'), 'conversation-avatar')
-        : avatarHTML(opp.photo, opp.name || 'طالب', 'avatar-md')) +
-      '<span class="conversation-main static"><span class="conversation-title"><b>' +
-      esc(opp.name || 'طالب') + '</b><span class="notif-time">' + esc(notifTime(e.at)) + '</span></span>' +
-      '<span class="muted conversation-sub">' + esc(e.subjectName || 'تحدي') + ' • ' +
-      esc(challengeOutcomeText(e.outcome)) + ' • ' + fmt(e.myScore || 0) + ' — ' +
-      fmt(opp.score || 0) + '</span></span></div>';
+    const cls = e.outcome === 'win' ? 'win' : e.outcome === 'loss' ? 'lose' : 'draw';
+    return '<article class="qx-vs-card">' +
+      '<div class="qx-vs-side">' + avatarHTML(mePhoto, meName, 'avatar-md') +
+        '<b>' + esc(meName) + '</b></div>' +
+      '<div class="qx-vs-mid"><span class="qx-vs-badge">VS</span>' +
+        '<strong><span class="' + (cls === 'win' ? 'qx-win' : '') + '">' + fmt(e.myScore || 0) +
+        '</span> - <span class="' + (cls === 'lose' ? 'qx-lose' : '') + '">' + fmt(opp.score || 0) + '</span></strong>' +
+        '<small class="qx-' + cls + '">' + esc(challengeOutcomeText(e.outcome)) + '</small>' +
+        '<small>' + esc(e.subjectName || 'تحدي') + ' · ' + esc(notifTime(e.at)) + '</small></div>' +
+      '<div class="qx-vs-side">' +
+        (opp.pubId ? pubWrap(opp.pubId, avatarHTML(opp.photo, opp.name, 'avatar-md'), 'qx-vs-avatar')
+          : avatarHTML(opp.photo, opp.name || 'طالب', 'avatar-md')) +
+        '<b>' + esc(opp.name || 'طالب') + '</b></div></article>';
   }).join('') + '</div>';
 }
-function challengeSectionHTML(list, filter, emptyText) {
+function challengeSectionHTML(list, filter, emptyText, meInfo) {
   const all = list || [];
   const shown = filter && filter !== 'all' ? all.filter(e => e.outcome === filter) : all;
   return '<div class="chips challenge-filters">' +
@@ -7356,9 +7364,9 @@ function challengeSectionHTML(list, filter, emptyText) {
       fmt(f[0] === 'all' ? all.length : all.filter(e => e.outcome === f[0]).length) + '</button>').join('') +
     '</div><div data-challenge-list>' +
     recentChallengesHTML(shown, filter && filter !== 'all'
-      ? 'مفيش تحديات في الفلتر ده لسه.' : emptyText) + '</div>';
+      ? 'مفيش تحديات في الفلتر ده لسه.' : emptyText, meInfo) + '</div>';
 }
-function wireChallengeFilters(root, list, emptyText) {
+function wireChallengeFilters(root, list, emptyText, meInfo) {
   if (!root) return;
   root.querySelectorAll('[data-challenge-filter]').forEach(btn => btn.onclick = () => {
     const section = btn.closest('[data-profile-tab]') || root;
@@ -7369,7 +7377,7 @@ function wireChallengeFilters(root, list, emptyText) {
       const filter = btn.dataset.challengeFilter;
       const shown = filter === 'all' ? (list || []) : (list || []).filter(e => e.outcome === filter);
       holder.innerHTML = recentChallengesHTML(shown,
-        filter === 'all' ? emptyText : 'مفيش تحديات في الفلتر ده لسه.');
+        filter === 'all' ? emptyText : 'مفيش تحديات في الفلتر ده لسه.', meInfo);
     }
   });
 }
@@ -7638,12 +7646,13 @@ function exactDock(active) {
   const svg = {
     home:'<path d="M4 11l8-7 8 7v9H4v-9Z"/>',
     quiz:'<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+    posts:'<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     pomodoro:'<path d="M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/>',
     leaderboard:'<path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 5H4a4 4 0 0 0 4 4M16 5h4a4 4 0 0 1-4 4M12 13v4M8 21h8M10 17h4l1 4H9l1-4Z"/>',
     profile:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0"/>'
   };
   return '<nav class="exact-dock" aria-label="التنقل الرئيسي">' +
-    [['home','الرئيسية'],['quiz','اختبر'],['pomodoro','بومودورو'],['leaderboard','لوحة الشرف'],['profile','ملفي']]
+    [['home','الرئيسية'],['posts','المنشورات'],['quiz','اختبر'],['leaderboard','الأبطال'],['profile','ملفي']]
     .map(([k,label]) => '<button type="button" data-go="' + k + '"' + (active === k ? ' class="on"' : '') + '>' +
       (k === 'quiz' ? '<img class="exact-dock-3d" alt="" src="/icons3d/quiz3d.webp?v=' + ASSET_V + '">'
         : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + svg[k] + '</svg>') +
@@ -7852,7 +7861,7 @@ async function viewProfile4() {
         '<input type="file" id="pPhoto" accept="image/*" class="visually-hidden">' +
       '</div></div>' +
     (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
-    profileTabsHTML('analytics', [['analytics','تحليلاتي وشهاداتي'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات'],['challenges','التحديات'],['results','النتائج']]) +
+    profileTabsHTML('analytics', [['analytics','تحليلاتي وشهاداتي'],['posts','منشوراتي'],['challenges','التحديات'],['results','النتائج'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['certificates','الشهادات']]) +
     '<section data-profile-tab="analytics">' +
     '<div class="exact-stats">' +
       '<div class="exact-glass"><b class="gold">' + numW(points) + '</b><small>نقطة</small></div>' +
@@ -7874,6 +7883,7 @@ async function viewProfile4() {
       '<button type="button" class="btn cyan small" id="pCertTab">اعمل شهادتي</button> ' +
       '<button type="button" class="btn ghost small" data-go="certificates">افتح شهاداتي</button>' +
       '<div id="pCertMsg" style="margin-top:8px"></div></div></section>' +
+    '<section data-profile-tab="posts" hidden>' + postsHTML(prof.posts || [], true) + '</section>' +
     profileSpecSectionsHTML(prof, true) +
     '<section data-profile-tab="challenges" hidden>' +
     '<div class="panel stat-grid">' +
@@ -7884,7 +7894,7 @@ async function viewProfile4() {
     '<div class="statcell"><b>' + fmt(((cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0))
       ? Math.round((cs.wins || 0) / ((cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0)) * 100) : 0) +
     '٪</b><span>نسبة الفوز</span></div></div>' +
-    challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.') +
+    challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.', prof) +
     '<button class="btn cyan" data-go="duel">روح للتحديات</button></section>' +
     '<section data-profile-tab="replies" hidden>' + xRepliesHTML(prof) + '</section>' +
     '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + ratingHTML(prof.rating) + '</section>' +
@@ -7924,7 +7934,10 @@ async function viewProfile4() {
       else if (navigator.clipboard) { await navigator.clipboard.writeText(link); shareBtn.textContent = 'اتنسخ الرابط'; }
     } catch {}
   };
-  wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.');
+  wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية — العب أول تحدي وهيظهر هنا.', prof);
+  { const sec = main.querySelector('[data-profile-tab="posts"]');
+    const redrawPosts = () => { if (!sec) return; sec.innerHTML = postsHTML(prof.posts || [], true); wirePosts(sec, prof, redrawPosts); };
+    if (sec) wirePosts(sec, prof, redrawPosts); }
   main.querySelectorAll('[data-mission-claim]').forEach(btn => btn.onclick = async () => {
     btn.disabled = true;
     try {
@@ -8602,13 +8615,14 @@ async function viewPublicProfile(pubId) {
       (prof.isFriend ? '<span class="badge-large">صديقك ✓</span>' : '') + '</span>' +
       profileLevelHTML(st.level, st.points) +
       '<div class="row profile-main-actions">' +
-      '<button class="btn small" id="ppChallengeTop" type="button">اتحداني ⚔️</button>' +
-      '<button class="btn ghost small" id="ppGift" type="button">إهداء نقاط 🎁</button></div>' +
+      '<button class="qx-cta-btn" id="ppChallengeTop" type="button">اتحداني</button>' +
+      '<button class="qx-cta-btn" id="ppGift" type="button">إهداء نقاط</button></div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
       (ownerProf ? ownerFounderHTML(prof, {wins:st.wins, points:st.points}, false) : '') +
-      profileTabsHTML('files', [['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم']]) +
+      profileTabsHTML('challenges', [['challenges','التحديات'],['posts','المنشورات'],['results','النتائج'],['rating','التقييم'],['files','الملخصات والملفات'],['questions','الأسئلة'],['likes','الإعجابات'],['replies','الردود'],['achievements','الإنجازات']]) +
+      '<section data-profile-tab="posts" hidden>' + postsHTML(prof.posts || [], false) + '</section>' +
       profileSpecSectionsHTML(prof, false) +
       '<section data-profile-tab="results" hidden><div class="panel stat-grid">' +
       '<div class="statcell"><b>' + fmt(st.points) + '</b><span>نقطة</span></div>' +
@@ -8624,14 +8638,14 @@ async function viewPublicProfile(pubId) {
         ? '<div class="panel"><h3 class="admin-h">الألقاب</h3><div class="chips">' +
           prof.titles.map(t => '<span class="chip">' + esc(t) + '</span>').join('') + '</div></div>' : '') +
       '</section>' +
-      '<section data-profile-tab="challenges" hidden>' +
-      '<div class="panel stat-grid">' +
+      '<section data-profile-tab="challenges">' +
+      '<div class="panel stat-grid qx-stat-strip">' +
       '<div class="statcell"><b>' + fmt(st.challengeTotal || 0) + '</b><span>كل التحديات</span></div>' +
       '<div class="statcell"><b>' + fmt(st.wins) + '</b><span>فوز</span></div>' +
       '<div class="statcell"><b>' + fmt(st.losses) + '</b><span>خسارة</span></div>' +
       '<div class="statcell"><b>' + fmt(st.draws) + '</b><span>تعادل</span></div>' +
       '<div class="statcell"><b>' + fmt(st.winRate || 0) + '٪</b><span>نسبة الفوز</span></div></div>' +
-      challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية عند الطالب ده.') +
+      challengeSectionHTML(prof.recentChallenges, 'all', 'لسه مفيش تحديات منتهية عند الطالب ده.', prof) +
       '</section>' +
         '<section data-profile-tab="replies" hidden>' + xRepliesHTML(prof) + '</section>' +
       '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + '</section>' +
@@ -8655,7 +8669,10 @@ async function viewPublicProfile(pubId) {
       '<p class="muted" style="margin-top:10px">اللي بيظهر هنا الاسم والصورة والإحصائيات بس — اليوزرنيم والـ ID مش بيظهروا لحد.</p>' +
       '</div></div>';
     wireProfileTabs(main); wireOwnerFounder();
-    wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية عند الطالب ده.');
+    wireChallengeFilters(main, prof.recentChallenges || [], 'لسه مفيش تحديات منتهية عند الطالب ده.', prof);
+    { const sec = main.querySelector('[data-profile-tab="posts"]');
+      const redrawPosts = () => { if (!sec) return; sec.innerHTML = postsHTML(prof.posts || [], false); wirePosts(sec, prof, redrawPosts); };
+      if (sec) wirePosts(sec, prof, redrawPosts); }
     $('#ppBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom); };
     const err = (e) => { const el = $('#ppErr') || $('#ppTopErr'); if (el) el.innerHTML = errBox(e); };
     const followBtn = $('#ppFollow');
@@ -13681,21 +13698,109 @@ function gameMini(kind) {
   }
 }
 
-/* ================= leaderboard exact (mockup 44) ================= */
+
+/* ================= posts feed (X-style, Seif 2026-12-18) ================= */
+async function viewPosts() {
+  document.body.classList.add('exact45');
+  stopChallengePoll();
+  loading('بنحمّل المنشورات…');
+  let mode = 'all';
+  let state = { posts: [] };
+  let storyGroups = [];
+  let mePerson = { name: me.name, photo: me.photo || '' };
+  const load = async () => {
+    await ensureSocialSession();
+    const [d, sd] = await Promise.all([
+      api('/api/social/posts?mode=' + mode),
+      api('/api/social/stories').catch(() => ({ groups: [] }))]);
+    state = { posts: d.posts || [] };
+    if (d.me) mePerson = d.me;
+    storyGroups = sd.groups || [];
+  };
+  try { await load(); }
+  catch (e) {
+    main.innerHTML = '<div class="qx-screen qx-posts-screen">' +
+      '<div class="qx-topbar"><button type="button" class="qx-back" data-back-step="1" aria-label="رجوع">→</button>' +
+      '<h1>المنشورات</h1></div>' + errBox(e) +
+      '<p class="qx-note">افتح المنصة من بوت QuizGiant عشان تنشر وتتفاعل بهويتك.</p></div>';
+    return;
+  }
+  const draw = () => {
+    const mineGroup = storyGroups.find(g => g.mine);
+    main.innerHTML = '<div class="qx-screen qx-posts-screen">' +
+      '<div class="qx-topbar"><button type="button" class="qx-back" data-back-step="1" aria-label="رجوع">→</button>' +
+      '<h1>المنشورات</h1><span class="qx-topbar-spacer"></span>' +
+      '<button type="button" class="qx-icon-btn" data-go="notifications" aria-label="الإشعارات">' + exactIcon('bell') + '</button>' +
+      '<button type="button" class="qx-icon-btn" data-go="chat" aria-label="المحادثات">' + exactIcon('chat') + '</button></div>' +
+      '<div class="qx-feed-tabs" role="tablist">' +
+      [['all','الكل'],['following','اللي بتابعهم']].map(([k,label]) =>
+        '<button type="button" role="tab" data-feed-mode="' + k + '"' +
+        (mode === k ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' + label + '</button>').join('') +
+      '</div>' +
+      '<section class="qx-stories" aria-label="الاستوريهات">' +
+      '<button type="button" class="qx-story" id="feedStoryAdd"><span class="qx-story-ring add">' +
+        avatarHTML(mePerson.photo, mePerson.name, 'avatar-md') + '<i>+</i></span><b>استوريك</b></button>' +
+      storyGroups.filter(g => !g.mine).slice(0, 20).map((g, i) =>
+        '<button type="button" class="qx-story" data-feed-story="' + i + '"><span class="qx-story-ring' +
+        (g.unseen ? '' : ' seen') + '">' + avatarHTML(g.author.photo, g.author.name, 'avatar-md') +
+        '</span><b>' + esc(displayNameOrStudent(g.author.name)) + '</b></button>').join('') +
+      '</section>' +
+      '<div id="feedPosts">' + postsHTML(state.posts, true) + '</div>' +
+      '<button type="button" class="qx-fab" id="feedFab" aria-label="منشور جديد">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>' +
+      '</div>';
+    const holder = $('#feedPosts');
+    const redraw = () => { holder.innerHTML = postsHTML(state.posts, true); wirePosts(holder, state, redraw); };
+    wirePosts(holder, state, redraw);
+    main.querySelectorAll('[data-feed-mode]').forEach(b => b.onclick = async () => {
+      if (b.dataset.feedMode === mode) return;
+      mode = b.dataset.feedMode;
+      main.querySelectorAll('[data-feed-mode]').forEach(x => x.classList.toggle('on', x === b));
+      holder.innerHTML = '<div class="qx-empty"><p><span class="spin"></span> بنحمّل…</p></div>';
+      try { await load(); redraw(); }
+      catch (e) { holder.innerHTML = errBox(e); }
+    });
+    const fab = $('#feedFab');
+    if (fab) fab.onclick = () => {
+      const t = $('#postText');
+      if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => t.focus(), 250); }
+    };
+    const add = $('#feedStoryAdd');
+    if (add) add.onclick = () => {
+      if (mineGroup && (mineGroup.stories || []).length)
+        openBottomSheet('استوريك',
+          sheetRow('id="feedStoryView"', icon('search'), 'شوف استوريهاتك', mineGroup.stories.length + ' استوري نشطة') +
+          sheetRow('id="feedStoryNew"', icon('pencil'), 'ضيف استوري جديدة', 'صورة أو كلام · ٢٤ ساعة'),
+          el => {
+            el.querySelector('#feedStoryView').onclick = () => { closeBottomSheet(); openStoryGroup(mineGroup, () => viewPosts()); };
+            el.querySelector('#feedStoryNew').onclick = () => { closeBottomSheet(); openStoryComposer(() => viewPosts()); };
+          });
+      else openStoryComposer(() => viewPosts());
+    };
+    main.querySelectorAll('[data-feed-story]').forEach(b => b.onclick = () => {
+      const groups = storyGroups.filter(g => !g.mine);
+      openStoryGroup(groups[Number(b.dataset.feedStory || 0)], () => viewPosts());
+    });
+  };
+  draw();
+}
+VIEWS.posts = viewPosts;
+
+/* ================= heroes / leaderboard (X-style) ================= */
 async function viewLeaderboardExact() {
   document.body.classList.add('exact45');
   loading('بنحمّل لوحة الشرف…');
   let d;
   try { d = await api('/api/leaderboard'); }
   catch (e) {
-    main.innerHTML = '<div class="exact-screen">' + exactTop('لوحة الشرف', 'أوائل QuizGiant') +
+    main.innerHTML = '<div class="qx-screen qx-heroes-screen">' + exactTop('الأبطال', 'أوائل QuizGiant') +
       errBox(e) + '</div>' + exactDock('leaderboard'); return;
   }
-  const tabs = [['today', 'النهاردة', d.correctToday || [], 'إجابة صح'],
-    ['month', 'الشهر', d.correctMonth || [], 'إجابة صح'],
-    ['points', 'الأعلى نقاطًا', d.top || [], 'نقطة']];
-  let active = 'today';
-  const valueOf = (u, tab) => tab === 'today' ? (u.correctToday || 0)
+  const tabs = [['all', 'الكل', d.top || [], 'نقطة'],
+    ['week', 'الأسبوع', d.correctWeek || [], 'إجابة صح'],
+    ['month', 'الشهر', d.correctMonth || [], 'إجابة صح']];
+  let active = 'all';
+  const valueOf = (u, tab) => tab === 'week' ? (u.correctWeek || 0)
     : tab === 'month' ? (u.correctMonth || 0) : (u.points || 0);
   const initial = (name) => esc(displayNameOrStudent(name).charAt(0) || 'ط');
   const avatarOrInitial = (u, cls) => u.photo
@@ -13710,8 +13815,8 @@ async function viewLeaderboardExact() {
     const meRank = meRow ? rows.indexOf(meRow) + 1 : null;
     const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
     const rankOf = (u) => rows.indexOf(u) + 1;
-    main.innerHTML = '<div class="exact-screen lb-screen">' +
-      exactTop('لوحة الشرف', 'أوائل QuizGiant ' + (active === 'today' ? 'النهاردة' : active === 'month' ? 'في الشهر' : 'بالنقاط')) +
+    main.innerHTML = '<div class="qx-screen qx-heroes-screen lb-screen">' +
+      exactTop('الأبطال', active === 'week' ? 'أبطال الأسبوع — إجابات صح' : active === 'month' ? 'أبطال الشهر — إجابات صح' : 'الأعلى نقاطًا في QuizGiant') +
       '<div class="lb-tabs">' + tabs.map(([k, label]) =>
         '<button type="button" class="lb-tab' + (k === active ? ' on' : '') +
         '" data-lb-tab="' + k + '">' + label + '</button>').join('') + '</div>' +
@@ -13719,30 +13824,41 @@ async function viewLeaderboardExact() {
         ? '<div class="lb-podium-wrap"><img class="lb-trophy" alt="" src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
           '<div class="lb-podium">' + podiumOrder.map(u => {
             const r = rankOf(u);
-            return '<div class="lb-pod lb-pod-' + r + '">' +
-              avatarOrInitial(u, 'lb-pod-avatar') +
+            const inner = (r === 1 ? '<span class="qx-crown" aria-hidden="true">' +
+                '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-1.6 10H4.6Z"/></svg></span>' : '') +
+              '<span class="qx-pod-ring">' + avatarOrInitial(u, 'lb-pod-avatar') + '</span>' +
               '<b>' + nameWithBadge(u, u.isMe ? ' (أنت)' : '') + '</b>' +
-              '<span class="lb-pod-pts">' + numW(valueOf(u, active)) + '</span>' +
-              '<div class="lb-pod-base">' + numW(r) + '</div></div>';
+              '<span class="lb-pod-pts">' + numW(valueOf(u, active)) + ' ' + tab[3] + '</span>' +
+              '<div class="lb-pod-base">' + numW(r) + '</div>';
+            return '<div class="lb-pod lb-pod-' + r + '">' +
+              (u.isMe ? inner : pubWrap(u.pubId, inner, 'qx-pod-link')) + '</div>';
           }).join('') + '</div></div>' +
+          '<h2 class="qx-rank-title">الترتيب الكامل</h2>' +
           '<div class="lb-rows">' + rest.map(u => {
             const r = rankOf(u);
+            const pct = Math.max(3, Math.round(valueOf(u, active) / Math.max(1, valueOf(rows[0], active)) * 100));
             const inner = '<span class="lb-row-rank">' + numW(r) + '</span>' +
               avatarOrInitial(u, 'avatar-md') +
               '<span class="lb-row-name"><b>' + nameWithBadge(u, u.isMe ? ' (أنت)' : '') + '</b>' +
-              (u.title ? '<small>' + esc(u.title) + '</small>' : '') + '</span>' +
+              (u.title ? '<small>' + esc(u.title) + '</small>' : '<small>بطل QuizGiant</small>') +
+              '<span class="qx-rank-bar"><i style="width:' + pct + '%"></i></span></span>' +
               '<b class="lb-row-pts">' + numW(valueOf(u, active)) + '</b>';
             return u.isMe
               ? '<div class="exact-glass lb-row me">' + inner + '</div>'
               : '<div class="exact-glass lb-row">' + pubWrap(u.pubId, inner, 'pub-row') + '</div>';
           }).join('') + '</div>' +
-          (meRow && meRank > 3 && !rest.includes(meRow)
-            ? '<div class="exact-glass lb-row me"><span class="lb-row-rank">' + numW(meRank) + '</span>' +
-              avatarOrInitial(meRow, 'avatar-md') +
-              '<span class="lb-row-name"><b>' + nameWithBadge(meRow, ' (أنت)') + '</b></span>' +
-              '<b class="lb-row-pts">' + numW(valueOf(meRow, active)) + '</b></div>' : '')
+          (meRow
+            ? '<div class="qx-me-card"><div><b>أنت · المركز ' + numW(meRank) + '</b>' +
+              '<small>' + (meRank > 1
+                ? 'فاضل ' + numW(Math.max(0, valueOf(rows[meRank - 2], active) - valueOf(meRow, active) + 1)) +
+                  ' ' + tab[3] + ' على المركز ' + numW(meRank - 1)
+                : 'انت الأول — حافظ على الصدارة') + '</small></div>' +
+              '<strong>' + numW(valueOf(meRow, active)) + '</strong></div>'
+            : '<div class="qx-me-card"><div><b>لسه مش في الترتيب ده</b>' +
+              '<small>حل أسئلة صح وهيظهر مركزك هنا</small></div>' +
+              '<button type="button" class="qx-cta-btn" data-go="quiz">ابدأ اختبار</button></div>')
         : '<div class="exact-glass center" style="padding:28px"><b>لسه مفيش أسماء هنا</b>' +
-          '<p class="exact-muted">حل اختبار وكن أول اسم يظهر في لوحة الشرف.</p>' +
+          '<p class="exact-muted">حل اختبار وكن أول اسم يظهر في الأبطال.</p>' +
           '<button class="exact-btn grad" data-go="quiz">ابدأ اختبار</button></div>') +
       '<div class="exact-glass lb-cert-card"><img alt="" src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
         '<span><b>شهادة الأول بتنزل 12 بالليل</b>' +
