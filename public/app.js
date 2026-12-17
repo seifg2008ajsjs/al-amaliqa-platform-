@@ -1803,6 +1803,28 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
   timerId = setInterval(tick, 1000);
   draw();
 }
+function mistakeId(m) {
+  return String((m && m.q) || '').slice(0, 120) + '|' + (+(m && m.at) || 0);
+}
+function normalizedMistakesRemoved(list) {
+  const byId = new Map();
+  (Array.isArray(list) ? list : []).forEach(r => {
+    if (!r || !r.id) return;
+    const id = String(r.id).slice(0, 160), at = +r.at || 0;
+    if (!byId.has(id) || at > byId.get(id)) byId.set(id, at);
+  });
+  return [...byId.entries()].map(([id, at]) => ({ id, at }))
+    .sort((a, b) => b.at - a.at).slice(0, 1000);
+}
+function recordMistakesRemoved(items) {
+  const now = Date.now();
+  const removed = normalizedMistakesRemoved([
+    ...(Array.isArray(items) ? items : []).map(m => ({ id: mistakeId(m), at: now })),
+    ...store.get('mistakesRemoved', []),
+  ]);
+  store.set('mistakesRemoved', removed);
+  return removed;
+}
 function saveMistakes(subjectName, questions, answers) {
   const list = store.get('mistakes', []);
   questions.forEach((q, qi) => { if (answers[qi] !== q.c)
@@ -2417,7 +2439,7 @@ function viewMistakes() {
     if (sm) sm.onclick = () => { mode = 'solve'; draw(); };
     if (rm) rm.onclick = () => { mode = 'review'; draw(); };
     const c = $('#clearMistakes');
-    if (c) c.onclick = () => { if (confirm('تمسح كل أخطاءك المسجلة؟')) { store.set('mistakes', []); viewMistakes(); } };
+    if (c) c.onclick = () => { if (confirm('تمسح كل أخطاءك المسجلة؟')) { recordMistakesRemoved(list); store.set('mistakes', []); viewMistakes(); } };
     main.querySelectorAll('[data-mistake-pick]').forEach(b => b.onclick = () => {
       const [idx, oi] = b.dataset.mistakePick.split(':').map(Number);
       picked[idx] = oi; draw();
@@ -2441,6 +2463,7 @@ function viewMistakes() {
       const target = list[idx];
       const at = cur.findIndex(m => m.q === target.q && m.at === target.at);
       if (at >= 0) cur.splice(at, 1);
+      recordMistakesRemoved([target]);
       store.set('mistakes', cur);
       viewMistakes();
     });
@@ -12117,7 +12140,7 @@ VIEWS.certificates = viewCertificates;
    Same account in Telegram and the APK: study data stored locally is
    mirrored to the server user record and restored on any device.
    Merge is loss-free (counters max, mistakes union, rest newest). */
-const PROGRESS_KEYS = ['stats','subjectStats','mistakes','schedule','lammState',
+const PROGRESS_KEYS = ['stats','subjectStats','mistakesRemoved','mistakes','schedule','lammState',
   'quranMemLocal','quranLast','pomoTodos','pomo','streak'];
 let progressSyncTimer = null, progressReady = false;
 function progressSnapshot() {
@@ -12149,11 +12172,24 @@ function applyProgress(serverProgress) {
           correct: Math.max(+o.correct || 0, +st.correct || 0) };
       }
       store.set(k, v);
+    } else if (k === 'mistakesRemoved' && Array.isArray(inc.v)) {
+      const removedList = normalizedMistakesRemoved([
+        ...(Array.isArray(local) ? local : []), ...inc.v,
+      ]);
+      store.set(k, removedList);
+      const removed = new Map(removedList.map(r => [r.id, r.at]));
+      const curMistakes = store.get('mistakes', []);
+      if (Array.isArray(curMistakes))
+        store.set('mistakes', curMistakes.filter(m =>
+          !m || (removed.get(mistakeId(m)) || 0) < (+m.at || 0)));
     } else if (k === 'mistakes' && Array.isArray(inc.v)) {
+      const removed = new Map(normalizedMistakesRemoved(store.get('mistakesRemoved', []))
+        .map(r => [r.id, r.at]));
       const seen = new Set(), merged = [];
       [...(Array.isArray(local) ? local : []), ...inc.v].forEach(m => {
         if (!m || !m.q) return;
-        const id = String(m.q).slice(0, 120) + '|' + (+m.at || 0);
+        const id = mistakeId(m);
+        if ((removed.get(id) || 0) >= (+m.at || 0)) return;
         if (!seen.has(id)) { seen.add(id); merged.push(m); }
       });
       merged.sort((a, b) => (b.at || 0) - (a.at || 0));

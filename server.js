@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'qbank-altare-20261217fp-rafiq-removed';
+const VERSION = 'qbank-altare-20261217fq-mistakes-remove';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -3253,12 +3253,26 @@ function pruneGames() {
    keyed by the verified session identity — so opening the APK or
    Telegram with the same account restores everything, no effort lost.
    Merge is loss-free: counters take the max, mistakes union. */
-const PROGRESS_KEYS = ['stats', 'subjectStats', 'mistakes', 'schedule',
+const PROGRESS_KEYS = ['stats', 'subjectStats', 'mistakesRemoved', 'mistakes', 'schedule',
   'lammState', 'quranMemLocal', 'quranLast', 'pomoTodos', 'pomo', 'streak'];
 function progressOf(u) {
   if (!u.progress || typeof u.progress !== 'object' || Array.isArray(u.progress))
     u.progress = {};
   return u.progress;
+}
+function mistakeProgressId(m) {
+  return String((m && m.q) || '').slice(0, 120) + '|' + (+(m && m.at) || 0);
+}
+function normalizedMistakesRemoved(list) {
+  const byId = new Map();
+  (Array.isArray(list) ? list : []).slice(0, 2000).forEach(r => {
+    if (!r || typeof r !== 'object' || !r.id) return;
+    const id = String(r.id).slice(0, 160);
+    const at = Math.min(Date.now() + 60000, Math.max(0, +r.at || 0));
+    if (!byId.has(id) || at > byId.get(id)) byId.set(id, at);
+  });
+  return [...byId.entries()].map(([id, at]) => ({ id, at }))
+    .sort((a, b) => b.at - a.at).slice(0, 1000);
 }
 function mergeProgress(u, incoming) {
   const cur = progressOf(u);
@@ -3283,11 +3297,24 @@ function mergeProgress(u, incoming) {
           correct: Math.max(+o.correct || 0, Math.min(1000000, +st.correct || 0)) };
       }
       cur[key] = { v, at: Math.max(old.at || 0, at) };
+    } else if (key === 'mistakesRemoved' && Array.isArray(inc.v)) {
+      const removed = normalizedMistakesRemoved([
+        ...((old && Array.isArray(old.v)) ? old.v : []), ...inc.v,
+      ]);
+      cur[key] = { v: removed, at: Math.max((old && old.at) || 0, at) };
+      if (cur.mistakes && Array.isArray(cur.mistakes.v)) {
+        const removedMap = new Map(removed.map(r => [r.id, r.at]));
+        cur.mistakes = { ...cur.mistakes, v: cur.mistakes.v.filter(m =>
+          !m || (removedMap.get(mistakeProgressId(m)) || 0) < (+m.at || 0)) };
+      }
     } else if (key === 'mistakes' && Array.isArray(inc.v)) {
+      const removed = new Map(normalizedMistakesRemoved(
+        cur.mistakesRemoved && cur.mistakesRemoved.v).map(r => [r.id, r.at]));
       const seen = new Set(), merged = [];
       const push = (m) => {
         if (!m || typeof m !== 'object' || !m.q) return;
-        const id = String(m.q).slice(0, 120) + '|' + (+m.at || 0);
+        const id = mistakeProgressId(m);
+        if ((removed.get(id) || 0) >= (+m.at || 0)) return;
         if (seen.has(id)) return; seen.add(id);
         merged.push({ subject: String(m.subject || '').slice(0, 60),
           q: String(m.q).slice(0, 2000),
