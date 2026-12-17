@@ -566,8 +566,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261216-design-back-to-themes-1';
-const EXPECTED_VERSION = 'qbank-altare-20261216ew-design-back-to-themes';
+const ASSET_V = '20261217-quizora-logo-1';
+const EXPECTED_VERSION = 'quizora-20261217fw-logo-apk';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -9507,7 +9507,7 @@ async function showCertificateModal(cert, opts) {
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   const download = () => {
     const a = document.createElement('a');
-    a.href = url; a.download = 'qbank-certificate.jpg';
+    a.href = url; a.download = 'quizora-certificate.jpg';
     document.body.appendChild(a); a.click(); a.remove();
   };
   overlay.querySelector('#certDownload').onclick = download;
@@ -9518,7 +9518,7 @@ async function showCertificateModal(cert, opts) {
   }
   overlay.querySelector('#certShare').onclick = async () => {
     const msg = overlay.querySelector('#certMsg');
-    const file = new File([blob], 'qbank-certificate.jpg', { type: 'image/jpeg' });
+    const file = new File([blob], 'quizora-certificate.jpg', { type: 'image/jpeg' });
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file],
