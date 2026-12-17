@@ -3598,3 +3598,12 @@ p,span,small,label,input,textarea,select{font-weight:650}
 .ig-aud-empty{color:rgba(255,255,255,.65);text-align:center;padding:22px}
 .ig-story-toast{position:absolute;top:18%;inset-inline:0;margin:auto;width:fit-content;max-width:86%;z-index:9;background:rgba(0,0,0,.78);color:#fff;border-radius:999px;padding:10px 18px;font-weight:900}
 .ig-story-toast[hidden]{display:none}
+
+/* Conversations list clean top 2026-12-17: Seif circled the platform
+   header + search/bell/chat/menu icons + title + dashed new button.
+   Page now starts at the stories; bottom nav, FAB, stories and the
+   pinned Abqarino row stay. Fixed back keeps its reserved lane. */
+body.qb-convs-clean header.top{display:none!important}
+body.qb-convs-clean #app{padding-top:10px}
+body.qb-convs-clean .qb-convs{padding-top:2px}
+body.qb-convs-clean.qb-has-fixed-back .ig-notes{padding-inline-start:58px}
