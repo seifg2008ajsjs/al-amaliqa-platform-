@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gf-modeagent623-all';
+const VERSION = 'quizgiant-20261217gg-clean';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2681,66 +2681,6 @@ async function aiTeacherApi(req, res, url) {
   return res.end(), true;
 }
 
-
-/* ---------- Rafiq (owner-only trial, ModeAgent 6.23 wire exactly) ---------- */
-const RAFIQ_FAST="Ø£ÙØª ÙÙÙÙ ØªÙÙÙØ° Ø¹ÙÙÙ ÙÙØµÙÙ ÙÙØªØ¬Ø§Øª. ÙÙÙØ° Ø§ÙØ·ÙØ¨ ÙØ¹ÙÙÙØ§ ÙÙØ§ ØªÙØªÙÙ Ø¨Ø§ÙØ´Ø±Ø­.\nØ¥Ø°Ø§ ÙØ§Ù ÙÙØ§Ù ÙÙÙ ÙØ±ÙÙ ÙØ§ÙØ±Ø£Ù Ø¨Ø§ÙØ£Ø¯Ø§Ø© Ø§ÙÙÙØ§Ø³Ø¨Ø© ÙØ¨Ù Ø§ÙØ­ÙÙ Ø¹ÙÙÙØ ÙØ¥Ø°Ø§ ÙØ§Ù ÙØ´Ø±ÙØ¹ÙØ§ ÙÙØ¬ÙØ¯ÙØ§ ÙØ­Ø§ÙØ¸ Ø¹ÙÙ Ø¨ÙÙØªÙ ÙØ­Ø³ÙÙÙØ§ Ø¨Ø¯Ù Ø¥Ø¹Ø§Ø¯Ø© Ø¨ÙØ§Ø¦Ù Ø¹Ø´ÙØ§Ø¦ÙÙØ§.\nØ¹ÙØ¯ Ø¨ÙØ§Ø¡ ØªØ·Ø¨ÙÙ Ø£Ù ÙØ§Ø¬ÙØ©: Ø§Ø¨Ø¯Ø£ Ø¨ØªØ­Ø¯ÙØ¯ Ø§ÙÙØ¸ÙÙØ© Ø§ÙØ£Ø³Ø§Ø³ÙØ©Ø Ø«Ù ÙÙÙØ° Ø´Ø§Ø´Ø© Ø£ÙÙÙ ÙØ§Ø¶Ø­Ø©Ø ØªÙÙÙÙ ÙÙØ·ÙÙØ ÙØ³Ø§ÙØ§Øª ÙØªØ³ÙØ©Ø Ø®Ø·ÙØ§ ÙÙØ±ÙØ¡ÙØ§Ø ÙØ£ÙÙØ§ÙÙØ§ ÙØªÙØ§Ø³ÙØ© ØºÙØ± Ø§ÙØªØ±Ø§Ø¶ÙØ©.\nØµÙÙÙ Ø£ÙÙÙÙØ© Ø­ÙÙÙÙØ© ÙÙØ§Ø³Ø¨Ø© ÙÙÙÙØµØ©Ø ÙØ£Ø²Ø±Ø§Ø±ÙØ§ ÙØ§Ø¶Ø­Ø©Ø ÙØ­Ø§ÙØ§Øª ØªØ­ÙÙÙ ÙÙØ¬Ø§Ø­ ÙØ®Ø·Ø£ ÙØ­Ø§ÙØ© ÙØ§Ø±ØºØ©Ø ÙØ§ ØªØªØ±Ù placeholders Ø£Ù Ø£Ø²Ø±Ø§Ø±ÙØ§ Ø´ÙÙÙØ©.\nØ§Ø¬Ø¹Ù Ø§ÙÙØ§Ø¬ÙØ© RTL Ø¹ÙØ¯ÙØ§ ØªÙÙÙ Ø¹Ø±Ø¨ÙØ©Ø responsive Ø¹ÙÙ Ø§ÙØ´Ø§Ø´Ø§Øª Ø§ÙØµØºÙØ±Ø©Ø ÙØ±Ø§Ø¹Ù Ø³ÙÙÙØ© Ø§ÙÙÙØ³ ÙØ§ÙØªØ¨Ø§ÙÙ ÙØ¥ÙÙØ§ÙÙØ© Ø§ÙÙØ±Ø§Ø¡Ø©.\nØ§ÙØ­Øµ Ø§ÙÙØªÙØ¬Ø© Ø¨ØµØ±ÙÙØ§ ÙÙØ¸ÙÙÙÙØ§Ø Ø´ØºÙÙ Ø§ÙØ¨ÙØ§Ø¡ ÙØ§ÙØ§Ø®ØªØ¨Ø§Ø±Ø§ØªØ Ø£ØµÙØ­ Ø§ÙØ£Ø®Ø·Ø§Ø¡Ø Ø«Ù Ø³ÙÙÙ Ø§ÙÙÙÙØ§Øª Ø§ÙÙØ¹ÙÙØ© ÙØ§Ø°ÙØ± ÙØ§ ÙÙÙÙØ° ÙÙØ§ ÙØ´Ù Ø¨Ø¯ÙØ©.\nØ§Ø¨Ø¯Ø£ Ø§ÙØªÙÙÙØ° ÙÙØ±ÙØ§Ø ÙÙØ§ ØªÙØªØ¨ ÙÙØ¯ÙØ© Ø·ÙÙÙØ© ÙÙØ§ ØªØ³Ø£Ù Ø¹Ù ÙØ¹ÙÙÙØ§Øª ÙÙÙÙ Ø§ÙØªØ´Ø§ÙÙØ§ ÙÙ Ø§ÙÙÙÙØ§Øª.";
-const RAFIQ_ACTIONS=["ابني", "ابن", "انشئ", "انشاء", "اصنع", "صمم", "طور", "برمج", "نفذ", "حسن", "حسّن", "عدل", "عدّل", "اصلح", "أصلح", "طور التطبيق", "اعمللي", "اعملي", "اعمل لي", "اكتبلي", "اكتب لي", "اكتب كود", "جهزلي", "جهز لي", "ركب", "اعمل نسخه", "ارسم", "اعمل", "أعمل", "سوي", "سوّي", "ابغي", "أبغى", "محتاج", "عايز", "يعمل", "ابدا", "ابدأ", "حول", "حوّل", "زود", "زوّد", "ضيف", "صمملي", "بني", "بنيلي", "انشئلي", "اعمله", "اكتب", "جهز", "build", "create", "develop", "implement", "scaffold", "generate", "improve", "enhance", "upgrade", "fix", "polish", "customize", "redesign", "design", "code", "set up", "setup", "prototype", "mockup", "wireframe", "install", "deploy", "publish", "refactor", "port", "convert"];
-const RAFIQ_HINTS=["واجهه", "تصميم", "ايقونه", "ثيم", "الوان", "ازرار", "apk", "هبوط", "صفحه هبوط", "لوحه تحكم", "متجر", "صفحه تحميل", "شاشه تحميل"];
-const RAFIQ_TROUBLE=["مش شغال", "ما يشتغل", "مايشتغل", "خطا", "مشكلة", "مش ظاهر", "بايظ", "بيقفل", "بيطير", "كراش", "يقفل", "مش بي", "مش بيفتح"];
-const RAFIQ_TARGETS=["تطبيق", "اپلكيشن", "موقع", "صفحه", "واجهه", "واجهات", "لوحه", "داشبورد", "برنامج", "مشروع", "قالب", "مكون", "ملف", "كود", "سكريبت", "سكربت", "وظيفه", "خدمه", "نظام", "شاشه", "صفحات", "اداه", "بوت", "اضافه", "امتداد", "سيرفر", "لعبه", "apk", "قاعده", "بيانات", "زر", "حقل", "نموذج", "تدفق", "خريجه", "مهمه", "app", "application", "website", "site", "page", "ui", "ux", "dashboard", "admin panel", "landing page", "component", "template", "theme", "plugin", "extension", "script", "backend", "frontend", "microservice", "bot", "cli", "sdk", "spreadsheet", "automation", "workflow", "tool", "game", "code", "project", "screen", "bug", "feature", "flow", "layout", "form", "api", "database", "endpoint", "query", "migration", "notification", "widget", "chart", "menu", "settings", "onboarding", "checkout", "profile", "integration", "backend service", "web app", "mobile app", "landing", "email", "pdf", "spreadsheet file", "script file", "rest api", "graphql", "schema"];
-const rafiqNorm=s=>String(s||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
-const rafiqWords=t=>' '+t.replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
-const rafiqWhole=(t,a)=>{const w=rafiqWords(t);return a.some(x=>{const p=rafiqWords(rafiqNorm(x)).trim();return p&&w.includes(' '+p+' ');});};
-const rafiqPhrase=(t,a)=>{const s=' '+t.replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()+' ';return a.some(x=>{const p=rafiqNorm(x).replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim();return p&&s.includes(p);});};
-function rafiqLooksBuild(text){let t=rafiqNorm(text);if(!t)return false;const m=rafiqNorm('طلب المستخدم الحالي:');const i=t.lastIndexOf(m);if(i>=0)t=t.slice(i+m.length);return (rafiqWhole(t,RAFIQ_ACTIONS)&&rafiqWhole(t,RAFIQ_TARGETS))||(rafiqWhole(t,RAFIQ_TARGETS)&&rafiqPhrase(t,RAFIQ_HINTS)&&!rafiqPhrase(t,RAFIQ_TROUBLE));}
-function rafiqGuidance(text){const t=rafiqNorm(text);const has=(...a)=>a.some(x=>t.includes(x));
- if(has('403','429','حظر','محظور','منع','السيرفر','server','http','api','اتصال','شبكه'))return 'توجيه هذه الرسالة: حلّل حالة الشبكة والسيرفر من الأدلة والرموز وسجلات الطلبات؛ فرّق بين المصادقة والصلاحيات وحد المعدل. لا تتجاوز الحظر ولا تعاود الطلب بإلحاح؛ اقترح إصلاحًا متوافقًا مع سياسة السيرفر.';
- if(has('مشكله','خطا','عطل','مش شغال','bug','error','crash','لا يعمل','fix','اصلح'))return 'توجيه هذه الرسالة: حدّد السبب الجذري من الكود أو السجل، افصل المؤكد عن المحتمل، نفّذ أصغر إصلاح مناسب، ثم شغّل تحققًا مرتبطًا به.';
- if(has('zip','ارشيف','مرفق','ملف','apk','docx','pdf'))return 'توجيه هذه الرسالة: افحص المرفقات والملفات ذات الصلة فعليًا قبل الاستنتاج؛ استخدم الأداة المناسبة، وحافظ على الملفات غير الموثوقة دون تشغيلها.';
- if(rafiqLooksBuild(text))return has('واجهه','تصميم','ui','ux','صفحه','موقع')?'توجيه هذه الرسالة: استخرج الهدف والجمهور وأهم التدفقات من الطلب، ثم نفّذ واجهة متناسقة وسهلة الاستخدام واختبر الحالات الأساسية.':'توجيه هذه الرسالة: استخرج النتيجة المطلوبة والقيود من النص، ثم نفّذها على المشروع الموجود واختبر الناتج قبل التسليم.';
- if(has('ابحث','بحث','احدث','حديث','اليوم','الان','research','latest','current'))return 'توجيه هذه الرسالة: تحقّق من المعلومات الحالية من مصادر موثوقة، واذكر المصدر والتاريخ، ولا تعرض التخمين كحقيقة.';
- return 'توجيه هذه الرسالة: استنتج المطلوب المباشر من كلام المستخدم، أجب بلغة رسالته، وكن دقيقًا ومختصرًا؛ اسأل فقط إذا كان نقص معلومة يمنع إجابة صحيحة.';}
-/* 6.23 defaults: compactPrompt=true, promptAlways=false. No added prompt. */
-function rafiqWire(text){const guide=rafiqLooksBuild(text)?RAFIQ_FAST+'\n\n'+rafiqGuidance(text):rafiqGuidance(text);return text+'\n\n[[MODEAGENT_GUIDE_START]]\n'+guide+'\n[[MODEAGENT_GUIDE_END]]';}
-let rafiqCid='',rafiqWaiting=false;
-async function rafiqGenerate(message,image,onDelta){
- const deadline=Date.now()+300000,budget=()=>deadline-Date.now();
- if(!rafiqCid)rafiqCid=await maCreateConversation();
- const parts=[];let manifest='';
- if(image){const name='photo_'+crypto.randomBytes(4).toString('hex')+'.'+(image.mimeType==='image/png'?'png':image.mimeType==='image/webp'?'webp':'jpg');
-  let up=null;for(let a=0;a<3&&!up;a++){try{up=await maUploadFile(rafiqCid,image,name,budget);}catch{if(a<2){rafiqCid=await maCreateConversation();}}}
-  if(!up)throw new Error('رفيق مش قادر يستقبل الصورة دلوقتي');
-  parts.push({type:'file',artifactId:up.artifactId,mediaType:image.mimeType,filename:up.name});
-  manifest='\n\nالصورة المرفقة في /scratch/input/'+up.name;}
- parts.push({type:'text',text:rafiqWire((message||'شوف الصورة دي')+manifest)});
- const payload={service:'chat',method:'POST',path:'/v1/responses',body:{id:rafiqCid,message:{id:crypto.randomUUID(),role:'user',parts}},stream:true};
- let out=null,err=null;
- for(let a=0;a<2;a++){try{out=await maStreamOnce(payload,deadline,onDelta,()=>{});break;}catch(e){if(/AI_UPSTREAM_401/.test(e.message)&&a===0){maState().jwt='';await maEnsureAuth(true);continue;}err=e;break;}}
- let reply=(out&&out.text)||'';
- if(out&&out.clarify&&!reply){await maClarifyDecline(rafiqCid,out.clarify.requestId);reply=await maPollReply(rafiqCid,Math.min(deadline,Date.now()+180000));}
- else if(!reply&&budget()>15000)reply=await maPollReply(rafiqCid,Math.min(deadline,Date.now()+120000));
- if(!reply)throw err||new Error('موصلش رد من رفيق');
- return reply.trim();}
-async function rafiqApi(req,res,url){
- if(!url.pathname.startsWith('/api/rafiq/'))return false;
- const actor=requireContent(req,res);if(!actor)return true;
- if(!isOwnerUser(actor))return json(res,403,{error:'رفيق للمالك بس'}),true;
- if(url.pathname==='/api/rafiq/status'&&req.method==='GET')return json(res,200,{ok:true,configured:modeAgentConfigured()}),true;
- if(url.pathname==='/api/rafiq/session'&&req.method==='POST'){const body=await readBody(req,65536)||{};if(body.reset)rafiqCid='';return json(res,200,{ok:true}),true;}
- if(url.pathname!=='/api/rafiq/chat'||req.method!=='POST')return json(res,404,{error:'غير موجود'}),true;
- if(rafiqWaiting)return json(res,429,{error:'رفيق بيرد على الرسالة اللي فاتت'}),true;
- const body=await readBody(req,12*1024*1024);if(!body)return json(res,400,{error:'طلب غير صالح'}),true;
- const message=String(body.message||'').trim().slice(0,20000);let image=null;
- if(body.image){const mimeType=String(body.image.mimeType||''),data=String(body.image.data||'').replace(/\s/g,'');
-  if(!['image/png','image/jpeg','image/webp'].includes(mimeType)||data.length>9000000)return json(res,400,{error:'صورة غير صالحة'}),true;
-  image={mimeType,data};}
- if(!message&&!image)return json(res,400,{error:'اكتب رسالة'}),true;
- res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store'});
- const emit=o=>res.write(JSON.stringify(o)+'\n');let last=0;rafiqWaiting=true;
- try{const reply=await rafiqGenerate(message,image,full=>{const n=Date.now();if(n-last<300)return;last=n;emit({type:'delta',text:full});});
-  emit({type:'final',ok:true,reply});}catch(e){emit({type:'error',error:e.message||'رفيق مش متاح دلوقتي'});}
- finally{rafiqWaiting=false;}
- return res.end(),true;}
 
 /* ---------- adhkar images (Seif's morning/evening cards, WebP) ----------
    Embedded here and served lazily via /api/adhkar/* so app.js stays light. */
@@ -6359,7 +6299,6 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/profile' &&
       rateLimited(req, res, 'profile-save', 20)) return;
 
-  if (await rafiqApi(req, res, url)) return;
   if (await aiTeacherApi(req, res, url)) return;
   if (await customExamsApi(req, res, url)) return;
   if (await quranApi(req, res, url)) return;
