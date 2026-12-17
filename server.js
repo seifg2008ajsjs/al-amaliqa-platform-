@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gp-chem-ch2-304';
+const VERSION = 'quizgiant-20261217gr-index-redistribution';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -93,7 +93,6 @@ const SUBJECTS = {
   phys: ['فيزياء', 'عام', 'ثانوية عامة — علمي'],
   chem: ['كيمياء', 'عام', 'ثانوية عامة — علمي'],
   bio: ['أحياء', 'عام', 'ثانوية عامة — علمي علوم'],
-  geology: ['جيولوجيا وعلوم بيئة', 'عام', 'ثانوية عامة — علمي علوم'],
   math_gen: ['رياضيات', 'عام', 'ثانوية عامة — علمي رياضة وأدبي'],
   hist: ['تاريخ', 'عام', 'ثانوية عامة — أدبي'],
   geo: ['جغرافيا', 'عام', 'ثانوية عامة — أدبي'],

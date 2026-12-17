@@ -567,7 +567,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261217gm-section-font-lalezar';
+const EXPECTED_VERSION = 'quizgiant-20261217gr-index-redistribution';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -2946,7 +2946,7 @@ async function viewQuiz2() {
     code = list[0] && list[0].code;
     const SUBJ3D = { bio:'dna', chem:'tubes', phys:'atom', math_gen:'geometry', stat_lit:'geometry',
       arabic:'quill', eng:'speech', french:'speech', german:'speech', hist:'exam', geo:'target',
-      geology:'target', az_quran:'rehal', az_tafseer:'rehal', az_hadith:'bookshelf', az_tawheed:'beads',
+az_quran:'rehal', az_tafseer:'rehal', az_hadith:'bookshelf', az_tawheed:'beads',
       az_fiqh_hanafi:'bookshelf', az_fiqh_maliki:'bookshelf', az_fiqh_shafii:'bookshelf',
       az_mawareeth:'geometry', az_nahw:'quill', az_sarf:'quill', az_balagha:'quill', az_adab:'quill',
       az_glimpse:'target' };
@@ -10098,7 +10098,7 @@ function adminChannelHTML(d) {
 (function botPanel() {
   const SUBJECT_OPTS = [['arabic','لغة عربية'],['eng','لغة إنجليزية'],['french','لغة فرنسية'],
     ['german','لغة ألمانية'],['phys','فيزياء'],['chem','كيمياء'],['bio','أحياء'],
-    ['geology','جيولوجيا وعلوم بيئة'],['math_gen','رياضيات'],['hist','تاريخ'],['geo','جغرافيا'],
+['math_gen','رياضيات'],['hist','تاريخ'],['geo','جغرافيا'],
     ['stat_lit','إحصاء'],['az_quran','قرآن كريم'],['az_tafseer','تفسير'],['az_hadith','حديث'],
     ['az_tawheed','توحيد'],['az_fiqh_hanafi','فقه حنفي'],['az_fiqh_shafii','فقه شافعي'],
     ['az_fiqh_maliki','فقه مالكي'],['az_mawareeth','مواريث'],['az_logic','منطق'],
