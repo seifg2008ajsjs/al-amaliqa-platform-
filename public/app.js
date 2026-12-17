@@ -565,7 +565,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261218gw-x-profile-exact';
+const EXPECTED_VERSION = 'quizgiant-20261218gx-profile-old-sections';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7386,6 +7386,16 @@ function profileTabsHTML(active, tabs) {
         (active === t[0] ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' +
         t[1] + '</button>').join('') + '</div>';
 }
+
+function profileOldSectionsHTML(items) {
+  return '<nav class="profile-old-sections" aria-label="أقسام البروفايل القديمة">' +
+    '<div class="profile-old-head"><b>أقسام QuizGiant</b><span>التحديات والإنجازات والتحليلات</span></div>' +
+    '<div class="profile-old-grid">' + items.map(item =>
+      '<button type="button" class="profile-old-card" data-profile-jump="' + item[0] + '">' +
+      '<img alt="" src="/icons3d/' + item[2] + '.webp?v=' + ASSET_V + '">' +
+      '<span><b>' + item[1] + '</b><small>' + item[3] + '</small></span></button>').join('') +
+    '</div></nav>';
+}
 function followersHTML(followers, followingCount) {
   const f = followers || { count: 0, people: [] };
   return '<div class="followers-row"><span><b>' + fmt(f.count || 0) + '</b> متابع</span>' +
@@ -7637,7 +7647,11 @@ function wireProfileTabs(root) {
   if (!root) return;
   root.querySelectorAll('[data-profile-jump]').forEach(el => el.onclick = () => {
     const btn = root.querySelector('[data-profile-tab-btn="' + el.dataset.profileJump + '"]');
-    if (btn) btn.click();
+    if (!btn) return;
+    btn.click();
+    btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    const tabs = root.querySelector('.x-profile-tabs');
+    if (tabs) tabs.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   root.querySelectorAll('[data-profile-tab-btn]').forEach(btn => btn.onclick = () => {
     const tab = btn.dataset.profileTabBtn;
@@ -7872,6 +7886,14 @@ async function viewProfile4() {
         '<h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
         xProfileMetaHTML(prof, { own: true }) +
       '</div></div>' +
+    profileOldSectionsHTML([
+      ['challenges','التحديات','swords', fmt(winTotal) + ' تحدي · ' + fmt(cs.wins) + ' فوز'],
+      ['achievements','الإنجازات','trophy', fmt((prof.achievements || []).filter(a => a.earned).length) + ' / ' + fmt((prof.achievements || []).length) + ' إنجاز'],
+      ['analytics','تحليلاتي وشهاداتي','target', fmt(points) + ' نقطة · دقة ' + fmt(localPct) + '٪'],
+      ['certificates','الشهادات','profilebadge', fmt(myCertificates.length) + ' شهادة'],
+      ['results','النتائج','exam', fmt(exams) + ' اختبار · متوسط ' + avg],
+      ['rating','التقييم','shield', (prof.rating && prof.rating.score !== null && prof.rating.score !== undefined ? fmt(prof.rating.score) + ' من ٥' : 'من نتائجك الحقيقية')]
+    ]) +
     profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['highlights','المميزة'],['media','الوسائط'],['likes','الإعجابات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم'],['analytics','تحليلاتي وشهاداتي'],['achievements','الإنجازات'],['certificates','الشهادات'],['files','الملخصات والملفات'],['questions','الأسئلة']]) +
     '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], true) + '</section>' +
     '<section data-profile-tab="analytics" hidden>' +
@@ -8644,6 +8666,14 @@ async function viewPublicProfile(pubId) {
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
+      profileOldSectionsHTML([
+        ['challenges','التحديات','swords', fmt(st.challengeTotal || 0) + ' تحدي · ' + fmt(st.wins) + ' فوز'],
+        ['achievements','الإنجازات','trophy', fmt((prof.achievements || []).filter(a => a.earned).length) + ' / ' + fmt((prof.achievements || []).length) + ' إنجاز'],
+        ['results','النتائج','exam', fmt(st.points) + ' نقطة · ' + fmt(st.quizzes) + ' اختبار'],
+        ['rating','التقييم','shield', (prof.rating && prof.rating.score !== null && prof.rating.score !== undefined ? fmt(prof.rating.score) + ' من ٥' : 'من نتائجه الحقيقية')],
+        ['files','الملخصات والملفات','summaries', 'منشورات وملفات الطالب'],
+        ['questions','الأسئلة','quiz3d', 'أسئلة منشورة باختيارات']
+      ]) +
       profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['highlights','المميزة'],['media','الوسائط'],['likes','الإعجابات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم'],['achievements','الإنجازات'],['files','الملخصات والملفات'],['questions','الأسئلة']]) +
       '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], false) + '</section>' +
       profileSpecSectionsHTML(prof, false) +
