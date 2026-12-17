@@ -2793,7 +2793,7 @@ function lessonPickerHTML(subject, multi) {
         '<b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال</span></button>').join('')).join('') + '</div>' +
     (multi ? '<p class="muted" id="lessonSelInfo"></p>' : '');
 }
-function wireLessonPicker(box, multi) {
+function wireLessonPicker(box, multi, onChange) {
   /* multi-select lessons (Seif 2026-12-15): «كل الدروس» is exclusive;
      tapping lessons toggles them, and unselecting the last one falls
      back to «كل الدروس» so a quiz always has a valid scope */
@@ -2817,7 +2817,7 @@ function wireLessonPicker(box, multi) {
     if (!b.dataset.path) selected.clear();
     else if (selected.has(b.dataset.path)) selected.delete(b.dataset.path);
     else { if (!multi) selected.clear(); selected.add(b.dataset.path); }
-    paint(); });
+    paint(); if (onChange) onChange([...selected]); });
   paint();
   return multi ? () => [...selected] : () => [...selected][0] || '';
 }
@@ -2830,9 +2830,12 @@ async function viewQuiz2() {
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
     '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' +
-    '<div><b>امتحانك على مزاجك</b><span>نفس نظام امتحاناتي الخاصة: تنقّل برقم السؤال، وتصحيح وشرح كامل في الآخر.</span></div>' +
+    '<div><b>اختبارات ثابتة كل واحد 20 سؤال</b><span>كل درس ومستوى متقسمين اختبار 1 و2 و3...، والتصحيح والشرح كامل في الآخر.</span></div>' +
     '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-ai-teacher-1"></div>' +
     '<div class="panel quiz-panel">' +
+    '<div class="chips quiz-modes" id="quizModeChips">' +
+    '<button type="button" class="chip on" data-quiz-mode="packs">اختبارات ثابتة 20</button>' +
+    '<button type="button" class="chip" data-quiz-mode="free">اختبار حر</button></div>' +
     '<div class="quiz-step"><span class="quiz-step-n">١</span><label class="f">المجموعة</label></div>' +
     '<div class="chips quiz-grps" id="grpChips">' +
     data.groups.map((g, gi) => '<button class="chip' + (gi === 0 ? ' on' : '') + '" data-grp="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>' +
@@ -2844,11 +2847,13 @@ async function viewQuiz2() {
     '<div class="chips quiz-diffs" id="diffChips">' +
     [['','الكل'],['easy','سهل'],['med','متوسط'],['hard','صعب']].map((d,di) =>
       '<button class="chip' + (di===0?' on':'') + '" data-diff="' + d[0] + '">' + d[1] + '</button>').join('') + '</div>' +
+    '<div id="freeQuizControls" hidden>' +
     '<label class="f">عدد الأسئلة (اكتب أي رقم من 1 لـ 50)</label><div class="chips quiz-counts" id="qCountChips">' +
     [5,10,15,20,30,50].map(n => '<button type="button" class="chip' + (n===10?' on':'') + '" data-qcount="' + n + '">' + fmt(n) + ' سؤال</button>').join('') + '</div>' +
-    '<input class="in quiz-count-in" id="qCount" type="number" inputmode="numeric" min="1" max="50" step="1" value="10" aria-label="عدد الأسئلة">' +
+    '<input class="in quiz-count-in" id="qCount" type="number" inputmode="numeric" min="1" max="50" step="1" value="10" aria-label="عدد الأسئلة"></div>' +
+    '<div id="fixedPacksSlot"></div>' +
     timerPickerHTML('quizTimer', 0) +
-    '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz">' +
+    '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz" hidden>' +
     '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-ai-teacher-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
@@ -2859,7 +2864,83 @@ async function viewQuiz2() {
     if (qcBox) qcBox.querySelectorAll('[data-qcount]').forEach(x =>
       x.classList.toggle('on', x.dataset.qcount === qcIn.value.trim())); });
   wireTimerPicker('quizTimer');
-  let group = data.groups[0], diff = '', code = '', getPaths = () => [];
+  let group = data.groups[0], diff = '', code = '', getPaths = () => [],
+    quizMode = 'packs', packFetchSeq = 0;
+  const diffLabel = () => ({ easy: 'سهل', med: 'متوسط', hard: 'صعب' }[diff] || '');
+  const lessonNameOf = (path) => {
+    for (const ch of ((data.subjects[code] || {}).chapters || []))
+      for (const l of (ch.lessons || [])) if (String(l.path) === String(path)) return l.name;
+    return '';
+  };
+  async function startFixedPack(pack, btn) {
+    const paths = getPaths();
+    if (paths.length !== 1 || !diff || btn.disabled) return;
+    btn.disabled = true;
+    const oldText = btn.textContent;
+    btn.textContent = 'بنجيب الأسئلة…';
+    try {
+      const qs = new URLSearchParams({ subject: code, path: paths[0], difficulty: diff, pack });
+      const d = await api('/api/questions/pack?' + qs);
+      if (!d.questions.length) throw new Error('الاختبار ده لسه فاضي.');
+      const sName = data.subjects[code].name, lName = lessonNameOf(paths[0]);
+      const timer = readTimerPicker('quizTimer');
+      runExam({ title: 'الاختبار ' + fmt(pack) + ' — ' + sName,
+        questions: d.questions, roundNumbers: true,
+        totalSec: timer.totalSec, perQuestionSec: timer.perQuestionSec,
+        note: lName + ' • مستوى ' + diffLabel() + ' • ' + fmt(d.count) + ' سؤال ثابتين في الاختبار ده.',
+        backView: 'quiz', backLabel: 'رجوع للاختبارات',
+        onFinish: (score, answers) => { saveMistakes(sName, d.questions, answers);
+          bumpStats(score, d.questions.length, sName);
+          markSolvedQuestions(code, paths, d.questions, answers);
+          post('/api/questions/packs/result', { subject: code, path: paths[0],
+            difficulty: diff, pack, score, total: d.questions.length }).catch(() => {});
+          post('/api/activity', { tg_id: me.id, anon_id: me.anon||'', name: me.name,
+            username: me.username, action:'quiz-pack:'+code+':'+paths[0]+':'+diff+':'+pack,
+            score }).catch(()=>{}); } });
+    } catch (e) {
+      btn.disabled = false; btn.textContent = oldText;
+      $('#quizErr').innerHTML = errBox(e);
+    }
+  }
+  async function refreshFixedPacks() {
+    const slot = $('#fixedPacksSlot');
+    if (!slot) return;
+    const seq = ++packFetchSeq;
+    if (quizMode !== 'packs') { slot.innerHTML = ''; return; }
+    const paths = getPaths();
+    if (!code || paths.length !== 1 || !diff) {
+      slot.innerHTML = '<div class="fixed-packs-hint"><b>اختر درسًا واحدًا ومستوى واحدًا</b>' +
+        '<span>هتظهر هنا اختبارات الدرس الثابتة، كل اختبار 20 سؤالًا وآخر اختبار بالباقي.</span></div>';
+      return;
+    }
+    slot.innerHTML = '<p class="muted"><span class="spin"></span> بنقسّم أسئلة الدرس اختبارات…</p>';
+    try {
+      const qs = new URLSearchParams({ subject: code, path: paths[0], difficulty: diff });
+      const d = await api('/api/questions/packs?' + qs);
+      if (seq !== packFetchSeq || quizMode !== 'packs') return;
+      if (!d.packs.length) {
+        slot.innerHTML = '<div class="fixed-packs-hint"><b>مفيش أسئلة في الدرس والمستوى دول لسه</b>' +
+          '<span>جرّب مستوى تاني أو درس تاني.</span></div>';
+        return;
+      }
+      const statusText = (p) => p.status === 'done'
+        ? 'تم • أفضل نتيجة ' + fmt(p.bestScore) + '/' + fmt(p.bestTotal) +
+          (p.attempts > 1 ? ' • آخر نتيجة ' + fmt(p.lastScore) + '/' + fmt(p.lastTotal) : '')
+        : (p.status === 'started' ? 'بدأته قبل كده' : 'لم يبدأ');
+      slot.innerHTML = '<div class="fixed-packs-head"><b>اختبارات ' + esc(lessonNameOf(paths[0])) +
+        ' — ' + esc(diffLabel()) + '</b><span>' + fmt(d.total) + ' سؤال متقسمين ' +
+        fmt(d.packs.length) + ' اختبار</span></div><div class="fixed-packs-grid">' +
+        d.packs.map(p => '<div class="fixed-pack-card' + (p.status === 'done' ? ' done' : '') + '">' +
+          '<b>الاختبار ' + fmt(p.number) + '</b><span>' + fmt(p.count) + ' سؤال</span>' +
+          '<small>' + esc(statusText(p)) + '</small>' +
+          '<button type="button" class="btn small" data-fixed-pack="' + p.number + '">' +
+          (p.status === 'done' ? 'إعادة الاختبار' : 'ابدأ الاختبار') + '</button></div>').join('') + '</div>';
+      slot.querySelectorAll('[data-fixed-pack]').forEach(btn =>
+        btn.onclick = () => startFixedPack(+btn.dataset.fixedPack, btn));
+    } catch (e) {
+      if (seq === packFetchSeq) slot.innerHTML = errBox(e);
+    }
+  }
   function fillSubjects() {
     const list = subs.filter(s => s.group === group);
     code = list[0] && list[0].code;
@@ -2876,14 +2957,25 @@ async function viewQuiz2() {
   }
   function fillLessons() {
     $('#lessonSlot').innerHTML = lessonPickerHTML(data.subjects[code], true);
-    getPaths = wireLessonPicker($('#lessonBox'), true);
+    getPaths = wireLessonPicker($('#lessonBox'), true, refreshFixedPacks);
+    refreshFixedPacks();
   }
   $('#grpChips').addEventListener('click', e => { const b = e.target.closest('[data-grp]'); if (!b) return;
     group = b.dataset.grp; main.querySelectorAll('[data-grp]').forEach(x => x.classList.toggle('on', x===b)); fillSubjects(); });
   $('#subjChips').addEventListener('click', e => { const b = e.target.closest('[data-subj]'); if (!b) return;
     code = b.dataset.subj; main.querySelectorAll('[data-subj]').forEach(x => x.classList.toggle('on', x===b)); fillLessons(); });
   $('#diffChips').addEventListener('click', e => { const b = e.target.closest('[data-diff]'); if (!b) return;
-    diff = b.dataset.diff; main.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('on', x===b)); });
+    diff = b.dataset.diff; main.querySelectorAll('[data-diff]').forEach(x => x.classList.toggle('on', x===b));
+    refreshFixedPacks(); });
+  $('#quizModeChips').addEventListener('click', e => {
+    const b = e.target.closest('[data-quiz-mode]'); if (!b) return;
+    quizMode = b.dataset.quizMode;
+    main.querySelectorAll('[data-quiz-mode]').forEach(x => x.classList.toggle('on', x === b));
+    $('#freeQuizControls').hidden = quizMode !== 'free';
+    $('#startQuiz').hidden = quizMode !== 'free';
+    $('#quizErr').innerHTML = '';
+    refreshFixedPacks();
+  });
   fillSubjects();
   $('#startQuiz').onclick = async (ev) => {
     if (!code) { $('#quizErr').innerHTML = errBox('اختار مادة الأول.'); return; }

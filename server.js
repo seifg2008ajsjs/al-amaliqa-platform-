@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gm-section-font-lalezar';
+const VERSION = 'quizgiant-20261217go-fixed-packs-20';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -294,6 +294,76 @@ const figOf = (q) => (q && q.fig) ? (bankFigs(q._s)[q.fig] || null) : null;
 const fullQ = (q) => { const f = q.figure || figOf(q); const qid = questionKeyOf(q);
   return { ...(qid ? { qid } : {}), p: q.p, d: q.d, t: q.t || 'mcq', q: q.q, o: q.o, c: q.c, e: q.e || '',
     ...(f ? { figure: f } : {}) }; };
+
+/* Fixed 20-question packs (Seif 2026-12-17): every subject + exact
+   lesson path + difficulty is sliced independently into الاختبار 1، 2،...
+   Membership follows the bank's append-only order (base shard index,
+   then panel-added questions in insertion order; an explicit numeric
+   seq, when present, wins). Questions are never reshuffled here, so a
+   later append-only import fills the last incomplete pack first and
+   only then starts the next pack. Importers must append new questions
+   rather than inserting/reordering old ones. */
+const FIXED_PACK_SIZE = 20;
+function fixedPackPool(code, lessonPath, difficulty) {
+  return bankPool(code)
+    .map((q, order) => ({ q, order }))
+    .filter(({ q }) => String(q.p) === lessonPath && q.d === difficulty)
+    .sort((a, b) => {
+      const seqOf = ({ q, order }) => Number.isFinite(+q.seq) && q.seq !== null && q.seq !== ''
+        ? +q.seq : (q._addedId ? 1000000000 + order : (Number.isInteger(q._idx) ? q._idx : order));
+      return seqOf(a) - seqOf(b) || a.order - b.order;
+    })
+    .map(({ q }) => q);
+}
+function fixedPackLessonExists(code, lessonPath) {
+  const subject = lessonsData().subjects[code];
+  return !!(subject && (subject.chapters || []).some(ch =>
+    (ch.lessons || []).some(l => String(l.path) === lessonPath)));
+}
+function fixedPackUser(actor) {
+  if (!actor || actor.dev || !actor.id) return null;
+  return runtime.users[String(actor.id)] || actor;
+}
+function fixedPackProgress(actor, create) {
+  const u = fixedPackUser(actor);
+  if (!u) return null;
+  if (!u.fixedPacks || typeof u.fixedPacks !== 'object' || Array.isArray(u.fixedPacks)) {
+    if (!create) return {};
+    u.fixedPacks = {};
+  }
+  return u.fixedPacks;
+}
+const fixedPackKey = (code, lessonPath, difficulty, pack) =>
+  code + '|' + lessonPath + '|' + difficulty + '|' + pack;
+function fixedPackMeta(actor, code, lessonPath, difficulty) {
+  const pool = fixedPackPool(code, lessonPath, difficulty);
+  const progress = fixedPackProgress(actor, false) || {};
+  const packs = [];
+  for (let start = 0, number = 1; start < pool.length; start += FIXED_PACK_SIZE, number++) {
+    const rec = progress[fixedPackKey(code, lessonPath, difficulty, number)] || {};
+    const attempts = Math.max(0, parseInt(rec.attempts, 10) || 0);
+    packs.push({ number, count: Math.min(FIXED_PACK_SIZE, pool.length - start),
+      status: attempts ? 'done' : (rec.startedAt ? 'started' : 'new'),
+      attempts,
+      bestScore: attempts ? Math.max(0, parseInt(rec.bestScore, 10) || 0) : null,
+      bestTotal: attempts ? Math.max(1, parseInt(rec.bestTotal, 10) || 1) : null,
+      lastScore: attempts ? Math.max(0, parseInt(rec.lastScore, 10) || 0) : null,
+      lastTotal: attempts ? Math.max(1, parseInt(rec.lastTotal, 10) || 1) : null,
+      updatedAt: +rec.updatedAt || 0 });
+  }
+  return { subject: code, path: lessonPath, difficulty, total: pool.length,
+    packSize: FIXED_PACK_SIZE, packs };
+}
+function parseFixedPackRequest(raw) {
+  const code = safeCode(raw.subject);
+  const lessonPath = String(raw.path || '').trim();
+  const difficulty = ['easy', 'med', 'hard'].includes(raw.difficulty) ? raw.difficulty : null;
+  if (!code || !SUBJECTS[code]) return { error: 'مادة غير معروفة' };
+  if (!LESSON_PATH_RE.test(lessonPath) || !fixedPackLessonExists(code, lessonPath))
+    return { error: 'اختار درسًا واحدًا صحيحًا للاختبارات الثابتة' };
+  if (!difficulty) return { error: 'اختار مستوى واحدًا للاختبارات الثابتة' };
+  return { code, lessonPath, difficulty };
+}
 
 /* books catalog: decoded once, lazily */
 function booksCatalog() {
@@ -1134,6 +1204,9 @@ function bankDeletedKeys() {
 function bankAddedFor(code) {
   return panelState().bank.added.filter(q => q.subject === code)
     .map(q => ({ p: q.p, d: q.d, t: q.t || 'mcq', q: q.q, o: q.o, c: q.c, e: q.e || '',
+      ...(q.fig ? { fig: q.fig } : {}),
+      ...(q.figure ? { figure: q.figure } : {}),
+      ...(Number.isFinite(+q.seq) && q.seq !== null && q.seq !== '' ? { seq: +q.seq } : {}),
       _addedId: q.id, _s: code }));
 }
 function bankPool(code) {
@@ -6440,6 +6513,7 @@ async function api(req, res, url) {
       onboardingVersion: ONBOARDING_VERSION,
       ownerKickAnonymous: runtime.settings.ownerKickAnonymous20261216V3 || null,
       religionQuestions: religionState().questions.length,
+      fixedPackSize: FIXED_PACK_SIZE,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
       certPhoto: !!loadCertCanvas(), aiTeacher: ABQARINO_ENABLED && aiTeacherConfigured(),
@@ -6507,6 +6581,72 @@ async function api(req, res, url) {
     if (!paths) return json(res, 400, { error: 'اختيار دروس غير صالح' });
     const result = markSolvedQuestions(actorS, code, paths[0] || null, body.qids, paths);
     return json(res, 200, { ok: true, ...result });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/questions/packs') {
+    const actorP = requireContent(req, res); if (!actorP) return;
+    if (actorP.id && rateLimited(req, res, 'question-packs-meta', 60, actorP.id)) return;
+    const parsed = parseFixedPackRequest({ subject: q.get('subject'),
+      path: q.get('path'), difficulty: q.get('difficulty') });
+    if (parsed.error) return json(res, 400, { error: parsed.error });
+    return json(res, 200, fixedPackMeta(actorP, parsed.code, parsed.lessonPath, parsed.difficulty));
+  }
+  if (req.method === 'GET' && url.pathname === '/api/questions/pack') {
+    const actorP = requireContent(req, res); if (!actorP) return;
+    if (actorP.id && rateLimited(req, res, 'question-pack', 30, actorP.id)) return;
+    const parsed = parseFixedPackRequest({ subject: q.get('subject'),
+      path: q.get('path'), difficulty: q.get('difficulty') });
+    if (parsed.error) return json(res, 400, { error: parsed.error });
+    const packRaw = String(q.get('pack') || '');
+    if (!/^\d{1,5}$/.test(packRaw)) return json(res, 400, { error: 'رقم الاختبار غير صالح' });
+    const pack = parseInt(packRaw, 10);
+    const pool = fixedPackPool(parsed.code, parsed.lessonPath, parsed.difficulty);
+    const packCount = Math.ceil(pool.length / FIXED_PACK_SIZE);
+    if (pack < 1 || pack > packCount) return json(res, 404, { error: 'الاختبار ده مش موجود في الدرس والمستوى دول' });
+    const items = pool.slice((pack - 1) * FIXED_PACK_SIZE, pack * FIXED_PACK_SIZE).map(fullQ);
+    if (!contentPullAllowed(req, res, actorP, items.length)) return;
+    const progress = fixedPackProgress(actorP, true);
+    if (progress) {
+      const key = fixedPackKey(parsed.code, parsed.lessonPath, parsed.difficulty, pack);
+      const rec = progress[key] && typeof progress[key] === 'object' ? progress[key] : {};
+      if (!rec.attempts) rec.startedAt = Date.now();
+      rec.updatedAt = Date.now();
+      progress[key] = rec;
+      saveRuntime();
+    }
+    return json(res, 200, { subject: parsed.code, path: parsed.lessonPath,
+      difficulty: parsed.difficulty, pack, packCount, total: pool.length,
+      count: items.length, questions: items });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/questions/packs/result') {
+    const actorP = requireContent(req, res); if (!actorP) return;
+    if (actorP.id && rateLimited(req, res, 'question-pack-result', 60, actorP.id)) return;
+    const body = await readBody(req);
+    if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const parsed = parseFixedPackRequest(body);
+    if (parsed.error) return json(res, 400, { error: parsed.error });
+    const pack = parseInt(body.pack, 10), score = parseInt(body.score, 10),
+      total = parseInt(body.total, 10);
+    const pool = fixedPackPool(parsed.code, parsed.lessonPath, parsed.difficulty);
+    const packCount = Math.ceil(pool.length / FIXED_PACK_SIZE);
+    const currentCount = pack >= 1 && pack <= packCount
+      ? Math.min(FIXED_PACK_SIZE, pool.length - (pack - 1) * FIXED_PACK_SIZE) : 0;
+    if (!currentCount || !Number.isInteger(score) || !Number.isInteger(total) ||
+        total < 1 || total > currentCount || score < 0 || score > total)
+      return json(res, 400, { error: 'نتيجة الاختبار غير صالحة' });
+    const progress = fixedPackProgress(actorP, true);
+    if (!progress) return json(res, 200, { ok: true, saved: false });
+    const key = fixedPackKey(parsed.code, parsed.lessonPath, parsed.difficulty, pack);
+    const rec = progress[key] && typeof progress[key] === 'object' ? progress[key] : {};
+    const bestRatio = rec.attempts ? (rec.bestScore || 0) / Math.max(1, rec.bestTotal || 1) : -1;
+    rec.attempts = Math.max(0, parseInt(rec.attempts, 10) || 0) + 1;
+    rec.lastScore = score; rec.lastTotal = total;
+    if (score / total >= bestRatio) { rec.bestScore = score; rec.bestTotal = total; }
+    rec.updatedAt = Date.now();
+    progress[key] = rec;
+    saveRuntime();
+    return json(res, 200, { ok: true, saved: true, pack,
+      attempts: rec.attempts, bestScore: rec.bestScore, bestTotal: rec.bestTotal,
+      lastScore: rec.lastScore, lastTotal: rec.lastTotal });
   }
   if (req.method === 'GET' && url.pathname === '/api/questions') {
     const actorQ = requireContent(req, res); if (!actorQ) return;

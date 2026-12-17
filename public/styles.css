@@ -3647,3 +3647,25 @@ h1,h2,h3,h4,b,strong,button,.btn,.tile b,.group-title,.view h2.title{font-family
   .tile b{font-size:20px!important}
   .view h2.title.section-font{font-size:28px!important}
 }
+
+/* Fixed 20-question packs inside اختبر نفسك (Seif 2026-12-17). */
+.quiz-modes{margin-bottom:14px}
+.fixed-packs-hint{display:flex;flex-direction:column;gap:4px;border:1px dashed var(--border);
+  border-radius:16px;padding:14px;margin:12px 0;background:var(--surface)}
+.fixed-packs-hint span{color:var(--dim);font-size:13px;line-height:1.7}
+.fixed-packs-head{display:flex;flex-direction:column;gap:3px;margin:14px 0 10px}
+.fixed-packs-head b{font-size:17px;color:var(--text)}
+.fixed-packs-head span{color:var(--dim);font-size:13px}
+.fixed-packs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.fixed-pack-card{display:flex;flex-direction:column;gap:5px;min-width:0;border:1px solid var(--border);
+  border-radius:18px;padding:14px;background:var(--surface)}
+.fixed-pack-card.done{border-color:rgba(52,211,153,.55)}
+.fixed-pack-card b{font-size:18px;color:var(--text)}
+.fixed-pack-card span{color:var(--accent-strong);font-size:14px}
+.fixed-pack-card small{color:var(--dim);font-size:12px;line-height:1.6;min-height:38px}
+.fixed-pack-card .btn{width:100%;margin-top:auto}
+@media(max-width:380px){
+  .fixed-packs-grid{gap:8px}
+  .fixed-pack-card{padding:11px}
+  .fixed-pack-card b{font-size:16px}
+}
