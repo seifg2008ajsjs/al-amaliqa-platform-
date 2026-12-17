@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217ge-rafiq-tile-fix';
+const VERSION = 'quizgiant-20261217gf-modeagent623-all';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1636,26 +1636,26 @@ function aiTrialState() {
   if (!runtime.settings.aiTrial || typeof runtime.settings.aiTrial !== 'object')
     runtime.settings.aiTrial = { enabled: false, updatedAt: 0, updatedBy: '' };
   const st = runtime.settings.aiTrial;
-  if (st.migrated61420261217 !== true) {
+  if (st.migrated62320261217 !== true) {
     /* 2026-12-17: old source stopped responding (bot + platform +
        live probe timeouts); Seif ordered the new 6.14 source on all
        surfaces. Force it on once; panel toggle still works after. */
     st.enabled = true;
-    st.migrated61420261217 = true;
+    st.migrated62320261217 = true;
     st.updatedAt = Date.now();
-    st.updatedBy = 'owner-migrate-614';
+    st.updatedBy = 'owner-migrate-623';
   }
   st.enabled = st.enabled === true;
   return st;
 }
 function aiTrialView() {
   const st = aiTrialState();
-  return { enabled: st.enabled, label: 'ModeAgent 6.14 trial',
+  return { enabled: st.enabled, label: 'ModeAgent 6.23',
     updatedAt: st.updatedAt || 0 };
 }
 function maUserAgent() {
   return aiTrialState().enabled
-    ? 'ModeAgent-Android/6.14 (com.apklive.app)'
+    ? 'ModeAgent-Android/6.23 (com.apklive.app)'
     : 'ApkLive-Android/1.0';
 }
 function aiTeacherProvider() { return modeAgentConfigured() ? 'modeagent' : null; }
@@ -2041,6 +2041,7 @@ function maState() {
   if (!s.password) s.password = String(process.env.MODEAGENT_PASSWORD || '').trim() ||
     ('qb_' + crypto.randomBytes(6).toString('hex'));
   if (!s.jwt && process.env.MODEAGENT_JWT) s.jwt = String(process.env.MODEAGENT_JWT).trim();
+  if (typeof s.sessionToken !== 'string') s.sessionToken = '';
   return s;
 }
 async function maFetch(pathname, opts) {
@@ -2055,6 +2056,7 @@ async function maFetch(pathname, opts) {
     else if (o.body !== undefined) { body = JSON.stringify(o.body); headers['Content-Type'] = 'application/json; charset=utf-8'; }
     const s = maState();
     if (o.auth !== false && s.jwt) headers['Authorization'] = 'Bearer ' + s.jwt;
+    if (o.auth !== false && s.sessionToken) headers['X-Session-Token'] = s.sessionToken;
     const url = /^https?:\/\//i.test(pathname) ? pathname : modeAgentServer() + pathname;
     const resp = await fetch(url, { method: o.method || 'POST', headers, body, signal: ctrl.signal });
     const text = await resp.text().catch(() => '');
@@ -2076,6 +2078,7 @@ async function maLogin() {
     r = await maFetch('/accounts/api/restore-device', { body: { device: s.deviceId }, auth: false, timeout: 25000 });
   if (r.data && r.data.ok && r.data.account && r.data.account.jwt) {
     s.jwt = String(r.data.account.jwt).trim();
+    s.sessionToken = String(r.data.account.session_token || '').trim();
     if (r.data.account.password) s.password = String(r.data.account.password);
     flushRuntime();
     return s.jwt;
@@ -2093,7 +2096,7 @@ async function maCall(envelope, timeout) {
   await maEnsureAuth(false);
   let r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 60000 });
   if (r.status === 401) {
-    maState().jwt = '';
+    maState().jwt = ''; maState().sessionToken = '';
     await maEnsureAuth(true);
     r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 60000 });
   }
@@ -2446,7 +2449,7 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
       try { out = await maStreamOnce(payload, deadline, delta, onEvent); break; }
       catch (e) {
         if (e && /AI_UPSTREAM_401/.test(e.message) && authTry === 0) {
-          maState().jwt = ''; await maEnsureAuth(true); continue;
+          maState().jwt = ''; maState().sessionToken = ''; await maEnsureAuth(true); continue;
         }
         if (e && e.message === 'AI_STREAM_IDLE') { out = { text: '', clarify: null }; break; }
         streamErr = e; break;
