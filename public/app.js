@@ -567,7 +567,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261217gd-bold-full-logo-apk';
+const EXPECTED_VERSION = 'quizgiant-20261217gk-logo-stable';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -700,16 +700,10 @@ window.wireSkinPicker = (scope) => {
     b.onclick = () => window.applySkin(b.dataset.skinOpt));
 };
 
-/* logo (data URI text file, injected as image; graceful fallback) */
-fetch('/logo.b64.txt?v=' + ASSET_V).then(r => r.ok ? r.text() : '').then(t => {
-  t = (t || '').trim();
-  if (t.startsWith('data:image')) {
-    window.__logoURI = t;
-    $('#logoSlot').innerHTML = '<img class="logo" alt="QuizGiant" src="' + esc(t) + '">';
-    const hl = $('#heroLogo'); if (hl) hl.innerHTML = '<img alt="QuizGiant" src="' + esc(t) + '">';
-    const al = $('#appLoginLogo'); if (al) al.innerHTML = '<img alt="QuizGiant" src="' + esc(t) + '">';
-  }
-}).catch(() => {});
+/* logo: small right-sized WebP, preloaded in index.html and cached immutable,
+   so it is always there instantly with no JS fetch or loading state. */
+const LOGO_URL = '/logo.webp?v=20261217-logo1';
+window.__logoURI = LOGO_URL;
 
 /* Developer-panel session: memory only, never local/session storage.
    The PIN is sent once to /api/admin/session; afterwards only this

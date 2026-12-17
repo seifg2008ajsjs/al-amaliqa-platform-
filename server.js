@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261217gj-bank-audit';
+const VERSION = 'quizgiant-20261217gk-logo-stable';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -9767,6 +9767,14 @@ const server = http.createServer(async (req, res) => {
       try {
         const buf = cachedIconBuf(path.join(PUBLIC, 'QuizGiant.apk.b64.txt'));
         return send(res, 200, buf, 'application/vnd.android.package-archive', { 'Content-Disposition': 'attachment; filename="QuizGiant.apk"', 'Cache-Control': 'no-cache' });
+      } catch { return json(res, 404, { error: 'غير موجود' }); }
+    }
+    /* Platform logo: right-sized WebP served directly with immutable cache,
+       so it renders instantly and never waits on JS or a huge data URI. */
+    if (rel === '/logo.webp') {
+      try {
+        const buf = cachedIconBuf(path.join(PUBLIC, 'logo.webp.b64.txt'));
+        return send(res, 200, buf, 'image/webp', { 'Cache-Control': 'public, max-age=31536000, immutable' });
       } catch { return json(res, 404, { error: 'غير موجود' }); }
     }
     /* 3D design icons ship as base64 text (text-only deploy), served as WebP */
