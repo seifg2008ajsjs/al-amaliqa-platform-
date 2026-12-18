@@ -10638,7 +10638,7 @@ function adminChannelHTML(d) {
       const aiTypeLabel = { custom: 'حد مخصص', unlimited: 'مفتوح للطالب ده', blocked: 'محظور عنه المدرس' };
       const trialOn = !p.aiTrial || p.aiTrial.enabled !== false;
       h += '<div class="panel panel-sub" id="panel-ai-limits"><h3 class="admin-h">🚦 حدود عبقرينو</h3>' +
-        '<div class="kv"><span>اتصال عبقرينو التجريبي (ModeAgent 6.14)</span><b>' +
+        '<div class="kv"><span>اتصال عبقرينو</span><b>' +
         (trialOn ? 'شغال للتجربة' : 'مقفول — رجعنا للقديم') + '</b></div>' +
         '<button class="btn ' + (trialOn ? 'ghost' : 'cyan') + ' small" id="bpAiTrialToggle" type="button">' +
         (trialOn ? 'رجّع الاتصال القديم' : 'شغّل الاتصال التجريبي') + '</button>' +
