@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218ib-chat-video-voice';
+const VERSION = 'quizgiant-20261218ic-chat-nameeffect-photo-speed';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -970,6 +970,17 @@ function verificationOf(u) {
   return null;
 }
 const verificationFields = (u) => ({ verification: verificationOf(u) });
+/* ic: owner-only glowing name effect. Students can never set or receive one. */
+function cleanNameEffect(v) {
+  if (!v || typeof v !== 'object') return null;
+  const type = ['gold','lightning','color'].includes(v.type) ? v.type : 'none';
+  if (type === 'none') return null;
+  const color = /^#[0-9a-fA-F]{6}$/.test(String(v.color || '')) ? String(v.color).toLowerCase()
+    : (type === 'lightning' ? '#facc15' : '#f5c542');
+  return { type, color };
+}
+function nameEffectOf(u) { return isOwnerUser(u) ? cleanNameEffect(u.nameEffect) : null; }
+const nameEffectFields = (u) => ({ nameEffect: nameEffectOf(u) });
 const isOwnerUser = (u) => !!(u && process.env.ADMIN_TELEGRAM_ID &&
   String(u.id) === String(process.env.ADMIN_TELEGRAM_ID));
 const OWNER_IDENTITY = { title:'مؤسس QuizGiant',
@@ -1051,9 +1062,9 @@ function telegramProfileFields(u) {
 function profileIdentityFields(u) {
   return isOwnerUser(u)
     ? { bio:ownerSafeBio(u), branch:'', track:'', title:OWNER_IDENTITY.title,
-        headline:OWNER_IDENTITY.headline, ownerIdentity:true }
+        headline:OWNER_IDENTITY.headline, ownerIdentity:true, nameEffect:nameEffectOf(u) }
     : { bio:effectiveBio(u), branch:u.branch || '', track:u.track || '',
-        title:safeActiveTitle(u), headline:'', ownerIdentity:false };
+        title:safeActiveTitle(u), headline:'', ownerIdentity:false, nameEffect:null };
 }
 
 function stripFakeBadgeText(value) {
@@ -3029,7 +3040,7 @@ function verifyInitData(initData) {
     if (!authDate || ageSec < -300 || ageSec > 24 * 3600) return null;
     return { id: String(user.id||''), username: user.username||'',
       name: realName([user.first_name,user.last_name].filter(Boolean).join(' ')),
-      photo: /^https:\/\/t\.me\//.test(String(user.photo_url || '')) ? String(user.photo_url) : '',
+      photo: /^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(user.photo_url || '')) ? String(user.photo_url) : '',
       authDate };
   } catch { return null; }
 }
@@ -3073,10 +3084,12 @@ function touchUser(id, name, username, verified, tgPhoto) {
   ensureTelegramProfileFields(u);
   if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
   if (verified) {
-    const nextTgPhoto = /^https:\/\/t\.me\//.test(String(tgPhoto || ''))
+    const nextTgPhoto = /^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(tgPhoto || ''))
       ? String(tgPhoto).slice(0, 300) : '';
-    if (u.tgPhoto !== nextTgPhoto) u.tgPhoto = nextTgPhoto;
-  } else if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) {
+    /* ic: a login whose initData carries no photo_url must not wipe the
+       Telegram photo we already fetched for this account. */
+    if (nextTgPhoto && u.tgPhoto !== nextTgPhoto) u.tgPhoto = nextTgPhoto;
+  } else if (tgPhoto && /^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(tgPhoto))) {
     if (u.tgPhoto !== String(tgPhoto).slice(0, 300))
       u.tgPhoto = String(tgPhoto).slice(0, 300);
   }
@@ -3109,7 +3122,7 @@ async function refreshTelegramProfile(u, opts) {
   if (!force && now - (+u.tgProfileCheckedAt || 0) < 15 * 60 * 1000) return false;
   u.tgProfileCheckedAt = now;
   const call = telegramCall('getChat', { chat_id: Number(u.id) });
-  const r = await Promise.race([call, new Promise(resolve => setTimeout(() => resolve(null), 3500))]);
+  const r = await Promise.race([call, new Promise(resolve => setTimeout(() => resolve(null), 1800))]);
   const chat = r && r.ok ? r.result : null;
   if (!chat || String(chat.id) !== String(u.id)) {
     /* Bot has not been started by this student yet (or Telegram is
@@ -3127,13 +3140,25 @@ async function refreshTelegramProfile(u, opts) {
   u.tgBio = cleanPublicBio(chat.bio || '');
   u.tgBioAvailable = true;
   const fileId = String((chat.photo && (chat.photo.big_file_id || chat.photo.small_file_id)) || '');
-  if (u.tgPhotoFileId !== fileId) {
+  /* ic: keep the last fetched Telegram photo if this getChat has none
+     (privacy/start state), instead of blanking the avatar. */
+  if (fileId && u.tgPhotoFileId !== fileId) {
     u.tgPhotoFileId = fileId.slice(0, 300);
     u.tgPhotoVer = stablePhotoVersion(u.tgPhotoFileId);
   }
   return true;
 }
 const refreshTelegramName = (u) => refreshTelegramProfile(u);
+/* ic speed: entry never waits the full Telegram round-trip. If we have no
+   photo yet, give it a short chance; otherwise refresh in background. */
+async function refreshTelegramProfileFast(u, opts) {
+  if (!u) return false;
+  ensureTelegramProfileFields(u);
+  const p = refreshTelegramProfile(u, opts).catch(() => false);
+  const waitMs = (!publicPhoto(u) && u.photoSource !== 'manual') ? 900 : 0;
+  if (!waitMs) return false;
+  return Promise.race([p, new Promise(resolve => setTimeout(() => resolve(false), waitMs))]);
+}
 function onlineCount() { const t=Date.now()-ONLINE_WINDOW_MS; return Object.values(runtime.users).filter(u=>u.lastSeen>t && !String(u.id).startsWith('anon-') && !runtime.bans[u.id]).length; }
 const avgScoreOf = (u) => (u && u.scoreCount > 0) ? Math.round((u.scoreSum / u.scoreCount) * 10) / 10 : 0;
 function sanitizeMeta(meta) {
@@ -4276,7 +4301,7 @@ function parseFriendCode(raw) {
 function friendView(u, now) {
   ensurePub(u);
   const online = u.lastSeen > now - ONLINE_WINDOW_MS;
-  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u), nameEffect: nameEffectOf(u),
     photo: publicPhoto(u), online, lastSeenAt: +u.lastSeen || 0,
     status: online ? 'online' : 'offline',
     title: safeActiveTitle(u),
@@ -4391,7 +4416,7 @@ function followersOf(u) {
 }
 function socialPersonView(u, now) {
   ensurePub(u);
-  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u), nameEffect: nameEffectOf(u),
     photo: publicPhoto(u), ...presenceFields(u, now),
     title: safeActiveTitle(u) };
 }
@@ -4630,7 +4655,7 @@ function storyReactions(list){ const byPub=new Map();
   return [...byPub.values()].slice(-1000); }
 function storyAudiencePerson(pub,at,extra){ const u=userByPub(pub);
   if(!u)return {name:'حساب محذوف',photo:'',verification:null,at:at||0,...(extra||{})};
-  return {pubId:u.pubId,name:displayNameOf(u),photo:publicPhoto(u),verification:verificationOf(u),at:at||0,...(extra||{})}; }
+  return {pubId:u.pubId,name:displayNameOf(u),photo:publicPhoto(u),verification:verificationOf(u),nameEffect:nameEffectOf(u),at:at||0,...(extra||{})}; }
 function storyView(story,viewer,now){ const author=userByPub(story.authorPub);
   const views=storyInteractions(story.views), likes=storyInteractions(story.likes), reactions=storyReactions(story.reactions);
   const viewerPub=viewer?ensurePub(viewer).pubId:'';
@@ -4678,7 +4703,7 @@ function publicProfileView(u, meUser, now) {
   ensureChatFields(u);
   const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
   const isMe = !!(meUser && meUser.id === u.id);
-  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u), joinedAt: u.firstSeen || 0,
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u), nameEffect: nameEffectOf(u), joinedAt: u.firstSeen || 0,
     photo: publicPhoto(u), cover: publicCover(u),
     ...profileIdentityFields(u), ...presenceFields(u, now),
     acceptMessages: u.acceptMessages === true,
@@ -4743,7 +4768,7 @@ function presenceFields(u, now) {
 }
 function chatPeerView(u, now) {
   ensurePub(u);
-  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
+  return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u), nameEffect: nameEffectOf(u),
     photo: publicPhoto(u), ...presenceFields(u, now) };
 }
 const cleanChatText = (v) => String(v || '')
@@ -7421,7 +7446,7 @@ async function api(req, res, url) {
     const guard = appLoginGuardFor(u.id);
     guard.fails = 0; guard.lockedUntil = 0;
     u.verified = true; u.lastSeen = Date.now(); u.logins = (u.logins || 0) + 1;
-    await refreshTelegramProfile(u, { force: true });
+    await refreshTelegramProfileFast(u, { force: true });
     logEvent({ id: u.id, name: u.name, username: u.username, action: 'login:app' });
     flushRuntime();
     return json(res, 200, { ok: true, session: issueAppSession(u, deviceId),
@@ -7509,7 +7534,7 @@ async function api(req, res, url) {
       verifiedUser && verifiedUser.photo);
     /* Every real entry refreshes Telegram photo/bio immediately; only
        heartbeats stay throttled so presence ticks do not hammer Telegram. */
-    if (!body.heartbeat) await refreshTelegramProfile(u, { force: true });
+    if (!body.heartbeat) await refreshTelegramProfileFast(u, { force: true });
     else if (Date.now() - (+u.tgProfileCheckedAt || 0) > 6 * 3600 * 1000)
       await refreshTelegramProfile(u);
     if (!body.heartbeat) {
@@ -7525,7 +7550,7 @@ async function api(req, res, url) {
       session: !canChallenge ? null : (isAppSession && !freshAuth
         ? issueAppSession(u, String(req.headers['x-qbank-device'] || '')) : issueSession(u)),
       appLogin: isAppSession,
-      me: { name: displayNameOf(u), verification: verificationOf(u), photo: publicPhoto(u),
+      me: { name: displayNameOf(u), verification: verificationOf(u), nameEffect: nameEffectOf(u), photo: publicPhoto(u),
         bio: effectiveBio(u), ...telegramProfileFields(u),
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
       maintenance: maintenanceState(), sectionAccess: sectionAccessForUser(u, req),
@@ -8237,7 +8262,7 @@ async function api(req, res, url) {
           mine: items[0].authorPub === meUser.pubId }))
           .sort((a,b)=>((b.mine?1:0)-(a.mine?1:0)) || ((b.unseen?1:0)-(a.unseen?1:0))).slice(0, 40); })();
       return json(res, 200, { conversations, friends, suggested, storyGroups,
-        me: { pubId: meUser.pubId, name: displayNameOf(meUser), photo: publicPhoto(meUser), verification: verificationOf(meUser) },
+        me: { pubId: meUser.pubId, name: displayNameOf(meUser), photo: publicPhoto(meUser), verification: verificationOf(meUser), nameEffect: nameEffectOf(meUser) },
         announcements: { verification: announcementsVerification(),
           latest: announcements[0] ? notificationView(announcements[0]) : null,
           unread: announcements.filter(n => !n.readAt).length,
@@ -9348,7 +9373,7 @@ async function api(req, res, url) {
       (verifiedUser && verifiedUser.username) || (sessP && sessP.username) ||
         (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
-    await refreshTelegramProfile(u, { force: body.useTelegramProfile === true || !!verifiedUser });
+    if (body.useTelegramProfile === true) await refreshTelegramProfile(u, { force: true }); else await refreshTelegramProfileFast(u, { force: !!verifiedUser });
     const useTelegramProfile = body.useTelegramProfile === true;
     if (useTelegramProfile) { u.photoSource = 'telegram'; u.bioSource = 'telegram'; }
     const wantedName = body.displayName !== undefined ? body.displayName : body.name;
@@ -9398,6 +9423,7 @@ async function api(req, res, url) {
       ensureChatFields(u).acceptMessages = u.privacyPrefs.message === 'everyone';
     } else if (body.acceptMessages !== undefined)
       ensureChatFields(u).acceptMessages = body.acceptMessages === true;
+    if (body.nameEffect !== undefined && isOwnerUser(u)) u.nameEffect = cleanNameEffect(body.nameEffect);
     u.showOnline = true;
     const persisted = flushRuntime(); /* photo/cover must survive an immediate reload/restart */
     logEvent({ id, name: u.name, username: u.username, action: 'profile:update' });
@@ -9487,7 +9513,7 @@ async function api(req, res, url) {
     };
     const all = Object.values(runtime.users).filter(u => !runtime.bans[u.id])
       .map(u => ({ pubId: ensurePub(u).pubId, isMe: !!(meLb && meLb.id === u.id),
-        name: displayNameOf(u), verification: verificationOf(u), photo: publicPhoto(u),
+        name: displayNameOf(u), verification: verificationOf(u), nameEffect: nameEffectOf(u), photo: publicPhoto(u),
         points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
         title: safeActiveTitle(u), ...correctOf(u) }));
     const top = all.slice().sort((a, b) => b.points - a.points).slice(0, 20);
