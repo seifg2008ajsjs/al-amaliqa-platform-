@@ -692,8 +692,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218ic-chat-nameeffect-photo-speed';
-const EXPECTED_VERSION = 'quizgiant-20261218ic-chat-nameeffect-photo-speed';
+const ASSET_V = '20261218id-light-natural-name';
+const EXPECTED_VERSION = 'quizgiant-20261218id-light-natural-name';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -918,13 +918,22 @@ document.addEventListener('visibilitychange', () => {
 });
 const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', essay: 'المقالي', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
 const __apiInflight = new Map();
+const __apiCache = new Map();
+const __apiTtl = (path) => /^\/api\/(subjects|health)/.test(path) ? 60000
+  : /^\/api\/(social\/posts|chat$|leaderboard)/.test(path) ? 12000 : 0;
 async function api(path, opts) {
   opts = opts || {};
   const __method = String(opts.method || 'GET').toUpperCase();
+  if (__method !== 'GET') __apiCache.clear();
   if (__method === 'GET' && !opts.body) {
+    const ttl = __apiTtl(path), cached = ttl && __apiCache.get(path);
+    if (cached && Date.now() - cached.at < ttl) return cached.data;
     const hit = __apiInflight.get(path);
     if (hit) return hit;
-    const promise = apiOnce(path, opts).finally(() => {
+    const promise = apiOnce(path, opts).then(data => {
+      if (ttl) __apiCache.set(path, { at: Date.now(), data });
+      return data;
+    }).finally(() => {
       if (__apiInflight.get(path) === promise) __apiInflight.delete(path);
     });
     __apiInflight.set(path, promise);
@@ -971,9 +980,18 @@ function showBanned() {
     '<p class="sub">حسابك موقوف من المنصة. لو شايف إن ده بالغلط، كلّم الإدارة من بوت المنصة.</p>' +
     '<a class="btn cyan" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">فتح البوت</a></div>';
 }
-const loading = (t) => { main.innerHTML = '<div class="hs-skeleton" aria-label="بيفتح">' +
-  '<div class="hs-sk-head"><span class="hs-sk-circle"></span><span class="hs-sk-lines"><i></i><i></i></span></div>' +
-  '<div class="hs-sk-card"></div><div class="hs-sk-card short"></div><div class="hs-sk-card"></div></div>'; };
+let __renderSeq = 0;
+new MutationObserver(() => { __renderSeq++; }).observe(main, { childList: true });
+const loading = (t) => {
+  const seq = __renderSeq;
+  main.setAttribute('aria-busy', 'true');
+  setTimeout(() => {
+    if (__renderSeq !== seq) return; /* data arrived: no loading screen at all */
+    main.innerHTML = '<div class="hs-skeleton id-skeleton" aria-label="بيفتح">' +
+      '<div class="hs-sk-head"><span class="hs-sk-circle"></span><span class="hs-sk-lines"><i></i><i></i></span></div>' +
+      '<div class="hs-sk-card short"></div><div class="hs-sk-card short"></div></div>';
+  }, 450);
+};
 const errBox = (e) => '<div class="err">' + esc(e && e.message || e) + '</div>';
 let subjectsCache = null, healthCache = null;
 async function getSubjects() { if (!subjectsCache) subjectsCache = await api('/api/subjects'); return subjectsCache; }
@@ -3927,6 +3945,7 @@ VIEWS.home = async function () { await viewHomeOrig(); injectHeroAvatar();
     api('/api/social/posts?mode=all').catch(() => {});
     api('/api/chat').catch(() => {});
     api('/api/leaderboard').catch(() => {});
+    api('/api/subjects').catch(() => {});
   } }, { timeout: 2500 });
 };
 /* quiz start logging: wrap quiz view, read chosen subject chip on start tap */
