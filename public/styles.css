@@ -5242,3 +5242,30 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 .qb-name-fx-color{display:flex;gap:6px;align-items:center;font-weight:800}
 .ic-chat-row{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ic-chat-row:active{transform:scale(.995)}
+
+
+/* ===== id: light, no long loading + natural name/badge sizes =====
+   Seif: no loading screens that drag, platform light; name and badge a
+   bit smaller in profiles, natural and proportional everywhere. */
+.id-skeleton{min-height:0!important;padding:14px!important;background:transparent!important}
+.id-skeleton .hs-sk-circle,.id-skeleton .hs-sk-lines i,.id-skeleton .hs-sk-card{
+  animation:none!important;background:rgba(148,197,255,.10)!important}
+.hs-skeleton .hs-sk-circle,.hs-skeleton .hs-sk-lines i,.hs-skeleton .hs-sk-card{animation:none!important}
+.x-profile .x-identity h1,.x-profile-exact .x-identity h1,.x-identity h1{
+  font-size:21px!important;font-weight:800!important;line-height:1.3!important;gap:3px!important}
+.xm-list .conversation-title>b{font-size:16.5px!important;line-height:1.4!important}
+.x-post .player-info b{font-size:14.5px!important}
+.qx-heroes-screen .lb-row-name b,.lb-row-name b{font-size:13.5px!important}
+.verified-badge,.verified-owner{width:.88em!important;height:.88em!important;
+  min-width:13px!important;min-height:13px!important;max-width:19px!important;max-height:19px!important;
+  margin-inline-start:3px!important;vertical-align:-.1em!important}
+.xm-list .conversation-title .verified-badge,.x-post .player-info .verified-badge,
+.xm-chat .xchat-name-pill .verified-badge{width:.88em!important;height:.88em!important;
+  min-width:13px!important;min-height:13px!important;max-width:17px!important;max-height:17px!important}
+.owner-badge-chooser-options .verified-badge{width:32px!important;height:32px!important;
+  min-width:32px!important;min-height:32px!important;max-width:32px!important;max-height:32px!important}
+.qb-founder-seal .verified-badge{width:44px!important;height:44px!important;
+  min-width:44px!important;min-height:44px!important;max-width:44px!important;max-height:44px!important}
+.x-identity .verified-badge,.x-identity .verified-lg,.x-prof-topbar-id .verified-lg{
+  width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;
+  max-width:18px!important;max-height:18px!important}
