@@ -12,12 +12,19 @@ const QG_BADGE_SPECS = {
   facebook:{kind:'scallop',c1:'#2D9CFF',c2:'#0B63E5',lobes:10,depth:.13,sharp:.8,label:'حساب موثق'},
   x:{kind:'scallop',c1:'#1D9BF0',c2:'#1D9BF0',lobes:11,depth:.15,sharp:1.1,label:'حساب موثق'},
   instagram:{kind:'scallop',c1:'#00B2FF',c2:'#0095F6',lobes:12,depth:.17,sharp:1.05,label:'حساب موثق'},
+  threads:{kind:'scallop',c1:'#000000',c2:'#000000',lobes:12,depth:.17,sharp:1.05,label:'حساب موثق'},
   tiktok:{kind:'circle',c1:'#25C3E8',c2:'#0FA8C9',label:'حساب موثق'},
+  youtube:{kind:'checkonly',c1:'#606060',c2:'#606060',label:'حساب موثق'},
+  telegram:{kind:'scallop',c1:'#37AEE2',c2:'#1E96C8',lobes:12,depth:.14,sharp:.9,label:'حساب موثق'},
+  snapchat:{kind:'star',c1:'#FFD60A',c2:'#F5B301',label:'حساب موثق'},
+  whatsapp:{kind:'scallop',c1:'#2BD46B',c2:'#00A884',lobes:10,depth:.13,sharp:.8,label:'حساب موثق'},
+  linkedin:{kind:'shield',c1:'#0A66C2',c2:'#084E96',label:'حساب موثق'},
+  twitch:{kind:'scallop',c1:'#9146FF',c2:'#772CE8',lobes:12,depth:.16,sharp:1.1,label:'حساب موثق'},
   black:{kind:'scallop',c1:'#2B2B2B',c2:'#000000',lobes:11,depth:.15,sharp:1.1,label:'حساب رسمي'},
   gold:{kind:'scallop',c1:'#F6D365',c2:'#C98A12',lobes:11,depth:.15,sharp:1.1,label:'حساب رسمي'}
 };
 const QG_BADGE_TYPES = Object.keys(QG_BADGE_SPECS);
-const QG_OWNER_BADGE_TYPES = ['crown','facebook','x','instagram','tiktok','black','gold','none'];
+const QG_OWNER_BADGE_TYPES = ['crown','facebook','x','instagram','threads','tiktok','youtube','telegram','snapchat','whatsapp','linkedin','twitch','black','gold','none'];
 const qgBadgeType = (t) => t === 'blue' ? 'x' : t;
 let qgBadgeUid = 0;
 function qgScallopPath(spec) {
@@ -31,6 +38,27 @@ function qgScallopPath(spec) {
   }
   return 'M' + pts.join('L') + 'Z';
 }
+function qgStarPath() {
+  const cx=12,cy=12,r=24*.46*1.02,pts=[];
+  for(let i=0;i<10;i++){const rr=i%2===0?r:r*.52,a=-Math.PI/2+i*Math.PI/5;
+    pts.push((cx+rr*Math.cos(a)).toFixed(2)+' '+(cy+rr*Math.sin(a)).toFixed(2));}
+  return 'M'+pts.join('L')+'Z';
+}
+function qgShieldPath() {
+  const cx=12,cy=12,r=24*.46*.98,pts=[];
+  for(let i=0;i<=20;i++){const t=i/20;
+    pts.push((cx-.72*r+1.44*r*t).toFixed(2)+' '+(cy-.78*r+.14*r*Math.sin(Math.PI*t)).toFixed(2));}
+  for(let i=1;i<=40;i++){const t=i/40;
+    pts.push((cx+.72*r*(1-Math.pow(t,2.2))).toFixed(2)+' '+(cy-.72*r+1.48*r*t).toFixed(2));}
+  for(let i=39;i>0;i--){const t=i/40;
+    pts.push((cx-.72*r*(1-Math.pow(t,2.2))).toFixed(2)+' '+(cy-.72*r+1.48*r*t).toFixed(2));}
+  return 'M'+pts.join('L')+'Z';
+}
+function qgBadgeShapePath(spec) {
+  if(spec.kind==='star')return qgStarPath();
+  if(spec.kind==='shield')return qgShieldPath();
+  return qgScallopPath(spec);
+}
 function verifiedBadgeHTML(personOrType, extraClass) {
   const v = personOrType && typeof personOrType === 'object' ? personOrType.verification : personOrType;
   const type = qgBadgeType(v && typeof v === 'object' ? v.type : v);
@@ -39,21 +67,30 @@ function verifiedBadgeHTML(personOrType, extraClass) {
   const label = (v && v.label) || spec.label;
   const owner = !!(v && typeof v === 'object' && v.owner);
   const uid = 'qg-seal-' + type + '-' + (++qgBadgeUid);
+  const open = '<span class="verified-badge verified-' + type + (owner ? ' verified-owner' : '') + (extraClass ? ' ' + extraClass : '') +
+    '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">';
+  /* YouTube preview is a bare grey check: scale 1.15, width ratio .42 of r. */
+  if (spec.kind === 'checkonly')
+    return open + '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+      '<path class="verified-check verified-check-only" d="M6.53 12.25L10.28 16.07L17.67 7.71"/></svg></span>';
+  const d = spec.kind === 'circle' ? '' : qgBadgeShapePath(spec);
   const shape = spec.kind === 'circle'
     ? '<circle class="verified-seal" cx="12" cy="12" r="11.04" fill="url(#' + uid + ')"/>'
-    : '<path class="verified-seal" fill="url(#' + uid + ')" d="' + qgScallopPath(spec) + '"/>';
-  const clipShape = spec.kind === 'circle'
-    ? '<circle cx="12" cy="12" r="11.04"/>'
-    : '<path d="' + qgScallopPath(spec) + '"/>';
-  return '<span class="verified-badge verified-' + type + (owner ? ' verified-owner' : '') + (extraClass ? ' ' + extraClass : '') +
-    '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
+    : '<path class="verified-seal" fill="url(#' + uid + ')" d="' + d + '"/>';
+  const clipShape = spec.kind === 'circle' ? '<circle cx="12" cy="12" r="11.04"/>' : '<path d="' + d + '"/>';
+  /* Snapchat preview star carries no check; LinkedIn check is smaller and
+     dropped by .04r, exactly as drawn in make_badges.py. */
+  const check = type === 'snapchat' ? ''
+    : type === 'linkedin' ? '<path class="verified-check verified-check-shield" d="M7.73 12.64L10.68 15.69L16.67 8.99"/>'
+    : '<path class="verified-check" d="M7.73 12.20L10.68 15.25L16.67 8.55"/>';
+  return open +
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
     '<defs><linearGradient id="' + uid + '" x1="0" y1="0" x2="1" y2=".82">' +
     '<stop offset="0" stop-color="' + spec.c1 + '"/><stop offset="1" stop-color="' + spec.c2 + '"/>' +
     '</linearGradient><clipPath id="' + uid + '-clip">' + clipShape + '</clipPath></defs>' +
     shape +
     '<g clip-path="url(#' + uid + '-clip)"><ellipse class="verified-shine" cx="12" cy="5.93" rx="9.38" ry="7.73"/></g>' +
-    '<path class="verified-check" d="M7.73 12.20L10.68 15.25L16.67 8.55"/>' +
+    check +
     '</svg></span>';
 }
 function verifiedLabelHTML(person) {
@@ -199,7 +236,14 @@ function openOwnerBadgeChooser(currentType) {
     ['facebook','Facebook','نفس شكل المعاينة'],
     ['x','X أزرق','نفس شكل المعاينة'],
     ['instagram','Instagram','نفس شكل المعاينة'],
+    ['threads','Threads','نفس شكل المعاينة'],
     ['tiktok','TikTok','نفس شكل المعاينة'],
+    ['youtube','YouTube','نفس شكل المعاينة'],
+    ['telegram','Telegram','نفس شكل المعاينة'],
+    ['snapchat','Snapchat','نفس شكل المعاينة'],
+    ['whatsapp','WhatsApp','نفس شكل المعاينة'],
+    ['linkedin','LinkedIn','نفس شكل المعاينة'],
+    ['twitch','Twitch','نفس شكل المعاينة'],
     ['black','سودا','ختم أسود رسمي'],
     ['gold','صفرا','ختم ذهبي رسمي'],
     ['none','من غير علامة','الاسم الأبيض بس']
@@ -231,7 +275,7 @@ function openOwnerBadgeChooser(currentType) {
       closeOwnerBadgeChooser();
       let box = document.querySelector('.verification-detail-box');
       if (!box) { box = document.createElement('div'); box.className = 'verification-detail-box'; document.body.appendChild(box); }
-      const names = {crown:'التاج',facebook:'Facebook',x:'X أزرق',instagram:'Instagram',tiktok:'TikTok',black:'السودا',gold:'الصفرا'};
+      const names = {crown:'التاج',facebook:'Facebook',x:'X أزرق',instagram:'Instagram',threads:'Threads',tiktok:'TikTok',youtube:'YouTube',telegram:'Telegram',snapchat:'Snapchat',whatsapp:'WhatsApp',linkedin:'LinkedIn',twitch:'Twitch',black:'السودا',gold:'الصفرا'};
       box.textContent = type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.';
       box.classList.add('show');
       clearTimeout(box._hideTimer);
@@ -609,8 +653,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218he-cachefix-stories-top';
-const EXPECTED_VERSION = 'quizgiant-20261218he-cachefix-stories-top';
+const ASSET_V = '20261218hf-more-badges';
+const EXPECTED_VERSION = 'quizgiant-20261218hf-more-badges';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -4169,10 +4213,10 @@ function viewAdmin3() {
     const target = all.find(u => String(u.id) === String(verifyUserId)) || null;
     const list = d.verifiedUsers || [];
     return '<div class="panel" id="panel-verification"><h3 class="admin-h">توثيق الحسابات ' +
-      verifiedBadgeHTML('facebook') + verifiedBadgeHTML('x') + verifiedBadgeHTML('instagram') + verifiedBadgeHTML('tiktok') + verifiedBadgeHTML('black') + verifiedBadgeHTML('gold') + '</h3>' +
+      verifiedBadgeHTML('facebook') + verifiedBadgeHTML('x') + verifiedBadgeHTML('instagram') + verifiedBadgeHTML('threads') + verifiedBadgeHTML('tiktok') + verifiedBadgeHTML('youtube') + verifiedBadgeHTML('telegram') + verifiedBadgeHTML('snapchat') + verifiedBadgeHTML('whatsapp') + verifiedBadgeHTML('linkedin') + verifiedBadgeHTML('twitch') + verifiedBadgeHTML('black') + verifiedBadgeHTML('gold') + '</h3>' +
       '<p class="muted">اختار شكل العلامة لكل حساب، والسودا والصفرا للرسمي. التوثيق بيظهر في البروفايل والشات والمنشورات ولوحة الشرف والتحديات، والسحب بيشتغل فوراً.</p>' +
-      (actorOwner() ? '<div class="owner-badge-choice"><b>علامة التوثيق بتاعتك إنت</b><span class="muted">اختار التاج أو Facebook أو X أو Instagram أو TikTok أو السودا أو الصفرا أو من غير علامة، واسمك أبيض عادي. تقدر تغيّرها كمان بدوسة على العلامة جنب اسمك.</span><div class="row">' +
-        [['crown','التاج'],['facebook','Facebook'],['x','X أزرق'],['instagram','Instagram'],['tiktok','TikTok'],['black','سودا'],['gold','صفرا'],['none','من غير علامة']].map(([t,n]) =>
+      (actorOwner() ? '<div class="owner-badge-choice"><b>علامة التوثيق بتاعتك إنت</b><span class="muted">اختار التاج أو Facebook أو X أو Instagram أو Threads أو TikTok أو YouTube أو Telegram أو Snapchat أو WhatsApp أو LinkedIn أو Twitch أو السودا أو الصفرا أو من غير علامة، واسمك أبيض عادي. تقدر تغيّرها كمان بدوسة على العلامة جنب اسمك.</span><div class="row">' +
+        [['crown','التاج'],['facebook','Facebook'],['x','X أزرق'],['instagram','Instagram'],['threads','Threads'],['tiktok','TikTok'],['youtube','YouTube'],['telegram','Telegram'],['snapchat','Snapchat'],['whatsapp','WhatsApp'],['linkedin','LinkedIn'],['twitch','Twitch'],['black','سودا'],['gold','صفرا'],['none','من غير علامة']].map(([t,n]) =>
           '<button type="button" class="btn small ' + (((d.ownerBadgeType || 'crown') === t || (t === 'x' && d.ownerBadgeType === 'blue')) ? 'cyan' : 'ghost') + '" data-owner-badge="' + t + '">' +
           (t === 'crown' ? ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true) : t === 'none' ? '' : verifiedBadgeHTML(t)) + ' ' + n + '</button>').join('') +
         '</div></div>' : '') +
@@ -4187,7 +4231,7 @@ function viewAdmin3() {
       (target ? '<p>الحالة الحالية: <b>' + nameWithBadge(target) + '</b> — ' +
         esc(target.verification ? (target.verification.label || 'موثق') : 'مش موثق') + '</p>' : '') +
       '<label class="f">نوع التوثيق</label><select class="in" id="aVerifyType">' +
-      [['facebook','Facebook — حساب موثق'],['x','X أزرق — حساب موثق'],['instagram','Instagram — حساب موثق'],['tiktok','TikTok — حساب موثق'],['black','سودا — حساب رسمي'],['gold','صفرا — حساب رسمي'],['none','سحب التوثيق']]
+      [['facebook','Facebook — حساب موثق'],['x','X أزرق — حساب موثق'],['instagram','Instagram — حساب موثق'],['threads','Threads — حساب موثق'],['tiktok','TikTok — حساب موثق'],['youtube','YouTube — حساب موثق'],['telegram','Telegram — حساب موثق'],['snapchat','Snapchat — حساب موثق'],['whatsapp','WhatsApp — حساب موثق'],['linkedin','LinkedIn — حساب موثق'],['twitch','Twitch — حساب موثق'],['black','سودا — حساب رسمي'],['gold','صفرا — حساب رسمي'],['none','سحب التوثيق']]
         .filter(o => o[0] !== 'gold' || actorOwner())
         .map(o => '<option value="' + o[0] + '"' + (verifyType === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
       '<label class="f">وصف التوثيق (اختياري)</label>' +
