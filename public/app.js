@@ -673,8 +673,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hs-photo-voice-smooth';
-const EXPECTED_VERSION = 'quizgiant-20261218hs-photo-voice-smooth';
+const ASSET_V = '20261218hu-telegram-entry-default';
+const EXPECTED_VERSION = 'quizgiant-20261218hu-telegram-entry-default';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3567,10 +3567,44 @@ function setProfileImgBackup(field, dataUrl) {
   b.at = Date.now();
   store.set('profileImgBackup', b);
 }
+/* ht: profile photos are stable on-device. A URL that has painted once
+   is remembered across entries/navigation and rendered already-loaded,
+   so there is no letter -> photo flash. The versioned URL itself only
+   changes when the owner actually changes the photo (server-side), and
+   the bytes are warmed into Cache Storage + HTTP cache for re-entry. */
+const HT_AVATAR_SEEN_KEY = 'avatarSeenV1';
+const htAvatarSeen = (() => {
+  const saved = store.get(HT_AVATAR_SEEN_KEY, []);
+  return new Set(Array.isArray(saved) ? saved.filter(x => typeof x === 'string').slice(-300) : []);
+})();
+let htAvatarSeenTimer = 0;
+function htRememberAvatar(url) {
+  if (!url || url.startsWith('data:') || htAvatarSeen.has(url)) return;
+  htAvatarSeen.add(url);
+  while (htAvatarSeen.size > 300) htAvatarSeen.delete(htAvatarSeen.values().next().value);
+  clearTimeout(htAvatarSeenTimer);
+  htAvatarSeenTimer = setTimeout(() => store.set(HT_AVATAR_SEEN_KEY, [...htAvatarSeen]), 250);
+}
+const htAvatarWarmed = new Set();
+function htWarmAvatar(url) {
+  if (!url || url.startsWith('data:') || htAvatarWarmed.has(url)) return;
+  htAvatarWarmed.add(url);
+  try {
+    const abs = new URL(url, location.href).href;
+    if (window.caches && /^https?:$/.test(location.protocol)) {
+      caches.open('quizgiant-avatars-ht').then(async cache => {
+        if (!(await cache.match(abs))) await cache.add(abs);
+      }).catch(() => {});
+    }
+  } catch {}
+}
 window.__avatarFallback = function (img) { if (img) img.remove(); };
 window.__avatarLoaded = function (img) {
   if (!img || img.naturalWidth < 8 || img.naturalHeight < 8) { if (img) img.remove(); return; }
   img.classList.add('is-loaded');
+  const url = img.getAttribute('src') || '';
+  htRememberAvatar(url);
+  htWarmAvatar(url);
 };
 document.addEventListener('load', e => {
   if (e.target && e.target.classList && e.target.classList.contains('avatar-photo')) window.__avatarLoaded(e.target);
@@ -3602,10 +3636,12 @@ function avatarHTML(photo, name, cls) {
   const initial = esc(initialChar);
   let h = 0; for (const ch of clean) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   const g = QB_AVATAR_GRADS[h % QB_AVATAR_GRADS.length];
+  const known = !!p && (p.startsWith('data:') || htAvatarSeen.has(p));
+  const priority = /avatar-lg|hero-avatar/.test(cls || '') ? ' fetchpriority="high"' : '';
   return '<span class="avatar qb-avatar-default ' + (cls || '') + '" aria-hidden="true" style="background:linear-gradient(135deg,' +
     g[0] + ',' + g[1] + ')">' +
      '<span class="avatar-initial" aria-hidden="true">' + initial + '</span>' +
-    (p ? '<img class="avatar-photo" alt="" decoding="async" src="' + esc(p) + '" onload="window.__avatarLoaded(this)" onerror="window.__avatarFallback(this)">' : '') + '</span>';
+    (p ? '<img class="avatar-photo' + (known ? ' is-loaded avatar-known' : '') + '" alt="" loading="eager" decoding="async"' + priority + ' src="' + esc(p) + '" onload="window.__avatarLoaded(this)" onerror="window.__avatarFallback(this)">' : '') + '</span>';
 }
 function presenceText(person) {
   if (!person) return '';
@@ -3836,6 +3872,11 @@ VIEWS.quiz = async function (arg) {
     if (code) logActivity('quizstart:' + code, null, { subject: code });
   });
 };
+/* ht: warm the student's own cached profile photo immediately on entry */
+try { if (profileCache && safePhoto(profileCache.photo)) {
+  const htOwn = new Image(); htOwn.fetchPriority = 'high';
+  htOwn.src = safePhoto(profileCache.photo);
+} } catch {}
 /* pull saved profile once so the hero shows the photo on first load too */
 (function loadProfileOnce() {
   injectHeroAvatar(); /* cached copy first, server copy refreshes it below */
@@ -6299,7 +6340,8 @@ async function viewProfile3() {
   const pSaveBtn = $('#pSave'); if (pSaveBtn) pSaveBtn.onclick = async () => {
     const name = $('#pName').value.trim() || me.name;
     const payload = { tg_id: me.id, anon_id: me.anon || '', name,
-      username: me.username || '', bio: $('#pBio').value.trim().slice(0, 160),
+      username: me.username || '',
+      bio: $('#pBio').value.trim() === String(prof.bio || '').trim() ? undefined : $('#pBio').value.trim().slice(0, 160),
       branch: $('#pBranch').value, track: $('#pTrack').value.trim(),
       photo: uploadedPhoto || '', initData: (tg && tg.initData) || '' };
     profileCache = { name, bio: payload.bio, branch: payload.branch,
@@ -8411,7 +8453,7 @@ async function viewProfile4() {
      device backup still has it -> re-upload now, display either way */
   {
     const b = profileImgBackup();
-    const needPhoto = b.photo && !prof.hasUploadedPhoto;
+    const needPhoto = b.photo && !prof.hasUploadedPhoto && prof.photoSource === 'manual';
     const needCover = b.cover && !prof.hasCover;
     if (needPhoto || needCover) {
       try {
@@ -8632,10 +8674,12 @@ async function viewProfile4() {
     }
   };
   const pickPhoto = async (source) => {
-    const cropped = await openCropEditor(source, 'photo');
+    /* ht: a profile photo is saved whole (full aspect, no square crop),
+       so the large profile view and viewer can show all of it. */
+    const cropped = typeof source === 'string' ? source : await compressPhoto(source);
     if (!cropped) return;
     photo = cropped; uploadedPhoto = cropped; photoChanged = true; photoClear = false; setProfileImgBackup('photo', cropped); drawAvatar();
-    await savePhotoNow({ photo: cropped }, 'اتغيرت صورة البروفايل واتحفظت على طول ✓');
+    await savePhotoNow({ photo: cropped, photoManual: true }, 'اتغيرت صورة البروفايل واتحفظت على طول ✓');
   };
   const pPhotoIn = $('#pPhoto'); if (pPhotoIn) pPhotoIn.addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
@@ -8663,7 +8707,7 @@ async function viewProfile4() {
     await savePhotoNow({ photoClear: true }, 'اتشالت الصورة المرفوعة واتحفظت على طول ✓'); };
   const openPhotoSheet = () => {
     const body =
-      sheetRow('id="pPhotoChangeSheet"', icon('pencil'), 'تغيير الصورة', 'اختار صورة جديدة وقصّها') +
+      sheetRow('id="pPhotoChangeSheet"', icon('pencil'), 'تغيير الصورة', 'اختار صورة جديدة وهتظهر كاملة') +
       (uploadedPhoto ? sheetRow('id="pPhotoAdjustSheet"', icon('search'), 'ضبط الصورة الحالية', '') : '') +
       (uploadedPhoto ? sheetRow('id="pPhotoRemoveSheet"', icon('trash'), 'حذف الصورة', 'ترجع لصورة تيليجرام', true) : '') +
       '<div class="qb-sheet-group">الغلاف</div>' +
@@ -15883,7 +15927,7 @@ VIEWS.teacher = viewTeacher;
       photoIn.onchange = async () => { const f = photoIn.files && photoIn.files[0];
         photoIn.value = ''; if (!f) return;
         try {
-          const cropped = await openCropEditor(f, 'photo');
+          const cropped = await compressPhoto(f);
           if (!cropped) return;
           newPhoto = cropped; prof.photo = cropped;
           setProfileImgBackup('photo', cropped);
@@ -15891,7 +15935,7 @@ VIEWS.teacher = viewTeacher;
           $('#qbEditMsg').innerHTML = '<p class="muted"><span class="spin"></span> بنحفظ الصورة…</p>';
           const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '',
             name: realDisplayName($('#qbEditName').value) || prof.name,
-            username: me.username || '', photo: cropped,
+            username: me.username || '', photo: cropped, photoManual: true,
             initData: (tg && tg.initData) || '' });
           if (saved && saved.profile && safePhoto(saved.profile.photo)) {
             prof.photo = saved.profile.photo;
@@ -15910,9 +15954,10 @@ VIEWS.teacher = viewTeacher;
       const name = realDisplayName($('#qbEditName').value) || prof.name;
       try {
         const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '', name,
-          displayName: name, username: me.username || '', bio: bio.value.trim().slice(0,200),
+          displayName: name, username: me.username || '',
+          bio: bio.value.trim() === String(prof.bio || '').trim() ? undefined : bio.value.trim().slice(0,200),
           branch: ($('#qbEditBranch')||{}).value || '', track: (($('#qbEditTrack')||{}).value||'').trim(),
-          photo: newPhoto || undefined, privacyPrefs: priv,
+          photo: newPhoto || undefined, photoManual: !!newPhoto, privacyPrefs: priv,
           initData: (tg && tg.initData) || '' });
         profileCache = Object.assign({}, profileCache || {}, { name,
           bio: (saved.profile && saved.profile.bio) || bio.value.trim(),
