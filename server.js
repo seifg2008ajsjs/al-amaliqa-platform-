@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hr-preview-quality';
+const VERSION = 'quizgiant-20261218hs-photo-voice-smooth';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1884,6 +1884,12 @@ function abqarinoPerson() {
     verification: abqarinoVerification(), online: true, lastSeenAt: Date.now(),
     title: 'مساعد QuizGiant الذكي', isAbqarino: true, status: 'online' };
 }
+function abqarinoFollowingView(now) {
+  const owner = Object.values(runtime.users).find(u => isOwnerUser(u) && !runtime.bans[u.id]);
+  return owner ? { count: 1, canView: true, privacy: 'everyone',
+    people: [socialPersonView(owner, now || Date.now())] }
+    : { count: 0, canView: true, privacy: 'everyone', people: [] };
+}
 function abqarinoFollowers(meUser, now) {
   const people = Object.values(runtime.users)
     .filter(u => !runtime.bans[u.id] && ensureSocialFields(u).following.includes(ABQARINO_PUB))
@@ -1919,8 +1925,8 @@ function abqarinoProfileView(meUser, now) {
       gameWins: a.gameWins, gameLosses: a.gameLosses, gameDraws: a.gameDraws },
     titles: ['مساعد QuizGiant الذكي', 'منافس التحديات'],
     followers: abqarinoFollowers(meUser, now),
-    following: { count: 0, canView: true, privacy: 'everyone', people: [] },
-    followingCount: 0,
+    following: abqarinoFollowingView(now),
+    followingCount: abqarinoFollowingView(now).count,
     isFollowing: !!(meUser && ensureSocialFields(meUser).following.includes(ABQARINO_PUB)),
     achievements: [], rating: { score: total ? Math.round(winRate/20*10)/10 : null,
       winRate, challengeTotal: total, avgScore: winRate, consistency: 0,
@@ -4349,10 +4355,13 @@ function ensureSocialFields(u) {
 const totalPointsOf = (u) => Math.max(0, (u.points || 0) + (u.pomoPoints || 0));
 function followersOf(u) {
   ensurePub(u);
-  return Object.values(runtime.users)
+  const list = Object.values(runtime.users)
     .filter(x => x.id !== u.id && !runtime.bans[x.id] &&
       ensureSocialFields(x).following.includes(u.pubId))
     .sort((a, b) => b.lastSeen - a.lastSeen);
+  /* hs: Abqarino follows Seif (the owner) only — never any student. */
+  if (isOwnerUser(u)) list.unshift({ ...abqarinoPerson(), id: ABQARINO_ID, lastSeen: Date.now() });
+  return list;
 }
 function socialPersonView(u, now) {
   ensurePub(u);
@@ -7611,7 +7620,7 @@ async function api(req, res, url) {
       if (String(q.get('pub') || '') === ABQARINO_PUB)
         return json(res, 200, { ok: true, kind, name: aiTeacherProfileView().name,
           ...(kind === 'following'
-            ? { count: 0, canView: true, privacy: 'everyone', people: [] }
+            ? abqarinoFollowingView(now)
             : abqarinoFollowers(meUser, now)) });
       const other = userByPub(q.get('pub'));
       if (!other || runtime.bans[other.id]) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
@@ -8139,7 +8148,7 @@ async function api(req, res, url) {
           const last = c.messages[c.messages.length - 1];
           return { peer: chatPeerView(peer, now),
             lastMessage: { text: (last.text || (last.attachment
-              ? (String(last.attachment.type||'').startsWith('image/') ? 'صورة' : 'ملف: ' + (last.attachment.name||''))
+              ? (String(last.attachment.type||'').startsWith('image/') ? 'صورة' : String(last.attachment.type||'').startsWith('audio/') ? '🎤 فويس' : String(last.attachment.type||'').startsWith('video/') ? '🎬 فيديو' : 'ملف: ' + (last.attachment.name||''))
               : '')).slice(0, 140), at: last.at,
               mine: last.fromPub === meUser.pubId },
             unread: c.messages.filter(m => m.fromPub !== meUser.pubId && !m.readAt).length,
@@ -8224,7 +8233,7 @@ async function api(req, res, url) {
     }
     if (req.method === 'POST' && parts[3] === 'send') {
       if (rlC('send', 30)) return;
-      const body = await readBody(req, 2 * 1024 * 1024); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const body = await readBody(req, 18 * 1024 * 1024); if (!body) return json(res, 400, { error: 'طلب غير صالح أو كبير جدًا' });
       const text = cleanChatText(body.text);
       let attachment = null;
       if (body.attachment && typeof body.attachment === 'object') {
@@ -8232,10 +8241,16 @@ async function api(req, res, url) {
         const data = String(a.data || '');
         const type = String(a.type || '').slice(0, 80);
         const name = String(a.name || 'ملف').replace(/[\u0000-\u001f]/g, '').slice(0, 120);
-        if (!/^data:[\w.+-]+\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(data) ||
-            data.length > 900000 || /^(text\/html|image\/svg)/i.test(type))
-          return json(res, 400, { error: 'الملف كبير أو نوعه مش مدعوم — ابعت صورة أو ملف صغير' });
-        attachment = { name, type, data };
+        const isVoice = /^audio\//i.test(type), isVideo = /^video\//i.test(type);
+        const limit = isVideo ? 15000000 : isVoice ? 4000000 : 900000;
+        if (!/^data:[\w.+-]+\/[\w.+-]+(?:;codecs=[\w.+-]+)?;base64,[A-Za-z0-9+/=]+$/.test(data) ||
+            data.length > limit || /^(text\/html|image\/svg)/i.test(type))
+          return json(res, 400, { error: isVideo ? 'الفيديو كبير — ابعت فيديو أصغر من ١٠ ميجا'
+            : isVoice ? 'الفويس طويل — سجّل فويس أقصر'
+            : 'الملف كبير أو نوعه مش مدعوم — ابعت صورة أو ملف صغير' });
+        attachment = { name, type, data,
+          kind: isVoice ? 'voice' : isVideo ? 'video' : /^image\//i.test(type) ? 'image' : 'file',
+          duration: Math.max(0, Math.min(3600, Math.round(+a.duration || 0))) };
       }
       if (!text && !attachment) return json(res, 400, { error: 'اكتب رسالة الأول' });
       if (!canChatWith(meUser, peer))
