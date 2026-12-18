@@ -130,7 +130,7 @@ function xJoinedText(ts) {
 function xProfileMetaHTML(prof, opts) {
   opts = opts || {};
   const owner = isOwnerProfile(prof);
-  const handle = owner ? '@S_v_i_f' : (opts.own && me.username ? '@' + String(me.username).replace(/^@/, '') : '');
+  const handle = ''; /* username/ID are never shown to students */
   const subtitle = handle || prof.title || [prof.branch, prof.track].filter(Boolean).join(' · ');
   const place = owner ? 'مؤسس QuizGiant' : (prof.title ? [prof.branch, prof.track].filter(Boolean).join(' · ') : '');
   const joined = xJoinedText(prof.joinedAt);
@@ -175,7 +175,7 @@ async function openFollowSheet(pub, kind) {
             '<button type="button" class="qb-follow-person" data-follow-person="' + esc(person.pubId || '') + '">' +
             avatarHTML(person.photo, person.name, 'avatar-md') +
             '<span class="qb-follow-person-copy"><b>' + nameWithBadge(person) + '</b>' +
-            '<small>' + esc(person.username ? '@' + person.username + ' · ' : '') +
+            '<small>' + esc('') +
             esc(person.title || presenceText(person)) + '</small></span>' +
             '<span class="qb-follow-chev" aria-hidden="true">‹</span></button>').join('') + '</div>' +
           (d.count > people.length ? '<p class="muted center">ظاهر أول ' + numW(people.length) +
@@ -671,8 +671,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hk-abqarino-correct-verified-only';
-const EXPECTED_VERSION = 'quizgiant-20261218hk-abqarino-correct-verified-only';
+const ASSET_V = '20261218hl-telegram-profile';
+const EXPECTED_VERSION = 'quizgiant-20261218hl-telegram-profile';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3541,7 +3541,9 @@ if (current === 'home') go('home');
 function safePhoto(p) {
   p = String(p || '');
   return (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ||
-    /^https:\/\/t\.me\//.test(p) || /^\/api\/(avatar|cover)\/p[\w-]+(\?v=\d+)?$/ || /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(p)) ? p : '';
+    /^https:\/\/t\.me\//.test(p) ||
+    /^\/api\/(avatar|cover|tg-avatar)\/p[\w-]+(\?v=\d+)?$/.test(p) ||
+    /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(p)) ? p : '';
 }
 /* durable on-device backup of the student's own uploaded photo/cover.
    Server runtime storage can reset on redeploy; if the server copy is
@@ -15247,7 +15249,7 @@ VIEWS.teacher = viewTeacher;
     drawer.innerHTML =
       '<div class="qb-drawer-avatar">' + ownAvatarHTML(prof, 'avatar-md') + '</div>' +
       '<div class="qb-drawer-name">' + esc(prof.name || me.name || 'طالب') + '</div>' +
-      (me.username ? '<div class="qb-drawer-user" dir="ltr">@' + esc(me.username) + '</div>' : '') +
+
       '<div class="qb-drawer-follow"><span><b>' + fmt(following) + '</b> متابعة</span>' +
       '<span><b>' + fmt(followers) + '</b> متابِعون</span></div><hr>' +
       [['profile','user','الملف الشخصي',''],['quiz','list','اختبر نفسك',''],
@@ -15334,7 +15336,13 @@ VIEWS.teacher = viewTeacher;
       '<label class="qb-field"><span>الاسم</span><input id="qbEditName" maxlength="60" value="' + esc(prof.name||'') + '"></label>' +
       '<label class="qb-field"><span class="qb-field-top">نبذة <em id="qbBioCount"></em></span>' +
       '<textarea id="qbEditBio" maxlength="200" rows="3">' + esc(prof.bio||'') + '</textarea></label>' +
-      (prof.username || me.username ? '<div class="qb-username-row" dir="ltr">@' + esc(prof.username||me.username) + ' ' + svg('user') + '</div>' : '') +
+      '<div class="qb-tg-profile"><div><b>صورة وبايو تيليجرام</b><small>' +
+      (prof.useTelegramProfile
+        ? 'شغالين أساسي وبيتحدثوا من تيليجرام عند الدخول. اليوزر والآيدي مش بيظهروا لحد.'
+        : 'انت معدل صورتك أو نبذتك هنا، فمش هنكتب فوق تعديلك. دوس الزر لو عايز ترجع لصورة وبايو تيليجرام.') +
+      '</small></div><button type="button" class="btn cyan small" id="qbUseTelegramProfile">' +
+      'استخدم صورة وبايو تيليجرام</button></div>' +
+
       '<label class="qb-field"><span>النظام</span><select id="qbEditBranch">' +
       '<option value=""' + (!prof.branch?' selected':'') + '>اختر…</option>' +
       '<option value="عام"' + (prof.branch==='عام'?' selected':'') + '>عام</option>' +
@@ -15391,6 +15399,30 @@ VIEWS.teacher = viewTeacher;
     const bio = $('#qbEditBio'), bioCount = $('#qbBioCount');
     const updCount = () => { if (bioCount) bioCount.textContent = (bio.value.length) + ' / ٢٠٠'; };
     if (bio) { bio.oninput = updCount; updCount(); }
+    const useTgBtn = $('#qbUseTelegramProfile');
+    if (useTgBtn) useTgBtn.onclick = async () => {
+      useTgBtn.disabled = true;
+      try {
+        const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '',
+          useTelegramProfile: true, initData: (tg && tg.initData) || '' });
+        const p = saved && saved.profile;
+        if (p) {
+          prof = Object.assign({}, prof, p);
+          profileCache = Object.assign({}, profileCache || {},
+            { photo: p.photo, bio: p.bio, photoSource: p.photoSource,
+              bioSource: p.bioSource, useTelegramProfile: p.useTelegramProfile });
+          store.set('profile', profileCache);
+          setProfileImgBackup('photo', '');
+          if (bio) { bio.value = p.bio || ''; updCount(); }
+          const pb = $('#qbEditPhotoBtn');
+          if (pb) pb.innerHTML = avatarHTML(safePhoto(p.photo), prof.name, 'avatar-lg') +
+            '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i>';
+          if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
+          $('#qbEditMsg').innerHTML = '<div class="okbox">بقيت بصورة وبايو تيليجرام، وبيتحدثوا عند الدخول ✓</div>';
+        }
+      } catch (e) { $('#qbEditMsg').innerHTML = errBox(e); }
+      useTgBtn.disabled = false;
+    };
     let newPhoto = null;
     const photoBtn = $('#qbEditPhotoBtn'), photoIn = $('#qbEditPhoto');
     if (photoBtn && photoIn) { photoBtn.onclick = () => photoIn.click();
@@ -15428,8 +15460,12 @@ VIEWS.teacher = viewTeacher;
           branch: ($('#qbEditBranch')||{}).value || '', track: (($('#qbEditTrack')||{}).value||'').trim(),
           photo: newPhoto || undefined, privacyPrefs: priv,
           initData: (tg && tg.initData) || '' });
-        profileCache = Object.assign({}, profileCache || {}, { name, bio: bio.value.trim(),
-          photo: newPhoto || prof.photo });
+        profileCache = Object.assign({}, profileCache || {}, { name,
+          bio: (saved.profile && saved.profile.bio) || bio.value.trim(),
+          photo: (saved.profile && saved.profile.photo) || newPhoto || prof.photo,
+          photoSource: saved.profile && saved.profile.photoSource,
+          bioSource: saved.profile && saved.profile.bioSource,
+          useTelegramProfile: saved.profile && saved.profile.useTelegramProfile });
         store.set('profile', profileCache); me.name = name; store.set('name', name);
         if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
         $('#qbEditMsg').innerHTML = '<div class="okbox">اتحفظ ملفك بنجاح.</div>';
