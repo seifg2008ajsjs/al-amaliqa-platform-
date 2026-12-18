@@ -673,8 +673,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hq-owner-identity-fix';
-const EXPECTED_VERSION = 'quizgiant-20261218hq-owner-identity-fix';
+const ASSET_V = '20261218hr-preview-quality';
+const EXPECTED_VERSION = 'quizgiant-20261218hr-preview-quality';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3872,7 +3872,7 @@ function compressPhoto(file) {
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const LIMIT = 90 * 1024;
+      const LIMIT = 150 * 1024;
       const sizes = [256, 224, 192, 160, 128];
       const qualities = [0.8, 0.65, 0.5, 0.35];
       let best = '';
@@ -7572,7 +7572,7 @@ function compressCover(file) {
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const LIMIT = 180 * 1024;
+      const LIMIT = 330 * 1024;
       const widths = [1200, 1000, 840, 680];
       const qualities = [0.8, 0.65, 0.5, 0.38];
       let best = '';
@@ -8821,7 +8821,7 @@ function openCropEditor(source, kind) {
   return new Promise((resolve) => {
     const isCover = kind === 'cover';
     const outW0 = isCover ? 1200 : 384, outH0 = isCover ? 504 : 384;
-    const LIMIT = isCover ? 150 * 1024 : 90 * 1024;
+    const LIMIT = isCover ? 330 * 1024 : 150 * 1024;
     const overlay = document.createElement('div');
     overlay.className = 'crop-overlay';
     overlay.innerHTML = '<div class="crop-sheet" role="dialog" aria-label="ضبط الصورة">' +
@@ -8902,8 +8902,8 @@ function openCropEditor(source, kind) {
       /* visible stage region in source pixels — exactly the preview */
       const sx = -x / g.scale, sy = -y / g.scale;
       const sw = g.W / g.scale, sh = g.H / g.scale;
-      const widths = isCover ? [1200, 1000, 840, 680] : [384, 320, 256, 192];
-      const qualities = [0.82, 0.68, 0.52, 0.38];
+      const widths = isCover ? [1600, 1400, 1200, 1000] : [512, 448, 384, 320];
+      const qualities = [0.92, 0.86, 0.78, 0.68];
       let best = '';
       for (const w of widths) {
         /* output aspect = exact stage aspect: no stretch vs preview */
@@ -14860,21 +14860,21 @@ async function viewTeacher() {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
-      const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      let quality = 0.82, dataUrl = canvas.toDataURL('image/jpeg', quality);
-      while (dataUrl.length > 240_000 && quality > 0.5) { quality -= 0.1; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+      let quality = 0.9, dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 520_000 && quality > 0.62) { quality -= 0.07; dataUrl = canvas.toDataURL('image/jpeg', quality); }
       if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
       /* small thumbnail kept in history so the student sees what they sent */
-      const tScale = Math.min(1, 420 / Math.max(canvas.width, canvas.height));
+      const tScale = Math.min(1, 720 / Math.max(canvas.width, canvas.height));
       const tc = document.createElement('canvas');
       tc.width = Math.max(1, Math.round(canvas.width * tScale));
       tc.height = Math.max(1, Math.round(canvas.height * tScale));
       tc.getContext('2d').drawImage(canvas, 0, 0, tc.width, tc.height);
-      let thumb = tc.toDataURL('image/jpeg', 0.62);
+      let thumb = tc.toDataURL('image/jpeg', 0.82);
       if (thumb.length > 85000) thumb = '';
       return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl, thumb, name: file.name || 'صورة سؤال' };
     } finally { URL.revokeObjectURL(url); }
