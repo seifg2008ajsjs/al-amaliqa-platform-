@@ -653,8 +653,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hg-social-match';
-const EXPECTED_VERSION = 'quizgiant-20261218hg-social-match';
+const ASSET_V = '20261218hh-badge-stories-threads';
+const EXPECTED_VERSION = 'quizgiant-20261218hh-badge-stories-threads';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1427,7 +1427,7 @@ async function loadHomeStories() {
   const render = (groups) => {
     if (!document.body.contains(box)) return;
     const mine = (groups || []).find(g => g.mine);
-    box.innerHTML = '<button type="button" class="qx-story" id="homeStoryAdd"><span class="qx-story-ring add">' +
+    box.innerHTML = '<button type="button" class="qx-story" id="homeStoryAdd"><span class="qx-story-ring own">' +
       avatarHTML(me.photo || '', me.name, 'avatar-md') + '<i>+</i></span><b>استوريك</b></button>' +
       (groups || []).filter(g => !g.mine).slice(0, 20).map((g, i) =>
         '<button type="button" class="qx-story" data-home-story="' + i + '"><span class="qx-story-ring' +
@@ -1506,7 +1506,6 @@ async function viewHome() {
       '<button type="button" class="exam-ticker-x" id="examTickerX" aria-label="إخفاء الشريط">✕</button></div>';
   })();
   main.innerHTML = examBanner +
-    '<section class="qx-stories home-stories" id="homeStories" aria-label="الاستوريهات"></section>' +
     '<section class="hero">' +
       '<div class="hero-top"><span class="hero-track">' + icon3d('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
       '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QuizGiant" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
@@ -1536,7 +1535,6 @@ async function viewHome() {
       '</div></section>').join('');
   updatePointsPill();
   wirePwaCard();
-  loadHomeStories();
   const tickerX = $('#examTickerX');
   if (tickerX) tickerX.onclick = () => {
     const now = new Date();
@@ -9116,7 +9114,6 @@ async function viewChat(peerPub) {
     const ic = (path) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
     const storiesHTML = '<section class="xm-stories">' +
       '<div class="ig-notes xm-notes" aria-label="الاستوريهات">' +
-      '<button type="button" class="ig-note" id="convNewDashed" aria-label="محادثة جديدة"><span class="ig-ring ig-ring-dashed"><i>+</i></span><b>جديدة</b></button>' +
       '<button type="button" class="ig-note" id="convStoryAdd"><span class="ig-ring ig-ring-add">' +
         avatarHTML(data.me && data.me.photo, (data.me && data.me.name) || me.name, 'avatar-md') +
         '<i class="ig-story-plus">+</i></span><b>استوريك</b><small>ضيف استوري</small></button>' +
@@ -13979,7 +13976,7 @@ async function viewPosts() {
         (mode === k ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' + label + '</button>').join('') +
       '</div>' +
       '<section class="qx-stories" aria-label="الاستوريهات">' +
-      '<button type="button" class="qx-story" id="feedStoryAdd"><span class="qx-story-ring add">' +
+      '<button type="button" class="qx-story" id="feedStoryAdd"><span class="qx-story-ring own">' +
         avatarHTML(mePerson.photo, mePerson.name, 'avatar-md') + '<i>+</i></span><b>استوريك</b></button>' +
       storyGroups.filter(g => !g.mine).slice(0, 20).map((g, i) =>
         '<button type="button" class="qx-story" data-feed-story="' + i + '"><span class="qx-story-ring' +
