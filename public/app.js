@@ -673,8 +673,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hr-preview-quality';
-const EXPECTED_VERSION = 'quizgiant-20261218hr-preview-quality';
+const ASSET_V = '20261218hs-photo-voice-smooth';
+const EXPECTED_VERSION = 'quizgiant-20261218hs-photo-voice-smooth';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -933,7 +933,9 @@ function showBanned() {
     '<p class="sub">حسابك موقوف من المنصة. لو شايف إن ده بالغلط، كلّم الإدارة من بوت المنصة.</p>' +
     '<a class="btn cyan" style="text-decoration:none;text-align:center" href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">فتح البوت</a></div>';
 }
-const loading = (t) => { main.innerHTML = '<div class="panel center"><span class="spin"></span> <span class="muted">' + esc(t || 'بنحمّل…') + '</span></div>'; };
+const loading = (t) => { main.innerHTML = '<div class="hs-skeleton" aria-label="بيفتح">' +
+  '<div class="hs-sk-head"><span class="hs-sk-circle"></span><span class="hs-sk-lines"><i></i><i></i></span></div>' +
+  '<div class="hs-sk-card"></div><div class="hs-sk-card short"></div><div class="hs-sk-card"></div></div>'; };
 const errBox = (e) => '<div class="err">' + esc(e && e.message || e) + '</div>';
 let subjectsCache = null, healthCache = null;
 async function getSubjects() { if (!subjectsCache) subjectsCache = await api('/api/subjects'); return subjectsCache; }
@@ -3873,16 +3875,16 @@ function compressPhoto(file) {
     img.onload = () => {
       URL.revokeObjectURL(url);
       const LIMIT = 150 * 1024;
-      const sizes = [256, 224, 192, 160, 128];
+      const sizes = [512, 448, 384, 320, 256];
       const qualities = [0.8, 0.65, 0.5, 0.35];
       let best = '';
       for (const size of sizes) {
         const canvas = document.createElement('canvas');
-        canvas.width = size; canvas.height = size;
+        const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
         const ctx = canvas.getContext('2d');
-        const side = Math.min(img.naturalWidth, img.naturalHeight);
-        const sx = (img.naturalWidth - side) / 2, sy = (img.naturalHeight - side) / 2;
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         for (const q of qualities) {
           let out = canvas.toDataURL('image/webp', q);
           if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', q);
@@ -7826,6 +7828,67 @@ function hoOpenAllReacts(kind, postId, commentId, onPick) {
     el => el.querySelectorAll('[data-ho-pick]').forEach(b => b.onclick = () => {
       closeBottomSheet(); onPick(b.dataset.hoPick); }));
 }
+
+/* ===== hs: photo viewer + long-press reactions ===== */
+function hsOpenPhotoViewer(src, name) {
+  if (!src) return;
+  const ov = document.createElement('div');
+  ov.className = 'hs-photo-viewer'; ov.id = 'hsPhotoViewer';
+  ov.innerHTML = '<button type="button" class="hs-photo-close" aria-label="إغلاق">✕</button>' +
+    '<img alt="' + esc(name || 'صورة البروفايل') + '" src="' + esc(src) + '">' +
+    (name ? '<b>' + esc(name) + '</b>' : '');
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', close);
+  ov.querySelector('.hs-photo-close').addEventListener('click', e => { e.stopPropagation(); close(); });
+}
+document.addEventListener('click', e => {
+  const slot = e.target.closest && e.target.closest(
+    '.x-profile .profile-avatar-overlap, .x-profile .exact-avatar-inner, #pAvatarSlot');
+  if (!slot || e.target.closest('#pPhotoCam,.p-photo-cam')) return;
+  const img = slot.querySelector('img.avatar-photo, img');
+  if (img && img.src) { e.preventDefault(); e.stopPropagation();
+    hsOpenPhotoViewer(img.src, (document.querySelector('.x-identity h1') || {}).textContent || ''); }
+}, true);
+/* long-press on a post or comment opens familiar reactions */
+(function hsLongPressReacts() {
+  let timer = 0, fired = false, firedAt = 0;
+  document.addEventListener('pointerdown', e => {
+    if (e.target.closest('button,input,textarea,a,.ho-react-bar,.ho-comment-tools')) return;
+    const comment = e.target.closest('.post-comment[data-comment-card]');
+    const postCard = e.target.closest('.x-post[data-post-card]');
+    const target = comment || postCard;
+    if (!target) return;
+    fired = false;
+    timer = setTimeout(() => {
+      fired = true; firedAt = Date.now();
+      const postId = (postCard && postCard.dataset.postCard) || '';
+      const commentId = comment ? comment.dataset.commentCard : '';
+      hoOpenAllReacts(comment ? 'comment' : 'post', postId, commentId, async type => {
+        try {
+          const d = comment
+            ? await post('/api/social/posts/' + encodeURIComponent(postId) +
+                '/comments/' + encodeURIComponent(commentId) + '/react', { type })
+            : await post('/api/social/posts/' + encodeURIComponent(postId) + '/react', { type });
+          if (d && d.post) {
+            const card = document.querySelector('[data-post-card="' + CSS.escape(postId) + '"]');
+            if (card) { const tmp = document.createElement('div');
+              tmp.innerHTML = postHTML(d.post); card.replaceWith(tmp.firstElementChild); }
+          }
+        } catch (err) { alert(err.message || 'معرفناش نعمل الرياكت'); }
+      });
+    }, 500);
+  }, true);
+  ['pointerup','pointercancel','pointermove'].forEach(ev =>
+    document.addEventListener(ev, () => clearTimeout(timer), true));
+  document.addEventListener('click', e => {
+    if (fired && Date.now() - firedAt < 120) { e.preventDefault(); e.stopPropagation(); }
+    fired = false;
+  }, true);
+  document.addEventListener('contextmenu', e => {
+    if (e.target.closest('.x-post,.post-comment,.chat-msg')) e.preventDefault();
+  }, true);
+})();
 /* image editor: pen colors/sizes, undo, clear; drawing baked into image */
 function hoOpenImageEditor(file, onDone) {
   const url = URL.createObjectURL(file);
@@ -9634,6 +9697,11 @@ async function chatThread(peerPub, seq) {
       const at = m.attachment;
       if (String(at.type || '').startsWith('image/'))
         return '<img class="xchat-img" src="' + esc(at.data) + '" alt="' + esc(at.name || 'صورة') + '">';
+      if (String(at.type || '').startsWith('audio/'))
+        return '<span class="hs-voice"><audio controls preload="metadata" src="' + esc(at.data) + '"></audio>' +
+          (at.duration ? '<small>' + Math.floor(at.duration/60) + ':' + String(at.duration%60).padStart(2,'0') + '</small>' : '') + '</span>';
+      if (String(at.type || '').startsWith('video/'))
+        return '<video class="hs-video" controls playsinline preload="metadata" src="' + esc(at.data) + '"></video>';
       return '<a class="xchat-file" href="' + esc(at.data) + '" download="' +
         esc(at.name || 'ملف') + '">' + esc(at.name || 'ملف') + '</a>';
     };
@@ -9701,6 +9769,8 @@ async function chatThread(peerPub, seq) {
           '<button type="button" class="xm-comp-ic" id="chatEmojiBtn" aria-label="إيموجي"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-3.5-9A1.5 1.5 0 1 1 10 9.5 1.5 1.5 0 0 1 8.5 11zm7 0A1.5 1.5 0 1 1 17 9.5 1.5 1.5 0 0 1 15.5 11zM12 18c-2.33 0-4.31-1.46-5.11-3.5h10.22c-.8 2.04-2.78 3.5-5.11 3.5z"/></svg></button>' +
           '<div class="chat-compose xchat-compose xm-compose">' +
           '<textarea class="in" id="chatInput" rows="1" maxlength="1000" placeholder="ابدأ رسالة جديدة">' + esc(draft) + '</textarea></div>' +
+          '<button type="button" class="xm-comp-ic hs-voice-btn" id="chatVoiceBtn" aria-label="سجّل فويس" title="سجّل فويس"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></button>' +
+          '<button type="button" class="xm-comp-ic" data-attach="video" aria-label="ابعت فيديو" title="ابعت فيديو"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-3v10l-7-3"/></svg></button>' +
           '<button type="button" class="xm-send" id="chatSendBtn" aria-label="إرسال"><svg viewBox="0 0 24 24"><path d="M3 20v-6l8-2-8-2V4l19 8-19 8z"/></svg></button>' +
           '<input type="file" id="chatFile" class="visually-hidden">' +
           '</div>'
@@ -9911,6 +9981,34 @@ async function chatThread(peerPub, seq) {
       });
       window.__hoChatReply = () => hoReplyTo;
       sendBtn.onclick = () => send(null);
+      const voiceBtn = $('#chatVoiceBtn');
+      if (voiceBtn) {
+        let recorder = null, chunks = [], startedAt = 0;
+        voiceBtn.onclick = async () => {
+          if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+          if (!navigator.mediaDevices || !window.MediaRecorder) {
+            err(new Error('تسجيل الفويس مش مدعوم هنا — جرّب من المتصفح أو التطبيق.')); return; }
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            chunks = []; startedAt = Date.now();
+            recorder = new MediaRecorder(stream);
+            recorder.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+            recorder.onstop = async () => {
+              stream.getTracks().forEach(t => t.stop());
+              voiceBtn.classList.remove('recording'); voiceBtn.textContent = '';
+              const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+              if (!blob.size) return;
+              if (blob.size > 3000000) { err(new Error('الفويس طويل — سجّل فويس أقصر.')); return; }
+              const fr = new FileReader();
+              fr.onload = () => send({ name: 'فويس.webm', type: blob.type || 'audio/webm',
+                data: fr.result, duration: Math.max(1, Math.round((Date.now()-startedAt)/1000)) });
+              fr.readAsDataURL(blob);
+            };
+            recorder.start();
+            voiceBtn.classList.add('recording');
+          } catch { err(new Error('مش قادر أوصل للميكروفون — اسمح بالميكروفون وجرّب تاني.')); }
+        };
+      }
       input.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(null); }
       });
@@ -9952,8 +10050,12 @@ async function chatThread(peerPub, seq) {
       if (plusMenu && fileInput) {
         const readFile = file => new Promise((resolve, reject) => {
           if (!file) return reject(new Error('مفيش ملف'));
-          if (file.size > 650000)
-            return reject(new Error('الملف كبير — ابعت صورة أو ملف أصغر من 650KB.'));
+          const lim = file.type.startsWith('video/') ? 10000000
+            : file.type.startsWith('audio/') ? 3000000 : 650000;
+          if (file.size > lim)
+            return reject(new Error(file.type.startsWith('video/')
+              ? 'الفيديو كبير — ابعت فيديو أصغر من ١٠ ميجا.'
+              : 'الملف كبير — ابعت صورة أو ملف أصغر.'));
           const fr = new FileReader();
           fr.onload = () => resolve({ name: file.name, type: file.type, data: fr.result });
           fr.onerror = () => reject(new Error('معرفناش نقرا الملف'));
@@ -9975,6 +10077,7 @@ async function chatThread(peerPub, seq) {
           }
           fileInput.accept = kind === 'photo' ? 'image/*'
             : kind === 'camera' ? 'image/*'
+            : kind === 'video' ? 'video/*'
             : kind === 'gif' ? 'image/gif' : '*/*';
           if (kind === 'camera') fileInput.setAttribute('capture', 'environment');
           else fileInput.removeAttribute('capture');
