@@ -671,8 +671,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hl-telegram-profile';
-const EXPECTED_VERSION = 'quizgiant-20261218hl-telegram-profile';
+const ASSET_V = '20261218hm-video-profile-heroes';
+const EXPECTED_VERSION = 'quizgiant-20261218hm-video-profile-heroes';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7612,6 +7612,41 @@ function wireChallengeFilters(root, list, emptyText, meInfo) {
     }
   });
 }
+
+/* ===== hm: video-matched profile stats + VS (real data only) ===== */
+function hmProfileStatsHTML(prof, st, meInfo) {
+  st = st || {};
+  const wins = st.wins || 0, losses = st.losses || 0, draws = st.draws || 0;
+  const total = st.challengeTotal !== undefined && st.challengeTotal !== null
+    ? st.challengeTotal : wins + losses + draws;
+  const winPct = total ? Math.round(wins / total * 100) : 0;
+  const posts = (prof.posts || []).length;
+  const rating = prof.rating && prof.rating.score !== null && prof.rating.score !== undefined
+    ? fmt(prof.rating.score) : '—';
+  const cell = (label, val, sub, cls) =>
+    '<div class="hm-stat"><span class="hm-stat-label">' + label + '</span>' +
+    '<b class="' + cls + '">' + val + '</b><small>' + sub + '</small></div>';
+  return '<section class="hm-profile-stats" aria-label="إحصائيات التحديات">' +
+    '<div class="hm-stats-row">' +
+      cell('التحديات', fmt(total), 'مباراة', 'hm-white') +
+      cell('الفوز', fmt(wins), 'فوز', 'hm-green') +
+      cell('الخسارة', fmt(losses), 'خسارة', 'hm-pink') +
+      cell('التعادل', fmt(draws), 'تعادل', 'hm-grey') +
+    '</div>' +
+    '<div class="hm-winbar"><div class="hm-winbar-head"><span>نسبة الفوز</span>' +
+      '<b>' + fmt(winPct) + '٪</b></div>' +
+      '<div class="hm-winbar-track"><i style="width:' + winPct + '%"></i></div></div>' +
+    '<div class="hm-stats-sub">' +
+      '<span>المنشورات <b>' + fmt(posts) + '</b></span>' +
+      '<span>النتائج <b>' + fmt(st.quizzes || 0) + ' اختبار</b></span>' +
+      '<span>التقييم <b>' + rating + ' من ٥</b></span>' +
+      '<span>النقاط <b>' + fmt(st.points || 0) + '</b></span></div>' +
+    '<div class="hm-vs-wrap">' +
+      challengeSectionHTML(prof.recentChallenges, 'all',
+        'لسه مفيش تحديات منتهية — أول تحدي هيظهر هنا بكارت VS.', meInfo || prof) +
+    '</div></section>';
+}
+
 function profileTabsHTML(active, tabs) {
   const list = tabs || [['challenges','التحديات'],['results','النتائج'],['rating','التقييم']];
   return '<div class="profile-tabs x-profile-tabs" role="tablist">' +
@@ -8152,6 +8187,8 @@ async function viewProfile4() {
         '<h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
         xProfileMetaHTML(prof, { own: true }) +
       '</div></div>' +
+    hmProfileStatsHTML(prof, { wins: cs.wins, losses: cs.losses, draws: cs.draws,
+      challengeTotal: winTotal, points, quizzes: exams }, prof) +
     profileOldSectionsHTML([
       ['challenges','التحديات','swords', fmt(winTotal) + ' تحدي · ' + fmt(cs.wins) + ' فوز'],
       ['achievements','الإنجازات','trophy', fmt((prof.achievements || []).filter(a => a.earned).length) + ' / ' + fmt((prof.achievements || []).length) + ' إنجاز'],
@@ -8935,6 +8972,7 @@ async function viewPublicProfile(pubId) {
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
+      hmProfileStatsHTML(prof, st, prof) +
       profileOldSectionsHTML([
         ['challenges','التحديات','swords', fmt(st.challengeTotal || 0) + ' تحدي · ' + fmt(st.wins) + ' فوز'],
         ['achievements','الإنجازات','trophy', fmt((prof.achievements || []).filter(a => a.earned).length) + ' / ' + fmt((prof.achievements || []).length) + ' إنجاز'],
@@ -14564,15 +14602,51 @@ async function viewTeacher() {
       : '🧮 جاري قراءة المسألة وحلها...';
     livePreview = '';
     draw();
-    const paintLive = () => {
+    /* hm smooth streaming: steady rAF reveal of the live bubble only.
+       Text grows at a constant pace, the chat is never re-rendered per
+       chunk, and scrolling only follows when the student is already
+       near the bottom (reading above is never yanked down). */
+    let targetText = '', shownLen = 0, liveRaf = 0, lastPaintAt = 0;
+    const nearBottom = (chat) =>
+      !chat || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 160;
+    const paintLiveNow = () => {
       const el = $('#teacherLive'); if (!el) return;
-      if (livePreview) {
+      const chat = $('#teacherChat');
+      const pinned = nearBottom(chat);
+      if (shownLen > 0) {
         el.classList.remove('teacher-typing');
-        el.innerHTML = teacherReplyHTML(livePreview, true) + ' ▌';
+        el.innerHTML = teacherReplyHTML(targetText.slice(0, shownLen), true) +
+          '<span class="teacher-caret">▌</span>';
       } else {
         el.innerHTML = '<span></span><span></span><span></span><em>' + esc(liveStatus) + '</em>';
       }
-      const chat = $('#teacherChat'); if (chat) chat.scrollTop = chat.scrollHeight;
+      if (chat && pinned) chat.scrollTop = chat.scrollHeight;
+    };
+    const liveFrame = (ts) => {
+      liveRaf = 0;
+      if (ts - lastPaintAt < 33 && shownLen < targetText.length) {
+        liveRaf = requestAnimationFrame(liveFrame); return;
+      }
+      lastPaintAt = ts;
+      if (shownLen < targetText.length) {
+        const remaining = targetText.length - shownLen;
+        shownLen = Math.min(targetText.length,
+          shownLen + Math.min(28, Math.max(3, Math.ceil(remaining / 16))));
+        livePreview = targetText.slice(0, shownLen);
+        paintLiveNow();
+      }
+      if (shownLen < targetText.length) liveRaf = requestAnimationFrame(liveFrame);
+    };
+    const paintLive = () => {
+      if (!targetText) { paintLiveNow(); return; }
+      if (!liveRaf) liveRaf = requestAnimationFrame(liveFrame);
+    };
+    const waitReveal = async (full) => {
+      targetText = full; paintLive();
+      const t0 = Date.now();
+      while (shownLen < targetText.length && Date.now() - t0 < 5000)
+        await new Promise(r => setTimeout(r, 40));
+      shownLen = targetText.length; livePreview = targetText; paintLiveNow();
     };
     try {
       if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
@@ -14597,7 +14671,7 @@ async function viewTeacher() {
             if (!line.startsWith('data:')) continue;
             let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
             if (ev.type === 'status') { liveStatus = ev.text || liveStatus; paintLive(); }
-            else if (ev.type === 'delta') { livePreview = ev.text || livePreview; paintLive(); }
+            else if (ev.type === 'delta') { if (ev.text) targetText = ev.text; paintLive(); }
             else if (ev.type === 'final') d = ev;
             else if (ev.type === 'error')
               throw Object.assign(new Error(ev.error || 'حصلت مشكلة، حاول تاني'), { data: ev });
@@ -14614,15 +14688,7 @@ async function viewTeacher() {
       /* gradual reveal: if the streamed preview is behind the final
          text, type the rest in smoothly instead of dumping it at once */
       const fullText = String(d.reply || '');
-      if (fullText && livePreview.length < fullText.length &&
-          fullText.startsWith(livePreview.slice(0, 40))) {
-        const step = Math.max(24, Math.ceil((fullText.length - livePreview.length) / 22));
-        while (livePreview.length < fullText.length) {
-          livePreview = fullText.slice(0, livePreview.length + step);
-          paintLive();
-          await new Promise(r => setTimeout(r, 28));
-        }
-      }
+      if (fullText) await waitReveal(fullText);
       const reply = { id: 'm' + Date.now().toString(36), role: 'model',
         text: d.reply || '❌ موصلش رد، جرب تبعت تاني.', ts: Date.now() };
       const list = chats[req.bucket] || (chats[req.bucket] = []);
