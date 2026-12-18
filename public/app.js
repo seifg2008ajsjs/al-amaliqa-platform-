@@ -688,8 +688,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218ia-reactions-longpress';
-const EXPECTED_VERSION = 'quizgiant-20261218ia-reactions-longpress';
+const ASSET_V = '20261218ib-chat-video-voice';
+const EXPECTED_VERSION = 'quizgiant-20261218ib-chat-video-voice';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -9805,8 +9805,22 @@ async function chatThread(peerPub, seq) {
       if (String(at.type || '').startsWith('audio/'))
         return '<span class="hs-voice"><audio controls preload="metadata" src="' + esc(at.data) + '"></audio>' +
           (at.duration ? '<small>' + Math.floor(at.duration/60) + ':' + String(at.duration%60).padStart(2,'0') + '</small>' : '') + '</span>';
-      if (String(at.type || '').startsWith('video/'))
-        return '<video class="hs-video" controls playsinline preload="metadata" src="' + esc(at.data) + '"></video>';
+      if (String(at.type || '').startsWith('video/')) {
+        const dur = Math.max(0, Math.round(+at.duration || 0));
+        const durTxt = dur ? Math.floor(dur/60) + ':' + String(dur%60).padStart(2,'0') : '';
+        return '<span class="ib-video" data-ib-video>' +
+          (at.poster ? '<img class="ib-video-poster" src="' + esc(at.poster) + '" alt="معاينة الفيديو">'
+            : '<span class="ib-video-poster ib-video-empty" aria-hidden="true"></span>') +
+          '<video class="hs-video" controls playsinline preload="metadata"' +
+            (at.poster ? ' poster="' + esc(at.poster) + '"' : '') +
+            ' src="' + esc(at.data) + '"></video>' +
+          '<button type="button" class="ib-video-play" data-ib-video-play aria-label="شغّل الفيديو">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>' +
+          (durTxt ? '<small class="ib-video-dur">' + durTxt + '</small>' : '') +
+          '<span class="ib-video-fallback" hidden>الفيديو ده مش بيشتغل هنا — ' +
+            '<a href="' + esc(at.data) + '" download="' + esc(at.name || 'فيديو.mp4') + '">نزّله وشغّله</a></span>' +
+        '</span>';
+      }
       return '<a class="xchat-file" href="' + esc(at.data) + '" download="' +
         esc(at.name || 'ملف') + '">' + esc(at.name || 'ملف') + '</a>';
     };
@@ -9887,6 +9901,28 @@ async function chatThread(peerPub, seq) {
     if (thread) thread.scrollTop = thread.scrollHeight;
     $('#chatBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('chat'); };
     const err = (e) => { const el = $('#chatErr'); if (el) el.innerHTML = errBox(e); };
+    const info = (msg) => { const el = $('#chatErr');
+      if (el) el.innerHTML = msg ? '<div class="ib-chat-info">' + esc(msg) + '</div>' : ''; };
+    main.querySelectorAll('[data-ib-video]').forEach(wrap => {
+      const vid = wrap.querySelector('video'), play = wrap.querySelector('[data-ib-video-play]');
+      const poster = wrap.querySelector('.ib-video-poster'), dur = wrap.querySelector('.ib-video-dur');
+      const fallback = wrap.querySelector('.ib-video-fallback');
+      const showFallback = () => { wrap.classList.add('broken');
+        if (play) play.hidden = true; if (fallback) fallback.hidden = false; };
+      if (vid) vid.addEventListener('error', showFallback);
+      if (play && vid) play.onclick = async ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        wrap.classList.add('playing');
+        if (poster) poster.hidden = true;
+        play.hidden = true; if (dur) dur.hidden = true;
+        try { await vid.play(); }
+        catch {
+          wrap.classList.remove('playing');
+          if (poster) poster.hidden = false;
+          play.hidden = false; if (dur) dur.hidden = false;
+        }
+      };
+    });
     const goProfile = () => go('pubprofile', peer.pubId);
     $('#chatAvatarBtn').onclick = goProfile;
     const doBlock = async (btn) => {
@@ -10086,30 +10122,85 @@ async function chatThread(peerPub, seq) {
       sendBtn.onclick = () => send(null);
       const voiceBtn = $('#chatVoiceBtn');
       if (voiceBtn) {
-        let recorder = null, chunks = [], startedAt = 0;
+        let recorder = null, chunks = [], startedAt = 0, recTimer = 0, asking = false;
+        const askVoicePermission = () => new Promise(resolve => {
+          if (store.get('voicePermissionOk', false)) return resolve(true);
+          openBottomSheet('تفعيل الفويس',
+            '<p class="ib-voice-ask">هل تسمح بتفعيل الفويس؟</p>' +
+            '<p class="muted center">هنطلب إذن الميكروفون عشان تسجّل فويس وتبعته لصاحبك في الشات.</p>' +
+            '<div class="ib-voice-actions">' +
+              '<button type="button" class="btn cyan" id="ibVoiceAllow">أيوه، فعّل الفويس</button>' +
+              '<button type="button" class="btn ghost" id="ibVoiceDeny">لأ، مش دلوقتي</button>' +
+            '</div>',
+            el => {
+              el.querySelector('#ibVoiceAllow').onclick = () => { closeBottomSheet(); resolve(true); };
+              el.querySelector('#ibVoiceDeny').onclick = () => { closeBottomSheet(); resolve(false); };
+            });
+        });
+        const startRecording = async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+            err(new Error('تسجيل الفويس مش مدعوم هنا — جرّب من المتصفح أو التطبيق.')); return; }
+          let stream;
+          try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+          catch {
+            store.set('voicePermissionOk', false);
+            err(new Error('إذن الميكروفون مرفوض — اسمح بالميكروفون من إعدادات المتصفح وجرّب تاني.'));
+            return;
+          }
+          store.set('voicePermissionOk', true);
+          const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus','audio/ogg']
+            .find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) || '';
+          chunks = []; startedAt = Date.now();
+          try { recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+          catch { stream.getTracks().forEach(t => t.stop());
+            err(new Error('تسجيل الفويس مش مدعوم هنا — جرّب من المتصفح أو التطبيق.')); return; }
+          recorder.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+          recorder.onerror = () => { try { recorder.stop(); } catch {} };
+          recorder.onstop = () => {
+            clearInterval(recTimer);
+            stream.getTracks().forEach(t => t.stop());
+            voiceBtn.classList.remove('recording');
+            voiceBtn.setAttribute('aria-label', 'سجّل فويس'); voiceBtn.title = 'سجّل فويس';
+            const type = (recorder.mimeType || mime || 'audio/webm').split(';')[0];
+            const ext = type === 'audio/mp4' ? 'm4a' : type === 'audio/ogg' ? 'ogg' : 'webm';
+            const blob = new Blob(chunks, { type });
+            recorder = null;
+            if (!blob.size) { info(''); return; }
+            if (blob.size > 3000000) { err(new Error('الفويس طويل — سجّل فويس أقصر.')); return; }
+            info('بيتبعت الفويس…');
+            const fr = new FileReader();
+            fr.onload = async () => { await send({ name: 'فويس.' + ext, type,
+              data: fr.result, duration: Math.max(1, Math.round((Date.now()-startedAt)/1000)) }); info(''); };
+            fr.onerror = () => err(new Error('معرفناش نقرا الفويس — جرّب تاني.'));
+            fr.readAsDataURL(blob);
+          };
+          recorder.start(250);
+          voiceBtn.classList.add('recording');
+          voiceBtn.setAttribute('aria-label', 'وقّف التسجيل وابعت الفويس');
+          voiceBtn.title = 'وقّف التسجيل وابعت الفويس';
+          info('بيسجّل الفويس… دوس الميكروفون تاني عشان تبعته.');
+          recTimer = setInterval(() => {
+            if (Date.now() - startedAt >= 120000 && recorder && recorder.state === 'recording')
+              recorder.stop();
+          }, 1000);
+        };
         voiceBtn.onclick = async () => {
           if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
-          if (!navigator.mediaDevices || !window.MediaRecorder) {
-            err(new Error('تسجيل الفويس مش مدعوم هنا — جرّب من المتصفح أو التطبيق.')); return; }
+          if (asking) return;
+          asking = true;
           try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            chunks = []; startedAt = Date.now();
-            recorder = new MediaRecorder(stream);
-            recorder.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
-            recorder.onstop = async () => {
-              stream.getTracks().forEach(t => t.stop());
-              voiceBtn.classList.remove('recording'); voiceBtn.textContent = '';
-              const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-              if (!blob.size) return;
-              if (blob.size > 3000000) { err(new Error('الفويس طويل — سجّل فويس أقصر.')); return; }
-              const fr = new FileReader();
-              fr.onload = () => send({ name: 'فويس.webm', type: blob.type || 'audio/webm',
-                data: fr.result, duration: Math.max(1, Math.round((Date.now()-startedAt)/1000)) });
-              fr.readAsDataURL(blob);
-            };
-            recorder.start();
-            voiceBtn.classList.add('recording');
-          } catch { err(new Error('مش قادر أوصل للميكروفون — اسمح بالميكروفون وجرّب تاني.')); }
+            let granted = store.get('voicePermissionOk', false);
+            if (!granted && navigator.permissions && navigator.permissions.query) {
+              try { granted = (await navigator.permissions.query({ name: 'microphone' })).state === 'granted'; }
+              catch {}
+            }
+            if (!granted) {
+              const ok = await askVoicePermission();
+              if (!ok) { info('تمام، الفويس ما اتفعّلش. دوس الميكروفون وقت ما تحب تفعّله.'); return; }
+            }
+            info('');
+            await startRecording();
+          } finally { asking = false; }
         };
       }
       input.addEventListener('keydown', e => {
@@ -10151,24 +10242,73 @@ async function chatThread(peerPub, seq) {
       if (plusMenu) plusMenu.querySelectorAll('[data-emoji]').forEach(b => b.onclick = () => {
         input.value += b.dataset.emoji; syncCompose(); input.focus(); });
       if (plusMenu && fileInput) {
-        const readFile = file => new Promise((resolve, reject) => {
-          if (!file) return reject(new Error('مفيش ملف'));
-          const lim = file.type.startsWith('video/') ? 10000000
-            : file.type.startsWith('audio/') ? 3000000 : 650000;
-          if (file.size > lim)
-            return reject(new Error(file.type.startsWith('video/')
-              ? 'الفيديو كبير — ابعت فيديو أصغر من ١٠ ميجا.'
-              : 'الملف كبير — ابعت صورة أو ملف أصغر.'));
-          const fr = new FileReader();
-          fr.onload = () => resolve({ name: file.name, type: file.type, data: fr.result });
-          fr.onerror = () => reject(new Error('معرفناش نقرا الملف'));
-          fr.readAsDataURL(file);
+        const probeVideo = file => new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const vid = document.createElement('video');
+          let done = false;
+          const finish = (fn, val) => { if (done) return; done = true;
+            clearTimeout(timer); URL.revokeObjectURL(url); fn(val); };
+          const timer = setTimeout(() => finish(reject,
+            new Error('الفيديو ده مش بيشتغل هنا — ابعت فيديو MP4 أو WebM تاني.')), 10000);
+          vid.preload = 'metadata'; vid.muted = true; vid.playsInline = true;
+          vid.onerror = () => finish(reject,
+            new Error('صيغة الفيديو دي مش مدعومة هنا — ابعت فيديو MP4 أو WebM.'));
+          vid.onloadedmetadata = () => {
+            const duration = vid.duration, width = vid.videoWidth, height = vid.videoHeight;
+            if (!isFinite(duration) || duration <= 0 || !width || !height)
+              return finish(reject, new Error('الفيديو ده مش بيشتغل هنا — ابعت فيديو MP4 أو WebM تاني.'));
+            const capture = () => {
+              let poster = '';
+              try {
+                const scale = Math.min(1, 480 / width);
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(width * scale));
+                canvas.height = Math.max(1, Math.round(height * scale));
+                canvas.getContext('2d').drawImage(vid, 0, 0, canvas.width, canvas.height);
+                poster = canvas.toDataURL('image/jpeg', 0.72);
+                if (poster.length > 340000) poster = canvas.toDataURL('image/jpeg', 0.5);
+                if (poster.length > 340000) poster = '';
+              } catch {}
+              finish(resolve, { duration: Math.max(1, Math.round(duration)), width, height, poster });
+            };
+            vid.onseeked = capture;
+            try { vid.currentTime = Math.min(0.1, duration / 2); }
+            catch { capture(); }
+            setTimeout(() => { if (!done) capture(); }, 2500);
+          };
+          vid.src = url;
         });
+        const readFile = async file => {
+          if (!file) throw new Error('مفيش ملف');
+          const ext = (file.name.split('.').pop() || '').toLowerCase();
+          const inferred = file.type || ({ mp4:'video/mp4', webm:'video/webm', ogv:'video/ogg',
+            mov:'video/quicktime', m4v:'video/mp4' }[ext] || '');
+          const isVideo = inferred.startsWith('video/');
+          if (isVideo && !['video/mp4','video/webm','video/ogg'].includes(inferred))
+            throw new Error('صيغة الفيديو دي مش مدعومة هنا — ابعت فيديو MP4 أو WebM.');
+          const lim = isVideo ? 10000000
+            : inferred.startsWith('audio/') ? 3000000 : 650000;
+          if (file.size > lim)
+            throw new Error(isVideo
+              ? 'الفيديو كبير — ابعت فيديو أصغر من ١٠ ميجا.'
+              : 'الملف كبير — ابعت صورة أو ملف أصغر.');
+          const meta = isVideo ? await probeVideo(file) : {};
+          const data = await new Promise((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => resolve(fr.result);
+            fr.onerror = () => reject(new Error('معرفناش نقرا الملف'));
+            fr.readAsDataURL(file);
+          });
+          return { name: file.name, type: inferred, data, ...meta };
+        };
         fileInput.addEventListener('change', async () => {
           const file = fileInput.files && fileInput.files[0];
           fileInput.value = '';
           if (!file) return;
-          try { await send(await readFile(file)); }
+          const isVid = (file.type || '').startsWith('video/') ||
+            /\.(mp4|webm|ogv|mov|m4v)$/i.test(file.name);
+          if (isVid) info('بيتجهّز الفيديو وبيتبعت…');
+          try { await send(await readFile(file)); info(''); }
           catch (e) { err(e); }
         });
         main.querySelectorAll('[data-attach]').forEach(b => b.onclick = () => {
@@ -10180,7 +10320,7 @@ async function chatThread(peerPub, seq) {
           }
           fileInput.accept = kind === 'photo' ? 'image/*'
             : kind === 'camera' ? 'image/*'
-            : kind === 'video' ? 'video/*'
+            : kind === 'video' ? 'video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv'
             : kind === 'gif' ? 'image/gif' : '*/*';
           if (kind === 'camera') fileInput.setAttribute('capture', 'environment');
           else fileInput.removeAttribute('capture');
