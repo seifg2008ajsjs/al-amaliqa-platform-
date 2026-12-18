@@ -5589,3 +5589,8 @@ body:has(.if-composer) .qb-sheet-overlay,body:has(.if-post-detail) .qb-sheet-ove
 .if-reply-pillbar input{background:transparent!important;border:0!important;box-shadow:none!important}
 .if-x-meta span,.if-x-meta b,.if-x-counts b{unicode-bidi:isolate}
 .if-x-analytics-panel b{unicode-bidi:isolate}
+
+/* ig: profile tap targets in conversations/quotes/honors */
+.ig-conv-profile,.ig-quote-profile,.ig-honor-profile,.ig-aud-mini,.ig-reply-profile{display:inline-flex;flex:none;cursor:pointer}
+.ig-conv-name,.ig-quote-name,.ig-honor-name,.ig-reply-name{cursor:pointer}
+.ig-conv-profile .avatar,.ig-quote-profile .avatar,.ig-honor-profile .avatar{pointer-events:none}
