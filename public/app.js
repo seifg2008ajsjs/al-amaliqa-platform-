@@ -61,6 +61,10 @@ function qgBadgeShapePath(spec) {
 }
 function verifiedBadgeHTML(personOrType, extraClass) {
   const v = personOrType && typeof personOrType === 'object' ? personOrType.verification : personOrType;
+  /* hk: a student seal never renders, even from stale cached data.
+     Only Seif (owner), Abqarino and official QuizGiant basics (official). */
+  if (personOrType && typeof personOrType === 'object' && v &&
+      !(v.owner || v.official)) return '';
   const type = qgBadgeType(v && typeof v === 'object' ? v.type : v);
   const spec = QG_BADGE_SPECS[type];
   if (!spec) return '';
@@ -227,10 +231,12 @@ function closeOwnerBadgeChooser() {
   const old = document.querySelector('.owner-badge-chooser-backdrop');
   if (old) old.remove();
 }
-function openOwnerBadgeChooser(currentType) {
+function openOwnerBadgeChooser(currentType, target) {
+  target = target === 'abqarino' ? 'abqarino' : 'owner';
   if (!window.__qbOwnerSelf) return;
   closeOwnerBadgeChooser();
   const cur = QG_OWNER_BADGE_TYPES.includes(qgBadgeType(currentType)) ? qgBadgeType(currentType) :
+    target === 'abqarino' ? 'x' :
     (QG_OWNER_BADGE_TYPES.includes(qgBadgeType(window.__qbOwnerBadgeType)) ? qgBadgeType(window.__qbOwnerBadgeType) : 'crown');
   const opts = [
     ['crown','التاج','علامة مؤسس QuizGiant'],
@@ -253,7 +259,7 @@ function openOwnerBadgeChooser(currentType) {
   wrap.className = 'owner-badge-chooser-backdrop';
   wrap.innerHTML = '<section class="owner-badge-chooser" role="dialog" aria-modal="true" aria-label="اختيار علامة التوثيق">' +
     '<button type="button" class="owner-badge-chooser-close" data-owner-badge-close aria-label="اقفل">×</button>' +
-    '<h3>علامة التوثيق بتاعتك</h3><p>اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.</p>' +
+     '<h3>' + (target === 'abqarino' ? 'علامة توثيق عبقرينو' : 'علامة التوثيق بتاعتك') + '</h3><p>' + (target === 'abqarino' ? 'اختار العلامة اللي تظهر جنب اسم عبقرينو، أو شيلها خالص. ده تحكمك انت بس.' : 'اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.') + '</p>' +
     '<div class="owner-badge-chooser-options">' +
     opts.map(([type,name,sub]) => '<button type="button" data-owner-badge-pick="' + type + '" class="' + (cur === type ? 'on' : '') + '">' +
       (type === 'crown' ? ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true)
@@ -271,13 +277,13 @@ function openOwnerBadgeChooser(currentType) {
     const msg = wrap.querySelector('.owner-badge-chooser-msg');
     msg.textContent = 'بنحفظ اختيارك…';
     try {
-      const d = await post('/api/owner/badge', { type });
-      window.__qbOwnerBadgeType = d.ownerBadgeType || type;
+      const d = await post(target === 'abqarino' ? '/api/owner/abqarino-badge' : '/api/owner/badge', { type });
+      if (target !== 'abqarino') window.__qbOwnerBadgeType = d.ownerBadgeType || type;
       closeOwnerBadgeChooser();
       let box = document.querySelector('.verification-detail-box');
       if (!box) { box = document.createElement('div'); box.className = 'verification-detail-box'; document.body.appendChild(box); }
       const names = {crown:'التاج',facebook:'Facebook',x:'X أزرق',instagram:'Instagram',threads:'Threads',tiktok:'TikTok',youtube:'YouTube',telegram:'Telegram',snapchat:'Snapchat',whatsapp:'WhatsApp',linkedin:'LinkedIn',twitch:'Twitch',black:'السودا',gold:'الصفرا'};
-      box.textContent = type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.';
+      box.textContent = target === 'abqarino' ? (type === 'none' ? 'اتشالت علامة عبقرينو.' : 'بقت علامة عبقرينو ' + names[type] + '.') : (type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.');
       box.classList.add('show');
       clearTimeout(box._hideTimer);
       box._hideTimer = setTimeout(() => box.classList.remove('show'), 4200);
@@ -289,6 +295,11 @@ function openOwnerBadgeChooser(currentType) {
   });
 }
 document.addEventListener('click', e => {
+  const abq = e.target.closest && e.target.closest('[data-abqarino-badge-open]');
+  if (abq && window.__qbOwnerSelf) {
+    e.preventDefault(); e.stopPropagation();
+    openOwnerBadgeChooser(abq.dataset.abqarinoBadgeOpen, 'abqarino'); return;
+  }
   const crown = e.target.closest && e.target.closest('[data-owner-crown],[data-owner-badge-open]');
   if (!crown || !window.__qbOwnerSelf) return;
   e.preventDefault(); e.stopPropagation();
@@ -339,6 +350,12 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
     else if (window.__qbOwnerSelf)
       badge = '<span class="owner-badge-button" data-owner-crown data-owner-badge-current="' + bt +
         '" role="button" tabindex="0" aria-label="غيّر علامة التوثيق" title="دوس على العلامة عشان تغيّرها">' + badge + '</span>';
+  }
+  const isAbq = !!(person && (person.isAbqarino || person.pubId === 'abqarino'));
+  if (isAbq && window.__qbOwnerSelf && badge) {
+    const bt = (person.verification && (person.verification.badgeType || person.verification.type)) || 'x';
+    badge = '<span class="owner-badge-button" data-abqarino-badge-open="' + esc(bt) +
+      '" role="button" tabindex="0" aria-label="غيّر علامة عبقرينو" title="دوس عشان تغيّر علامة عبقرينو">' + badge + '</span>';
   }
   if (!badge) return text + (suffix || '');
   const rawName = displayNameOrStudent(name);
@@ -654,8 +671,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hj-profile-chat-consent';
-const EXPECTED_VERSION = 'quizgiant-20261218hj-profile-chat-consent';
+const ASSET_V = '20261218hk-abqarino-correct-verified-only';
+const EXPECTED_VERSION = 'quizgiant-20261218hk-abqarino-correct-verified-only';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -4206,49 +4223,18 @@ function viewAdmin3() {
       '</div>';
   }
   function verificationHTML(d) {
-    const all = d.users || [];
-    const q = verifyQuery.trim().toLowerCase();
-    const matches = all.filter(u => !q || [u.name,u.username,u.id]
-      .some(v => String(v || '').toLowerCase().includes(q))).slice(0,40);
-    if (!verifyUserId || !all.some(u => String(u.id) === String(verifyUserId)))
-      verifyUserId = matches[0] ? String(matches[0].id) : '';
-    const target = all.find(u => String(u.id) === String(verifyUserId)) || null;
-    const list = d.verifiedUsers || [];
-    return '<div class="panel" id="panel-verification"><h3 class="admin-h">توثيق الحسابات ' +
-      verifiedBadgeHTML('facebook') + verifiedBadgeHTML('x') + verifiedBadgeHTML('instagram') + verifiedBadgeHTML('threads') + verifiedBadgeHTML('tiktok') + verifiedBadgeHTML('youtube') + verifiedBadgeHTML('telegram') + verifiedBadgeHTML('snapchat') + verifiedBadgeHTML('whatsapp') + verifiedBadgeHTML('linkedin') + verifiedBadgeHTML('twitch') + verifiedBadgeHTML('black') + verifiedBadgeHTML('gold') + '</h3>' +
-      '<p class="muted">اختار شكل العلامة لكل حساب، والسودا والصفرا للرسمي. التوثيق بيظهر في البروفايل والشات والمنشورات ولوحة الشرف والتحديات، والسحب بيشتغل فوراً.</p>' +
-      (actorOwner() ? '<div class="owner-badge-choice"><b>علامة التوثيق بتاعتك إنت</b><span class="muted">اختار التاج أو Facebook أو X أو Instagram أو Threads أو TikTok أو YouTube أو Telegram أو Snapchat أو WhatsApp أو LinkedIn أو Twitch أو السودا أو الصفرا أو من غير علامة، واسمك أبيض عادي. تقدر تغيّرها كمان بدوسة على العلامة جنب اسمك.</span><div class="row">' +
-        [['crown','التاج'],['facebook','Facebook'],['x','X أزرق'],['instagram','Instagram'],['threads','Threads'],['tiktok','TikTok'],['youtube','YouTube'],['telegram','Telegram'],['snapchat','Snapchat'],['whatsapp','WhatsApp'],['linkedin','LinkedIn'],['twitch','Twitch'],['black','سودا'],['gold','صفرا'],['none','من غير علامة']].map(([t,n]) =>
-          '<button type="button" class="btn small ' + (((d.ownerBadgeType || 'crown') === t || (t === 'x' && d.ownerBadgeType === 'blue')) ? 'cyan' : 'ghost') + '" data-owner-badge="' + t + '">' +
-          (t === 'crown' ? ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true) : t === 'none' ? '' : verifiedBadgeHTML(t)) + ' ' + n + '</button>').join('') +
-        '</div></div>' : '') +
-      '<label class="f">ابحث بالاسم أو اليوزر أو الـ ID</label>' +
-      '<input class="in" id="aVerifySearch" placeholder="ابحث عن طالب…" value="' + esc(verifyQuery) + '">' +
-      '<label class="f">الحساب</label><select class="in" id="aVerifyUser">' +
-      (matches.length ? matches.map(u => '<option value="' + esc(u.id) + '"' +
-        (String(u.id) === String(verifyUserId) ? ' selected' : '') + '>' + esc(u.name || 'طالب') +
-        (u.username ? ' (@' + esc(u.username) + ')' : '') + ' — ID: ' + esc(u.id) +
-        (u.verification ? ' — موثق ' + (u.verification.type === 'gold' ? 'ذهبي' : 'أزرق') : '') + '</option>').join('')
-        : '<option value="">مفيش طالب مطابق</option>') + '</select>' +
-      (target ? '<p>الحالة الحالية: <b>' + nameWithBadge(target) + '</b> — ' +
-        esc(target.verification ? (target.verification.label || 'موثق') : 'مش موثق') + '</p>' : '') +
-      '<label class="f">نوع التوثيق</label><select class="in" id="aVerifyType">' +
-      [['facebook','Facebook — حساب موثق'],['x','X أزرق — حساب موثق'],['instagram','Instagram — حساب موثق'],['threads','Threads — حساب موثق'],['tiktok','TikTok — حساب موثق'],['youtube','YouTube — حساب موثق'],['telegram','Telegram — حساب موثق'],['snapchat','Snapchat — حساب موثق'],['whatsapp','WhatsApp — حساب موثق'],['linkedin','LinkedIn — حساب موثق'],['twitch','Twitch — حساب موثق'],['black','سودا — حساب رسمي'],['gold','صفرا — حساب رسمي'],['none','سحب التوثيق']]
-        .filter(o => o[0] !== 'gold' || actorOwner())
-        .map(o => '<option value="' + o[0] + '"' + (verifyType === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
-      '<label class="f">وصف التوثيق (اختياري)</label>' +
-      '<input class="in" id="aVerifyLabel" maxlength="60" placeholder="مثال: مدرس / إدارة QuizGiant / حساب رسمي" value="' + esc(verifyLabel) + '">' +
-      '<label class="f">المدة</label><select class="in" id="aVerifyDuration">' +
-      [['0','بدون انتهاء'],['30','30 يوم'],['90','90 يوم'],['365','سنة']]
-        .map(o => '<option value="' + o[0] + '"' + (verifyDuration === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
-      '<button class="btn cyan small" id="aVerifySave" style="margin-top:12px">حفظ التوثيق</button>' +
-      '<h4 class="admin-sub" style="margin-top:18px">الحسابات الموثقة (' + fmt(list.length) + ')</h4>' +
-      (list.length ? list.map(u => '<div class="kv"><span><b>' + nameWithBadge(u) + '</b>' +
-        (u.username ? ' <span class="muted" style="direction:ltr">@' + esc(u.username) + '</span>' : '') +
-        ' <span class="muted">ID: ' + esc(u.id) + '</span><br><span class="muted">' +
-        esc((u.verification && u.verification.label) || '') + '</span></span>' +
-        (u.record ? '<button class="btn ghost small" data-verify-revoke="' + esc(u.id) + '">سحب</button>' : '<span class="muted">تلقائي</span>') +
-        '</div>').join('') : '<p class="muted">مفيش حسابات موثقة لسه.</p>') + '</div>';
+    const badgeRow = (attr, cur) =>
+      [['crown','التاج'],['facebook','Facebook'],['x','X أزرق'],['instagram','Instagram'],['threads','Threads'],['tiktok','TikTok'],['youtube','YouTube'],['telegram','Telegram'],['snapchat','Snapchat'],['whatsapp','WhatsApp'],['linkedin','LinkedIn'],['twitch','Twitch'],['black','سودا'],['gold','صفرا'],['none','من غير علامة']].map(([t,n]) =>
+        '<button type="button" class="btn small ' + ((cur === t || (t === 'x' && cur === 'blue')) ? 'cyan' : 'ghost') + '" data-' + attr + '="' + t + '">' +
+        (t === 'crown' ? ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true) : t === 'none' ? '' : verifiedBadgeHTML(t)) + ' ' + n + '</button>').join('');
+    return '<div class="panel" id="panel-verification"><h3 class="admin-h">توثيق الحسابات</h3>' +
+      '<p class="muted">التوثيق لسيف وعبقرينو وإعلانات QuizGiant والحسابات الأساسية الرسمية بس. الطلاب ما بيتمنحوش توثيق، وأي علامة طالب قديمة اتشالت.</p>' +
+      (actorOwner() ? '<div class="owner-badge-choice"><b>علامة التوثيق بتاعتك إنت</b><span class="muted">اختار من الـ15 أو من غير علامة، وتقدر تغيّرها كمان بدوسة على العلامة جنب اسمك.</span><div class="row">' +
+        badgeRow('owner-badge', d.ownerBadgeType || 'crown') + '</div></div>' +
+        '<div class="owner-badge-choice"><b>علامة توثيق عبقرينو</b><span class="muted">اختار له أي علامة من الـ15 أو شيلها، وتقدر تغيّرها كمان من بروفايله بدوسة على علامته. الافتراضي العلامة الزرقا.</span><div class="row">' +
+        badgeRow('abqarino-badge', d.abqarinoBadgeType || 'x') + '</div></div>'
+        : '<p class="muted">اختيار علامتك وعلامة عبقرينو لصاحب المنصة بس.</p>') +
+      '</div>';
   }
   function storyInsightsHTML(d) {
     const stories = Array.isArray(d.storyInsights) ? d.storyInsights : [];
@@ -4647,6 +4633,16 @@ function viewAdmin3() {
       b.disabled = true;
       try { await saveVerification(data.actor.id, type);
         adminNotice = type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + (type === 'crown' ? 'التاج' : type === 'gold' ? 'صفرا' : 'زرقا') + '.';
+        await load(false);
+      } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
+    });
+    main.querySelectorAll('[data-abqarino-badge]').forEach(b => b.onclick = async () => {
+      const type = b.dataset.abqarinoBadge;
+      if ((data.abqarinoBadgeType || 'x') === type) return;
+      if (!confirm(type === 'none' ? 'تشيل علامة عبقرينو خالص؟' : 'تخلي علامة عبقرينو ' + type + '؟')) return;
+      b.disabled = true;
+      try { await post('/api/owner/abqarino-badge', { type }, headers());
+        adminNotice = type === 'none' ? 'اتشالت علامة عبقرينو.' : 'اتحفظت علامة عبقرينو.';
         await load(false);
       } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
     });
@@ -5499,7 +5495,7 @@ async function chOnline() {
   try { await draw(); } catch (e) { if (seq === chSeq && current === 'duel') main.innerHTML = head('لوبي التحديات') + errBox(e) + '</div>'; return; }
   chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
 }
-const AI_LEVELS = [['easy','سهل'],['medium','متوسط'],['hard','صعب']];
+const AI_LEVELS = [['easy','سهل'],['medium','متوسط'],['hard','صعب — بيحل صح']];
 function chChatHTML(room) {
   const msgs = room.chat || [];
   const state = room.chatState || (room.chatLocked ? 'closed' : 'open');
@@ -5569,7 +5565,7 @@ async function chCreateForm(target, presetKind) {
     '<div class="panel">' + form.html +
     '<div id="chAiLevelSlot" ' + (targetAi || presetKind === 'abqarino' ? '' : 'hidden') + '>' +
     '<label class="f">مستوى عبقرينو</label><div class="chips" id="chAiLevel">' +
-    AI_LEVELS.map(([k,n]) => '<button type="button" class="chip' + (k === 'medium' ? ' on' : '') +
+    AI_LEVELS.map(([k,n]) => '<button type="button" class="chip' + (k === 'hard' ? ' on' : '') +
       '" data-ai-level="' + k + '">' + n + '</button>').join('') + '</div></div>' +
     (target ? '' :
       '<label class="f">نوع التحدي</label><div class="chips" id="chKind">' +
@@ -5583,7 +5579,7 @@ async function chCreateForm(target, presetKind) {
   if (!target) wireChTabs();
   const read = wireChSettingsForm(form.data, {});
   let kind = presetKind === 'link' ? 'link' : presetKind === 'abqarino' ? 'abqarino' : 'open';
-  let aiLevel = 'medium';
+  let aiLevel = 'hard';
   const levelBox = $('#chAiLevel');
   if (levelBox) levelBox.addEventListener('click', e => {
     const b = e.target.closest('[data-ai-level]'); if (!b) return;
@@ -8932,7 +8928,8 @@ async function viewPublicProfile(pubId) {
       presenceLineHTML(prof) +
       '<div class="row profile-main-actions">' +
       '<button class="qx-cta-btn" id="ppChallengeTop" type="button">اتحداني</button>' +
-      '<button class="qx-cta-btn" id="ppGift" type="button">' + (prof.isAbqarino ? 'كلمني' : 'إهداء نقاط') + '</button></div>' +
+      '<button class="qx-cta-btn" id="ppGift" type="button">' + (prof.isAbqarino ? 'كلمني' : 'إهداء نقاط') + '</button>' +
+      (prof.isAbqarino && window.__qbOwnerSelf ? '<button class="qx-cta-btn" id="ppAbqBadge" type="button">علامة عبقرينو</button>' : '') + '</div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
@@ -9017,6 +9014,9 @@ async function viewPublicProfile(pubId) {
         draw();
       } catch (e) { followBtn.disabled = false; err(e); }
     };
+    const abqBadgeBtn = $('#ppAbqBadge');
+    if (abqBadgeBtn) abqBadgeBtn.onclick = () => openOwnerBadgeChooser(
+      (prof.verification && (prof.verification.badgeType || prof.verification.type)) || 'none', 'abqarino');
     const giftBtn = $('#ppGift');
     if (giftBtn && prof.isAbqarino) giftBtn.onclick = () => go('teacher');
     else if (giftBtn) giftBtn.onclick = async () => {
@@ -9161,7 +9161,7 @@ async function viewChat(peerPub) {
         ? '<div class="conversation-row xm-row' + (ann.unread ? ' xm-unread' : '') + '"><span class="conversation-official">Q</span>' +
           '<button class="conversation-main" type="button" data-go="notifications">' +
            xPinHTML +
-           '<span class="conversation-title"><b>إعلانات QuizGiant' + verifiedBadgeHTML({verification:{type:'x',label:'حساب QuizGiant الرسمي'}}) + '</b></span>' +
+           '<span class="conversation-title"><b>إعلانات QuizGiant' + verifiedBadgeHTML({verification:{type:'x',label:'حساب QuizGiant الرسمي',official:true}}) + '</b></span>' +
           '<span class="muted conversation-sub">' + esc(latest
             ? latest.title + (latest.body ? ' — ' + latest.body : '')
             : 'لسه مفيش إعلانات رسمية — أي بث أو محتوى جديد هيظهر هنا.') + '</span></button>' +
@@ -13028,7 +13028,7 @@ async function viewGames(arg) {
       '<button type="button" class="exact-btn grad" data-game-abqarino="' + game + '"' +
       (gameExhausted(access, game) ? ' disabled' : '') + '>اتحدى عبقرينو</button>' +
       '<div class="chips game-ai-levels" data-ai-levels="' + game + '">' +
-      AI_LEVELS.map(([k,n]) => '<button type="button" class="chip' + (k === 'medium' ? ' on' : '') +
+      AI_LEVELS.map(([k,n]) => '<button type="button" class="chip' + (k === 'hard' ? ' on' : '') +
         '" data-game-ai-level="' + k + '">' + n + '</button>').join('') + '</div>' +
       '<button type="button" class="exact-btn glass" data-game-cpu="' + game + '"' +
       (gameExhausted(access, game) ? ' disabled' : '') + '>تدريب سريع ضد عبقرينو</button>' +
@@ -13105,7 +13105,7 @@ async function viewGames(arg) {
   main.querySelectorAll('[data-game-abqarino]').forEach(b => b.onclick = () => {
     const game = b.dataset.gameAbqarino;
     const box = main.querySelector('[data-ai-levels="' + game + '"] .chip.on');
-    create(game, null, false, { vsAbqarino: true, aiLevel: box ? box.dataset.gameAiLevel : 'medium' });
+    create(game, null, false, { vsAbqarino: true, aiLevel: box ? box.dataset.gameAiLevel : 'hard' });
   });
   main.querySelectorAll('[data-chess-tc]').forEach(b => b.onclick = () => {
     store.set('chessTimeControl', b.dataset.chessTc); viewGames(); });
