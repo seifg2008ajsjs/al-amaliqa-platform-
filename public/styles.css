@@ -4793,3 +4793,41 @@ body:has(.xm-chat) nav.bottom{display:none!important}
 .qx-story-ring.own .avatar{border:0!important}
 .xm-list #convStoryAdd .ig-ring{padding:6px!important}
 .xm-list #convStoryAdd .ig-ring .avatar{border:0!important}
+
+/* hi: Abqarino profile, challenge chat, game levels */
+.abqarino-cover{background:linear-gradient(120deg,#123a8f,#1d9bf0 45%,#7b2ff7)}
+.abqarino-cover-empty{background:linear-gradient(120deg,#123a8f,#1d9bf0 45%,#7b2ff7);color:#fff}
+.ch-ai-card{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ch-ai-card .pub-row{flex:1;min-width:0}
+.ch-chat{margin-top:12px}
+.ch-chat-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ch-taunt{background:rgba(29,155,240,.14);border:1px solid rgba(29,155,240,.35);border-radius:14px;padding:10px 12px;font-weight:800}
+.ch-chat-msgs{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto;margin:10px 0}
+.ch-chat-msg{display:flex;flex-direction:column;gap:2px;background:var(--card2,rgba(127,127,127,.12));border-radius:14px;padding:8px 11px;max-width:88%}
+.ch-chat-msg.ai{align-self:flex-start;border:1px solid rgba(29,155,240,.4)}
+.ch-chat-msg b{font-size:.82em;opacity:.85}
+.ch-chat-send{align-items:stretch}
+.ch-chat-send .in{flex:1;min-width:0}
+.game-ai-levels{justify-content:center;margin:8px 0}
+.abqarino-hero-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
+.abqarino-hero-row .pub-row{flex:1;min-width:0}
+.conversation-title-btn,.conversation-sub-btn{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:right;cursor:pointer;display:block;max-width:100%}
+
+/* hj: profile taps + challenge chat consent */
+.pub-link{pointer-events:auto}
+.ig-story-author{display:flex;align-items:center;gap:9px;background:none;border:0;color:#fff;font:inherit;cursor:pointer;padding:0;text-align:start}
+.comment-author,.ch-chat-author,.game-player-name,.xchat-name-link{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;text-align:start}
+.post-reactor{background:none;border:0;padding:0;cursor:pointer}
+.lobby-live-card{display:block}
+.lobby-live-player{display:inline-flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;min-width:0}
+.lobby-live-watch{display:block;width:100%;margin-top:8px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;opacity:.85}
+.x-highlight-row{display:flex;gap:10px;align-items:flex-start}
+.x-highlight-open{flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;text-align:start;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.ig-notif-main{flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;text-align:start;cursor:pointer;padding:0}
+.new-chat-row{display:flex;align-items:center;gap:10px}
+.new-chat-row .pub-row{flex:1;min-width:0}
+.ch-chat-consent{border:1px solid rgba(29,155,240,.45);border-radius:16px;padding:12px;margin-top:10px}
+.ch-chat-consent p{margin:0 0 10px}
+.ch-chat .btn{margin-top:6px}
+.conversation-title-btn{display:block;max-width:100%}
+.ch-chat{scroll-margin-bottom:190px;margin-bottom:160px}
