@@ -565,7 +565,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261218gx-profile-old-sections';
+const EXPECTED_VERSION = 'quizgiant-20261218gz-x-messages-exact';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -8811,6 +8811,20 @@ async function viewPublicProfile(pubId) {
 }
 VIEWS.pubprofile = viewPublicProfile;
 
+function xMsgTime(at) {
+  const d = new Date(+at || 0); if (isNaN(d)) return '';
+  const now = new Date(); const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((start - day) / 86400000);
+  if (diff === 1) return 'أمس';
+  if (diff !== 0) return d.toLocaleDateString('ar-EG', { day:'numeric', month:'short' });
+  return d.toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' });
+}
+function xClock(at) {
+  const d = new Date(+at || 0); if (isNaN(d)) return '';
+  return d.toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' });
+}
+const xPinHTML = '<span class="xm-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5C7 3.12 8.12 2 9.5 2h5C15.88 2 17 3.12 17 4.5V11l3 3v2H13v6.5l-1 1.5-1-1.5V16H4v-2l3-3z"/></svg>مثبتة</span>';
 async function viewChat(peerPub) {
   stopChallengePoll(); stopChatPoll();
   const seq = ++chatSeq;
@@ -8836,14 +8850,14 @@ async function viewChat(peerPub) {
   const matches = (...values) => !query || values.some(v => norm(v).includes(query));
   const personRow = (person, sub, opts) => {
     opts = opts || {};
-    return '<div class="conversation-row">' +
+    return '<div class="conversation-row xm-row' + (opts.unread ? ' xm-unread' : '') + '">' +
       pubWrap(person.pubId, avatarHTML(person.photo, person.name, 'avatar-md'), 'conversation-avatar') +
       '<button class="conversation-main" type="button" data-chat-open="' + esc(person.pubId) + '">' +
+      (opts.pinned ? xPinHTML : '') +
       '<span class="conversation-title"><b>' + nameWithBadge(person) + '</b>' +
-      (person.online ? '<i class="online-dot" title="متصل الآن"></i>' : '') +
-      (opts.time ? '<span class="notif-time">' + esc(notifTime(opts.time)) + '</span>' : '') + '</span>' +
+      (opts.time ? '<span class="notif-time">· ' + esc(xMsgTime(opts.time)) + '</span>' : '') + '</span>' +
       '<span class="muted conversation-sub">' + esc(sub || '') + '</span></button>' +
-      (opts.unread ? '<span class="chat-unread">' + fmt(opts.unread) + '</span>' : '') +
+      (opts.unread ? '<span class="xm-dot" aria-label="' + fmt(opts.unread) + ' غير مقروءة"></span>' : '') +
       (opts.addFriend ? '<button class="btn ghost small conversation-action" type="button" data-chat-add="' +
         esc(person.pubId) + '">إضافة</button>' : '') +
       '</div>';
@@ -8861,27 +8875,28 @@ async function viewChat(peerPub) {
     const tp = teacherProfile();
     const showTeacher = matches(tp.name, 'عبقرينو', 'مساعد ذكي');
     box.innerHTML =
-      '<section class="conversation-section qb-conv-pinned"><div class="conversation-panel">' +
+      '<section class="conversation-section qb-conv-pinned xm-pinned"><div class="conversation-panel">' +
       (showTeacher
-        ? '<div class="conversation-row qb-conv-row">' +
+        ? '<div class="conversation-row qb-conv-row xm-row xm-unread">' +
           '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span>' +
           '<button class="conversation-main" type="button" data-go="teacher">' +
-          '<span class="conversation-title"><b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b>' +
-          '<span class="qb-conv-pin" aria-label="مثبت">📌</span></span>' +
-          '<span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></button></div>'
+          xPinHTML +
+          '<span class="conversation-title"><b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b></span>' +
+          '<span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></button><span class="xm-dot" aria-hidden="true"></span></div>'
         : '') +
       (showAnnouncements
-        ? '<div class="conversation-row"><span class="conversation-official">Q</span>' +
+        ? '<div class="conversation-row xm-row' + (ann.unread ? ' xm-unread' : '') + '"><span class="conversation-official">Q</span>' +
           '<button class="conversation-main" type="button" data-go="notifications">' +
-           '<span class="conversation-title"><b>إعلانات QuizGiant' + verifiedBadgeHTML({verification:{type:'gold',label:'حساب QuizGiant الرسمي'}}) + '</b>' +
-          (latest ? '<span class="notif-time">' + esc(notifTime(latest.at)) + '</span>' : '') + '</span>' +
+           xPinHTML +
+           '<span class="conversation-title"><b>إعلانات QuizGiant' + verifiedBadgeHTML({verification:{type:'blue',label:'حساب QuizGiant الرسمي'}}) + '</b>' +
+          (latest ? '<span class="notif-time">· ' + esc(xMsgTime(latest.at)) + '</span>' : '') + '</span>' +
           '<span class="muted conversation-sub">' + esc(latest
             ? latest.title + (latest.body ? ' — ' + latest.body : '')
             : 'لسه مفيش إعلانات رسمية — أي بث أو محتوى جديد هيظهر هنا.') + '</span></button>' +
-          (ann.unread ? '<span class="chat-unread">' + fmt(ann.unread) + '</span>' : '') + '</div>'
+          (ann.unread ? '<span class="xm-dot" aria-label="غير مقروء"></span>' : '') + '</div>'
         : '') +
       '</div></section>' +
-      '<section class="conversation-section"><h3>محادثاتي</h3>' +
+      '<section class="conversation-section xm-main-list">' +
       (conversations.length
         ? '<div class="conversation-panel">' + conversations.map(c =>
             personRow(c.peer, (c.lastMessage.mine ? 'انت: ' : '') + c.lastMessage.text,
@@ -8892,11 +8907,11 @@ async function viewChat(peerPub) {
           '</p><button class="btn cyan" data-go="friends">روح لأصدقائي</button></div>') +
       '</section>' +
       (friends.length
-        ? '<section class="conversation-section"><h3>أصدقائي — ابدأ محادثة</h3>' +
+        ? '<section class="conversation-section xm-extra"><h3>أصدقائي — ابدأ محادثة</h3>' +
           '<div class="conversation-panel">' + friends.map(f =>
             personRow(f, presenceText(f) + ' — دوس عشان تكلمه')).join('') +
           '</div></section>' : '') +
-      '<section class="conversation-section"><h3>طلاب مقترحين</h3>' +
+      '<section class="conversation-section xm-extra"><h3>طلاب مقترحين</h3>' +
       (suggested.length
         ? '<div class="conversation-panel">' + suggested.map(f =>
             personRow(f, [presenceText(f), f.branch, f.track].filter(Boolean).join(' • '), { addFriend: true })).join('') +
@@ -8924,24 +8939,8 @@ async function viewChat(peerPub) {
   };
   const draw = () => {
     const ic = (path) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
-    main.innerHTML = '<div class="qb-convs">' +
-      '<div class="qb-convs-head">' +
-      '<button type="button" class="qb-convs-ic" id="convMenu" aria-label="القائمة">' +
-        ic('<path d="M4 7h16M4 12h16M4 17h16"/>') + '</button>' +
-      '<span class="qb-convs-head-end">' +
-      '<button type="button" class="qb-convs-ic qb-convs-msg" id="convMsgs" aria-label="الرسائل">' +
-        ic('<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/>') +
-        (data.unreadTotal ? '<i>' + fmt(data.unreadTotal) + '</i>' : '') + '</button>' +
-      '<button type="button" class="qb-convs-ic" data-go="notifications" aria-label="الإشعارات">' +
-        ic('<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>') + '</button>' +
-      '<button type="button" class="qb-convs-ic" id="convSearchBtn" aria-label="بحث">' +
-        ic('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>') + '</button>' +
-      '</span></div>' +
-      '<h2 class="qb-convs-title">المحادثات</h2>' +
-      '<div class="qb-convs-search" id="convSearchWrap" hidden>' +
-      '<input class="in" id="chatSearch" type="search" placeholder="ابحث في المحادثات والطلاب…" value="' + esc(query) + '"></div>' +
-      '<button type="button" class="qb-convs-new" id="convNewDashed" aria-label="محادثة جديدة">+</button>' +
-      '<div class="ig-notes" aria-label="الاستوريهات">' +
+    const storiesHTML = '<section class="xm-stories"><h3>الاستوريهات</h3>' +
+      '<div class="ig-notes xm-notes" aria-label="الاستوريهات">' +
       '<button type="button" class="ig-note" id="convStoryAdd"><span class="ig-ring ig-ring-add">' +
         avatarHTML(data.me && data.me.photo, (data.me && data.me.name) || me.name, 'avatar-md') +
         '<i class="ig-story-plus">+</i></span><b>استوريك</b><small>ضيف استوري</small></button>' +
@@ -8954,14 +8953,24 @@ async function viewChat(peerPub) {
         '<button type="button" class="ig-note" data-note-open="' + esc(f.pubId) + '"><span class="ig-ring' + (f.online ? '' : ' seen') + '">' +
         avatarHTML(f.photo, f.name, 'avatar-md') + '</span><b>' + esc(f.name) + '</b><small>' + esc(presenceText(f)) + '</small></button>').join('') +
       '</div>' +
-      '<div id="chatErr"></div><div id="conversationLists"></div>' +
+      '</section>';
+    main.innerHTML = '<div class="qb-convs xm-list">' +
+      '<div class="xm-head">' +
+      '<button type="button" class="xm-me" data-go="profile" aria-label="ملفي">' +
+        avatarHTML(data.me && data.me.photo, (data.me && data.me.name) || me.name, 'avatar-md') + '</button>' +
+      '<h1>الرسائل</h1>' +
+      '<button type="button" class="xm-gear" data-go="settings" aria-label="الإعدادات">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.59 13.19l-2.24-1.12a7.3 7.3 0 0 0 0-1.14l2.24-1.12a.5.5 0 0 0 .24-.65l-1.5-3.08a.5.5 0 0 0-.6-.25l-2.4.83a7.6 7.6 0 0 0-1.13-.66l-.37-2.5a.5.5 0 0 0-.5-.42h-3.42a.5.5 0 0 0-.5.42l-.37 2.5a7.6 7.6 0 0 0-1.13.66l-2.4-.83a.5.5 0 0 0-.6.25l-1.5 3.08a.5.5 0 0 0 .24.65l2.24 1.12a7.3 7.3 0 0 0 0 1.14l-2.24 1.12a.5.5 0 0 0-.24.65l1.5 3.08c.1.21.35.32.6.25l2.4-.83c.35.26.73.48 1.13.66l.37 2.5c.04.24.25.42.5.42h3.42c.25 0 .46-.18.5-.42l.37-2.5c.4-.18.78-.4 1.13-.66l2.4.83c.25.07.5-.04.6-.25l1.5-3.08a.5.5 0 0 0-.24-.65zM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5z"/></svg></button></div>' +
+      '<label class="xm-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.09 3.098c3.83 0 6.92 3.098 6.92 6.92 0 1.575-.525 3.023-1.4 4.185l4.732 4.731-1.414 1.414-4.732-4.732c-1.161.875-2.61 1.4-4.185 1.4-3.83 0-6.92-3.09-6.92-6.92s3.09-6.92 6.92-6.92zm0 2c-2.72 0-4.92 2.2-4.92 4.92s2.2 4.92 4.92 4.92 4.92-2.2 4.92-4.92-2.2-4.92-4.92-4.92z"/></svg>' +
+      '<input id="chatSearch" type="search" placeholder="ابحث في الرسائل" value="' + esc(query) + '"></label>' +
+      '<div id="chatErr"></div><div id="conversationLists"></div>' + storiesHTML +
       '<div class="switch-row qb-convs-accept"><span><b>استقبال الرسائل</b><br>' +
       '<span class="muted">' + (data.acceptMessages
         ? 'مفعّلة — أي طالب يقدر يبعتلك رسالة، واسمك ممكن يظهر في المقترحين.'
         : 'مقفولة — أصدقائك بس يقدروا يبعتولك، ومش هتظهر في المقترحين.') + '</span></span>' +
       '<input type="checkbox" id="chatAccept"' + (data.acceptMessages ? ' checked' : '') + '></div>' +
       '<button type="button" class="qb-convs-fab" id="convNewFab" aria-label="محادثة جديدة">' +
-        ic('<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z"/><path d="M12 8v8M8 12h8"/>') +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.6 5.2c-.4-.4-.9-.7-1.5-.7H4c-.6 0-1.1.3-1.5.7-.4.4-.6 1-.6 1.6v10.4c0 .6.2 1.2.6 1.6.4.4.9.7 1.5.7h11.2v-2H4.2V7.2l7.8 5.2 7.8-5.2v3.3h2V6.8c0-.6-.2-1.2-.6-1.6zM18 13v3h-3v2h3v3h2v-3h3v-2h-3v-3z"/></svg>' +
       '</button></div>';
     const search = $('#chatSearch');
     search.addEventListener('input', () => {
@@ -9061,58 +9070,61 @@ async function chatThread(peerPub, seq) {
     };
     const chatBg = store.get('chatWallpaper', '');
     main.innerHTML =
-      '<div class="xchat' + (chatBg ? ' has-wallpaper' : '') + '"' +
+      '<div class="xchat xm-chat' + (chatBg ? ' has-wallpaper' : '') + '"' +
       (chatBg ? ' style="--chat-bg:url(' + chatBg + ')"' : '') + '>' +
       '<div class="xchat-head">' +
-        '<button type="button" class="xchat-back" id="chatBack" aria-label="رجوع"><span dir="ltr">›</span></button>' +
+        '<button type="button" class="xchat-back" id="chatBack" aria-label="رجوع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.414 13l5.043 5.04-1.414 1.42L3.586 12l7.457-7.46 1.414 1.42L7.414 11H21v2z"/></svg></button>' +
         '<div class="xchat-id">' +
           '<button type="button" class="xchat-avatar" id="chatAvatarBtn" aria-label="ملف ' + esc(peer.name) + '">' +
             avatarHTML(peer.photo, peer.name, 'avatar-md') + '</button>' +
-          '<span class="xchat-name-pill">' + nameWithBadge(peer) +
-            (peer.online ? '<i class="xchat-online" aria-label="متصل الآن"></i>' : '') + '</span>' +
-          '<small class="xchat-presence">' + esc(presenceText(peer)) + '</small>' +
+          '<span class="xm-peer-text"><span class="xchat-name-pill">' + nameWithBadge(peer) + '</span>' +
+          '<small class="xchat-presence">' + esc(presenceText(peer)) + '</small></span>' +
         '</div>' +
-        '<button type="button" class="xchat-dots" id="chatDots" aria-label="خيارات المحادثة">•••</button>' +
+        '<button type="button" class="xchat-dots" id="chatDots" aria-label="خيارات المحادثة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg></button>' +
       '</div>' +
       '<div class="chat-thread xchat-thread" id="chatThread">' +
-      data.messages.map(m => {
+      data.messages.map((m, mi) => {
         const reacts = Object.entries(m.reactions || {}).filter(([,n]) => n > 0);
         const badge = reacts.length
           ? '<button type="button" class="ig-react-badge" data-react-badge="' + esc(m.id) +
             '" aria-label="التفاعلات">' + reacts.map(([t,n]) =>
               '<span>' + esc(CHAT_REACT_EMOJI[t] || t) + (n > 1 ? '<i>' + n + '</i>' : '') + '</span>').join('') + '</button>'
           : '';
-        return '<div class="ig-msg-row ' + (m.mine ? 'mine' : 'theirs') + '">' +
+        const prev = data.messages[mi - 1], next = data.messages[mi + 1];
+        const dayKey = new Date(+m.at || 0).toDateString();
+        const showDay = !prev || new Date(+prev.at || 0).toDateString() !== dayKey;
+        const showMeta = !next || !!next.mine !== !!m.mine ||
+          new Date(+next.at || 0).toDateString() !== dayKey;
+        const dayLabel = xMsgTime(m.at) === 'أمس' ? 'أمس' :
+          (new Date(+m.at || 0).toDateString() === new Date().toDateString() ? 'اليوم' : xMsgTime(m.at));
+        return (showDay ? '<div class="xm-day">' + esc(dayLabel) + ' · ' + esc(xClock(m.at)) + '</div>' : '') +
+        '<div class="ig-msg-row ' + (m.mine ? 'mine' : 'theirs') + '">' +
         '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '" data-msg-id="' + esc(m.id) + '">' +
         attachHTML(m) +
         (m.text ? '<p>' + esc(m.text) + '</p>' : '') +
-        '<span class="chat-meta">' + esc(notifTime(m.at)) +
-        (m.mine ? (m.read ? ' • تمت القراءة' : ' • تم الإرسال') : '') + '</span>' +
         badge + '</div>' +
         '<button type="button" class="ig-react-btn" data-react-open="' + esc(m.id) +
-        '" aria-label="اعمل رياكت">☺</button></div>';
+        '" aria-label="اعمل رياكت">☺</button></div>' +
+        (showMeta ? '<div class="xm-meta ' + (m.mine ? 'out' : 'in') + '">' + esc(xClock(m.at)) +
+          (m.mine ? (m.read ? ' · تمت المشاهدة' : ' · تم الإرسال') : '') + '</div>' : '');
       }).join('') +
       '</div><div id="chatErr"></div>' +
       (data.canChat
-        ? '<div class="xchat-compose-wrap">' +
-          '<div class="xchat-plus-menu" id="chatPlusMenu" hidden>' +
-            '<button type="button" data-attach="meeting"><span>اجتماع</span><i>' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></i></button>' +
-            '<button type="button" data-attach="file"><span>الملفات</span><i>' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg></i></button>' +
-            '<button type="button" data-attach="gif"><span>ملفات GIF</span><i class="xchat-gif-ic">GIF</i></button>' +
-            '<button type="button" data-attach="camera"><span>الكاميرا</span><i>' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i></button>' +
-            '<button type="button" data-attach="photo"><span>الصور</span><i>' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg></i></button>' +
+        ? '<div class="xchat-compose-wrap xm-compose-wrap">' +
+          '<div class="xchat-plus-menu xm-plus-menu" id="chatPlusMenu" hidden>' +
+            '<div class="xm-emoji-grid">' + CHAT_REACTS.map(e =>
+              '<button type="button" data-emoji="' + e + '" aria-label="إيموجي">' + e + '</button>').join('') + '</div>' +
+            '<button type="button" id="chatMic"><span>إملاء صوتي</span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></i></button>' +
+            '<button type="button" data-attach="camera"><span>الكاميرا</span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i></button>' +
+            '<button type="button" data-attach="file"><span>الملفات</span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></svg></i></button>' +
+            '<button type="button" data-attach="meeting"><span>اجتماع / تحدي</span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></i></button>' +
           '</div>' +
-          '<div class="chat-compose xchat-compose">' +
-          '<textarea class="in" id="chatInput" rows="1" maxlength="1000" placeholder="رسالة">' + esc(draft) + '</textarea>' +
-          '<button class="xchat-mic" id="chatMic" type="button" aria-label="إملاء صوتي">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></button>' +
-          '</div>' +
-          '<button class="xchat-plus" id="chatPlus" type="button" aria-label="إرفاق"><span class="xchat-plus-ic">+</span>' +
-          '<svg class="xchat-send-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' +
+          '<button type="button" class="xm-comp-ic" data-attach="photo" aria-label="صورة"><svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 13l-3-3.72L5 15V5h14v10l-4.5-6L10 15zM8.5 11A1.5 1.5 0 1 1 10 9.5 1.5 1.5 0 0 1 8.5 11z"/></svg></button>' +
+          '<button type="button" class="xm-comp-ic" data-attach="gif" aria-label="GIF"><svg viewBox="0 0 24 24"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-9.5 11H7v-2h2.5v-1H7.2a2.8 2.8 0 1 1 .6-5.5c1.2 0 2.3.7 2.7 1.8l-1.7.7a1.1 1.1 0 1 0 .2 2.2V9h3v6h-2.5zm7.5 0h-2V9h2zm-4 0h-2V9h2z"/></svg></button>' +
+          '<button type="button" class="xm-comp-ic" id="chatEmojiBtn" aria-label="إيموجي"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-3.5-9A1.5 1.5 0 1 1 10 9.5 1.5 1.5 0 0 1 8.5 11zm7 0A1.5 1.5 0 1 1 17 9.5 1.5 1.5 0 0 1 15.5 11zM12 18c-2.33 0-4.31-1.46-5.11-3.5h10.22c-.8 2.04-2.78 3.5-5.11 3.5z"/></svg></button>' +
+          '<div class="chat-compose xchat-compose xm-compose">' +
+          '<textarea class="in" id="chatInput" rows="1" maxlength="1000" placeholder="ابدأ رسالة جديدة">' + esc(draft) + '</textarea></div>' +
+          '<button type="button" class="xm-send" id="chatSendBtn" aria-label="إرسال"><svg viewBox="0 0 24 24"><path d="M3 20v-6l8-2-8-2V4l19 8-19 8z"/></svg></button>' +
           '<input type="file" id="chatFile" class="visually-hidden">' +
           '</div>'
         : '<div class="panel center"><p class="muted">' + (data.blockedByMe
@@ -9261,17 +9273,12 @@ async function chatThread(peerPub, seq) {
       } catch (e) { err(e); addF.disabled = false; }
     };
     const input = $('#chatInput');
-    if (input) { const sendBtn = $('#chatPlus');
+    if (input) { const sendBtn = $('#chatSendBtn');
       const micBtn = $('#chatMic');
-      const plusBtnEl = $('#chatPlus');
+      const plusBtnEl = $('#chatSendBtn');
       const syncCompose = () => {
         const has = !!input.value.trim();
-        if (plusBtnEl) {
-          plusBtnEl.classList.toggle('is-send', has);
-          plusBtnEl.setAttribute('aria-label', has ? 'ابعت الرسالة' : 'إرفاق');
-          const menu = $('#chatPlusMenu');
-          if (has && menu) menu.hidden = true;
-        }
+        if (plusBtnEl) plusBtnEl.classList.toggle('is-send', has);
         input.style.height = 'auto';
         input.style.height = Math.min(input.scrollHeight, 110) + 'px';
       };
@@ -9313,7 +9320,7 @@ async function chatThread(peerPub, seq) {
         const rec = new SR();
         rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = true;
         const before = input.value;
-        const compose = input.closest('.xchat-compose');
+        const compose = input.closest('.xm-compose');
         const oldPh = input.placeholder;
         const stopFx = () => {
           activeRec = null;
@@ -9335,13 +9342,12 @@ async function chatThread(peerPub, seq) {
         rec.onerror = stopFx;
         try { rec.start(); } catch { stopFx(); }
       };
-      const plusBtn = $('#chatPlus'), plusMenu = $('#chatPlusMenu'),
-        fileInput = $('#chatFile');
-      if (plusBtn && plusMenu && fileInput) {
-        plusBtn.onclick = () => {
-          if (input.value.trim()) { send(null); return; }
-          plusMenu.hidden = !plusMenu.hidden;
-        };
+      const plusMenu = $('#chatPlusMenu'), fileInput = $('#chatFile');
+      const emojiBtn = $('#chatEmojiBtn');
+      if (emojiBtn && plusMenu) emojiBtn.onclick = () => { plusMenu.hidden = !plusMenu.hidden; };
+      if (plusMenu) plusMenu.querySelectorAll('[data-emoji]').forEach(b => b.onclick = () => {
+        input.value += b.dataset.emoji; syncCompose(); input.focus(); });
+      if (plusMenu && fileInput) {
         const readFile = file => new Promise((resolve, reject) => {
           if (!file) return reject(new Error('مفيش ملف'));
           if (file.size > 650000)
@@ -9358,7 +9364,7 @@ async function chatThread(peerPub, seq) {
           try { await send(await readFile(file)); }
           catch (e) { err(e); }
         });
-        plusMenu.querySelectorAll('[data-attach]').forEach(b => b.onclick = () => {
+        main.querySelectorAll('[data-attach]').forEach(b => b.onclick = () => {
           plusMenu.hidden = true;
           const kind = b.dataset.attach;
           if (kind === 'meeting') {
