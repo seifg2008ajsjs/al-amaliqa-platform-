@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218ia-reactions-longpress';
+const VERSION = 'quizgiant-20261218ib-chat-video-voice';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1601,7 +1601,7 @@ function send(res, status, body, type, extraHeaders) {
     'Cache-Control': 'no-store',
     'X-Permitted-Cross-Domain-Policies': 'none',
     'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' blob: https://cdn.mp3quran.net https://*.mp3quran.net https://cdn.islamic.network; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' data: blob: https://cdn.mp3quran.net https://*.mp3quran.net https://cdn.islamic.network; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-DNS-Prefetch-Control': 'off',
@@ -8286,15 +8286,29 @@ async function api(req, res, url) {
         const type = String(a.type || '').slice(0, 80);
         const name = String(a.name || 'ملف').replace(/[\u0000-\u001f]/g, '').slice(0, 120);
         const isVoice = /^audio\//i.test(type), isVideo = /^video\//i.test(type);
-        const limit = isVideo ? 15000000 : isVoice ? 4000000 : 900000;
-        if (!/^data:[\w.+-]+\/[\w.+-]+(?:;codecs=[\w.+-]+)?;base64,[A-Za-z0-9+/=]+$/.test(data) ||
-            data.length > limit || /^(text\/html|image\/svg)/i.test(type))
+        const baseType = type.split(';')[0].trim().toLowerCase();
+        const supportedVideo = ['video/mp4','video/webm','video/ogg'].includes(baseType);
+        const supportedVoice = ['audio/webm','audio/mp4','audio/ogg','audio/mpeg','audio/wav','audio/x-wav'].includes(baseType);
+        const limit = isVideo ? 14000000 : isVoice ? 4200000 : 900000;
+        const dataOk = /^data:[\w.+-]+\/[\w.+-]+(?:;codecs=[\w.+-]+)?;base64,[A-Za-z0-9+/=]+$/.test(data) &&
+          data.toLowerCase().startsWith('data:' + baseType);
+        if ((isVideo && !supportedVideo) || (isVoice && !supportedVoice))
+          return json(res, 400, { error: isVideo
+            ? 'صيغة الفيديو دي مش مدعومة هنا — ابعت فيديو MP4 أو WebM'
+            : 'صيغة الفويس دي مش مدعومة هنا — سجّل الفويس من زرار الميكروفون' });
+        if (!dataOk || data.length > limit || /^(text\/html|image\/svg)/i.test(type))
           return json(res, 400, { error: isVideo ? 'الفيديو كبير — ابعت فيديو أصغر من ١٠ ميجا'
             : isVoice ? 'الفويس طويل — سجّل فويس أقصر'
             : 'الملف كبير أو نوعه مش مدعوم — ابعت صورة أو ملف صغير' });
-        attachment = { name, type, data,
+        const poster = isVideo && typeof a.poster === 'string' &&
+          /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(a.poster) &&
+          a.poster.length <= 350000 ? a.poster : '';
+        attachment = { name, type: baseType, data,
           kind: isVoice ? 'voice' : isVideo ? 'video' : /^image\//i.test(type) ? 'image' : 'file',
-          duration: Math.max(0, Math.min(3600, Math.round(+a.duration || 0))) };
+          duration: Math.max(0, Math.min(3600, Math.round(+a.duration || 0))),
+          ...(poster ? { poster } : {}),
+          ...(isVideo ? { width: Math.max(0, Math.min(7680, Math.round(+a.width || 0))),
+            height: Math.max(0, Math.min(4320, Math.round(+a.height || 0))) } : {}) };
       }
       if (!text && !attachment) return json(res, 400, { error: 'اكتب رسالة الأول' });
       if (!canChatWith(meUser, peer))
