@@ -17,7 +17,13 @@ function verifiedBadgeHTML(personOrType, extraClass) {
   return '<span class="verified-badge verified-' + type + (owner ? ' verified-owner' : '') + (extraClass ? ' ' + extraClass : '') +
     '" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
-    '<path class="verified-seal" fill="' + (type === 'gold' ? '#e8b923' : '#1d9bf0') + '" d="' + seal + '"/>' +
+    '<defs><linearGradient id="qg-seal-' + type + '" x1="0" y1="0" x2="0" y2="1">' +
+    (type === 'gold'
+      ? '<stop offset="0" stop-color="#ffe27a"/><stop offset=".45" stop-color="#f5c542"/><stop offset="1" stop-color="#c47f02"/>'
+      : '<stop offset="0" stop-color="#4fc3ff"/><stop offset=".45" stop-color="#1d9bf0"/><stop offset="1" stop-color="#0a6ebd"/>') +
+    '</linearGradient></defs>' +
+    '<path class="verified-seal" fill="url(#qg-seal-' + type + ')" d="' + seal + '"/>' +
+    '<ellipse class="verified-shine" cx="9.2" cy="6.4" rx="4.6" ry="2.5" transform="rotate(-24 9.2 6.4)"/>' +
     '<path class="verified-check" d="m6.8 12.46 3.74 3.74 6.2-6.77"/>' +
     '</svg></span>';
 }
@@ -565,7 +571,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261218ha-x-polish-fixes';
+const EXPECTED_VERSION = 'quizgiant-20261218hb-threads-ig-x-social';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);

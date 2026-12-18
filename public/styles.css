@@ -4365,3 +4365,113 @@ body:has(.xm-chat) nav.bottom{display:none!important}
 .x-profile-exact .qb-owner-profile:after{display:none!important;content:none!important}
 
 .x-kind-option i svg{width:15px;height:15px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+
+/* ===== Threads posts / Instagram stories / X profile / real verified seal (2026-12-18) ===== */
+:root{--qx-bg:#000;--qx-panel:#101010;--qx-line:#262626;--qx-text:#f3f5f7;--qx-dim:#8a8d91;--qx-blue:#1d9bf0;--qx-sky:#1d9bf0}
+body:has(.qx-screen),body:has(.x-profile){background:#000!important}
+.qx-screen,.x-profile{background:#000;color:#f3f5f7}
+/* --- Verified seal: Facebook/X real look, prominent everywhere --- */
+.verified-badge{width:1.22em!important;height:1.22em!important;min-width:18px!important;min-height:18px!important;
+  margin-inline-start:.28em!important;vertical-align:-.24em!important;
+  filter:drop-shadow(0 1.5px 2.5px rgba(0,0,0,.45)) drop-shadow(0 0 5px rgba(29,155,240,.35))!important}
+.verified-badge .verified-seal{stroke:rgba(255,255,255,.55)!important;stroke-width:.45!important;stroke-linejoin:round!important}
+.verified-badge .verified-check{stroke:#fff!important;stroke-width:2.7!important;stroke-linecap:round!important;
+  stroke-linejoin:round!important;filter:drop-shadow(0 1px 1px rgba(0,40,80,.45))!important}
+.verified-badge .verified-shine{fill:rgba(255,255,255,.38)!important;pointer-events:none}
+.verified-gold{filter:drop-shadow(0 1.5px 2.5px rgba(0,0,0,.45)) drop-shadow(0 0 6px rgba(245,197,66,.45))!important}
+.verified-lg{width:25px!important;height:25px!important;max-width:25px!important;max-height:25px!important;vertical-align:-5px!important}
+.exact-name-row .verified-lg,.profile-head-info .verified-lg,.x-identity .verified-lg,.x-identity .verified-badge{
+  width:27px!important;height:27px!important;max-width:27px!important;max-height:27px!important;vertical-align:-5px!important}
+.verified-label .verified-badge{width:19px!important;height:19px!important;min-width:19px!important;min-height:19px!important;margin:0!important;vertical-align:-4px!important}
+.verified-owner{width:1.22em!important;height:1.22em!important;min-width:18px!important;min-height:18px!important}
+.verified-owner.verified-lg{width:25px!important;height:25px!important;max-width:25px!important;max-height:25px!important}
+.conversation-title .verified-badge,.lb-row-name .verified-badge,.lb-pod .verified-badge{margin-inline-start:.28em!important}
+/* --- Posts like Threads --- */
+.qx-posts-screen{background:#000}
+.qx-posts-screen .qx-topbar{background:rgba(0,0,0,.92)!important;border-bottom:1px solid #1c1c1c!important;backdrop-filter:blur(14px)}
+.qx-feed-tabs{border-bottom:1px solid #262626!important}
+.qx-feed-tabs button{color:#777!important;font-weight:600!important;font-size:15px!important;padding:14px 10px 12px!important}
+.qx-feed-tabs button.on{color:#f3f5f7!important}
+.qx-feed-tabs button.on:after{background:#f3f5f7!important;height:1.5px!important;inset-inline:0!important}
+.qx-posts-screen .post-composer,.x-profile .post-composer{border-bottom:1px solid #262626!important;padding:14px 16px!important}
+.qx-posts-screen .in,.x-profile .in{background:#101010!important;border:1px solid #2a2a2a!important;color:#f3f5f7!important}
+.x-post{position:relative;padding:14px 16px 10px!important;background:#000!important;
+  border-bottom:1px solid #262626!important;border-radius:0!important;box-shadow:none!important}
+.x-post:has(.post-comments .post-comment):before{content:"";position:absolute;inset-inline-start:36px;top:64px;bottom:14px;
+  width:2px;border-radius:2px;background:#333}
+.x-post .post-head{gap:12px!important}
+.x-post .avatar-md{width:40px!important;height:40px!important}
+.x-post .player-info b{font-size:15px!important;font-weight:600!important;color:#f3f5f7!important;letter-spacing:0}
+.x-post .player-info .muted{font-size:13px!important;color:#777!important;font-weight:400!important}
+.x-post .post-text{margin:3px 52px 2px 0!important;font-size:15px!important;font-weight:400!important;
+  line-height:1.55!important;color:#f3f5f7!important}
+.x-post img.post-media,.x-post .post-media img,.x-post .x-pdf-card{border-radius:16px!important}
+.x-post .x-pdf-card,.x-post .x-poll{margin:10px 52px 4px 0!important;border:1px solid #2a2a2a!important;background:#101010!important}
+.x-post-actions{margin:8px 52px 2px 0!important;justify-content:flex-start!important;gap:20px!important}
+.x-act{color:#f3f5f7!important;font-size:13px!important;font-weight:400!important;gap:6px!important;padding:4px 0!important}
+.x-act svg{width:21px!important;height:21px!important;stroke-width:1.7!important}
+.x-act span{color:#8a8d91}
+.x-act.like.on{color:#ff3040!important}.x-act.like.on svg{fill:#ff3040!important;stroke:#ff3040!important}
+.x-act.repost.on{color:#2ee59d!important}.x-act.save.on{color:#1d9bf0!important}
+.x-post .post-reactions{margin:4px 52px 0 0!important}
+.x-post .post-reactions .chip{background:#161616!important;color:#a8a8a8!important;border:1px solid #2a2a2a!important}
+.x-post .post-comments{margin:10px 52px 0 0!important;gap:12px!important}
+.x-post .post-comment{font-size:14px!important;line-height:1.5!important;color:#e8eaed!important}
+.x-post .post-comment-form{margin:10px 52px 4px 0!important}
+.x-post .post-comment-form .in{background:#101010!important;border:1px solid #2a2a2a!important}
+.qx-fab{background:#f3f5f7!important;color:#000!important;box-shadow:0 8px 24px rgba(0,0,0,.6)!important;
+  bottom:calc(104px + env(safe-area-inset-bottom))!important}
+.qx-posts-screen{padding-bottom:calc(190px + env(safe-area-inset-bottom))!important}
+/* --- Stories like Instagram --- */
+.qx-stories,.story-rail{gap:18px!important;padding:14px 16px 12px!important;border-bottom:1px solid #1c1c1c!important;background:#000}
+.qx-story{width:68px!important;color:#f3f5f7!important;font-size:12px!important;font-weight:400!important;gap:6px!important}
+.qx-story b{max-width:68px!important;color:#f3f5f7!important;font-weight:400!important;font-size:12px!important}
+.qx-story-ring{width:66px!important;height:66px!important;padding:3px!important;
+  background:conic-gradient(from 210deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5,#feda75)!important;
+  box-shadow:0 2px 10px rgba(214,41,118,.35)}
+.qx-story-ring.seen{background:#2f2f2f!important;box-shadow:none}
+.qx-story-ring.add{background:#262626!important;box-shadow:none}
+.qx-story-ring .avatar{border:3px solid #000!important}
+.qx-story-ring i,.ig-story-plus{width:23px!important;height:23px!important;background:#0095f6!important;
+  border:3px solid #000!important;color:#fff!important;font-weight:700!important}
+.ig-story-progress{inset-inline:8px!important;gap:3px!important}
+.ig-story-head b{font-size:15px!important;font-weight:600!important}
+.ig-story-time{color:rgba(255,255,255,.75)!important;font-size:14px!important}
+.ig-story-reply{border:1.5px solid rgba(255,255,255,.65)!important;background:rgba(0,0,0,.25)!important}
+.ig-story-reply input::placeholder{color:rgba(255,255,255,.85)!important}
+/* --- Profile like X (dark) --- */
+.x-profile{background:#000!important;padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}
+.x-profile .x-prof-topbar{background:rgba(0,0,0,.88)!important;border-bottom:0!important;backdrop-filter:blur(12px)}
+.x-profile .profile-cover,.x-profile .exact-cover{height:auto!important;aspect-ratio:3/1!important;max-height:220px}
+.x-profile .x-avatar-row{margin-top:-44px!important;padding-inline:16px!important}
+.x-profile .profile-avatar-overlap .avatar,.x-profile .exact-avatar-inner .avatar{
+  width:88px!important;height:88px!important;border:4px solid #000!important;box-shadow:none!important}
+.x-profile .x-follow-btn:not(.following){background:#eff3f4!important;color:#0f1419!important;border:0!important;
+  border-radius:999px!important;padding:8px 20px!important;font-weight:700!important;font-size:15px!important}
+.x-profile .x-follow-btn.following,.x-profile .x-edit-btn{background:transparent!important;color:#eff3f4!important;
+  border:1px solid #536471!important;border-radius:999px!important;padding:7px 19px!important;
+  font-weight:700!important;font-size:15px!important}
+.x-profile .x-identity{padding:8px 16px 0!important}
+.x-profile .x-identity h1{font-size:21px!important;font-weight:800!important;color:#e7e9ea!important;line-height:1.3!important}
+.x-profile .x-bio{color:#e7e9ea!important;font-size:15px!important;line-height:1.45!important;font-weight:400!important}
+.x-profile .x-meta,.x-profile .x-handle{color:#71767b!important;font-size:14px!important;font-weight:400!important}
+.x-profile .qb-follow-count{color:#71767b!important;font-size:14px!important}
+.x-profile .qb-follow-count b{color:#e7e9ea!important;font-weight:700!important}
+.qx-cta-btn{background:#1d9bf0!important;border-radius:999px!important;font-weight:700!important}
+.x-profile .profile-tabs{background:#000!important;border-bottom:1px solid #2f3336!important;margin-top:12px!important;padding:0!important}
+.x-profile .profile-tabs button{color:#71767b!important;font-weight:500!important;font-size:15px!important;padding:16px 14px!important}
+.x-profile .profile-tabs button.on{color:#e7e9ea!important;font-weight:700!important}
+.x-profile .profile-tabs button.on:after{inset-inline:0!important;width:56px!important;min-width:56px!important;
+  margin:0 auto!important;height:4px!important;border-radius:99px!important;background:#1d9bf0!important;bottom:0!important}
+.x-profile .exact-glass{background:#16181c!important;border:1px solid #2f3336!important}
+.x-profile .story-rail{border-bottom:1px solid #2f3336!important}
+/* neighbours stay on the same black shell */
+.qx-heroes-screen{background:#000!important}
+.xm-list{background:#000!important}
+.x-profile,.exact-profile-screen,body:has(.x-profile) #main,body:has(.x-profile) #app{background:#000!important}
+.x-profile .x-cover-btn{background:rgba(15,20,25,.78)!important;color:#fff!important;border:0!important;backdrop-filter:blur(6px)}
+.x-profile .profile-old-sections .panel,.x-profile .old-section-card{background:#16181c!important;border-color:#2f3336!important}
+body:has(.x-profile)::before,body:has(.qx-screen)::before{display:none!important}
+body:has(.x-profile),body:has(.qx-screen){background:#000!important;background-image:none!important}
+.x-profile-exact .x-prof-head,.x-profile .x-prof-head{background:#000!important;border-bottom:1px solid #2f3336!important}
+.x-profile .profile-old-sections{background:#000!important}
