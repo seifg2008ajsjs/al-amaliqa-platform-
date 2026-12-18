@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hh-badge-stories-threads';
+const VERSION = 'quizgiant-20261218hj-profile-chat-consent';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1757,6 +1757,94 @@ function aiTeacherProfileView() {
       : '/icons3d/teacher.webp?v=' + VERSION,
     hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0 };
 }
+
+/* ---------- Abqarino as a first-class verified profile/opponent ----------
+   Virtual account (never a runtime user, so heroes/search/student lists
+   stay clean): blue X badge, real challenge/game stats persisted in
+   settings, followers = students whose following includes his pubId. */
+const ABQARINO_ID = 'abqarino-ai';
+const ABQARINO_PUB = 'abqarino';
+const ABQARINO_VERIFICATION = { type:'x', badgeType:'x', label:'حساب موثق', official:true };
+const ABQARINO_LEVELS = {
+  easy:   { label:'سهل',   accuracy:0.45, delay:[0.35,0.75], xoBlunder:0.55, chessDepth:1 },
+  medium: { label:'متوسط', accuracy:0.68, delay:[0.25,0.60], xoBlunder:0.22, chessDepth:2 },
+  hard:   { label:'صعب',   accuracy:0.88, delay:[0.15,0.45], xoBlunder:0.03, chessDepth:3 },
+};
+const cleanAiLevel = (v) => ABQARINO_LEVELS[v] ? v : 'medium';
+function abqarinoState() {
+  if (!runtime.settings.abqarino || typeof runtime.settings.abqarino !== 'object' ||
+      Array.isArray(runtime.settings.abqarino)) runtime.settings.abqarino = {};
+  const a = runtime.settings.abqarino;
+  for (const k of ['wins','losses','draws','gameWins','gameLosses','gameDraws'])
+    a[k] = Math.max(0, parseInt(a[k],10) || 0);
+  a.joinedAt = +a.joinedAt || Date.now();
+  return a;
+}
+function abqarinoPerson() {
+  const tp = aiTeacherProfileView();
+  return { pubId: ABQARINO_PUB, name: tp.name, photo: tp.avatarUrl,
+    verification: { ...ABQARINO_VERIFICATION }, online: true, lastSeenAt: Date.now(),
+    title: 'مساعد QuizGiant الذكي', isAbqarino: true, status: 'online' };
+}
+function abqarinoFollowers(meUser, now) {
+  const people = Object.values(runtime.users)
+    .filter(u => !runtime.bans[u.id] && ensureSocialFields(u).following.includes(ABQARINO_PUB))
+    .sort((a,b) => b.lastSeen - a.lastSeen);
+  return { count: people.length, canView: true, privacy: 'everyone',
+    people: people.slice(0,100).map(u => socialPersonView(u, now || Date.now())) };
+}
+function abqarinoProfileView(meUser, now) {
+  const a = abqarinoState(); const tp = aiTeacherProfileView();
+  const total = a.wins + a.losses + a.draws;
+  const winRate = total ? Math.round(a.wins / total * 100) : 0;
+  const recent = (runtime.challengeHistory || [])
+    .filter(e => (e.playerIds || []).includes(ABQARINO_ID))
+    .sort((x,y) => y.at - x.at).slice(0,12)
+    .map(e => { const opp = (e.players || []).find(x => x.pubId !== ABQARINO_PUB) || null;
+      const meP = (e.players || []).find(x => x.pubId === ABQARINO_PUB) || null;
+      return { code:e.code, at:e.at, status:e.status, finishReason:e.finishReason,
+        settings:e.settings, subjectName:(SUBJECTS[e.settings.subject] || [e.settings.subject])[0],
+        outcome: CH.outcomeFor(e, ABQARINO_ID, ABQARINO_PUB),
+        myScore: meP ? meP.score : null,
+        opponent: opp ? { pubId:opp.pubId, name:opp.name, photo:opp.photo, score:opp.score,
+          verification: verificationOf(Object.values(runtime.users).find(x => x.pubId === opp.pubId)) } : null }; });
+  return { pubId: ABQARINO_PUB, name: tp.name, verification: { ...ABQARINO_VERIFICATION },
+    joinedAt: a.joinedAt, photo: tp.avatarUrl, cover: '',
+    bio: 'أنا عبقرينو، مساعد QuizGiant الذكي من صنع سيف. اسألني في أي مادة، أو اتحداني في البنك والألعاب لو قدّي!',
+    branch: '', track: '', title: 'مساعد QuizGiant الذكي', headline: 'مساعد QuizGiant الذكي',
+    ownerIdentity: false, online: true, lastSeenAt: now || Date.now(),
+    acceptMessages: true, isMe: false, isFriend: false, blockedByMe: false,
+    canChat: true, isAbqarino: true,
+    stats: { points: 0, level: levelOf(0), quizzes: total, avgScore: winRate,
+      wins: a.wins, losses: a.losses, draws: a.draws, challengeTotal: total,
+      winRate, studyMinutes: 0, cycles: 0, streak: 0,
+      gameWins: a.gameWins, gameLosses: a.gameLosses, gameDraws: a.gameDraws },
+    titles: ['مساعد QuizGiant الذكي', 'منافس التحديات'],
+    followers: abqarinoFollowers(meUser, now),
+    following: { count: 0, canView: true, privacy: 'everyone', people: [] },
+    followingCount: 0,
+    isFollowing: !!(meUser && ensureSocialFields(meUser).following.includes(ABQARINO_PUB)),
+    achievements: [], rating: { score: total ? Math.round(winRate/20*10)/10 : null,
+      winRate, challengeTotal: total, avgScore: winRate, consistency: 0,
+      formula: 'نسبة فوز عبقرينو في تحديات البنك' },
+    posts: [], likedPosts: [], stories: [], recentChallenges: recent,
+    challengeStats: { wins: a.wins, losses: a.losses, draws: a.draws } };
+}
+const abqarinoChallengePlayer = () => ({ id: ABQARINO_ID, pubId: ABQARINO_PUB,
+  name: aiTeacherProfileView().name, photo: aiTeacherProfileView().avatarUrl, username: '' });
+const ABQARINO_TAUNTS = {
+  start: ['يلا بينا يا بطل، ورّيني شطارتك!', 'جاهز؟ أنا مش هسيبك تكسب بسهولة.', 'تحدي نضيف من غير زعل، اتفقنا؟'],
+  aiRight: ['دي بتاعتي، ركّز في اللي جاية!', 'أيوه كده، المنافسة ولّعت.', 'لسه بدري، كمّل يا بطل.'],
+  studentRight: ['عاش! دي إجابة بطل.', 'حلوة منك، بس لسه الماتش طويل.', 'تمام، كده التحدي بقى جد.'],
+  bothRight: ['احنا الاتنين صاحيين النهارده!', 'تعادل في الجولة دي، اللي جاية تحسم.'],
+  bothWrong: ['دي كانت صعبة علينا احنا الاتنين.', 'ولا يهمك، ركّز في اللي جاية.'],
+  aiAhead: ['أنا متقدم، هتلحقني؟', 'قربت مني ولا لسه؟'],
+  studentAhead: ['انت متقدم عليّا، بس أنا راجع!', 'ماشي يا بطل، لسه فيه وقت.'],
+};
+const abqarinoTaunt = (kind, seed) => {
+  const list = ABQARINO_TAUNTS[kind] || ABQARINO_TAUNTS.start;
+  return list[Math.abs(seed || 0) % list.length];
+};
 /* ---- AI limits: global mode/caps + per-user overrides (owner panel) ----
    Persisted in runtime.settings.aiLimits and flushed immediately on
    every panel change, so they survive restarts. Semantics:
@@ -3203,7 +3291,10 @@ function gameView(g, meId) {
   const now = Date.now();
   return { code: g.code, game: g.game, gameName: GAME_NAMES[g.game], status: g.status,
     isPublic: !!g.isPublic, targetPubId: g.targetPubId || null,
-    players: g.players.map(p => ({ pubId: p.pubId, name: runtime.users[p.id] ? displayNameOf(runtime.users[p.id]) : cleanName(p.name), photo: p.photo, verification: verificationOf(runtime.users[p.id]),
+    vsAbqarino: !!g.vsAbqarino, aiLevel: g.aiLevel || null,
+    players: g.players.map(p => ({ pubId: p.pubId, name: runtime.users[p.id] ? displayNameOf(runtime.users[p.id]) : cleanName(p.name), photo: p.photo,
+      verification: p.id === ABQARINO_ID ? { ...ABQARINO_VERIFICATION } : verificationOf(runtime.users[p.id]),
+      isAbqarino: p.id === ABQARINO_ID,
       side: p.side, isMe: p.id === meId, online: now - (p.lastSeenAt || 0) < 20000 })),
     state: g.state, turn: g.turn, winner: g.winner || null,
     winnerPubId: g.winnerPubId || null, reason: g.reason || null,
@@ -3230,7 +3321,12 @@ function finishGame(g, winnerSide, reason) {
      2026-12-15 and was told yes). Flag set only here, at finish time, so
      matches finished before this deploy never post retroactively.
      Vs-computer games are client-side and never reach this. */
-  if (g.players.length === 2) g.channelPostPending = true;
+  if (g.vsAbqarino) {
+    const a = abqarinoState(); const aiP = g.players.find(p => p.id === ABQARINO_ID);
+    if (winnerSide === 'draw') a.gameDraws++;
+    else if (aiP && aiP.side === winnerSide) a.gameWins++; else a.gameLosses++;
+  }
+  if (g.players.length === 2 && !g.vsAbqarino) g.channelPostPending = true;
   saveRuntime();
   if (g.channelPostPending) postGameResult(g).catch(() => {});
 }
@@ -3243,6 +3339,46 @@ function tickGame(g, now) {
     postGameResult(g).catch(() => {});
   if (g.status === 'open' && now > g.expiresAt) {
     g.status = 'cancelled'; g.reason = 'expired'; g.finishedAt = now; saveRuntime();
+  }
+  if (g.vsAbqarino && g.status === 'playing') {
+    const aiP = g.players.find(p => p.id === ABQARINO_ID);
+    if (aiP) aiP.lastSeenAt = now;
+    if (aiP && g.turn === aiP.side && g.aiMoveAt && now >= g.aiMoveAt) {
+      g.aiMoveAt = null;
+      const lvl = ABQARINO_LEVELS[cleanAiLevel(g.aiLevel)];
+      if (g.game === 'xo') {
+        const empty = g.state.map((c,i) => c ? -1 : i).filter(i => i >= 0);
+        let cell = GM.xoBest(g.state.slice(), aiP.side);
+        if (Math.random() < lvl.xoBlunder && empty.length)
+          cell = empty[Math.floor(Math.random() * empty.length)];
+        if (cell >= 0 && !g.state[cell]) {
+          g.state[cell] = aiP.side; g.lastMove = { cell, side: aiP.side };
+          g.moves.push(aiP.side + ':' + (cell + 1));
+          const w = GM.xoWinner(g.state);
+          if (w) { g.winLine = w.line; finishGame(g, w.winner, w.winner === 'draw' ? 'draw' : 'line'); }
+          else g.turn = aiP.side === 'X' ? 'O' : 'X';
+        }
+      } else {
+        let m = null;
+        const legal = GM.legalMoves(g.state);
+        if (g.aiLevel === 'easy' && Math.random() < 0.45 && legal.length)
+          m = legal[Math.floor(Math.random() * legal.length)];
+        else m = GM.chessBest(g.state, lvl.chessDepth);
+        if (m) {
+          if (g.timeControl && g.timeControl.initialSec && g.clocks && g.turnStartedAt) {
+            g.clocks[aiP.side] = Math.max(0, g.clocks[aiP.side] - (now - g.turnStartedAt));
+            g.clocks[aiP.side] += g.timeControl.incrementSec * 1000;
+          }
+          g.moves.push(GM.moveLabel(g.state, m));
+          g.state = GM.applyMove(g.state, m);
+          g.turnStartedAt = now; g.lastMove = { from: m.from, to: m.to, side: aiP.side };
+          g.turn = g.state.turn;
+          const st = GM.chessStatus(g.state);
+          if (st.over) finishGame(g, st.winner, st.reason);
+        }
+      }
+      saveRuntime();
+    }
   }
   if (g.game === 'chess' && g.status === 'playing' && g.timeControl &&
       g.timeControl.initialSec && g.turnStartedAt && g.clocks) {
@@ -3634,6 +3770,12 @@ function finalizeChallenge(room) {
   if (!['finished', 'cancelled', 'expired'].includes(room.status)) return;
   room._finalized = true;
   const entry = CH.historyEntry(room);
+  entry.vsAbqarino = !!room.vsAbqarino; entry.aiLevel = room.aiLevel || null;
+  if (room.vsAbqarino && room.status === 'finished') {
+    const a = abqarinoState();
+    const oc = CH.outcomeFor(entry, ABQARINO_ID, ABQARINO_PUB);
+    if (oc === 'win') a.wins++; else if (oc === 'loss') a.losses++; else if (oc === 'draw') a.draws++;
+  }
   runtime.challengeHistory.push(entry);
   if (runtime.challengeHistory.length > 3000)
     runtime.challengeHistory = runtime.challengeHistory.slice(-3000);
@@ -3694,7 +3836,7 @@ function finalizeChallenge(room) {
     }
   } catch {}
   if (room.status === 'finished' && room.players.length === 2) {
-    postChallengeResult(room).catch(() => {}); /* channel result post, deduped inside */
+    if (!room.vsAbqarino) postChallengeResult(room).catch(() => {}); /* channel result post, deduped inside */
     try {
       const res = CH.result(room);
       const winner = res && res.winnerPubId
@@ -3719,9 +3861,52 @@ function finalizeChallenge(room) {
       meta: { subject: room.settings.subject, detail: room.code } });
   saveRuntime();
 }
+function abqarinoChallengeTick(room, now) {
+  if (!room || !room.vsAbqarino) return;
+  const ai = room.players.find(p => p.id === ABQARINO_ID);
+  if (!ai) return;
+  ai.lastSeenAt = now; ai.awaySince = null; ai.leftAt = null; /* AI is always present */
+  if (room.status !== 'playing' || room.pausedAt) return;
+  if (room.revealUntil) {
+    if (room._aiTauntedQ !== room.qIndex) {
+      room._aiTauntedQ = room.qIndex;
+      const student = room.players.find(p => p.id !== ABQARINO_ID);
+      const correct = room._correct && room._correct[room.qIndex];
+      const aiRight = ai.answers[room.qIndex] === correct;
+      const stRight = student && student.answers[room.qIndex] === correct;
+      room.aiTaunt = abqarinoTaunt(aiRight && stRight ? 'bothRight'
+        : aiRight ? 'aiRight' : stRight ? 'studentRight' : 'bothWrong',
+        room.qIndex + ai.score * 3 + (student ? student.score : 0));
+    }
+    return;
+  }
+  if (typeof ai.answers[room.qIndex] === 'number') return;
+  if (!room._aiPlan || room._aiPlan.qIndex !== room.qIndex) {
+    const lvl = ABQARINO_LEVELS[cleanAiLevel(room.aiLevel)];
+    const correct = room._correct && room._correct[room.qIndex];
+    const opts = (room.questions && room.questions[room.qIndex] &&
+      Array.isArray(room.questions[room.qIndex].o)) ? room.questions[room.qIndex].o.length : 4;
+    let choice = correct;
+    if (Math.random() > lvl.accuracy) {
+      const wrong = [];
+      for (let i = 0; i < opts; i++) if (i !== correct) wrong.push(i);
+      choice = wrong.length ? wrong[Math.floor(Math.random() * wrong.length)] : correct;
+    }
+    const span = room.settings.perQuestionSec * 1000;
+    const delay = Math.max(1200, Math.min(span - 800,
+      span * (lvl.delay[0] + Math.random() * (lvl.delay[1] - lvl.delay[0]))));
+    room._aiPlan = { qIndex: room.qIndex, choice, at: room.questionStartedAt + delay };
+  }
+  if (now >= room._aiPlan.at) {
+    CH.answer(room, ABQARINO_ID, room.qIndex, room._aiPlan.choice, now);
+    CH.confirmAnswer(room, ABQARINO_ID, room.qIndex, now);
+  }
+}
 function tickChallenge(room, now) {
   if (!room) return false;
+  abqarinoChallengeTick(room, now || Date.now());
   const r = CH.tick(room, now || Date.now());
+  abqarinoChallengeTick(room, now || Date.now());
   finalizeChallenge(room);
   return !!(r && r.changed);
 }
@@ -3775,7 +3960,24 @@ function challengeRoomView(room, now, viewerId, spectate) {
   const v = spectate ? CH.spectateView(room, now) : CH.roomView(room, now, viewerId);
   for (const listName of ['players','scores']) if (Array.isArray(v[listName]))
     v[listName] = v[listName].map((pl,i) => ({ ...pl,
-      verification: verificationOf(runtime.users[(room.players[i] || {}).id]) }));
+      verification: (room.players[i] || {}).id === ABQARINO_ID
+        ? { ...ABQARINO_VERIFICATION }
+        : verificationOf(runtime.users[(room.players[i] || {}).id]),
+      isAbqarino: (room.players[i] || {}).id === ABQARINO_ID }));
+  v.vsAbqarino = !!room.vsAbqarino;
+  v.aiLevel = room.aiLevel || null;
+  v.aiTaunt = room.aiTaunt || '';
+  const chatState = ['open','pending','declined','closed'].includes(room.chatState)
+    ? room.chatState : (room.chatLocked ? 'closed' : 'open');
+  v.chatState = chatState;
+  v.chatLocked = chatState !== 'open';
+  const viewerPub = (() => { const p = (room.players || []).find(x => x.id === viewerId);
+    return p ? p.pubId : (viewerId === ABQARINO_ID ? ABQARINO_PUB : ''); })();
+  v.chatRequestedByMe = chatState === 'pending' && room.chatRequestFromPub === viewerPub;
+  v.chatRequestForMe = chatState === 'pending' && !!room.chatRequestFromPub &&
+    room.chatRequestFromPub !== viewerPub;
+  v.chatDeclinedByMe = chatState === 'declined' && room.chatDeclinedByPub === viewerPub;
+  v.chat = spectate ? [] : (room.chat || []).slice(-60);
   v.subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
   v.lessonName = room.lessonName || null;
   v.inviteLink = 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code;
@@ -3826,13 +4028,14 @@ function onlinePlayers(meUser, now) {
     else if (room.status === 'open' || room.status === 'ready')
       room.players.forEach(p => waiting.add(p.id));
   }
-  return Object.values(runtime.users)
+  const students = Object.values(runtime.users)
     .filter(u => u.lastSeen > now - ONLINE_WINDOW_MS && !runtime.bans[u.id] && !String(u.id).startsWith('anon-') && (!meUser || u.id !== meUser.id))
     .sort((a, b) => (busy.has(a.id) - busy.has(b.id)) || (b.lastSeen - a.lastSeen))
-    .slice(0, 50)
+    .slice(0, 49)
     .map(u => ({ pubId: ensurePub(u).pubId, name: displayNameOf(u), verification: verificationOf(u),
       photo: publicPhoto(u),
       status: busy.has(u.id) ? 'playing' : (waiting.has(u.id) ? 'waiting' : 'online') }));
+  return [abqarinoPerson(), ...students];
 }
 function pendingInviteFor(u, now) {
   if (!u) return null;
@@ -3872,7 +4075,7 @@ function activeChallengeFor(u, now) {
     opponent: opp ? { pubId: opp.pubId,
       name: oppUser ? displayNameOf(oppUser) : cleanName(opp.name),
       photo: oppUser ? publicPhoto(oppUser) : opp.photo,
-      verification: verificationOf(oppUser), away: !!opp.awaySince } : null };
+      verification: opp.id === ABQARINO_ID ? { ...ABQARINO_VERIFICATION } : verificationOf(oppUser), away: !!opp.awaySince } : null };
 }
 
 /* ---------- friends (inside platform only) ----------
@@ -3958,9 +4161,10 @@ const blockedBetween = (a, b) => !!(a && b &&
 function cleanPrivacyPrefs(p, u) {
   const cur = (u && u.privacyPrefs && typeof u.privacyPrefs === 'object') ? u.privacyPrefs : {};
   const out = { followers:'everyone', following:'everyone', mention:'everyone',
-    message: (u && u.acceptMessages) ? 'everyone' : 'friends', call:'everyone', typing:true, ...cur };
-  if (p && typeof p === 'object') for (const k of ['followers','following','mention','message','call'])
+    message: (u && u.acceptMessages) ? 'everyone' : 'friends', call:'everyone', challengeChat:'everyone', typing:true, ...cur };
+  if (p && typeof p === 'object') for (const k of ['followers','following','mention','message','call','challengeChat'])
     if (['everyone','friends','none'].includes(p[k])) out[k] = p[k];
+  if (!['everyone','friends','none'].includes(out.challengeChat)) out.challengeChat = 'everyone';
   if (p && p.typing !== undefined) out.typing = p.typing === true;
   return out;
 }
@@ -7240,6 +7444,20 @@ async function api(req, res, url) {
     if (req.method === 'POST' && parts[2] === 'follow' && !parts[3]) {
       if (rlS('follow', 30)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      if (String(body.pubId || '') === ABQARINO_PUB) {
+        ensureSocialFields(meUser);
+        const following = body.following !== false;
+        const already = meUser.following.includes(ABQARINO_PUB);
+        if (following && !already) {
+          if (meUser.following.length >= 500) return json(res, 409, { error: 'وصلت لحد المتابعة الأقصى' });
+          meUser.following.push(ABQARINO_PUB); saveRuntime();
+        } else if (!following && already) {
+          meUser.following = meUser.following.filter(x => x !== ABQARINO_PUB); saveRuntime();
+        }
+        return json(res, 200, { ok: true, isFollowing: following,
+          followers: abqarinoFollowers(meUser, now),
+          following: followListView(meUser, meUser, 'following', now) });
+      }
       const other = userByPub(body.pubId);
       if (!other || runtime.bans[other.id]) return json(res, 404, { error: 'الطالب ده مش موجود' });
       if (other.id === meUser.id) return json(res, 400, { error: 'متقدرش تتابع نفسك' });
@@ -7742,10 +7960,11 @@ async function api(req, res, url) {
         .sort((a, b) => ((b.lastSeen > now - ONLINE_WINDOW_MS) - (a.lastSeen > now - ONLINE_WINDOW_MS)) ||
           (((b.points || 0) + (b.pomoPoints || 0)) - ((a.points || 0) + (a.pomoPoints || 0))) ||
           (b.lastSeen - a.lastSeen))
-        .slice(0, 12)
+        .slice(0, 11)
         .map(u => Object.assign(chatPeerView(u, now), {
           title: u.activeTitle || '', branch: u.branch || '', track: u.track || '',
           canChat: true, isFriend: false }));
+      suggested.unshift({ ...abqarinoPerson(), branch: '', track: '', canChat: true, isFriend: false });
       const announcementTypes = n => n.type === 'broadcast' ||
         String(n.type || '').startsWith('content_') ||
         n.type === 'section_locked' || n.type === 'section_unlocked';
@@ -8020,19 +8239,24 @@ async function api(req, res, url) {
       if (rl('create', 10)) return;
       const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
       let game = body.game, targetPubId = null, isPublic = false, hostSide = null, timeControl = null;
+      let vsAbqarino = body.vsAbqarino === true || String(body.targetPubId || '') === ABQARINO_PUB;
+      let aiLevel = cleanAiLevel(body.aiLevel);
       if (parts[2] === 'rematch') {
         const old = runtime.games[String(body.code || '').toUpperCase()];
         if (!old || !old.players.some(p => p.id === meUser.id))
           return json(res, 404, { error: 'المباراة دي مش موجودة' });
         game = old.game; timeControl = normalizeTimeControl(game, body, old.timeControl);
         const opp = old.players.find(p => p.id !== meUser.id);
-        targetPubId = opp ? opp.pubId : null;
+        vsAbqarino = !!old.vsAbqarino;
+        if (old.aiLevel) aiLevel = cleanAiLevel(old.aiLevel);
+        targetPubId = vsAbqarino ? null : (opp ? opp.pubId : null);
         const myOld = old.players.find(p => p.id === meUser.id);
         hostSide = game === 'xo' ? (myOld.side === 'X' ? 'O' : 'X')
                                  : (myOld.side === 'w' ? 'b' : 'w');
       } else {
-        targetPubId = body.targetPubId ? String(body.targetPubId).slice(0, 32) : null;
-        isPublic = !!body.isPublic && !targetPubId;
+        targetPubId = vsAbqarino ? null
+          : (body.targetPubId ? String(body.targetPubId).slice(0, 32) : null);
+        isPublic = !!body.isPublic && !targetPubId && !vsAbqarino;
         timeControl = normalizeTimeControl(game, body);
       }
       if (!GAME_NAMES[game]) return json(res, 400, { error: 'لعبة غير معروفة' });
@@ -8048,14 +8272,21 @@ async function api(req, res, url) {
           return json(res, 403, { error: 'مش متاح تبعت دعوة للطالب ده' });
       }
       const side = hostSide || (game === 'xo' ? 'X' : 'w');
-      const g = { code: newGameCode(), game, status: 'open', isPublic, targetPubId,
-        players: [gamePlayer(meUser, side)],
+      const aiSide = game === 'xo' ? (side === 'X' ? 'O' : 'X') : (side === 'w' ? 'b' : 'w');
+      const g = { code: newGameCode(), game, status: vsAbqarino ? 'playing' : 'open',
+        isPublic, targetPubId, vsAbqarino, aiLevel: vsAbqarino ? aiLevel : null,
+        players: vsAbqarino
+          ? [gamePlayer(meUser, side),
+             { id: ABQARINO_ID, pubId: ABQARINO_PUB, name: aiTeacherProfileView().name,
+               photo: aiTeacherProfileView().avatarUrl, side: aiSide, lastSeenAt: now }]
+          : [gamePlayer(meUser, side)],
         state: game === 'xo' ? Array(9).fill('') : GM.chessInit(),
         turn: game === 'xo' ? 'X' : 'w', winner: null, winnerPubId: null,
         reason: null, lastMove: null, winLine: null, drawOfferBy: null, moves: [],
         timeControl, clocks: timeControl && timeControl.initialSec
           ? { w: timeControl.initialSec * 1000, b: timeControl.initialSec * 1000 } : null,
-        turnStartedAt: null,
+        turnStartedAt: vsAbqarino ? now : null, startedAt: vsAbqarino ? now : null,
+        aiMoveAt: vsAbqarino && (game === 'xo' ? 'X' : 'w') === aiSide ? now + 900 : null,
         createdAt: now, expiresAt: now + 15 * 60 * 1000, finishedAt: null };
       runtime.games[g.code] = g;
       pruneGames(); saveRuntime();
@@ -8169,6 +8400,11 @@ async function api(req, res, url) {
         const st = GM.chessStatus(g.state);
         if (st.over) finishGame(g, st.winner, st.reason);
       }
+      if (g.vsAbqarino && g.status === 'playing') {
+        const aiP = g.players.find(p => p.id === ABQARINO_ID);
+        if (aiP && g.turn === aiP.side)
+          g.aiMoveAt = Date.now() + (g.game === 'chess' ? 1100 : 700) + Math.random() * 900;
+      }
       saveRuntime();
       return json(res, 200, { room: gameView(g, meUser.id) });
     }
@@ -8185,6 +8421,23 @@ async function api(req, res, url) {
     if (req.method === 'POST' && action === 'draw') {
       const body = await readBody(req) || {};
       if (g.status !== 'playing') return json(res, 409, { error: 'المباراة مش شغالة' });
+      if (g.vsAbqarino && !body.accept && !body.decline) {
+        /* Abqarino accepts unless clearly winning at chess on hard */
+        let accept = true;
+        if (g.game === 'chess' && g.aiLevel === 'hard') {
+          const aiP = g.players.find(p => p.id === ABQARINO_ID);
+          const val = { P:1,N:3,B:3,R:5,Q:9,K:0 };
+          let mine = 0, theirs = 0;
+          for (const pc of g.state.board) { if (!pc) continue;
+            const isAi = aiP && ((aiP.side === 'w') === (pc === pc.toUpperCase()));
+            if (isAi) mine += val[pc.toUpperCase()] || 0; else theirs += val[pc.toUpperCase()] || 0; }
+          accept = mine - theirs <= 2;
+        }
+        if (accept) finishGame(g, 'draw', 'agreement');
+        saveRuntime();
+        return json(res, 200, { room: gameView(g, meUser.id),
+          drawAccepted: accept });
+      }
       if (body.accept && g.drawOfferBy && g.drawOfferBy !== meUser.pubId)
         finishGame(g, 'draw', 'agreement');
       else if (body.decline) g.drawOfferBy = null;
@@ -8250,8 +8503,9 @@ async function api(req, res, url) {
             opponent: opp ? (() => { const cur = Object.values(runtime.users)
                 .find(x => x.pubId === opp.pubId);
               return { pubId: opp.pubId,
-                name: cur ? displayNameOf(cur) : cleanName(opp.name), verification: cur ? verificationOf(cur) : null,
-                photo: cur ? publicPhoto(cur) : opp.photo, score: opp.score }; })() : null };
+                name: cur ? displayNameOf(cur) : cleanName(opp.name),
+                verification: opp.pubId === ABQARINO_PUB ? { ...ABQARINO_VERIFICATION } : (cur ? verificationOf(cur) : null),
+                photo: opp.pubId === ABQARINO_PUB ? aiTeacherProfileView().avatarUrl : (cur ? publicPhoto(cur) : opp.photo), score: opp.score }; })() : null };
         });
       return json(res, 200, { history: mine,
         stats: meUser.challengeStats || { wins: 0, losses: 0, draws: 0 } });
@@ -8266,20 +8520,25 @@ async function api(req, res, url) {
         code: existing.code, canForce: true,
         room: challengeRoomView(existing, now, meUser.id, false) });
       let settings, targetPubId = null, isPublic = false;
+      let vsAbqarino = body.vsAbqarino === true || String(body.targetPubId || '') === ABQARINO_PUB;
+      let aiLevel = cleanAiLevel(body.aiLevel);
       if (parts[2] === 'rematch') {
         const entry = runtime.challengeHistory.find(e => e.code === String(body.code || '').toUpperCase() &&
           e.playerIds.includes(meUser.id));
         if (!entry) return json(res, 404, { error: 'المباراة دي مش موجودة في تاريخك' });
         settings = CH.rematchSettings(entry);
         const opp = entry.players.find(p => p.pubId !== ensurePub(meUser).pubId);
-        targetPubId = opp ? opp.pubId : null;
+        vsAbqarino = !!(entry.vsAbqarino || (opp && opp.pubId === ABQARINO_PUB));
+        if (entry.aiLevel) aiLevel = cleanAiLevel(entry.aiLevel);
+        targetPubId = vsAbqarino ? null : (opp ? opp.pubId : null);
       } else {
         const chPaths = cleanLessonPaths(body.paths != null ? body.paths : body.path);
         if (!chPaths) return json(res, 400, { error: 'درس غير صالح' });
         settings = { subject: body.subject, path: chPaths[0] || null, paths: chPaths,
           count: +body.count, perQuestionSec: +body.perQuestionSec };
-        targetPubId = body.targetPubId ? String(body.targetPubId).slice(0, 32) : null;
-        isPublic = !!body.isPublic && !targetPubId;
+        targetPubId = vsAbqarino ? null
+          : (body.targetPubId ? String(body.targetPubId).slice(0, 32) : null);
+        isPublic = !!body.isPublic && !targetPubId && !vsAbqarino;
       }
       if (!SUBJECTS[settings.subject]) return json(res, 400, { error: 'مادة غير معروفة' });
       let targetUser = null;
@@ -8296,12 +8555,27 @@ async function api(req, res, url) {
       if (!created.ok) return json(res, 400, { error: created.message });
       const room = created.room;
       room.lessonName = lessonNamesFor(settings.subject, settings.paths);
+      room.chat = []; room.chatLocked = true; room.chatState = 'closed';
+      room.chatRequestFromPub = ''; room.chatDeclinedByPub = '';
+      if (vsAbqarino) {
+        room.vsAbqarino = true; room.aiLevel = aiLevel;
+        room.aiTaunt = abqarinoTaunt('start', now % 97);
+        const joined = CH.joinRoom(room, abqarinoChallengePlayer(), now);
+        if (!joined.ok) return json(res, 409, { error: joined.message });
+        const aiP = room.players.find(x => x.id === ABQARINO_ID);
+        if (aiP) { aiP.ready = true; aiP.lastSeenAt = now; }
+        /* greeting shows as aiTaunt; chat messages start only after consent */
+      }
       runtime.challenges[room.code] = room;
       saveRuntime();
       logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
         action: 'challenge:create', meta: { subject: settings.subject, detail: room.code } });
       let announced = false;
       if (isPublic && body.announce !== false) announced = await announceChallenge(room, meUser);
+      if (vsAbqarino) return json(res, 200, { code: room.code, announced: false,
+        notify: { channel: 'none', sent: false },
+        inviteLink: 'https://t.me/QuestionBank_1bot/Quiz?startapp=c_' + room.code,
+        room: challengeRoomView(room, now, meUser.id, false) });
       const notify = targetUser
         ? await notifyChallengeInvite(room, meUser, targetUser)
         : { channel: 'none', sent: false };
@@ -8408,6 +8682,8 @@ async function api(req, res, url) {
       if (!SUBJECTS[settings.subject]) return json(res, 400, { error: 'مادة غير معروفة' });
       const r = CH.editSettings(room, meUser.id, settings, now);
       if (!r.ok) return json(res, 409, { error: r.message });
+      if (room.vsAbqarino) { const aiP = room.players.find(x => x.id === ABQARINO_ID);
+        if (aiP) { aiP.ready = true; aiP.lastSeenAt = Date.now(); } }
       room.lessonName = lessonNamesFor(settings.subject, settings.paths);
       saveRuntime();
       return json(res, 200, { room: challengeRoomView(room, now, meUser.id, false) });
@@ -8474,6 +8750,93 @@ async function api(req, res, url) {
       if (!r.ok) return json(res, 409, { error: r.message });
       return json(res, 200, { ok: true, paused: !!room.pausedAt,
         room: challengeRoomView(room, Date.now(), meUser.id, false) });
+    }
+    if (req.method === 'POST' && action === 'chat') {
+      if (rl('chat', 60)) return;
+      if (!isPlayer) return json(res, 403, { error: 'أنت مش في الغرفة دي' });
+      const body = await readBody(req) || {};
+      if (!Array.isArray(room.chat)) room.chat = [];
+      if (!['open','pending','declined','closed'].includes(room.chatState))
+        room.chatState = room.chatLocked ? 'closed' : 'open';
+      const myPub = ensurePub(meUser).pubId;
+      const oppPlayer = room.players.find(p => p.id !== meUser.id);
+      const oppUser = oppPlayer && oppPlayer.id !== ABQARINO_ID ? runtime.users[oppPlayer.id] : null;
+      const syncLocked = () => { room.chatLocked = room.chatState !== 'open'; };
+      const done = () => { syncLocked(); saveRuntime();
+        return json(res, 200, { ok: true, room: challengeRoomView(room, Date.now(), meUser.id, false) }); };
+      let act = String(body.action || '');
+      if (!act && body.lock !== undefined) act = body.lock === true ? 'close' : 'request';
+      if (act === 'request') {
+        if (room.chatState === 'open') return done();
+        if (room.chatState === 'pending') {
+          if (room.chatRequestFromPub === myPub) return done();
+          /* both want it: requesting back counts as accepting */
+          room.chatState = 'open'; room.chatRequestFromPub = ''; room.chatDeclinedByPub = '';
+          return done();
+        }
+        if (room.chatState === 'declined' && room.chatDeclinedByPub !== myPub)
+          return json(res, 409, { error: 'الطرف التاني فضّل الشات يفضل مقفول دلوقتي' });
+        const myPref = cleanPrivacyPrefs(null, ensureChatFields(meUser)).challengeChat;
+        if (myPref === 'none') {
+          room.chatState = 'declined'; room.chatDeclinedByPub = myPub;
+          room.chatRequestFromPub = '';
+          return done();
+        }
+        if (room.vsAbqarino) {
+          /* Abqarino usually accepts; declines only if the student closed
+             challenge chat in their own privacy settings (handled above). */
+          room.chatState = 'open'; room.chatRequestFromPub = ''; room.chatDeclinedByPub = '';
+          room.chat.push({ fromPub: ABQARINO_PUB, name: aiTeacherProfileView().name,
+            text: room.aiTaunt || 'يلا بينا يا بطل، ركز في التحدي.', at: Date.now() });
+          room.chat = room.chat.slice(-120);
+          return done();
+        }
+        const oppPref = oppUser ? cleanPrivacyPrefs(null, ensureChatFields(oppUser)).challengeChat : 'everyone';
+        const oppBlocked = oppUser && blockedBetween(meUser, oppUser);
+        if (oppPref === 'none' || oppBlocked ||
+            (oppPref === 'friends' && oppUser && !areFriends(meUser, oppUser))) {
+          room.chatState = 'declined';
+          room.chatDeclinedByPub = oppPlayer ? oppPlayer.pubId : '';
+          room.chatRequestFromPub = '';
+          return done();
+        }
+        room.chatState = 'pending'; room.chatRequestFromPub = myPub;
+        room.chatDeclinedByPub = '';
+        return done();
+      }
+      if (act === 'accept' || act === 'decline') {
+        if (room.chatState !== 'pending' || !room.chatRequestFromPub ||
+            room.chatRequestFromPub === myPub)
+          return json(res, 409, { error: 'مفيش طلب فتح شات مستني ردك' });
+        if (act === 'accept') {
+          room.chatState = 'open'; room.chatDeclinedByPub = '';
+        } else {
+          room.chatState = 'declined'; room.chatDeclinedByPub = myPub;
+        }
+        room.chatRequestFromPub = '';
+        return done();
+      }
+      if (act === 'close') {
+        room.chatState = 'closed'; room.chatRequestFromPub = '';
+        room.chatDeclinedByPub = '';
+        return done();
+      }
+      if (act) return json(res, 400, { error: 'طلب غير صالح' });
+      if (room.chatState !== 'open')
+        return json(res, 409, { error: 'الشات مقفول — لازم الطرفين يوافقوا على فتحه الأول' });
+      if (oppUser && blockedBetween(meUser, oppUser))
+        return json(res, 403, { error: 'الشات مقفول بينكم' });
+      const text = cleanChatText(body.text);
+      if (!text) return json(res, 400, { error: 'اكتب رسالة الأول' });
+      room.chat.push({ fromPub: myPub, name: displayNameOf(meUser), text, at: Date.now() });
+      if (room.vsAbqarino) {
+        const replies = ['تمام، ركّز في السؤال اللي جاي يا بطل.', 'حلو الكلام، نشوف مين هيكسب في الآخر.',
+          'أنا مركز معاك، يلا بينا.', 'عاش، بس التحدي لسه مخلصش.'];
+        room.chat.push({ fromPub: ABQARINO_PUB, name: aiTeacherProfileView().name,
+          text: replies[room.chat.length % replies.length], at: Date.now() + 1 });
+      }
+      room.chat = room.chat.slice(-120);
+      return done();
     }
     if (req.method === 'POST' && action === 'cancel') {
       if (rl('cancel', 10)) return;
@@ -8568,6 +8931,10 @@ async function api(req, res, url) {
     /* public profile by opaque pubId: name+photo+bio+badges+stats ONLY.
        Own profile needs the session token. Username/ID never leave here. */
     const pub = String(q.get('pub') || '');
+    if (pub === ABQARINO_PUB) {
+      if (rateLimited(req, res, 'pub-profile', 60)) return;
+      return json(res, 200, abqarinoProfileView(sessionUser(req), Date.now()));
+    }
     if (pub) {
       const u = userByPub(pub);
       if (!u || runtime.bans[u.id]) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
