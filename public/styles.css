@@ -5200,3 +5200,8 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 .announcements-avatar img{width:100%!important;height:100%!important;object-fit:cover!important;display:block!important;border-radius:50%!important}
 .announcements-head{display:flex;align-items:center;gap:14px;padding:16px;background:linear-gradient(135deg,rgba(29,155,240,.16),rgba(124,58,237,.12));border:1px solid rgba(148,197,255,.16);border-radius:22px;margin-bottom:14px}
 .announcements-head b{font-size:19px}.announcements-head small{display:block;color:#aebbd6;margin-top:3px}
+
+/* ia: long-press reactions */
+.ho-react-grid{max-height:52vh;overflow:auto}
+.ig-react-bar.full,.ig-react-bar{max-width:min(94vw,430px);flex-wrap:wrap;max-height:46vh;overflow:auto}
+.ia-story-reacts{flex-wrap:wrap;max-height:34vh;overflow:auto}
