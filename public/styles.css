@@ -5228,3 +5228,17 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 .ib-voice-ask{font-size:21px;font-weight:900;text-align:center;margin:8px 0}
 .ib-voice-actions{display:grid;gap:10px;margin-top:16px}
 .ib-video [hidden]{display:none!important}
+
+/* ic: owner glowing name + whole conversation row tap */
+.qb-name-fx{font-weight:900;color:var(--name-fx,#f5c542);text-shadow:0 0 6px color-mix(in srgb,var(--name-fx,#f5c542) 85%,transparent),0 0 16px color-mix(in srgb,var(--name-fx,#f5c542) 55%,transparent)}
+.qb-name-fx-gold{background:linear-gradient(180deg,#fff7ad,#ffd21f 45%,#f59e0b 75%,#b45309);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 7px rgba(245,197,66,.75))}
+.qb-name-fx-lightning{color:#facc15;text-shadow:0 0 5px #fde047,0 0 14px #facc15,0 0 26px rgba(250,204,21,.65)}
+.qb-name-fx-lightning::after{content:" ⚡";font-size:.82em;text-shadow:0 0 10px #facc15}
+.qb-name-fx-settings{margin:12px 0;padding:14px;border:1px solid rgba(245,197,66,.35);border-radius:16px;background:rgba(245,197,66,.06)}
+.qb-name-fx-settings>span{font-weight:900}
+.qb-name-fx-preview{font-size:28px;margin:10px 0}
+.qb-name-fx-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.qb-name-fx-row .btn.on{outline:2px solid #f5c542}
+.qb-name-fx-color{display:flex;gap:6px;align-items:center;font-weight:800}
+.ic-chat-row{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ic-chat-row:active{transform:scale(.995)}
