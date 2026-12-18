@@ -609,8 +609,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261218hb-threads-ig-x-social';
+const ASSET_V = '20261218he-cachefix-stories-top';
+const EXPECTED_VERSION = 'quizgiant-20261218he-cachefix-stories-top';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1377,6 +1377,43 @@ const sheetRow = (attrs, ic, title, sub, danger) =>
   (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
   '<span class="qb-sheet-chev" aria-hidden="true">‹</span></button>';
 
+
+async function loadHomeStories() {
+  const box = $('#homeStories'); if (!box) return;
+  const render = (groups) => {
+    if (!document.body.contains(box)) return;
+    const mine = (groups || []).find(g => g.mine);
+    box.innerHTML = '<button type="button" class="qx-story" id="homeStoryAdd"><span class="qx-story-ring add">' +
+      avatarHTML(me.photo || '', me.name, 'avatar-md') + '<i>+</i></span><b>استوريك</b></button>' +
+      (groups || []).filter(g => !g.mine).slice(0, 20).map((g, i) =>
+        '<button type="button" class="qx-story" data-home-story="' + i + '"><span class="qx-story-ring' +
+        (g.unseen ? '' : ' seen') + '">' + avatarHTML(g.author.photo, g.author.name, 'avatar-md') +
+        '</span><b>' + esc(displayNameOrStudent(g.author.name)) + '</b></button>').join('');
+    const add = $('#homeStoryAdd');
+    if (add) add.onclick = () => {
+      if (mine && (mine.stories || []).length)
+        openBottomSheet('استوريك',
+          sheetRow('id="homeStoryView"', icon('search'), 'شوف استوريهاتك', mine.stories.length + ' استوري نشطة') +
+          sheetRow('id="homeStoryNew"', icon('pencil'), 'ضيف استوري جديدة', 'صورة أو كلام · ٢٤ ساعة'),
+          el => {
+            el.querySelector('#homeStoryView').onclick = () => { closeBottomSheet(); openStoryGroup(mine, () => viewHome()); };
+            el.querySelector('#homeStoryNew').onclick = () => { closeBottomSheet(); openStoryComposer(() => viewHome()); };
+          });
+      else openStoryComposer(() => viewHome());
+    };
+    box.querySelectorAll('[data-home-story]').forEach(b => b.onclick = () => {
+      const others = (groups || []).filter(g => !g.mine);
+      openStoryGroup(others[Number(b.dataset.homeStory || 0)], () => viewHome());
+    });
+  };
+  render([]);
+  try {
+    await ensureSocialSession();
+    const d = await api('/api/social/stories');
+    render(d.groups || []);
+  } catch {}
+}
+
 async function viewHome() {
   const st = store.get('stats', { exams: 0, answered: 0, correct: 0, points: 0 });
   const pct = st.answered ? Math.round(st.correct / st.answered * 100) : 0;
@@ -1425,6 +1462,7 @@ async function viewHome() {
       '<button type="button" class="exam-ticker-x" id="examTickerX" aria-label="إخفاء الشريط">✕</button></div>';
   })();
   main.innerHTML = examBanner +
+    '<section class="qx-stories home-stories" id="homeStories" aria-label="الاستوريهات"></section>' +
     '<section class="hero">' +
       '<div class="hero-top"><span class="hero-track">' + icon3d('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
       '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QuizGiant" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
@@ -1454,6 +1492,7 @@ async function viewHome() {
       '</div></section>').join('');
   updatePointsPill();
   wirePwaCard();
+  loadHomeStories();
   const tickerX = $('#examTickerX');
   if (tickerX) tickerX.onclick = () => {
     const now = new Date();
