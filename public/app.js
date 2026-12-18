@@ -390,8 +390,8 @@ function wireStories(prof, own, redraw) {
     const close = () => { clearTimeout(timer); const wasOpen = box.isConnected; box.remove(); if (wasOpen && redraw) redraw(); };
     const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000));
       return m < 1 ? 'دلوقتي' : m < 60 ? 'من ' + m + ' د' : m < 1440 ? 'من ' + Math.round(m/60) + ' س' : 'من ' + Math.round(m/1440) + ' يوم'; };
-    const QUICK = ['❤️','😂','😮','😢','😡','👍','🔥'];
-    const MORE = ['🥰','😍','🤩','😎','🥳','😭','🤯','🫡','👏','🙏','💪','🎉','⭐','💯','🫶','😴','🤔','👀','💔','🌹','⚡','🏆','📚','✨'];
+    const QUICK = ['❤️','👍','😂','😮','😢','😡','😍'];
+    const MORE = ['🥰','😘','🤩','😎','🥳','😭','🤔','😊','😁','🤗','👏','🙏','💪','🔥','⭐','💯','🎉'];
     const draw = () => {
       clearTimeout(timer);
       const st = (prof.stories || [])[i]; if (!st) { close(); return; }
@@ -671,8 +671,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218ho-profile-tap-fix';
-const EXPECTED_VERSION = 'quizgiant-20261218ho-profile-tap-fix';
+const ASSET_V = '20261218hp-familiar-reactions';
+const EXPECTED_VERSION = 'quizgiant-20261218hp-familiar-reactions';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7739,14 +7739,15 @@ function postAttachmentHTML(post) {
 }
 
 /* ===== ho: many reactions + reply quote + image editor ===== */
-const HO_REACTS = ['❤️','😂','😮','😢','😡','👍','🔥','👏','😍','🥰','😘','🤔','👀','💯','🎉','🙏','💪','🤯','😴','🥳','👎','💔','⭐','✅'];
-const HO_REACT_EMOJI = { like:'👍', love:'❤️', fire:'🔥', clap:'👏' };
-const hoEmoji = t => HO_REACT_EMOJI[t] || t;
+const HO_REACTS = ['❤️','👍','😂','😮','😢','😡','😍','🥰','😘','🤩','😎','🥳','😭','🤔','😊','😁','🤗','👏','🙏','💪','🔥','⭐','💯','🎉'];
+const HO_LEGACY_REACT = {like:'👍',love:'❤️',fire:'🔥',clap:'👏','👀':'😮','🤯':'😮','👎':'😢','💔':'😢','✅':'👍','🫡':'👏','🌹':'❤️','⚡':'🔥','🏆':'⭐','📚':'⭐','✨':'⭐','🫶':'❤️','😴':'😊'};
+const hoEmoji = t => HO_REACTS.includes(t) ? t : (HO_LEGACY_REACT[t] || '');
 function hoReactSummary(reactions, reactors) {
-  const entries = Object.entries(reactions || {}).filter(([,n]) => n > 0);
+  const merged = {}; for (const [t,n] of Object.entries(reactions || {})) { const e = hoEmoji(t); if (e && n > 0) merged[e] = (merged[e] || 0) + n; }
+  const entries = Object.entries(merged);
   if (!entries.length) return '';
   return '<div class="ho-react-summary">' +
-    entries.map(([t,n]) => '<span class="ho-react-chip">' + esc(hoEmoji(t)) + ' ' + fmt(n) + '</span>').join('') +
+    entries.map(([t,n]) => '<span class="ho-react-chip">' + esc(t) + ' ' + fmt(n) + '</span>').join('') +
     ((reactors || []).length ? '<span class="ho-reactors">' + reactors.slice(0,5).map(r =>
       pubWrap(r.pubId, avatarHTML(r.photo, r.name, 'avatar-sm'), 'post-reactor')).join('') + '</span>' : '') +
     '</div>';
@@ -7842,7 +7843,7 @@ function hoOpenImageEditor(file, onDone) {
 
 function postHTML(post) {
   const reactions = post.reactions || {};
-  const likeCount = (reactions.like || 0) + (reactions.love || 0);
+  const likeCount = (reactions['👍'] || 0) + (reactions['❤️'] || 0) + (reactions.like || 0) + (reactions.love || 0);
   const liked = post.myReaction === 'like' || post.myReaction === 'love';
   const reactionBtn = (type, label) => '<button type="button" class="chip' +
     (post.myReaction === type ? ' on' : '') + '" data-post-react="' + esc(post.id) +
@@ -9548,7 +9549,7 @@ async function viewChat(peerPub) {
 }
 
 const CHAT_REACT_EMOJI = { like:'👍', love:'❤️', fire:'🔥', clap:'👏' };
-const CHAT_REACTS = ['❤️','😂','😮','😢','😡','👍','🔥','👏','😍','🥰','😘','🤔','👀','💯','🎉','🙏','💪','🤯','😴','🥳','👎','💔','⭐','✅'];
+const CHAT_REACTS = ['❤️','👍','😂','😮','😢','😡','😍','🥰','😘','🤩','😎','🥳','😭','🤔','😊','😁','🤗','👏','🙏','💪','🔥','⭐','💯','🎉'];
 async function chatThread(peerPub, seq) {
   let data;
   try { data = await api('/api/chat/' + encodeURIComponent(peerPub)); }
@@ -9604,11 +9605,12 @@ async function chatThread(peerPub, seq) {
       '</div>' +
       '<div class="chat-thread xchat-thread" id="chatThread">' +
       data.messages.map((m, mi) => {
-        const reacts = Object.entries(m.reactions || {}).filter(([,n]) => n > 0);
+        const _rm = {}; for (const [t,n] of Object.entries(m.reactions || {})) { const e = hoEmoji(t); if (e && n > 0) _rm[e] = (_rm[e] || 0) + n; }
+        const reacts = Object.entries(_rm);
         const badge = reacts.length
           ? '<button type="button" class="ig-react-badge" data-react-badge="' + esc(m.id) +
             '" aria-label="التفاعلات">' + reacts.map(([t,n]) =>
-              '<span>' + esc(CHAT_REACT_EMOJI[t] || t) + (n > 1 ? '<i>' + n + '</i>' : '') + '</span>').join('') + '</button>'
+              '<span>' + esc(t) + (n > 1 ? '<i>' + n + '</i>' : '') + '</span>').join('') + '</button>'
           : '';
         const prev = data.messages[mi - 1], next = data.messages[mi + 1];
         const dayKey = new Date(+m.at || 0).toDateString();
