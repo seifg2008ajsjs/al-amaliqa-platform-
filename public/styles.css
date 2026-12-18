@@ -5013,3 +5013,62 @@ body:has(.x-profile),body:has(.x-profile) #main,body:has(.x-profile) #app{
   .x-profile .profile-avatar-overlap .avatar-lg,.x-profile .exact-avatar-inner .avatar-lg{width:98px!important;height:98px!important}
   .profile-old-card{min-height:60px!important}
 }
+
+/* ho: profile tap fix — image never swallows the tap, big touch target */
+.pub-link{touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+.pub-link .avatar,.pub-link img{pointer-events:none!important;-webkit-user-drag:none;user-select:none;-webkit-touch-callout:none}
+.post-avatar-link{display:block;padding:0}
+.post-follow-plus{cursor:pointer;padding:0;font-family:inherit;z-index:2}
+.post-follow-plus.on{background:#22c55e}
+
+/* ho reactions / reply / editor */
+.ho-react-bar{display:inline-flex;gap:2px;align-items:center;flex-wrap:wrap}
+.ho-react-btn{background:none;border:0;font-size:19px;line-height:1;padding:5px 4px;cursor:pointer;border-radius:999px}
+.ho-react-btn.on{background:rgba(29,155,240,.25);outline:1px solid rgba(29,155,240,.6)}
+.ho-react-plus{color:#1d9bf0;font-weight:900;font-size:20px}
+.ho-react-summary{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 2px}
+.ho-react-chip{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:2px 9px;font-size:14px}
+.ho-reactors{display:inline-flex}
+.ho-reactors .avatar{width:23px!important;height:23px!important;margin-inline-start:-7px;border:2px solid #0b1524}
+.ho-reactors .avatar:first-child{margin-inline-start:0}
+.ho-tool-btn{background:none;border:0;color:#8a8d91;font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:5px 8px}
+.ho-comment-main{flex:1;min-width:0}
+.ho-comment-tools{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.ho-comment-img{display:block;max-width:min(320px,100%);border-radius:14px;margin:6px 0}
+.ho-quote{display:flex;gap:8px;align-items:center;text-align:start;background:rgba(255,255,255,.06);
+  border:0;border-inline-start:3px solid #1d9bf0;border-radius:10px;padding:6px 9px;margin:6px 0;
+  color:inherit;font:inherit;cursor:pointer;max-width:100%}
+.ho-quote span{display:flex;flex-direction:column;min-width:0}
+.ho-quote small{opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.ho-reply-chip{display:flex;gap:10px;align-items:center;background:rgba(29,155,240,.14);
+  border:1px solid rgba(29,155,240,.4);border-radius:12px;padding:7px 11px;margin:8px 0;font-size:14px}
+.ho-reply-chip button{background:none;border:0;color:#ff6b81;font:inherit;font-weight:800;cursor:pointer}
+.ho-img-preview{margin:8px 0}
+.ho-img-preview img{max-width:min(280px,100%);border-radius:14px;display:block}
+.ho-img-preview button{background:none;border:0;color:#ff6b81;font:inherit;font-weight:800;cursor:pointer;padding:6px 0}
+.ho-react-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.ho-react-grid button{background:rgba(255,255,255,.06);border:0;border-radius:14px;font-size:27px;padding:11px 0;cursor:pointer}
+.ho-editor{position:fixed;inset:0;z-index:400;background:rgba(3,7,17,.92);display:flex;align-items:center;justify-content:center;padding:14px}
+.ho-editor-box{background:#0b1524;border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:16px;max-width:440px;width:100%;color:#f3f5f7}
+.ho-editor canvas{width:100%;height:auto;border-radius:14px;touch-action:none;background:#111}
+.ho-editor-colors{display:flex;gap:9px;margin:13px 0}
+.ho-editor-colors button{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;padding:0}
+.ho-editor-colors button.on{outline:3px solid #1d9bf0}
+.ho-editor-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:13px}
+.ho-editor-tools button{background:rgba(255,255,255,.08);border:0;color:#f3f5f7;border-radius:999px;padding:8px 13px;font:inherit;font-weight:700;cursor:pointer}
+.ho-editor-tools button.on{background:#1d9bf0}
+.ho-flash{animation:hoFlash 1.4s ease}
+@keyframes hoFlash{0%{box-shadow:0 0 0 3px #1d9bf0}100%{box-shadow:none}}
+
+/* ho: organized profile header — avatar far right (RTL start), clear order */
+.x-profile .x-avatar-row{align-items:flex-start!important;padding-inline:16px!important}
+.x-profile .exact-avatar-ring,.x-profile .profile-avatar-overlap{margin-inline:0!important}
+.x-profile .x-head-actions{justify-content:flex-start!important;width:100%}
+.x-profile .x-identity{text-align:start!important;padding-inline:16px!important}
+.x-profile .x-identity h1{justify-content:flex-start!important}
+.x-profile .x-bio{text-align:start!important}
+.x-profile .x-meta,.x-profile .x-handle{justify-content:flex-start!important;text-align:start!important}
+.x-profile .x-follow{justify-content:flex-start!important}
+.x-profile .profile-main-actions{justify-content:flex-start!important;padding-inline:16px}
+.x-profile .profile-main-actions .qx-cta-btn{flex:1;max-width:none}
+.x-profile .hm-profile-stats,.x-profile .profile-old-sections,.x-profile .hm-vs-section{margin-inline:12px}
