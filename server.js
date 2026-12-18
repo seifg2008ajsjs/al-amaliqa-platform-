@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hc-badge-choice-stories-top';
+const VERSION = 'quizgiant-20261218hd-ai-error-security';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1725,7 +1725,7 @@ function aiTrialState() {
 }
 function aiTrialView() {
   const st = aiTrialState();
-  return { enabled: st.enabled, label: 'ModeAgent 6.23',
+  return { enabled: st.enabled, label: 'عبقرينو',
     updatedAt: st.updatedAt || 0 };
 }
 function maUserAgent() {
@@ -1733,8 +1733,6 @@ function maUserAgent() {
     ? 'ModeAgent-Android/6.23 (com.apklive.app)'
     : 'ApkLive-Android/1.0';
 }
-function aiTeacherProvider() { return modeAgentConfigured() ? 'modeagent' : null; }
-function aiTeacherModel() { return modeAgentConfigured() ? 'modeagent' : null; }
 const AI_TEACHER_DEFAULT_NAME = 'عبقرينو';
 function aiIdentityRule() {
   const name = aiTeacherProfileView().name || AI_TEACHER_DEFAULT_NAME;
@@ -2119,6 +2117,28 @@ function maState() {
   if (typeof s.sessionToken !== 'string') s.sessionToken = '';
   return s;
 }
+function maSafeLogText(err, limit) {
+  let txt = String((err && err.message) || err || '');
+  try { const srv = modeAgentServer(); if (srv) txt = txt.split(srv).join('[server]'); } catch {}
+  txt = txt.replace(/https?:\/\/[^\s"']+/gi, '[url]')
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[server]')
+    .replace(/(authorization|bearer|jwt|session[_-]?token|password|token|api[_-]?key)\s*[:=]?\s*[^\s,}"']+/gi, '$1=[redacted]')
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted]');
+  return txt.slice(0, limit || 160);
+}
+function maIsAuthFailure(r) {
+  if (!r) return false;
+  if (r.status === 401) return true;
+  const txt = JSON.stringify(r.data || {}).slice(0, 2000).toUpperCase();
+  return txt.includes('CHAT_UNAUTHORIZED') || txt.includes('TOKEN HAS EXPIRED') ||
+    txt.includes('"STATUSCODE":401') || txt.includes('"STATUS":401');
+}
+function aiStudentError(e) {
+  const msg = String((e && e.message) || '');
+  if (/[\u0600-\u06FF]/.test(msg) && !/MODEAGENT|upload-url|CHAT_|HTTP\s*\d|AI_[A-Z_]+|402|insufficient|balance/i.test(msg))
+    return msg.slice(0, 300);
+  return 'عبقرينو مش متاح دلوقتي، جرب تاني بعد لحظة.';
+}
 async function maFetch(pathname, opts) {
   const o = opts || {};
   const ctrl = new AbortController();
@@ -2170,7 +2190,7 @@ async function maEnsureAuth(forceRefresh) {
 async function maCall(envelope, timeout) {
   await maEnsureAuth(false);
   let r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 60000 });
-  if (r.status === 401) {
+  if (maIsAuthFailure(r)) {
     maState().jwt = ''; maState().sessionToken = '';
     await maEnsureAuth(true);
     r = await maFetch('/mode/api/call', { body: envelope, timeout: timeout || 60000 });
@@ -2190,7 +2210,7 @@ async function maCreateConversation() {
     if (attempt < 1) await new Promise(r => setTimeout(r, 2000));
   }
   console.log('[abqarino] create conversation failed: ' +
-    String((lastErr && lastErr.message) || lastErr).slice(0, 120));
+    maSafeLogText(lastErr, 120));
   const e = new Error('AI_CONVERSATION_FAILED'); e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
 }
 /* Cached live source probe (no secrets exposed): one conversation
@@ -2471,7 +2491,7 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
         catch (e) {
           upErr = e;
           console.log('[abqarino] upload attempt ' + (attempt + 1) + ' failed: ' +
-            String((e && e.message) || e).slice(0, 120));
+            maSafeLogText(e, 120));
           if (attempt >= 2 || budget() < 30000) break;
           status('🖼️ الرفع اتعثر، بحاول تاني بجلسة نضيفة...');
           await new Promise(r => setTimeout(r, 1200 * (attempt + 1)));
@@ -2557,7 +2577,7 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
         if (reply) streamErr = null;
       } catch (e2) {
         console.log('[abqarino] stream retry failed: ' +
-          String((e2 && e2.message) || e2).slice(0, 120));
+          maSafeLogText(e2, 120));
       }
     }
     if (streamErr && !reply) {
@@ -2629,8 +2649,6 @@ async function aiTeacherApi(req, res, url) {
     const source = maProbeCache;
     return json(res, 200, { ok: true, configured: aiTeacherConfigured(), trial: aiTrialView(),
       source: { ok: source.ok, ms: source.ms, checkedAt: source.at },
-      provider: aiTeacherProvider(),
-      model: aiTeacherModel(),
       profile, name: profile.name, avatarUrl: profile.avatarUrl,
       ...aiTeacherRemaining(contentActor(req)),
       subjects: AI_TEACHER_SUBJECTS }), true;
@@ -2692,8 +2710,7 @@ async function aiTeacherApi(req, res, url) {
   /* identity questions never reach the model and never consume the limit */
   if (!image && !audio && isAiIdentityQuestion(message)) {
     const rem = aiRemainingFields(actor, eff);
-    const payload = { ok: true, reply: aiIdentityAnswer(), model: 'modeagent', mode,
-      provider: aiTeacherProvider(), remainingToday: rem.remainingText, ...rem };
+    const payload = { ok: true, reply: aiIdentityAnswer(), mode, remainingToday: rem.remainingText, ...rem };
     if (!wantStream) return json(res, 200, payload), true;
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
@@ -2703,8 +2720,7 @@ async function aiTeacherApi(req, res, url) {
   if (!aiTeacherConfigured())
     return json(res, 503, { error: 'عبقرينو لسه محتاج تفعيل من الإدارة',
       code: 'AI_NOT_CONFIGURED', configured: false,
-      ...aiRemainingFields(actor, eff),
-      setup: 'أضف MODEAGENT_SERVER في متغيرات بيئة سيرفر المنصة ثم أعد التشغيل' }), true;
+      ...aiRemainingFields(actor, eff) }), true;
   if (aiSession(actor.id, mode, subject).waiting)
     return json(res, 409, { error: '⏳ ثواني، لسه بخلص الرد اللي فات...',
       code: 'AI_BUSY', ...aiRemainingFields(actor, eff) }), true;
@@ -2723,11 +2739,10 @@ async function aiTeacherApi(req, res, url) {
   if (!wantStream) {
     try {
       const out = await aiTeacherGenerate({ actorId: actor.id, message, subject, image, audio, mode });
-      return json(res, 200, { ok: true, reply: out.reply, model: out.model, mode,
-        provider: aiTeacherProvider(), ...limitFields(daily) }), true;
+      return json(res, 200, { ok: true, reply: out.reply, mode, ...limitFields(daily) }), true;
     } catch (e) {
       aiTeacherDailyRefund(actor, daily);
-      return json(res, e.status || 502, { error: /\b402\b|insufficient|balance|رصيد|AI_[A-Z_]+/.test(String(e.message||'')) ? 'عبقرينو مش متاح دلوقتي، جرب تاني بعد لحظة.' : (e.message || 'عبقرينو مش متاح دلوقتي'),
+      return json(res, e.status || 502, { error: aiStudentError(e),
         code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) }), true;
     }
   }
@@ -2746,11 +2761,10 @@ async function aiTeacherApi(req, res, url) {
         lastDeltaAt = now;
         emit({ type: 'delta', text: sanitizeAiTeacherReply(full) });
       } });
-    emit({ type: 'final', ok: true, reply: out.reply, model: out.model, mode,
-      provider: aiTeacherProvider(), ...limitFields(daily) });
+    emit({ type: 'final', ok: true, reply: out.reply, mode, ...limitFields(daily) });
   } catch (e) {
     aiTeacherDailyRefund(actor, daily);
-    emit({ type: 'error', error: /\b402\b|insufficient|balance|رصيد|AI_[A-Z_]+/.test(String(e.message||'')) ? 'عبقرينو مش متاح دلوقتي، جرب تاني بعد لحظة.' : (e.message || 'عبقرينو مش متاح دلوقتي'),
+    emit({ type: 'error', error: aiStudentError(e),
       code: e.code || 'AI_UNAVAILABLE', ...aiTeacherRemaining(actor) });
   }
   return res.end(), true;
@@ -6528,8 +6542,7 @@ async function api(req, res, url) {
       fixedPackSize: FIXED_PACK_SIZE,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
-      certPhoto: !!loadCertCanvas(), aiTeacher: ABQARINO_ENABLED && aiTeacherConfigured(),
-      aiTeacherModel: aiTeacherModel() });
+      certPhoto: !!loadCertCanvas(), aiTeacher: ABQARINO_ENABLED && aiTeacherConfigured() });
   }
   /* المقالي: section shell only for now; the lock guard above returns
      403 for students until the owner unlocks it globally or grants a
