@@ -5269,3 +5269,34 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 .x-identity .verified-badge,.x-identity .verified-lg,.x-prof-topbar-id .verified-lg{
   width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;
   max-width:18px!important;max-height:18px!important}
+
+/* ===== ie: tablet portrait / medium screens (student report 2026-12-19) =====
+   Root cause: desktop side rails switched on at 1100px CSS width. A tablet
+   held upright (or a wide Telegram window) can report >=1100px while the
+   usable width is portrait, so the 275px + 350px rails ate both sides and
+   covered the 600px content column; the bottom nav was hidden too.
+   Fix: rails only on genuinely wide landscape screens (>=1280px landscape).
+   Portrait and medium screens get the full content width + bottom nav. */
+@media (orientation:portrait), (max-width:1279px){
+  .x-rail{display:none!important}
+  nav.bottom{display:block!important}
+  #app,body.exact45 #app{max-width:min(860px,100vw);margin-inline:auto;
+    padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+  body.exact45 #app{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+  nav.bottom .nav-inner{max-width:min(860px,100vw)}
+}
+@media (min-width:601px) and (max-width:1279px), (orientation:portrait) and (min-width:601px){
+  #app{width:100%;box-sizing:border-box}
+  .top,main{max-width:100%;box-sizing:border-box}
+}
+@media (min-width:1280px) and (orientation:landscape){
+  .x-rail{display:flex!important}
+  nav.bottom{display:none!important}
+  #app,body.exact45 #app{max-width:600px;padding-bottom:48px}
+}
+@media (orientation:portrait) and (max-width:900px){
+  .brand{min-width:0;flex:1}
+  .brand-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand-sub{display:none!important}
+  .top-actions{flex:none}
+}
