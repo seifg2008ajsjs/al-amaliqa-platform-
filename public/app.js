@@ -131,7 +131,7 @@ function xProfileMetaHTML(prof, opts) {
   opts = opts || {};
   const owner = isOwnerProfile(prof);
   const handle = ''; /* username/ID are never shown to students */
-  const subtitle = handle || prof.title || [prof.branch, prof.track].filter(Boolean).join(' · ');
+  const subtitle = opts.hideSubtitle ? '' : (handle || prof.title || [prof.branch, prof.track].filter(Boolean).join(' · '));
   const place = owner ? '' : (prof.title ? [prof.branch, prof.track].filter(Boolean).join(' · ') : '');
   const joined = xJoinedText(prof.joinedAt);
   const pin = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>';
@@ -147,6 +147,18 @@ function xProfileMetaHTML(prof, opts) {
     followCountsHTML(prof);
 }
 
+/* if: social profile head — blurred cover/photo backdrop + points line */
+function ifHeadBgHTML(cover, photo) {
+  const src = safePhoto(cover) || safePhoto(photo);
+  return src ? '<img class="if-head-bg-img" alt="" aria-hidden="true" src="' + esc(src) + '" onerror="this.remove()">'
+    : '<div class="if-head-bg-empty" aria-hidden="true"></div>';
+}
+function ifPointsLineHTML(points, level, title) {
+  const t = String(title || '').trim();
+  return '<div class="if-points-line"><span><b>' + numW(points || 0) + '</b> نقطة</span>' +
+    '<span class="if-points-dot">•</span><span>المستوى <b>' + numW(level || 1) + '</b></span>' +
+    (t ? '<span class="if-points-title">' + esc(t) + '</span>' : '') + '</div>';
+}
 function followCountsHTML(prof) {
   const followers = prof.followers || { count: 0, people: [] };
   const following = prof.following || { count: prof.followingCount || 0, people: [] };
@@ -692,8 +704,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261219ie-tablet-portrait';
-const EXPECTED_VERSION = 'quizgiant-20261219ie-tablet-portrait';
+const ASSET_V = '20261219if-profile-social-head';
+const EXPECTED_VERSION = 'quizgiant-20261219if-profile-social-head';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7907,18 +7919,52 @@ const X_ACT = {
   heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8Z"/>',
   save:'<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/>',
   views:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  share:'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>',
   pdf:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>'
 };
 const xActIcon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + X_ACT[n] + '</svg>';
+const fmtCompact = (n) => {
+  n = Number(n || 0);
+  if (n >= 1000000) return (Math.round(n / 100000) / 10) + 'M';
+  if (n >= 10000) return (Math.round(n / 100) / 10) + 'K';
+  return fmt(n);
+};
+function ifMediaGridHTML(list) {
+  if (!list || !list.length) return '';
+  return '<div class="if-media-grid if-grid-' + Math.min(4, list.length) + '">' +
+    list.slice(0, 4).map(src => '<img alt="صورة المنشور" loading="lazy" src="' + src + '">').join('') + '</div>';
+}
+function ifQuoteCardHTML(q) {
+  if (!q) return '';
+  return '<button type="button" class="if-quote-card" data-quote-open="' + esc(q.id) + '">' +
+    '<span class="if-quote-head">' + avatarHTML(q.author.photo, q.author.name, 'avatar-sm') +
+    '<b>' + nameWithBadge(q.author) + '</b><span class="muted">· ' + esc(ifPostDate(q.at)) + '</span></span>' +
+    (q.text ? '<span class="if-quote-text">' + esc(q.text) + '</span>' : '') +
+    ifMediaGridHTML(q.mediaList && q.mediaList.length ? q.mediaList
+      : (q.media && q.media.type === 'image' ? [q.media.data] : [])) +
+    '</button>';
+}
 function postAttachmentHTML(post) {
+  let head = '';
+  if (post.topic) head += '<div class="if-post-topic">#' + esc(post.topic) + '</div>';
+  if (post.expiresAt) head += '<div class="if-post-temp">منشور مؤقت · يختفي ' +
+    esc(notifTime(post.expiresAt) === 'دلوقتي' ? 'قريب' : 'بعد أقل من ٢٤ ساعة') + '</div>';
+  head += ifMediaGridHTML(post.mediaList);
+  if (post.media && post.media.data) {
+    head += post.media.type === 'video'
+      ? '<video class="if-post-media" controls playsinline preload="metadata" src="' + post.media.data + '"></video>'
+      : post.media.type === 'audio'
+        ? '<audio class="if-post-audio" controls src="' + post.media.data + '"></audio>'
+        : '<img class="if-post-media" alt="وسائط المنشور" loading="lazy" src="' + post.media.data + '">';
+  }
   if (post.attachment && post.attachment.url)
     return '<div class="x-pdf-card"><span class="x-pdf-ic">' + xActIcon('pdf') + '</span>' +
       '<span class="x-pdf-meta"><b>' + esc(post.attachment.name || 'ملف PDF') + '</b>' +
       '<small>' + esc(post.attachment.size || 'PDF') + '</small></span>' +
-      '<a class="x-pdf-dl" href="' + esc(post.attachment.url) + '" target="_blank" rel="noopener">تحميل PDF</a></div>';
+      '<a class="x-pdf-dl" href="' + esc(post.attachment.url) + '" target="_blank" rel="noopener">تحميل PDF</a></div>' + head + ifQuoteCardHTML(post.quote);
   if (post.poll && post.poll.options && post.poll.options.length) {
     const voted = post.poll.myVote !== null && post.poll.myVote !== undefined;
-    return '<div class="x-poll">' + post.poll.options.map((o, i) => {
+    return head + ifQuoteCardHTML(post.quote) + '<div class="x-poll">' + post.poll.options.map((o, i) => {
       const pct = (post.poll.pcts || [])[i] || 0;
       const cls = 'x-poll-opt' + (voted || post.mine ? ' done' : '') +
         (post.poll.correct === i ? ' correct' : '') + (post.poll.myVote === i ? ' mine' : '');
@@ -7928,7 +7974,7 @@ function postAttachmentHTML(post) {
     }).join('') + '<small class="x-poll-total">' + fmt(post.poll.total || 0) + ' صوت' +
       (post.poll.correct !== null && post.poll.correct !== undefined ? ' · الصح بالأخضر' : '') + '</small></div>';
   }
-  return '';
+  return head + ifQuoteCardHTML(post.quote);
 }
 
 /* ===== ho: many reactions + reply quote + image editor ===== */
@@ -8095,31 +8141,520 @@ function hoOpenImageEditor(file, onDone) {
   img.src = url;
 }
 
-function postHTML(post) {
+/* ===== if: social posts (Seif competitor screenshots 2026-12-19) =====
+   Clean composer screen, extra-options sheet, drafts, topic/hashtag,
+   temporary 24h posts, quiz/poll, reply policy, post detail with
+   top/newest/following comment tabs and a reply bar. */
+const IF_ICONS = {
+  image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="m21 15-5-5L5 21"/>',
+  video:'<rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-3v10l-7-3"/>',
+  camera:'<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>',
+  quiz:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2A2.6 2.6 0 1 1 12 12v1"/><path d="M12 16.8h.01"/>',
+  poll:'<path d="M5 20V11M12 20V4M19 20v-6"/>',
+  dots:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  topic:'<path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8Z"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  draft:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  send:'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>'
+};
+const ifIcon = (n, cls) => '<svg class="' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IF_ICONS[n] + '</svg>';
+function ifPostDate(at) {
+  const d = new Date(+at || 0);
+  if (!d.getTime()) return '';
+  const diff = Date.now() - d.getTime();
+  if (diff < 86400000) return notifTime(at);
+  return fmt(d.getDate()) + '/' + fmt(d.getMonth() + 1);
+}
+function ifDrafts() {
+  try { return JSON.parse(localStorage.getItem('qg_post_drafts') || '[]'); } catch { return []; }
+}
+function ifSaveDrafts(list) {
+  try { localStorage.setItem('qg_post_drafts', JSON.stringify(list.slice(0, 20))); } catch {}
+}
+function ifCompressPostImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      for (const size of [1280, 1024, 800, 640]) {
+        const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        for (const q of [0.85, 0.72, 0.58]) {
+          let out = canvas.toDataURL('image/webp', q);
+          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', q);
+          if (out.length <= 850000) return resolve(out);
+        }
+      }
+      reject(new Error('الصورة كبيرة أوي'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('الصورة مش بتتفتح')); };
+    img.src = url;
+  });
+}
+function ifFileData(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(new Error('الملف مش بيتفتح'));
+    r.readAsDataURL(file);
+  });
+}
+function ifRecordVoice(btn, onDone, onErr) {
+  if (btn.__rec) { btn.__rec.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    onErr(new Error('الفويس مش متاح في المتصفح ده')); return;
+  }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+    const chunks = [];
+    const rec = new MediaRecorder(stream);
+    btn.__rec = rec;
+    btn.classList.add('recording');
+    btn.setAttribute('aria-label', 'وقف التسجيل');
+    const stopTimer = setTimeout(() => { try { rec.stop(); } catch {} }, 60000);
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      clearTimeout(stopTimer);
+      stream.getTracks().forEach(t => t.stop());
+      btn.__rec = null;
+      btn.classList.remove('recording');
+      btn.setAttribute('aria-label', 'فويس');
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      if (blob.size > 1100000) return onErr(new Error('الفويس طويل — خليه أقل من دقيقة'));
+      try { onDone(await ifFileData(blob)); } catch (e) { onErr(e); }
+    };
+    rec.start();
+  }).catch(() => onErr(new Error('لازم تسمح بالمايك عشان تسجل فويس')));
+}
+function openPostComposer(state, redraw, preset) {
+  document.querySelector('.if-composer')?.remove();
+  const st = Object.assign({ text: '', topic: '', kind: 'text', options: ['', '', '', ''],
+    correct: '', temporary: false, replyPolicy: 'anyone', media: null, mediaList: [], quote: null }, preset || {});
+  const ov = document.createElement('div');
+  ov.className = 'if-composer';
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-label', 'منشور جديد');
+  const replyLabel = () => st.replyPolicy === 'following' ? 'يمكن لمن أتابعهم الرد'
+    : st.replyPolicy === 'none' ? 'الردود مقفولة' : 'يمكن لأي شخص الرد';
+  ov.innerHTML =
+    '<div class="if-comp-top"><button type="button" class="if-comp-cancel" id="ifCompCancel">إلغاء</button>' +
+    '<button type="button" class="if-comp-publish" id="ifCompPublish" disabled>نشر</button></div>' +
+    '<div class="if-comp-head"><div class="if-comp-who"><b>' + esc(me.name || 'طالب') + '</b>' +
+    '<textarea id="ifCompText" maxlength="500" rows="4" placeholder="بم تفكر؟"></textarea></div>' +
+    avatarHTML(me.photo || '', me.name || 'طالب', 'avatar-md') + '</div>' +
+    '<div class="if-comp-count"><span id="ifCompCount" dir="ltr">٠ / ٥٠٠</span></div>' +
+    '<div id="ifCompChips" class="if-comp-chips"></div>' +
+    '<div id="ifCompMedia"></div><div id="ifCompQuote"></div>' +
+    '<div id="ifCompExtra"></div>' +
+    '<div id="ifCompErr"></div>' +
+    '<div class="if-comp-spacer"></div>' +
+    '<div class="if-comp-tools">' +
+      '<button type="button" data-if-tool="image" aria-label="صورة">' + ifIcon('image') + '</button>' +
+      '<button type="button" data-if-tool="video" aria-label="فيديو">' + ifIcon('video') + '</button>' +
+      '<button type="button" data-if-tool="camera" aria-label="كاميرا">' + ifIcon('camera') + '</button>' +
+      '<button type="button" data-if-tool="gif" aria-label="GIF"><span class="if-gif-badge">GIF</span></button>' +
+      '<button type="button" data-if-tool="voice" aria-label="فويس" class="if-tool-mic">' + ifIcon('mic') + '</button>' +
+      '<button type="button" data-if-tool="quiz" aria-label="اختبار">' + ifIcon('quiz') + '</button>' +
+      '<button type="button" data-if-tool="poll" aria-label="استفتاء">' + ifIcon('poll') + '</button>' +
+      '<button type="button" data-if-tool="more" aria-label="خيارات إضافية">' + ifIcon('dots') + '</button>' +
+    '</div>' +
+    '<button type="button" class="if-reply-pill" id="ifReplyPill"></button>' +
+    '<input type="file" accept="image/*" multiple hidden id="ifCompImageFile">' +
+    '<input type="file" accept="video/mp4,video/webm,video/ogg" hidden id="ifCompVideoFile">' +
+    '<input type="file" accept="image/*" capture="environment" hidden id="ifCompCameraFile">' +
+    '<input type="file" accept="image/gif" hidden id="ifCompGifFile">';
+  document.body.appendChild(ov);
+  const textEl = ov.querySelector('#ifCompText');
+  textEl.value = st.text || '';
+  const err = (e) => { ov.querySelector('#ifCompErr').innerHTML = errBox(e); };
+  const collect = () => {
+    st.text = textEl.value;
+    const topicEl = ov.querySelector('#ifCompTopic');
+    if (topicEl) st.topic = topicEl.value.trim().replace(/^#+/, '');
+    st.options = [...ov.querySelectorAll('[data-if-opt]')].map(i => i.value);
+    const corr = ov.querySelector('#ifCompCorrect');
+    if (corr) st.correct = corr.value;
+    return st;
+  };
+  const valid = () => {
+    collect();
+    if (st.kind === 'quiz' || st.kind === 'poll')
+      return st.text.trim() && st.options.filter(o => o.trim()).length >= 2;
+    return !!(st.text.trim() || st.media || (st.mediaList || []).length || st.quote);
+  };
+  const drawChips = () => {
+    const chips = [];
+    if (st.topic) chips.push('<span class="if-chip">#' + esc(st.topic) + '</span>');
+    if (st.temporary) chips.push('<span class="if-chip">' + ifIcon('clock') + ' مؤقت · يختفي بعد ٢٤ ساعة</span>');
+    if (st.kind === 'quiz') chips.push('<span class="if-chip">اختبار باختيارات</span>');
+    if (st.kind === 'poll') chips.push('<span class="if-chip">استفتاء</span>');
+    ov.querySelector('#ifCompChips').innerHTML = chips.join('');
+    ov.querySelector('#ifReplyPill').textContent = replyLabel();
+  };
+  const drawMedia = () => {
+    const box = ov.querySelector('#ifCompMedia');
+    if (st.mediaList && st.mediaList.length) {
+      box.innerHTML = '<div class="if-comp-media">' + ifMediaGridHTML(st.mediaList) +
+        '<button type="button" class="if-media-remove" id="ifMediaRemove" aria-label="شيل الصور">✕</button></div>';
+      box.querySelector('#ifMediaRemove').onclick = () => { st.mediaList = []; drawMedia(); sync(); };
+      return;
+    }
+    if (!st.media) { box.innerHTML = ''; return; }
+    const inner = st.media.type === 'video'
+      ? '<video class="if-comp-media-el" controls playsinline src="' + st.media.data + '"></video>'
+      : st.media.type === 'audio'
+        ? '<audio class="if-comp-audio" controls src="' + st.media.data + '"></audio>'
+        : '<img class="if-comp-media-el" alt="وسائط المنشور" src="' + st.media.data + '">';
+    box.innerHTML = '<div class="if-comp-media">' + inner +
+      '<button type="button" class="if-media-remove" id="ifMediaRemove" aria-label="شيل الوسائط">✕</button></div>';
+    box.querySelector('#ifMediaRemove').onclick = () => { st.media = null; drawMedia(); sync(); };
+  };
+  const drawExtra = () => {
+    const box = ov.querySelector('#ifCompExtra');
+    let html = '';
+    if (st.topicOpen || st.topic)
+      html += '<label class="if-topic-field"><span>الموضوع / الهاشتاج</span>' +
+        '<input class="in" id="ifCompTopic" maxlength="40" placeholder="مثال: فيزياء" value="' + esc(st.topic || '') + '"></label>';
+    if (st.kind === 'quiz' || st.kind === 'poll') {
+      html += '<div class="if-poll-fields"><b>' + (st.kind === 'quiz' ? 'اختبار — سؤال باختيارات وإجابة صحيحة' : 'استفتاء — سؤال باختيارات وتصويت من القراء') + '</b>' +
+        [0, 1, 2, 3].map(i => '<input class="in" maxlength="80" placeholder="اختيار ' + fmt(i + 1) +
+          '" data-if-opt="' + i + '" value="' + esc(st.options[i] || '') + '">').join('') +
+        (st.kind === 'quiz'
+          ? '<label>رقم الاختيار الصح <input class="in" id="ifCompCorrect" type="number" min="1" max="4" placeholder="١-٤" value="' + esc(st.correct || '') + '"></label>'
+          : '') + '</div>';
+    }
+    box.innerHTML = html;
+    box.querySelectorAll('input').forEach(i => i.addEventListener('input', sync));
+  };
+  const sync = () => {
+    collect();
+    ov.querySelector('#ifCompCount').textContent = fmt(textEl.value.length) + ' / ٥٠٠';
+    ov.querySelector('#ifCompPublish').disabled = !valid();
+    drawChips();
+  };
+  const close = (saveDraft) => {
+    collect();
+    if (saveDraft && (st.text.trim() || st.topic || st.kind !== 'text')) {
+      const list = ifDrafts();
+      list.unshift({ id: 'd' + Date.now().toString(36), at: Date.now(), text: st.text,
+        topic: st.topic, kind: st.kind, options: st.options, correct: st.correct,
+        temporary: st.temporary, replyPolicy: st.replyPolicy });
+      ifSaveDrafts(list);
+    }
+    ov.remove();
+  };
+  ov.querySelector('#ifCompCancel').onclick = () => close(true);
+  textEl.addEventListener('input', sync);
+  const setMediaList = async (files) => {
+    try {
+      const list = [...files].slice(0, 4);
+      if (!list.length) return;
+      st.mediaList = [];
+      for (const f of list)
+        st.mediaList.push(f.type === 'image/gif' && f.size <= 900 * 1024
+          ? await ifFileData(f) : await ifCompressPostImage(f));
+      st.media = null;
+      drawMedia(); sync();
+    } catch (e) { err(e); }
+  };
+  const setMedia = async (file, type) => {
+    try {
+      if (!file) return;
+      if (type === 'video') {
+        if (file.size > 3 * 1024 * 1024) return err(new Error('الفيديو لازم يكون قصير لحد ٣MB'));
+        st.media = { type: 'video', data: await ifFileData(file) };
+      } else if (file.type === 'image/gif') {
+        if (file.size > 900 * 1024) return err(new Error('الـ GIF لازم يكون لحد ٩٠٠KB'));
+        st.media = { type: 'image', data: await ifFileData(file) };
+      } else {
+        st.media = { type: 'image', data: await ifCompressPostImage(file) };
+      }
+      drawMedia(); sync();
+    } catch (e) { err(e); }
+  };
+  const fileWire = (id, type) => {
+    const input = ov.querySelector(id);
+    input.onchange = () => { const f = input.files && input.files[0]; input.value = ''; setMedia(f, type); };
+    return input;
+  };
+  const imageFile = ov.querySelector('#ifCompImageFile');
+  imageFile.onchange = () => { const fs = imageFile.files; imageFile.value = ''; setMediaList(fs); };
+  const videoFile = fileWire('#ifCompVideoFile', 'video');
+  const cameraFile = fileWire('#ifCompCameraFile', 'image');
+  const gifFile = fileWire('#ifCompGifFile', 'image');
+  const openExtra = () => {
+    const row = (key, ic, title, sub, on) =>
+      '<button type="button" class="if-extra-row" data-if-extra="' + key + '">' +
+      '<span class="if-extra-ic">' + ifIcon(ic) + '</span>' +
+      '<span class="if-extra-copy"><b>' + title + '</b><small>' + sub + '</small></span>' +
+      (on ? '<span class="if-extra-on">✓</span>' : '') + '</button>';
+    openBottomSheet('خيارات إضافية',
+      '<div class="if-extra-list">' +
+      row('topic', 'topic', 'موضوع', 'أضف هاشتاج للمنشور', !!st.topic) +
+      row('temporary', 'clock', 'منشور مؤقت', 'يختفي بعد 24 ساعة', st.temporary) +
+      row('quiz', 'quiz', 'اختبار', 'سؤال باختيارات وإجابة صحيحة', st.kind === 'quiz') +
+      row('poll', 'poll', 'استفتاء', 'سؤال باختيارات وتصويت من القراء', st.kind === 'poll') +
+      row('drafts', 'draft', 'مسوداتي', 'استعادة أو مسح المسودة المحفوظة', false) +
+      '</div>',
+      el => el.querySelectorAll('[data-if-extra]').forEach(b => b.onclick = () => {
+        const key = b.dataset.ifExtra;
+        closeBottomSheet();
+        if (key === 'topic') { st.topicOpen = true; drawExtra(); ov.querySelector('#ifCompTopic')?.focus(); }
+        else if (key === 'temporary') { st.temporary = !st.temporary; sync(); }
+        else if (key === 'quiz' || key === 'poll') {
+          st.kind = st.kind === key ? 'text' : key; drawExtra(); sync();
+        } else if (key === 'drafts') openDrafts();
+      }));
+  };
+  const openDrafts = () => {
+    const list = ifDrafts();
+    openBottomSheet('مسوداتي',
+      list.length ? '<div class="if-extra-list">' + list.map(d =>
+        '<div class="if-draft-row"><button type="button" class="if-draft-open" data-if-draft="' + esc(d.id) + '">' +
+        '<b>' + esc((d.text || 'مسودة').slice(0, 80)) + '</b><small>' + esc(notifTime(d.at)) +
+        (d.topic ? ' · #' + esc(d.topic) : '') + '</small></button>' +
+        '<button type="button" class="if-draft-del" data-if-draft-del="' + esc(d.id) + '" aria-label="مسح المسودة">✕</button></div>').join('') + '</div>'
+        : '<p class="muted center">لسه مفيش مسودات — اكتب منشور ودوس إلغاء وهيتحفظ هنا.</p>',
+      el => {
+        el.querySelectorAll('[data-if-draft]').forEach(b => b.onclick = () => {
+          const d = ifDrafts().find(x => x.id === b.dataset.ifDraft);
+          closeBottomSheet();
+          if (d) { ov.remove(); openPostComposer(state, redraw, d); }
+        });
+        el.querySelectorAll('[data-if-draft-del]').forEach(b => b.onclick = () => {
+          ifSaveDrafts(ifDrafts().filter(x => x.id !== b.dataset.ifDraftDel));
+          closeBottomSheet(); openDrafts();
+        });
+      });
+  };
+  ov.querySelectorAll('[data-if-tool]').forEach(b => b.onclick = () => {
+    const tool = b.dataset.ifTool;
+    if (tool === 'image') imageFile.click();
+    else if (tool === 'video') videoFile.click();
+    else if (tool === 'camera') cameraFile.click();
+    else if (tool === 'gif') gifFile.click();
+    else if (tool === 'voice') ifRecordVoice(b, data => {
+      st.media = { type: 'audio', data }; drawMedia(); sync();
+    }, err);
+    else if (tool === 'quiz' || tool === 'poll') {
+      st.kind = st.kind === tool ? 'text' : tool; drawExtra(); sync();
+    } else if (tool === 'more') openExtra();
+  });
+  ov.querySelector('#ifReplyPill').onclick = () => {
+    const opts = [['anyone', 'يمكن لأي شخص الرد'], ['following', 'يمكن لمن أتابعهم الرد'], ['none', 'الردود مقفولة']];
+    openBottomSheet('مين يقدر يرد؟',
+      '<div class="if-extra-list">' + opts.map(([k, label]) =>
+        '<button type="button" class="if-extra-row" data-if-reply="' + k + '">' +
+        '<span class="if-extra-copy"><b>' + label + '</b></span>' +
+        (st.replyPolicy === k ? '<span class="if-extra-on">✓</span>' : '') + '</button>').join('') + '</div>',
+      el => el.querySelectorAll('[data-if-reply]').forEach(b => b.onclick = () => {
+        st.replyPolicy = b.dataset.ifReply; closeBottomSheet(); sync();
+      }));
+  };
+  ov.querySelector('#ifCompPublish').onclick = async (e) => {
+    if (!valid()) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const payload = { text: st.text.trim(), topic: st.topic, temporary: st.temporary,
+        replyPolicy: st.replyPolicy, media: st.media || undefined,
+        mediaList: st.mediaList && st.mediaList.length ? st.mediaList : undefined,
+        quoteId: st.quote ? st.quote.id : undefined };
+      if (st.kind === 'quiz' || st.kind === 'poll') {
+        payload.poll = { kind: st.kind,
+          options: st.options.map(o => o.trim()).filter(Boolean),
+          correct: st.kind === 'quiz' && st.correct ? Number(st.correct) - 1 : null };
+      }
+      const d = await post('/api/social/posts', payload);
+      state.posts.unshift(d.post);
+      close(false);
+      if (redraw) redraw();
+    } catch (ex) { btn.disabled = false; err(ex); }
+  };
+  if (st.quote) ov.querySelector('#ifCompQuote').innerHTML = ifQuoteCardHTML(st.quote);
+  drawExtra(); drawMedia(); sync();
+  setTimeout(() => textEl.focus(), 60);
+  return ov;
+}
+function ifCommentHTML(post, c) {
+  return '<div class="post-comment if-comment" data-comment-card="' + esc(c.id) + '">' +
+    pubWrap(c.author.pubId, avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
+    '<span class="ho-comment-main">' + pubWrap(c.author.pubId, '<b>' + nameWithBadge(c.author) + '</b>', 'comment-author') +
+    ' <span class="muted">' + esc(ifPostDate(c.at)) + '</span>' +
+    hoQuoteHTML(c.replyTo, post.id) +
+    (c.text ? '<p>' + esc(c.text) + '</p>' : '') +
+    (c.image ? '<img class="ho-comment-img" alt="صورة الرد" src="' + esc(c.image) + '">' : '') +
+    (c.audio ? '<audio class="if-comment-audio" controls src="' + esc(c.audio) + '"></audio>' : '') +
+    hoReactSummary(c.reactions, c.reactors) +
+    '<span class="ho-comment-tools"><button type="button" class="ho-tool-btn" data-reply-to="' +
+      esc(post.id) + '|' + esc(c.id) + '|' + esc(c.author.name) + '">رد</button></span>' +
+    '</span></div>';
+}
+function openPostDetail(postObj, state, redrawFeed) {
+  document.querySelector('.if-post-detail')?.remove();
+  let tab = 'top';
+  const ov = document.createElement('div');
+  ov.className = 'if-post-detail';
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-label', 'المنشور والتعليقات');
+  document.body.appendChild(ov);
+  const current = () => state.posts.find(p => p.id === postObj.id) || postObj;
+  const sorted = (p) => {
+    const list = (p.comments || []).slice();
+    if (tab === 'new') return list.sort((a, b) => b.at - a.at);
+    if (tab === 'following') return list.filter(c => c.authorFollowing || c.mine)
+      .sort((a, b) => b.at - a.at);
+    const score = c => Object.values(c.reactions || {}).reduce((a, b) => a + (+b || 0), 0);
+    return list.sort((a, b) => score(b) - score(a) || b.at - a.at);
+  };
+  const draw = () => {
+    const p = current();
+    const comments = sorted(p);
+    ov.innerHTML =
+      '<div class="if-detail-top"><button type="button" class="if-detail-back" id="ifDetailBack" aria-label="رجوع">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
+      '<b>المنشور</b></div>' +
+      '<div class="if-detail-scroll"><div class="if-detail-post">' + postHTML(p, { open: true }) + '</div>' +
+      '<div class="if-comment-tabs" role="tablist">' +
+      [['top', 'الأبرز'], ['new', 'الأحدث'], ['following', 'أتابعهم']].map(([k, label]) =>
+        '<button type="button" role="tab" data-if-ctab="' + k + '"' +
+        (tab === k ? ' class="on" aria-selected="true"' : ' aria-selected="false"') + '>' + label + '</button>').join('') +
+      '</div><div class="if-detail-comments">' +
+      (comments.length ? comments.map(c => ifCommentHTML(p, c)).join('')
+        : '<p class="muted center if-no-comments">' +
+          (tab === 'following' ? 'لسه مفيش تعليقات من اللي بتابعهم.' : 'لسه مفيش تعليقات — كن أول واحد يرد.') + '</p>') +
+      '</div></div>' +
+      '<div class="if-reply-bar">' +
+        '<button type="button" class="if-reply-voice" id="ifReplyVoice" aria-label="فويس">' + ifIcon('mic') + '</button>' +
+        '<div class="if-reply-pillbar">' + avatarHTML(me.photo || '', me.name || 'طالب', 'avatar-sm') +
+        '<input id="ifReplyInput" maxlength="280" placeholder="رد على ' + esc(p.author.name) + '">' +
+        '<button type="button" data-if-reply-tool="gif" aria-label="GIF"><span class="if-gif-badge">GIF</span></button>' +
+        '<button type="button" data-if-reply-tool="camera" aria-label="كاميرا">' + ifIcon('camera') + '</button>' +
+        '<button type="button" data-if-reply-tool="image" aria-label="صورة">' + ifIcon('image') + '</button>' +
+        '<button type="button" class="if-reply-send" id="ifReplySend" aria-label="إرسال الرد">' + ifIcon('send') + '</button></div>' +
+        '<input type="file" accept="image/*" hidden id="ifReplyImageFile">' +
+        '<input type="file" accept="image/*" capture="environment" hidden id="ifReplyCameraFile">' +
+        '<input type="file" accept="image/gif" hidden id="ifReplyGifFile">' +
+      '</div><div id="ifDetailErr"></div>';
+    ov.querySelector('#ifDetailBack').onclick = () => ov.remove();
+    ov.querySelectorAll('[data-if-ctab]').forEach(b => b.onclick = () => { tab = b.dataset.ifCtab; draw(); });
+    wirePosts(ov, state, () => { if (redrawFeed) redrawFeed(); draw(); });
+    const err = (e) => { ov.querySelector('#ifDetailErr').innerHTML = errBox(e); };
+    let pendingImage = '', pendingAudio = '';
+    const send = async () => {
+      const input = ov.querySelector('#ifReplyInput');
+      const text = input.value.trim();
+      if (!text && !pendingImage && !pendingAudio) return;
+      const btn = ov.querySelector('#ifReplySend');
+      btn.disabled = true;
+      try {
+        const d = await post('/api/social/posts/' + encodeURIComponent(p.id) + '/comments',
+          { text, image: pendingImage || undefined, audio: pendingAudio || undefined });
+        const i = state.posts.findIndex(x => x.id === d.post.id);
+        if (i >= 0) state.posts[i] = d.post;
+        if (redrawFeed) redrawFeed();
+        draw();
+      } catch (e) { btn.disabled = false; err(e); }
+    };
+    ov.querySelector('#ifReplySend').onclick = send;
+    ov.querySelector('#ifReplyInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); send(); }
+    });
+    ov.querySelector('#ifReplyVoice').onclick = (e) =>
+      ifRecordVoice(e.currentTarget, data => { pendingAudio = data; send(); }, err);
+    const pick = async (file, gif) => {
+      try {
+        if (!file) return;
+        if (gif || file.type === 'image/gif') {
+          if (file.size > 900 * 1024) return err(new Error('الـ GIF لازم يكون لحد ٩٠٠KB'));
+          pendingImage = await ifFileData(file);
+        } else pendingImage = await ifCompressPostImage(file);
+        send();
+      } catch (e) { err(e); }
+    };
+    const wireFile = (id, gif) => {
+      const input = ov.querySelector(id);
+      input.onchange = () => { const f = input.files && input.files[0]; input.value = ''; pick(f, gif); };
+      return input;
+    };
+    const imgF = wireFile('#ifReplyImageFile', false);
+    const camF = wireFile('#ifReplyCameraFile', false);
+    const gifF = wireFile('#ifReplyGifFile', true);
+    ov.querySelectorAll('[data-if-reply-tool]').forEach(b => b.onclick = () => {
+      if (b.dataset.ifReplyTool === 'image') imgF.click();
+      else if (b.dataset.ifReplyTool === 'camera') camF.click();
+      else gifF.click();
+    });
+  };
+  draw();
+  post('/api/social/posts/' + encodeURIComponent(postObj.id) + '/view', {}).then(d => {
+    const i = state.posts.findIndex(x => x.id === d.post.id);
+    if (i >= 0) state.posts[i] = d.post;
+    if (document.body.contains(ov)) draw();
+    if (redrawFeed) redrawFeed();
+  }).catch(() => {});
+  return ov;
+}
+
+function ifPostMetaLine(post) {
+  const d = new Date(+post.at || 0);
+  let time = '';
+  try { time = d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); } catch {}
+  const date = fmt(d.getDate()) + '/' + fmt(d.getMonth() + 1) + '/' + fmt(d.getFullYear());
+  return '<div class="if-x-meta"><span>' + esc(time) + '</span><i>·</i><span>' + esc(date) +
+    '</span><i>·</i><b>' + fmt(post.views || 0) + ' مشاهدة</b></div>' +
+    '<div class="if-x-counts"><span><b>' + fmt(post.reposts || 0) + '</b> إعادة نشر</span>' +
+    '<span><b>' + fmt(post.quotes || 0) + '</b> اقتباس</span>' +
+    '<span><b>' + fmt(post.likes || 0) + '</b> من الإعجابات</span></div>' +
+    '<button type="button" class="if-x-analytics" data-post-analytics="' + esc(post.id) + '">' +
+    ifIcon('poll') + '<span>عرض التحليلات</span></button>' +
+    '<div class="if-x-analytics-panel" data-analytics-panel="' + esc(post.id) + '" hidden>' +
+    [['مشاهدات', post.views || 0], ['إعجاب', post.likes || 0],
+     ['تعليقات', (post.comments || []).length], ['إعادة نشر', post.reposts || 0],
+     ['حفظ', post.saves || 0],
+     ['رياكتات', Object.values(post.reactions || {}).reduce((a, b) => a + (+b || 0), 0)]]
+     .map(([k, v]) => '<span><b>' + fmt(v) + '</b><small>' + k + '</small></span>').join('') +
+    '</div>';
+}
+function postHTML(post, opts) {
+  const openPost = !!(opts && opts.open === true);
   const reactions = post.reactions || {};
   const likeCount = Number(post.likes || 0);
   const liked = !!post.myLiked;
   const reactionBtn = (type, label) => '<button type="button" class="chip' +
     (post.myReaction === type ? ' on' : '') + '" data-post-react="' + esc(post.id) +
     '" data-reaction="' + type + '">' + label + ' ' + fmt(reactions[type] || 0) + '</button>';
-  return '<article class="panel post-card x-post" data-post-card="' + esc(post.id) + '">' +
+  return '<article class="panel post-card x-post' + (openPost ? ' if-x-open' : '') + '" data-post-card="' + esc(post.id) + '">' +
     '<div class="post-head"><span class="post-avatar-wrap">' +
       pubWrap(post.author.pubId, avatarHTML(post.author.photo, post.author.name, 'avatar-md'), 'post-avatar-link') +
       (post.mine ? '' : '<button type="button" class="post-follow-plus" data-follow-plus="' +
         esc(post.author.pubId) + '" aria-label="متابعة">+</button>') + '</span>' +
       pubWrap(post.author.pubId,
        '<span class="player-info"><b>' + nameWithBadge(post.author) + '</b>' +
-      '<span class="muted">' + esc(notifTime(post.at)) + (post.hidden ? ' • مخفي بالإشراف' : '') + '</span></span>', 'pub-row') +
+      '<span class="muted">' + esc(ifPostDate(post.at)) + (post.hidden ? ' • مخفي بالإشراف' : '') + '</span></span>', 'pub-row') +
     (post.mine ? '<button type="button" class="post-dots" data-post-delete="' + esc(post.id) + '" aria-label="حذف المنشور">…</button>'
       : '<button type="button" class="post-dots" data-post-report="' + esc(post.id) + '" aria-label="إبلاغ عن المنشور">…</button>') +
     '</div><p class="post-text">' + esc(post.text) + '</p>' + postAttachmentHTML(post) +
-    '<div class="x-post-actions">' +
-      '<button type="button" class="x-act comment" data-post-focus-comment="' + esc(post.id) + '" aria-label="تعليق">' + xActIcon('comment') + '<span>' + fmt((post.comments || []).length) + '</span></button>' +
-      '<button type="button" class="x-act repost' + (post.myReposted ? ' on' : '') + '" data-post-repost="' + esc(post.id) + '" aria-label="إعادة نشر">' + xActIcon('repost') + '<span>' + fmt(post.reposts || 0) + '</span></button>' +
-      '<button type="button" class="x-act like' + (liked ? ' on' : '') + '" data-post-like="' + esc(post.id) + '" aria-label="إعجاب">' + xActIcon('heart') + '<span>' + fmt(likeCount) + '</span></button>' +
-      '<button type="button" class="x-act save' + (post.mySaved ? ' on' : '') + '" data-post-save="' + esc(post.id) + '" aria-label="حفظ">' + xActIcon('save') + '<span>' + fmt(post.saves || 0) + '</span></button>' +
-      '<span class="x-act views" aria-label="مشاهدات">' + xActIcon('views') + '<span>' + fmt(post.views || 0) + '</span></span>' +
-    '</div>' +
+    (openPost ? ifPostMetaLine(post) : '') +
+    (openPost
+      ? '<div class="x-post-actions if-post-actions if-x-actions">' +
+        '<button type="button" class="x-act comment" data-post-focus-comment="' + esc(post.id) + '" aria-label="رد">' + xActIcon('comment') + '<span>' + fmt((post.comments || []).length) + '</span></button>' +
+        '<button type="button" class="x-act repost' + (post.myReposted ? ' on' : '') + '" data-post-repost="' + esc(post.id) + '" aria-label="إعادة نشر">' + xActIcon('repost') + '<span>' + fmt(post.reposts || 0) + '</span></button>' +
+        '<button type="button" class="x-act like' + (liked ? ' on' : '') + '" data-post-like="' + esc(post.id) + '" aria-label="إعجاب">' + xActIcon('heart') + '<span>' + fmt(likeCount) + '</span></button>' +
+        '<button type="button" class="x-act save' + (post.mySaved ? ' on' : '') + '" data-post-save="' + esc(post.id) + '" aria-label="حفظ">' + xActIcon('save') + '<span>' + fmt(post.saves || 0) + '</span></button>' +
+        '<button type="button" class="x-act share" data-post-share="' + esc(post.id) + '" aria-label="مشاركة">' + xActIcon('share') + '</button></div>'
+      : '<div class="x-post-actions if-post-actions">' +
+        '<button type="button" class="x-act comment" data-post-focus-comment="' + esc(post.id) + '" aria-label="تعليق">' + xActIcon('comment') + '<span>' + fmt((post.comments || []).length) + '</span></button>' +
+        '<button type="button" class="x-act repost' + (post.myReposted ? ' on' : '') + '" data-post-repost="' + esc(post.id) + '" aria-label="إعادة نشر">' + xActIcon('repost') + '<span>' + fmt(post.reposts || 0) + '</span></button>' +
+        '<button type="button" class="x-act like' + (liked ? ' on' : '') + '" data-post-like="' + esc(post.id) + '" aria-label="إعجاب">' + xActIcon('heart') + '<span>' + fmt(likeCount) + '</span></button>' +
+        '<span class="x-act views" aria-label="مشاهدات">' + xActIcon('views') + '<span>' + fmtCompact(post.views || 0) + '</span></span>' +
+        '<button type="button" class="x-act save' + (post.mySaved ? ' on' : '') + '" data-post-save="' + esc(post.id) + '" aria-label="حفظ">' + xActIcon('save') + '</button>' +
+        '<button type="button" class="x-act share" data-post-share="' + esc(post.id) + '" aria-label="مشاركة">' + xActIcon('share') + '</button>' +
+      '</div>') +
     hoReactSummary(post.reactions, post.reactors) +
     '<div class="ho-post-tools"><button type="button" class="ho-tool-btn" data-reply-to="' +
       esc(post.id) + '|' + esc(post.id) + '|' + esc(post.author.name) + '">رد على المنشور</button></div>' +
@@ -8131,6 +8666,7 @@ function postHTML(post) {
       hoQuoteHTML(c.replyTo, post.id) +
       (c.text ? '<p>' + esc(c.text) + '</p>' : '') +
       (c.image ? '<img class="ho-comment-img" alt="صورة الرد" src="' + esc(c.image) + '">' : '') +
+      (c.audio ? '<audio class="if-comment-audio" controls src="' + esc(c.audio) + '"></audio>' : '') +
       hoReactSummary(c.reactions, c.reactors) +
       '<span class="ho-comment-tools">' +
       '<button type="button" class="ho-tool-btn" data-reply-to="' + esc(post.id) + '|' +
@@ -8147,22 +8683,10 @@ function postHTML(post) {
     '</article>';
 }
 function postsHTML(posts, own) {
-  return (own ? '<div class="panel post-composer"><div class="composer-head">' +
+  return (own ? '<div class="panel post-composer if-composer-trigger">' +
+      '<button type="button" class="if-trigger-row" data-open-composer>' +
       avatarHTML(me.photo || '', me.name || 'طالب', 'avatar-md') +
-      '<label class="f visually-hidden" for="postText">شارك تقدمك أو نصيحة مذاكرة</label>' +
-      '<textarea class="in" id="postText" maxlength="500" rows="1" placeholder="ما الجديد؟"></textarea></div>' +
-      '<div class="x-composer-tools"><div class="x-kind-field"><span>نوع المنشور</span>' +
-      '<input type="hidden" id="postKind" value="text">' +
-      '<button type="button" class="x-kind-trigger" id="postKindTrigger" aria-haspopup="dialog">' +
-      '<b id="postKindLabel">منشور نصي</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>' +
-      '<div id="postQuestionFields" hidden>' +
-      [1,2,3,4].map(i => '<input class="in" maxlength="80" placeholder="اختيار ' + i + '" data-poll-opt="' + (i-1) + '">').join('') +
-      '<label>رقم الاختيار الصح (اختياري) <input class="in" id="postPollCorrect" type="number" min="1" max="4" placeholder="١-٤"></label></div>' +
-      '<div id="postFileFields" hidden><input class="in" id="postFileName" maxlength="120" placeholder="اسم الملف، مثال: ملخص قوانين الكهربية.pdf">' +
-      '<input class="in" id="postFileUrl" maxlength="500" placeholder="رابط PDF آمن https://…pdf" dir="ltr">' +
-      '<input class="in" id="postFileSize" maxlength="30" placeholder="الحجم اختياري، مثال: ٢٫٤ ميجا"></div></div>' +
-      '<div class="row"><button class="btn cyan small" id="postCreate" type="button">انشر</button>' +
-      '<span class="muted">٣ منشورات في اليوم كحد أقصى، وبين كل منشور ١٠ دقائق.</span></div><div id="postErr"></div></div>' : '') +
+      '<span class="if-trigger-text">بم تفكر؟</span></button></div>' : '') +
     '<div id="postsList">' + ((posts && posts.length)
       ? posts.map(postHTML).join('')
       : '<div class="panel center"><p class="muted">لسه مفيش منشورات — ' +
@@ -8177,6 +8701,30 @@ function wirePosts(root, state, redraw) {
     if (i >= 0) state.posts[i] = post;
     if (redraw) redraw();
   };
+  root.querySelectorAll('[data-open-composer]').forEach(b => b.onclick = () =>
+    openPostComposer(state, redraw));
+  root.querySelectorAll('[data-post-analytics]').forEach(b => b.onclick = () => {
+    const panel = root.querySelector('[data-analytics-panel="' + CSS.escape(b.dataset.postAnalytics) + '"]');
+    if (panel) panel.hidden = !panel.hidden;
+  });
+  root.querySelectorAll('[data-post-share]').forEach(b => b.onclick = async () => {
+    const p = state.posts.find(x => x.id === b.dataset.postShare);
+    const text = (p && p.text ? p.text + '\n' : '') + 'https://t.me/QuestionBank_1bot/Quiz';
+    try {
+      if (navigator.share) await navigator.share({ title: 'QuizGiant', text });
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(text); alert('اتنسخ رابط المنشور ✓'); }
+    } catch {}
+  });
+  if (!root.__ifDetailWired && !root.classList.contains('if-post-detail')) {
+    root.__ifDetailWired = true;
+    root.addEventListener('click', e => {
+      const card = e.target.closest && e.target.closest('.x-post[data-post-card]');
+      if (!card) return;
+      if (e.target.closest('button,a,input,textarea,select,[data-pub-profile],.ho-react-summary,video,audio')) return;
+      const p = state.posts.find(x => x.id === card.dataset.postCard);
+      if (p) openPostDetail(p, state, redraw);
+    });
+  }
   const create = root.querySelector('#postCreate');
   if (create) create.onclick = async () => {
     const input = root.querySelector('#postText');
@@ -8237,15 +8785,50 @@ function wirePosts(root, state, redraw) {
     try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postVote) + '/vote',
       { index: Number(b.dataset.voteIdx) }); replacePost(d.post); } catch (e) { err(e); }
   });
-  root.querySelectorAll('[data-post-save],[data-post-repost]').forEach(b => b.onclick = async () => {
-    const id = b.dataset.postSave || b.dataset.postRepost;
-    const act = b.dataset.postSave ? 'save' : 'repost';
-    try { const d = await post('/api/social/posts/' + encodeURIComponent(id) + '/' + act, {});
+  root.querySelectorAll('[data-post-save]').forEach(b => b.onclick = async () => {
+    try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postSave) + '/save', {});
       replacePost(d.post); } catch (e) { err(e); }
   });
+  root.querySelectorAll('[data-post-repost]').forEach(b => b.onclick = () => {
+    const p = state.posts.find(x => x.id === b.dataset.postRepost);
+    if (!p) return;
+    openBottomSheet('إعادة النشر',
+      '<div class="if-extra-list">' +
+      '<button type="button" class="if-extra-row" data-if-repost-now><span class="if-extra-copy"><b>' +
+      (p.myReposted ? 'إلغاء إعادة النشر' : 'إعادة نشر') + '</b><small>يظهر للي بيتابعوك</small></span>' +
+      '<span class="if-extra-ic">' + ifIcon('poll') + '</span></button>' +
+      '<button type="button" class="if-extra-row" data-if-quote-now><span class="if-extra-copy"><b>اقتباس المنشور</b>' +
+      '<small>اكتب تعليقك والمنشور الأصلي جواه</small></span>' +
+      '<span class="if-extra-ic">' + ifIcon('topic') + '</span></button></div>',
+      el => {
+        el.querySelector('[data-if-repost-now]').onclick = async () => {
+          closeBottomSheet();
+          try { const d = await post('/api/social/posts/' + encodeURIComponent(p.id) + '/repost', {});
+            replacePost(d.post); } catch (e) { err(e); }
+        };
+        el.querySelector('[data-if-quote-now]').onclick = () => {
+          closeBottomSheet();
+          openPostComposer(state, redraw, { quote: p });
+        };
+      });
+  });
+  root.querySelectorAll('[data-quote-open]').forEach(b => b.onclick = async (e) => {
+    e.stopPropagation();
+    const id = b.dataset.quoteOpen;
+    let p = state.posts.find(x => x.id === id);
+    if (!p) {
+      try { const d = await api('/api/social/posts/' + encodeURIComponent(id));
+        p = d.post; state.posts.push(p); } catch (ex) { err(ex); return; }
+    }
+    openPostDetail(p, state, redraw);
+  });
   root.querySelectorAll('[data-post-focus-comment]').forEach(b => b.onclick = () => {
-    const input = root.querySelector('[data-comment-input="' + CSS.escape(b.dataset.postFocusComment) + '"]');
-    if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus(); }
+    const p = state.posts.find(x => x.id === b.dataset.postFocusComment);
+    if (p && !root.classList.contains('if-post-detail')) openPostDetail(p, state, redraw);
+    else {
+      const input = root.querySelector('[data-comment-input="' + CSS.escape(b.dataset.postFocusComment) + '"]');
+      if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus(); }
+    }
   });
   root.querySelectorAll('[data-post-like]').forEach(b => b.onclick = async () => {
     try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postLike) + '/like', {});
@@ -8605,24 +9188,30 @@ async function viewProfile4() {
     ' aria-label="' + label + '" title="' + label + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg></button>';
   const bellPath = '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>';
   const mailPath = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>';
+  const ifTitle = (prof.titles && prof.titles[0]) || prof.title || trackChip;
   main.innerHTML = '<div class="exact-screen exact-profile-screen x-profile x-profile-exact">' +
-    '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
-      '<div class="exact-cover x-cover' + (ownerProf ? ' qb-founder-cover' : '') + '" id="pCoverSlot">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QuizGiant</b><span>مؤسس QuizGiant</span></div>' : coverHTML()) +
-        '<div class="x-cover-tools"><button type="button" class="x-cover-btn" data-back-step="1" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
-        '<button type="button" class="x-cover-btn" data-go="settings" aria-label="خيارات البروفايل"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>' +
-        '<input type="file" id="pCover" accept="image/*" class="visually-hidden"></div>' +
-      '<div class="x-avatar-row">' +
-        '<div class="exact-avatar-ring" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
+    '<div class="x-prof-head if-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
+      '<div class="if-head-bg" id="pCoverSlot">' + ifHeadBgHTML(cover, photo) + '</div>' +
+      '<div class="x-cover-tools if-cover-tools"><button type="button" class="x-cover-btn" data-back-step="1" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
+      '<button type="button" class="x-cover-btn" data-go="settings" aria-label="خيارات البروفايل"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>' +
+      '<input type="file" id="pCover" accept="image/*" class="visually-hidden">' +
+      '<div class="x-avatar-row if-avatar-row">' +
+        '<div class="exact-avatar-ring if-avatar-ring" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
           '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
           '<button type="button" class="p-photo-cam" id="pPhotoCam" aria-label="صورة البروفايل" title="صورة البروفايل">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button></div>' +
-        '<div class="x-head-actions">' + xIconBtn('data-go="notifications"', 'الإشعارات', bellPath) +
-          xIconBtn('data-go="chat"', 'الرسائل', mailPath) +
-          '<button type="button" class="x-edit-btn" id="pEditProfile">تعديل الملف</button></div></div>' +
+        '<div class="if-head-side">' +
+          '<button type="button" class="if-cover-change" id="pCoverChangeBtn">تغيير الغلاف' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>' +
+          '<div class="if-head-pills">' +
+            '<button type="button" class="if-pill" id="pAppearanceBtn">المظهر</button>' +
+            '<button type="button" class="if-pill" id="pSettingsBtn">الإعدادات</button>' +
+          '</div></div></div>' +
       '<div id="pPhotoMsg" aria-live="polite"></div>' +
-      '<div class="x-identity">' +
+      '<div class="x-identity if-identity">' +
         '<h1 id="pHeadName">' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
-        xProfileMetaHTML(prof, { own: true }) +
+        ifPointsLineHTML(points, lv.level || 1, ifTitle) +
+        xProfileMetaHTML(prof, { own: true, hideSubtitle: true }) +
       '</div></div>' +
     hmProfileStatsHTML(prof, { wins: cs.wins, losses: cs.losses, draws: cs.draws,
       challengeTotal: winTotal, points, quizzes: exams }, prof, false) +
@@ -8752,9 +9341,7 @@ async function viewProfile4() {
   const drawAvatar = () => { const slot = $('#pAvatarSlot');
     if (slot) slot.innerHTML = avatarHTML(photo, prof.name, 'avatar-lg'); };
   const drawCover = () => { const slot = $('#pCoverSlot');
-    if (!slot) return;
-    const img = slot.querySelector('.profile-cover-img, .profile-cover-empty');
-    if (img) img.outerHTML = coverHTML(); };
+    if (slot) slot.innerHTML = ifHeadBgHTML(cover, photo); };
   const photoMsg = (html) => { const el = $('#pPhotoMsg'); if (el) el.innerHTML = html; msg(html); };
   const savePhotoNow = async (payload, okText) => {
     photoMsg('<p class="muted"><span class="spin"></span> بنحفظ الصورة…</p>');
@@ -8839,7 +9426,15 @@ async function viewProfile4() {
     });
   };
   const camBtn = $('#pPhotoCam');
-  if (camBtn) camBtn.onclick = () => go('settings');
+  if (camBtn) camBtn.onclick = () => openPhotoSheet();
+  const coverChangeBtn = $('#pCoverChangeBtn');
+  if (coverChangeBtn) coverChangeBtn.onclick = () => { const i = $('#pCover'); if (i) i.click(); };
+  const appearanceBtn = $('#pAppearanceBtn');
+  if (appearanceBtn) appearanceBtn.onclick = () => { go('settings');
+    setTimeout(() => { const sec = document.querySelector('[data-set-search*="المظهر"]');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350); };
+  const headSettingsBtn = $('#pSettingsBtn');
+  if (headSettingsBtn) headSettingsBtn.onclick = () => go('settings');
   const avatarSlotEl = $('#pAvatarSlot');
   if (avatarSlotEl) { avatarSlotEl.style.cursor = 'pointer'; avatarSlotEl.onclick = () => go('settings'); }
   const acceptMsgEl = $('#pAcceptMsg');
@@ -9416,20 +10011,19 @@ async function viewPublicProfile(pubId) {
       '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg></button>';
     main.innerHTML =
       '<div class="x-profile x-profile-exact">' +
-      '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
-      '<div class="profile-cover x-cover' + (ownerProf ? ' qb-founder-cover' : '') + (prof.isAbqarino ? ' abqarino-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QuizGiant</b><span>مؤسس QuizGiant</span></div>' : cover
-        ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
-        : prof.isAbqarino ? '<div class="profile-cover-empty abqarino-cover-empty"><b>عبقرينو</b><span>مساعد QuizGiant الذكي — اتحداني لو قدّي</span></div>'
-        : '<div class="profile-cover-empty"><b>QuizGiant</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>' ) +
-      '<div class="x-cover-tools"><button type="button" class="x-cover-btn" id="ppBack" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
-      '<button type="button" class="x-cover-btn" id="ppMore" aria-label="خيارات البروفايل"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>' +
-      '<div class="x-avatar-row"><div class="profile-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
-      '<div class="x-head-actions">' +
+      '<div class="x-prof-head if-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
+      '<div class="if-head-bg">' + ifHeadBgHTML(cover, prof.photo) + '</div>' +
+      '<div class="x-cover-tools if-cover-tools"><button type="button" class="x-cover-btn" id="ppBack" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
+      '<button type="button" class="x-cover-btn" id="ppMore" aria-label="خيارات البروفايل"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>' +
+      '<div class="x-avatar-row if-avatar-row"><div class="profile-avatar-overlap if-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
+      '<div class="x-head-actions if-head-actions">' +
         xIconBtn('ppBellIcon', 'تنبيهات المتابعة', '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>', !prof.isFollowing) +
         xIconBtn('ppChatIcon', 'رسالة', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', !prof.canChat) +
-        '<button class="x-follow-btn' + (prof.isFollowing ? ' following' : '') + '" id="ppFollow" type="button">' + (prof.isFollowing ? 'بيتابع' : 'متابعة') + '</button></div></div>' +
-      '<div class="x-identity"><h1>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
-      xProfileMetaHTML(prof, { own: false }) +
+        '<button class="x-follow-btn if-pill' + (prof.isFollowing ? ' following' : '') + '" id="ppFollow" type="button">' + (prof.isFollowing ? 'بيتابع' : 'متابعة') + '</button></div></div>' +
+      '<div class="x-identity if-identity"><h1>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
+      ifPointsLineHTML(st.points || 0, (st.level && st.level.level) || 1,
+        (prof.titles && prof.titles[0]) || prof.title || (ownerProf ? 'مؤسس QuizGiant' : '')) +
+      xProfileMetaHTML(prof, { own: false, hideSubtitle: true }) +
       presenceLineHTML(prof) +
       '<div class="row profile-main-actions">' +
       '<button class="qx-cta-btn" id="ppChallengeTop" type="button">اتحداني</button>' +
@@ -14828,10 +15422,7 @@ async function viewPosts() {
       catch (e) { holder.innerHTML = errBox(e); }
     });
     const fab = $('#feedFab');
-    if (fab) fab.onclick = () => {
-      const t = $('#postText');
-      if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => t.focus(), 250); }
-    };
+    if (fab) fab.onclick = () => openPostComposer(state, redraw);
     const add = $('#feedStoryAdd');
     if (add) add.onclick = () => {
       if (mineGroup && (mineGroup.stories || []).length)
