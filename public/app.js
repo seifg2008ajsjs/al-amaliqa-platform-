@@ -202,8 +202,9 @@ function xRepliesHTML(prof) {
     return '<div class="panel center"><p class="muted">لسه مفيش ردود ظاهرة هنا.</p></div>';
   return replies.map(({post, c}) =>
     '<article class="panel post-card x-reply"><div class="post-head">' +
-    avatarHTML(c.author.photo, c.author.name, 'avatar-md') +
-    '<span class="player-info"><b>' + nameWithBadge(c.author) + '</b>' +
+    pubWrap(c.author.pubId, avatarHTML(c.author.photo, c.author.name, 'avatar-md') +
+    '<span class="player-info"><b>' + nameWithBadge(c.author) + '</b></span>', 'pub-row') +
+    '<span class="player-info">' +
     '<span class="muted">رد على: ' + esc(String(post.text || '').slice(0, 80)) + ' · ' + esc(notifTime(c.at)) + '</span></span></div>' +
     '<p class="post-text">' + esc(c.text) + '</p></article>').join('');
 }
@@ -369,7 +370,7 @@ function wireStories(prof, own, redraw) {
     const box = document.createElement('div'); box.className = 'story-viewer ig-story';
     document.body.appendChild(box);
     let timer = null;
-    const close = () => { clearTimeout(timer); box.remove(); if (redraw) redraw(); };
+    const close = () => { clearTimeout(timer); const wasOpen = box.isConnected; box.remove(); if (wasOpen && redraw) redraw(); };
     const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000));
       return m < 1 ? 'دلوقتي' : m < 60 ? 'من ' + m + ' د' : m < 1440 ? 'من ' + Math.round(m/60) + ' س' : 'من ' + Math.round(m/1440) + ' يوم'; };
     const QUICK = ['❤️','😂','😮','😢','😡','👍','🔥'];
@@ -387,8 +388,8 @@ function wireStories(prof, own, redraw) {
         '<div class="ig-story-shade"></div>' +
         '<div class="ig-story-progress">' + prof.stories.map((x,j) =>
           '<span class="ig-seg"><i class="' + (j < i ? 'done' : j === i ? 'run' : '') + '"></i></span>').join('') + '</div>' +
-        '<div class="ig-story-head">' + avatarHTML(prof.photo, prof.name, 'avatar-sm') +
-          '<b>' + nameWithBadge(prof) + '</b><span class="ig-story-time">' + ago(st.at) + '</span>' +
+        '<div class="ig-story-head">' + pubWrap(authorPub, avatarHTML(prof.photo, prof.name, 'avatar-sm') +
+          '<b>' + nameWithBadge(prof) + '</b>', 'ig-story-author') + '<span class="ig-story-time">' + ago(st.at) + '</span>' +
           '<button type="button" class="ig-story-menu" data-story-menu aria-label="خيارات">•••</button>' +
           '<button type="button" class="ig-story-x" data-story-close aria-label="إغلاق">×</button></div>' +
         (st.text ? '<p class="ig-story-text" data-keep-emoji>' + esc(st.text) + '</p>' : '') +
@@ -476,8 +477,8 @@ function wireStories(prof, own, redraw) {
       if (aud) aud.onclick = () => {
         clearTimeout(timer);
         const sheet = box.querySelector('[data-story-sheet]'); sheet.hidden = false;
-        const row = (a) => '<div class="ig-aud-row">' + avatarHTML(a.photo, a.name, 'avatar-md') +
-          '<span><b>' + nameWithBadge(a) + '</b><small>' + ago(a.at) + '</small></span>' +
+        const row = (a) => '<div class="ig-aud-row">' + pubWrap(a.pubId, avatarHTML(a.photo, a.name, 'avatar-md') +
+          '<span><b>' + nameWithBadge(a) + '</b><small>' + ago(a.at) + '</small></span>', 'pub-row') +
           '<span class="ig-aud-marks" data-keep-emoji>' + (a.liked ? '<i class="ig-aud-love">❤️</i>' : '') +
           (a.reaction || a.emoji ? '<i>' + esc(a.reaction || a.emoji) + '</i>' : '') + '</span></div>';
         const list = (arr, empty) => arr && arr.length ? arr.map(row).join('') : '<p class="ig-aud-empty">' + empty + '</p>';
@@ -554,7 +555,7 @@ function openStoryComposer(onDone) {
 }
 function openStoryGroup(group, onDone) {
   if (!group || !group.author || !(group.stories || []).length) return;
-  const prof = { name: group.author.name, photo: group.author.photo,
+  const prof = { pubId: group.author.pubId || '', name: group.author.name, photo: group.author.photo,
     verification: group.author.verification, stories: group.stories };
   const holder = document.createElement('div');
   holder.innerHTML = storyRailHTML(prof, !!group.mine);
@@ -653,8 +654,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hh-badge-stories-threads';
-const EXPECTED_VERSION = 'quizgiant-20261218hh-badge-stories-threads';
+const ASSET_V = '20261218hj-profile-chat-consent';
+const EXPECTED_VERSION = 'quizgiant-20261218hj-profile-chat-consent';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -664,7 +665,8 @@ function teacherProfile() {
     avatarUrl: /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(String(p.avatarUrl || ''))
       ? p.avatarUrl : '/icons3d/teacher.webp?v=' + ASSET_V,
     hasCustomAvatar: !!p.hasCustomAvatar, updatedAt: +p.updatedAt || 0,
-    verification: { type:'gold', label:'مساعد QuizGiant الرسمي', official:true } };
+    pubId: 'abqarino', isAbqarino: true,
+    verification: { type:'x', badgeType:'x', label:'حساب موثق', official:true } };
 }
 function setTeacherProfile(p) {
   if (!p || typeof p !== 'object') return;
@@ -3522,7 +3524,7 @@ if (current === 'home') go('home');
 function safePhoto(p) {
   p = String(p || '');
   return (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ||
-    /^https:\/\/t\.me\//.test(p) || /^\/api\/(avatar|cover)\/p[\w-]+(\?v=\d+)?$/.test(p)) ? p : '';
+    /^https:\/\/t\.me\//.test(p) || /^\/api\/(avatar|cover)\/p[\w-]+(\?v=\d+)?$/ || /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(p)) ? p : '';
 }
 /* durable on-device backup of the student's own uploaded photo/cover.
    Server runtime storage can reset on redeploy; if the server copy is
@@ -3937,8 +3939,10 @@ async function viewLeaderboard2() {
     (rows && rows.length ? rows.map((u, i) =>
       '<div class="lb-row' + (i < 3 ? ' lb-top lb-' + (i + 1) : '') + '">' +
       '<span class="lb-rank">' + fmt(i + 1) + '</span>' +
-      avatarHTML(u.photo, u.name, 'avatar-md') +
-      '<span class="lb-name"><b>' + esc(u.name || 'طالب') + (u.isMe ? ' (أنت)' : '') + '</b></span>' +
+      (u.isMe ? avatarHTML(u.photo, u.name, 'avatar-md') +
+        '<span class="lb-name"><b>' + esc(u.name || 'طالب') + ' (أنت)</b></span>'
+        : pubWrap(u.pubId, avatarHTML(u.photo, u.name, 'avatar-md') +
+          '<span class="lb-name"><b>' + nameWithBadge(u) + '</b></span>', 'pub-row')) +
       '<span class="lb-pts"><b>' + fmt(label.includes('النهارده') ? u.correctToday : u.correctMonth) +
       '</b><span class="muted">إجابة صح</span></span></div>').join('')
       : '<p class="muted">لسه مفيش إجابات صح مسجلة في الفترة دي — حل اختبار وكن أول اسم.</p>') + '</div>';
@@ -5396,15 +5400,17 @@ function wireLobbyChannel() {
 }
 function lobbyLiveCard(room) {
   const [a, b] = room.players;
-  return '<button type="button" class="lobby-live-card" data-spectate="' + esc(room.code) + '">' +
+  const side = (p) => p ? pubWrap(p.pubId, avatarHTML(p.photo, p.name, 'avatar-md') +
+      '<b>' + nameWithBadge(p) + '</b>', 'lobby-live-player')
+    : '<span class="lobby-live-player">' + avatarHTML('', '?', 'avatar-md') + '<b>مستني منافس</b></span>';
+  return '<div class="lobby-live-card">' +
     '<span class="lobby-live-top"><span class="live-dot"></span>مباشر' +
     (room.qIndex !== null && room.qIndex !== undefined
       ? '<small>سؤال ' + fmt(room.qIndex + 1) + '/' + fmt(room.settings.count) + '</small>' : '') + '</span>' +
-    '<span class="lobby-live-players">' +
-      '<span>' + avatarHTML(a.photo, a.name, 'avatar-md') + '<b>' + esc(a.name) + '</b></span>' +
-      '<strong>' + fmt(a.score || 0) + ' — ' + fmt(b ? b.score || 0 : 0) + '</strong>' +
-      '<span>' + avatarHTML(b && b.photo, b && b.name, 'avatar-md') + '<b>' + esc(b ? b.name : '') + '</b></span>' +
-    '</span><small class="lobby-live-sub">' + esc(room.subjectName || room.settings.subject) + ' • شاهد</small></button>';
+    '<span class="lobby-live-players">' + side(a) +
+      '<strong>' + fmt(a.score || 0) + ' — ' + fmt(b ? b.score || 0 : 0) + '</strong>' + side(b) +
+    '</span><button type="button" class="lobby-live-watch" data-spectate="' + esc(room.code) + '">' +
+    esc(room.subjectName || room.settings.subject) + ' • شاهد</button></div>';
 }
 function chResumeText(ac) {
   if (!ac) return '';
@@ -5447,6 +5453,11 @@ async function chOnline() {
       (live.length ? live.map(lobbyLiveCard).join('')
         : '<div class="lobby-live-empty"><span class="live-dot"></span>مفيش مباريات شغالة دلوقتي — ابدأ إنت أول تحدي</div>') +
       '</div>' +
+      '<div class="panel lobby-panel ch-ai-card">' +
+      pubWrap('abqarino', avatarHTML(teacherProfile().avatarUrl, teacherProfile().name, 'avatar-md') +
+        '<span class="player-info"><b>' + nameWithBadge(teacherProfile()) + '</b>' +
+        '<span class="online-line"><i class="online-dot"></i>جاهز يتحداك في البنك دلوقتي</span></span>', 'pub-row') +
+      '<button type="button" class="btn small" id="lobbyAiChallenge">اتحدى عبقرينو</button></div>' +
       '<div class="lobby-actions">' +
       '<button type="button" class="btn" data-chtab="create">تحدي جديد</button>' +
       '<button type="button" class="btn cyan" id="lobbyInviteLink">دعوة برابط</button>' +
@@ -5472,6 +5483,9 @@ async function chOnline() {
     wireChTabs(); wireLobbyChannel(); wireChResumeCard();
     const inv = document.getElementById('lobbyInviteLink');
     if (inv) inv.onclick = () => chCreateForm(null, 'link');
+    const aiBtn = document.getElementById('lobbyAiChallenge');
+    if (aiBtn) aiBtn.onclick = () => chCreateForm(
+      { pubId: 'abqarino', name: teacherProfile().name });
     main.querySelectorAll('[data-spectate]').forEach(b => b.onclick = () => chSpectate(b.dataset.spectate));
     main.querySelectorAll('[data-challenge]').forEach(b => b.onclick = () =>
       chCreateForm({ pubId: b.dataset.challenge, name: b.dataset.name }));
@@ -5485,42 +5499,113 @@ async function chOnline() {
   try { await draw(); } catch (e) { if (seq === chSeq && current === 'duel') main.innerHTML = head('لوبي التحديات') + errBox(e) + '</div>'; return; }
   chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
 }
+const AI_LEVELS = [['easy','سهل'],['medium','متوسط'],['hard','صعب']];
+function chChatHTML(room) {
+  const msgs = room.chat || [];
+  const state = room.chatState || (room.chatLocked ? 'closed' : 'open');
+  const opp = (room.players || []).find(p => !p.isMe);
+  const oppName = opp ? opp.name : 'الطرف التاني';
+  let headBtn = '', body = '';
+  if (state === 'open') {
+    headBtn = '<button type="button" class="btn ghost small" id="chChatClose">قفل الشات</button>';
+    body = '<div class="row ch-chat-send"><input class="in" id="chChatInput" maxlength="300" placeholder="اكتب رسالة محترمة…">' +
+      '<button type="button" class="btn small" id="chChatSend">ابعت</button></div>';
+  } else if (state === 'pending' && room.chatRequestForMe) {
+    body = '<div class="ch-chat-consent" role="alert"><p><b>' + esc(oppName) + '</b> عايز يفتح شات التحدي معاك. توافق؟</p>' +
+      '<div class="row"><button type="button" class="btn small" id="chChatAccept">أوافق، افتح الشات</button>' +
+      '<button type="button" class="btn ghost small" id="chChatDecline">لا، خليه مقفول</button></div></div>';
+  } else if (state === 'pending' && room.chatRequestedByMe) {
+    body = '<p class="muted center">بعتنا طلب فتح الشات لـ' + esc(oppName) + ' — مستنيين موافقته.</p>' +
+      '<button type="button" class="btn ghost small" id="chChatClose">إلغاء الطلب</button>';
+  } else if (state === 'declined' && room.chatDeclinedByMe) {
+    body = '<p class="muted center">انت رفضت فتح الشات، فهيفضل مقفول. تقدر تطلب فتحه لو غيرت رأيك.</p>' +
+      '<button type="button" class="btn small" id="chChatRequest">اطلب فتح الشات</button>';
+  } else if (state === 'declined') {
+    body = '<p class="muted center">' + esc(oppName) + ' فضّل الشات يفضل مقفول دلوقتي — عادي، ركزوا في التحدي.</p>';
+  } else {
+    body = '<p class="muted center">الشات مقفول. لو طلبت فتحه، ' + esc(oppName) + ' يقدر يقبل أو يرفض.</p>' +
+      '<button type="button" class="btn small" id="chChatRequest">اطلب فتح الشات</button>';
+  }
+  return '<div class="panel ch-chat" id="chChatPanel"><div class="ch-chat-head"><b>شات التحدي</b>' + headBtn + '</div>' +
+    (room.aiTaunt ? '<p class="ch-taunt">' + esc(room.aiTaunt) + '</p>' : '') +
+    '<div class="ch-chat-msgs">' + (msgs.length ? msgs.map(m =>
+      '<div class="ch-chat-msg' + (m.fromPub === 'abqarino' ? ' ai' : '') + '">' +
+      pubWrap(m.fromPub, '<b>' + esc(m.name) + '</b>', 'ch-chat-author') +
+      '<span>' + esc(m.text) + '</span></div>').join('')
+      : '<p class="muted center">مفيش رسائل لسه</p>') + '</div>' + body + '</div>';
+}
+function wireChChat(code, redraw) {
+  const act = async (action, btn) => {
+    if (btn) btn.disabled = true;
+    try { const d = await post('/api/challenge/' + code + '/chat', { action }); redraw(d.room); }
+    catch (e) { if (btn) btn.disabled = false; alert(e.message); }
+  };
+  const req = $('#chChatRequest'); if (req) req.onclick = () => act('request', req);
+  const acc = $('#chChatAccept'); if (acc) acc.onclick = () => act('accept', acc);
+  const dec = $('#chChatDecline'); if (dec) dec.onclick = () => act('decline', dec);
+  const close = $('#chChatClose'); if (close) close.onclick = () => act('close', close);
+  const send = $('#chChatSend'), input = $('#chChatInput');
+  const doSend = async () => {
+    const text = input && input.value.trim(); if (!text) return;
+    send.disabled = true;
+    try { const d = await post('/api/challenge/' + code + '/chat', { text }); redraw(d.room); }
+    catch (e) { send.disabled = false; alert(e.message); }
+  };
+  if (send) send.onclick = doSend;
+  if (input) input.onkeydown = (e) => { if (e.key === 'Enter') doSend(); };
+}
 async function chCreateForm(target, presetKind) {
   stopChallengePoll(); ++chSeq;
   loading('بنجهّز التحدي…');
   let channelEnabled = false;
   try { channelEnabled = !!(await getHealth()).challengeChannel; } catch {}
   const form = await chSettingsFormHTML({});
+  const targetAi = !!(target && target.pubId === 'abqarino');
   main.innerHTML = head(target ? 'تحدي ' + esc(target.name) : 'تحدي جديد',
-    target ? 'هيوصله بانر «' + esc(me.name) + ' بيتحداك» جوه المنصة، ولو إشعارات البوت مفعّلة هيوصله على البوت كمان. الدعوة سارية 15 دقيقة.'
+    targetAi ? 'اختار المادة والدروس وعدد الأسئلة ومستوى عبقرينو، وهيبدأ معاك على طول من غير ما تستنى حد.'
+    : target ? 'هيوصله بانر «' + esc(me.name) + ' بيتحداك» جوه المنصة، ولو إشعارات البوت مفعّلة هيوصله على البوت كمان. الدعوة سارية 15 دقيقة.'
            : 'اختار المادة والدروس وعدد الأسئلة — التحدي المفتوح هيظهر لكل الطلاب المتصلين وأي حد يدوس «ادخل التحدي» يلعب معاك على طول.') +
     (target ? '' : chTabs('create')) +
     '<div class="panel">' + form.html +
+    '<div id="chAiLevelSlot" ' + (targetAi || presetKind === 'abqarino' ? '' : 'hidden') + '>' +
+    '<label class="f">مستوى عبقرينو</label><div class="chips" id="chAiLevel">' +
+    AI_LEVELS.map(([k,n]) => '<button type="button" class="chip' + (k === 'medium' ? ' on' : '') +
+      '" data-ai-level="' + k + '">' + n + '</button>').join('') + '</div></div>' +
     (target ? '' :
       '<label class="f">نوع التحدي</label><div class="chips" id="chKind">' +
+      '<button type="button" class="chip' + (presetKind === 'abqarino' ? ' on' : '') + '" data-kind="abqarino">اتحدى عبقرينو</button>' +
       '<button type="button" class="chip' + (presetKind === 'link' ? ' on' : '') + '" data-kind="link">دعوة برابط لصاحبي</button>' +
-      '<button type="button" class="chip' + (presetKind === 'link' ? '' : ' on') + '" data-kind="open">تحدي مفتوح للكل 🌍</button></div>' +
+      '<button type="button" class="chip' + (presetKind === 'link' || presetKind === 'abqarino' ? '' : ' on') + '" data-kind="open">تحدي مفتوح للكل 🌍</button></div>' +
       (channelEnabled
         ? '<label class="ch-check"><input type="checkbox" id="chAnnounce" checked> انشر التحدي المفتوح في قناة التحديات</label>'
         : '<p class="muted" style="margin-top:8px">نشر القناة لسه مش جاهز (لازم البوت يكون أدمن في قناة التحديات وBOT_TOKEN متعين) — التحدي هيظهر جوه المنصة عادي.</p>')) +
-    '<div id="chErr"></div><button class="btn" id="chCreate">إنشاء غرفة التحدي</button></div></div>';
+    '<div id="chErr"></div><button class="btn" id="chCreate">' + (targetAi ? 'ابدأ تحدي عبقرينو' : 'إنشاء غرفة التحدي') + '</button></div></div>';
   if (!target) wireChTabs();
   const read = wireChSettingsForm(form.data, {});
-  let kind = presetKind === 'link' ? 'link' : 'open';
+  let kind = presetKind === 'link' ? 'link' : presetKind === 'abqarino' ? 'abqarino' : 'open';
+  let aiLevel = 'medium';
+  const levelBox = $('#chAiLevel');
+  if (levelBox) levelBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-ai-level]'); if (!b) return;
+    aiLevel = b.dataset.aiLevel;
+    levelBox.querySelectorAll('[data-ai-level]').forEach(x => x.classList.toggle('on', x === b));
+  });
   const kindBox = $('#chKind');
   if (kindBox) kindBox.addEventListener('click', e => {
     const b = e.target.closest('[data-kind]'); if (!b) return;
     kind = b.dataset.kind;
     kindBox.querySelectorAll('[data-kind]').forEach(x => x.classList.toggle('on', x === b));
+    const slot = $('#chAiLevelSlot'); if (slot) slot.hidden = kind !== 'abqarino';
   });
   $('#chCreate').onclick = async () => {
     const btn = $('#chCreate'); btn.disabled = true;
     try {
-      const body = Object.assign(read(), target
-        ? { targetPubId: target.pubId }
+      const body = Object.assign(read(), targetAi || kind === 'abqarino'
+        ? { vsAbqarino: true, aiLevel }
+        : target ? { targetPubId: target.pubId }
         : { isPublic: kind === 'open', announce: !!($('#chAnnounce') && $('#chAnnounce').checked) });
       const d = await chCreateOrRematch('/api/challenge/create', body);
-      if (target && d.notify) window.__chNotifyMsg = d.notify.sent
+      if (target && !targetAi && d.notify) window.__chNotifyMsg = d.notify.sent
         ? 'وصل إشعار التحدي لـ' + target.name + ' على البوت، وهيظهرله جوه المنصة كمان.'
         : 'إشعار البوت مش مفعّل دلوقتي — الدعوة هتظهر لـ' + target.name +
           ' جوه المنصة بس لما يفتحها (بانر قبول/رفض).';
@@ -5584,7 +5669,9 @@ async function chRoom(code, initialRoom) {
         esc(window.__chNotifyMsg) + '</div></div>' : '') +
       '<div class="panel">' +
       '<div class="kv"><span>حالة الغرفة</span><b>' +
-        (room.status === 'ready' ? 'الطرفين موجودين — دوسوا «أنا جاهز»' : 'مستنيين المنافس') + '</b></div>' +
+        (room.vsAbqarino ? 'عبقرينو جاهز — دوس «ابدأ التحدي»'
+          : room.status === 'ready' ? 'الطرفين موجودين — دوسوا «أنا جاهز»' : 'مستنيين المنافس') + '</b></div>' +
+      (room.vsAbqarino ? '' :
       '<div class="kv"><span>الدعوة تنتهي خلال</span><b id="chExpiry">' + fmt(room.expiresInSec) + ' ثانية</b></div>' +
       '<label class="f">رابط الدعوة (من البوت)</label>' +
       '<input class="in" id="chInvite" readonly value="' + esc(invite) + '" style="direction:ltr;text-align:left">' +
@@ -5592,20 +5679,21 @@ async function chRoom(code, initialRoom) {
       '<button class="btn cyan small" id="chCopy">نسخ الرابط</button>' +
       '<a class="btn small" style="text-decoration:none;text-align:center" href="' + esc(share) +
         '" target="_blank" rel="noopener">مشاركة عبر تيليجرام</a>' +
-      '<button class="btn ghost small" id="chCopyCode">نسخ الكود: ' + esc(code) + '</button></div>' +
+      '<button class="btn ghost small" id="chCopyCode">نسخ الكود: ' + esc(code) + '</button></div>') +
       '<div id="chErr"></div>' +
       (room.players.length >= 2
-        ? '<button class="btn" id="chReady">' + (meP && meP.ready ? 'إلغاء الجاهزية' : 'أنا جاهز — ابدأ') + '</button>' : '') +
+        ? '<button class="btn" id="chReady">' + (meP && meP.ready ? 'إلغاء الجاهزية' : room.vsAbqarino ? 'ابدأ التحدي' : 'أنا جاهز — ابدأ') + '</button>' : '') +
       (isHost ? '<button class="btn cyan" id="chEdit">' + (editing ? 'إخفاء تعديل الإعدادات' : 'تعديل الإعدادات') + '</button>' : '') +
       '<div id="chEditSlot"></div>' +
       '<button class="btn ghost" id="chCancel">' + (isHost ? 'إلغاء التحدي' : 'خروج من الغرفة') + '</button>' +
-      '</div></div>';
+      '</div>' + chChatHTML(room) + '</div>';
+    wireChChat(code, (newRoom) => { room = newRoom; draw(); });
     const copy = (txt, btn, label) => {
       const done = () => { btn.textContent = 'اتنسخ ✓'; setTimeout(() => { btn.textContent = label; }, 1600); };
       if (navigator.clipboard) navigator.clipboard.writeText(txt).then(done).catch(() => {});
     };
-    $('#chCopy').onclick = (e) => copy(invite, e.target, 'نسخ الرابط');
-    $('#chCopyCode').onclick = (e) => copy(code, e.target, 'نسخ الكود: ' + code);
+    if ($('#chCopy')) $('#chCopy').onclick = (e) => copy(invite, e.target, 'نسخ الرابط');
+    if ($('#chCopyCode')) $('#chCopyCode').onclick = (e) => copy(code, e.target, 'نسخ الكود: ' + code);
     const readyBtn = $('#chReady');
     if (readyBtn) readyBtn.onclick = async () => {
       readyBtn.disabled = true;
@@ -5653,9 +5741,9 @@ async function chRoom(code, initialRoom) {
     try {
       const d = await api('/api/challenge/' + code + '/state');
       const changed = JSON.stringify([d.room.status, d.room.players.map(p => [p.name, p.ready]),
-        d.room.settings, d.room.expiresInSec > 0]) !==
+        d.room.settings, d.room.expiresInSec > 0, (d.room.chat || []).length, d.room.chatLocked, d.room.chatState, d.room.chatRequestForMe, d.room.chatRequestedByMe, d.room.aiTaunt]) !==
         JSON.stringify([room.status, room.players.map(p => [p.name, p.ready]),
-        room.settings, room.expiresInSec > 0]);
+        room.settings, room.expiresInSec > 0, (room.chat || []).length, room.chatLocked, room.chatState, room.chatRequestForMe, room.chatRequestedByMe, room.aiTaunt]);
       room = d.room;
       if (changed || room.status !== 'open' && room.status !== 'ready') draw();
     } catch {}
@@ -5680,7 +5768,7 @@ async function chPlay(code) {
     const opp = room.players.find(p => !p.isMe) || room.players[1];
     const key = [room.qIndex, room.revealing, room.paused, opp && opp.away, meP.answeredCurrent, opp && opp.answeredCurrent,
       meP.currentChoice, meP.selectedCurrent, opp && opp.selectedCurrent,
-      meP.score, opp && opp.score].join('|');
+      meP.score, opp && opp.score, (room.chat || []).length, room.chatLocked, room.chatState, room.chatRequestForMe, room.chatRequestedByMe, room.aiTaunt].join('|');
     if (key === lastKey) return;
     lastKey = key;
     if (room.qIndex !== selectedQ) { selectedQ = room.qIndex; selected = meP.currentChoice; }
@@ -5699,7 +5787,7 @@ async function chPlay(code) {
       '<span>' + avatarHTML(meP.photo, meP.name, 'avatar-sm') + ' <b>' + nameWithBadge(meP) + '</b> ' + fmt(meP.score || 0) + '</span>' +
       '<b class="ch-vs">VS</b>' +
       '<span>' + fmt(opp ? opp.score || 0 : 0) + ' ' +
-        pubWrap(opp && opp.pubId, '<b>' + esc(opp ? opp.name : '') + '</b> ' +
+        pubWrap(opp && opp.pubId, '<b>' + (opp ? nameWithBadge(opp) : '') + '</b> ' +
           avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm')) + '</span></div>' +
       '<div class="panel"><div class="qhead"><span>السؤال ' + fmt(room.qIndex + 1) + '</span>' +
       '<span class="timer ch-timer" id="chQTimer">' +
@@ -5739,7 +5827,9 @@ async function chPlay(code) {
         : '') +
       (reveal && reveal.explanation ? explHTML(reveal.explanation) : '') +
       '<div id="chErr"></div>' +
-      '<button class="btn ghost small" id="chForfeit">انسحاب</button></div></div>';
+      '<button class="btn ghost small" id="chForfeit">انسحاب</button></div>' +
+      chChatHTML(room) + '</div>';
+    wireChChat(code, (newRoom) => { room = newRoom; offset = room.serverNow - Date.now(); lastKey = ''; draw(); });
     const sendSelection = async (qIndex, choice) => {
       if (sending) { queuedChoice = choice; return; }
       sending = true;
@@ -6002,8 +6092,9 @@ window.__onPendingInvite = function (invite) {
   banner.id = 'inviteBanner';
   banner.className = 'invite-banner';
   banner.dataset.code = invite.code;
-  banner.innerHTML = avatarHTML(invite.host.photo, invite.host.name, 'avatar-sm') +
-    '<span><b>' + nameWithBadge(invite.host) + '</b> بيتحداك في ' + esc(invite.subjectName) +
+  banner.innerHTML = pubWrap(invite.host.pubId, avatarHTML(invite.host.photo, invite.host.name, 'avatar-sm') +
+    '<b>' + nameWithBadge(invite.host) + '</b>', 'pub-row') +
+    '<span>بيتحداك في ' + esc(invite.subjectName) +
     (invite.lessonName ? ' — ' + esc(invite.lessonName) : '') + ' (' + fmt(invite.settings.count) +
     ' أسئلة)</span>' +
     '<button class="btn small" id="inviteAccept">قبول</button>' +
@@ -6036,7 +6127,8 @@ window.__onActiveChallenge = function (ac) {
   banner.id = 'chResumeBanner';
   banner.className = 'invite-banner';
   banner.dataset.key = ac.code + '|' + ac.status + '|' + ac.qIndex + '|' + ac.paused;
-  banner.innerHTML = (ac.opponent ? avatarHTML(ac.opponent.photo, ac.opponent.name, 'avatar-sm') : '') +
+  banner.innerHTML = (ac.opponent ? pubWrap(ac.opponent.pubId,
+      avatarHTML(ac.opponent.photo, ac.opponent.name, 'avatar-sm') + '<b>' + nameWithBadge(ac.opponent) + '</b>', 'pub-row') : '') +
     '<span><b>' + esc(chResumeText(ac)) + '</b></span>' +
     '<button class="btn small" id="chResumeBtn">كمل التحدي</button>' +
     '<button class="btn ghost small" id="chResumeForfeit">انسحاب</button>';
@@ -7489,9 +7581,10 @@ function recentChallengesHTML(list, emptyText, meInfo) {
         '<small class="qx-' + cls + '">' + esc(challengeOutcomeText(e.outcome)) + '</small>' +
         '<small>' + esc(e.subjectName || 'تحدي') + ' · ' + esc(notifTime(e.at)) + '</small></div>' +
       '<div class="qx-vs-side">' +
-        (opp.pubId ? pubWrap(opp.pubId, avatarHTML(opp.photo, opp.name, 'avatar-md'), 'qx-vs-avatar')
-          : avatarHTML(opp.photo, opp.name || 'طالب', 'avatar-md')) +
-        '<b>' + esc(opp.name || 'طالب') + '</b></div></article>';
+        (opp.pubId ? pubWrap(opp.pubId, avatarHTML(opp.photo, opp.name, 'avatar-md') +
+            '<b>' + nameWithBadge(opp) + '</b>', 'qx-vs-avatar')
+          : avatarHTML(opp.photo, opp.name || 'طالب', 'avatar-md') + '<b>' + esc(opp.name || 'طالب') + '</b>') +
+        '</div></article>';
   }).join('') + '</div>';
 }
 function challengeSectionHTML(list, filter, emptyText, meInfo) {
@@ -7631,13 +7724,14 @@ function postHTML(post) {
       '<button type="button" class="x-act save' + (post.mySaved ? ' on' : '') + '" data-post-save="' + esc(post.id) + '" aria-label="حفظ">' + xActIcon('save') + '<span>' + fmt(post.saves || 0) + '</span></button>' +
       '<span class="x-act views" aria-label="مشاهدات">' + xActIcon('views') + '<span>' + fmt(post.views || 0) + '</span></span>' +
     '</div>' +
-    ((post.comments || []).length ? '<div class="post-reactors" aria-hidden="true">' +
-      (post.comments || []).slice(0, 3).map(c => avatarHTML(c.author.photo, c.author.name, 'avatar-sm')).join('') + '</div>' : '') +
+    ((post.comments || []).length ? '<div class="post-reactors">' +
+      (post.comments || []).slice(0, 3).map(c => pubWrap(c.author.pubId, avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'post-reactor')).join('') + '</div>' : '') +
     '<div class="chips post-reactions">' + reactionBtn('fire','🔥') + reactionBtn('clap','👏') + '</div>' +
     '<div class="post-comments">' + (post.comments || []).map(c =>
       '<div class="post-comment">' + pubWrap(c.author.pubId,
         avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
-       '<span><b>' + nameWithBadge(c.author) + '</b> <span class="muted">' + esc(notifTime(c.at)) + '</span>' +
+       '<span>' + pubWrap(c.author.pubId, '<b>' + nameWithBadge(c.author) + '</b>', 'comment-author') +
+       ' <span class="muted">' + esc(notifTime(c.at)) + '</span>' +
       '<p>' + esc(c.text) + '</p></span>' +
       '</div>').join('') + '</div>' +
     '<div class="post-comment-form"><input class="in" maxlength="280" placeholder="اكتب تعليق محترم…" data-comment-input="' + esc(post.id) + '">' +
@@ -7793,11 +7887,11 @@ function profileSpecSectionsHTML(prof, own) {
   const media = posts.filter(post => post.attachment && post.attachment.url);
   return '<section data-profile-tab="highlights" hidden>' +
     (highlights.length ? highlights.map(post =>
-      '<button type="button" class="x-highlight-row" data-profile-jump="posts">' +
-      avatarHTML(post.author && post.author.photo, post.author && post.author.name, 'avatar-md') +
-      '<span class="x-highlight-copy"><b>' + nameWithBadge(post.author || {}) + '</b>' +
-      '<span>' + esc(post.text || 'منشور مميز') + '</span>' +
-      '<small>' + fmt(engagement(post)) + ' تفاعل · ' + esc(notifTime(post.at)) + '</small></span></button>').join('')
+      '<div class="x-highlight-row">' +
+      pubWrap(post.author && post.author.pubId, avatarHTML(post.author && post.author.photo, post.author && post.author.name, 'avatar-md') +
+      '<span class="x-highlight-copy"><b>' + nameWithBadge(post.author || {}) + '</b></span>', 'pub-row') +
+      '<button type="button" class="x-highlight-open" data-profile-jump="posts"><span>' + esc(post.text || 'منشور مميز') + '</span>' +
+      '<small>' + fmt(engagement(post)) + ' تفاعل · ' + esc(notifTime(post.at)) + '</small></button></div>').join('')
       : empty('لسه مفيش منشورات مميزة — أعلى منشوراتك تفاعلًا هتظهر هنا.')) + '</section>' +
     '<section data-profile-tab="media" hidden>' +
     (media.length ? '<div class="x-media-list">' + media.map(post =>
@@ -8648,13 +8742,15 @@ async function viewNotifications() {
       ['هذا الأسبوع', n => now - n.at >= day && now - n.at < 7 * day],
       ['أقدم', n => now - n.at >= 7 * day]];
     const rowHTML = n =>
-      '<button class="ig-notif-row' + (n.read ? '' : ' unread') + '" data-notif="' + esc(n.id) + '">' +
-      (n.actor ? avatarHTML(n.actor.photo, n.actor.name, 'avatar-md')
+      '<div class="ig-notif-row' + (n.read ? '' : ' unread') + '">' +
+      (n.actor && n.actor.pubId ? pubWrap(n.actor.pubId, avatarHTML(n.actor.photo, n.actor.name, 'avatar-md'), 'conversation-avatar')
+        : n.actor ? avatarHTML(n.actor.photo, n.actor.name, 'avatar-md')
         : '<span class="avatar avatar-md ig-notif-sys">' + exactIcon('bell') + '</span>') +
+      '<button type="button" class="ig-notif-main" data-notif="' + esc(n.id) + '">' +
       '<span class="ig-notif-text"><b>' + esc(n.title) + '</b>' +
       (n.body ? ' ' + esc(n.body) : '') +
-      ' <span class="ig-notif-time">' + esc(notifTime(n.at)) + '</span></span>' +
-      (n.read ? '' : '<span class="ig-notif-dot" aria-label="غير مقروء"></span>') + '</button>';
+      ' <span class="ig-notif-time">' + esc(notifTime(n.at)) + '</span></span></button>' +
+      (n.read ? '' : '<span class="ig-notif-dot" aria-label="غير مقروء"></span>') + '</div>';
     main.innerHTML = '<div class="ig-notifs">' +
       '<div class="ig-notifs-head"><h2>الإشعارات</h2>' +
       '<button type="button" class="ig-notifs-readall" id="notifReadAll">علّم الكل كمقروء</button></div>' +
@@ -8781,10 +8877,14 @@ go = function (view, arg) {
 };
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-pub-profile]');
-  if (!b) return;
-  e.preventDefault();
+  if (!b || !b.dataset.pubProfile) return;
+  if (e.target.closest && e.target.closest('[data-owner-crown],[data-owner-badge-open]')) return;
+  e.preventDefault(); e.stopPropagation();
+  const viewer = b.closest('.story-viewer'); if (viewer) viewer.remove();
+  if (typeof closeBottomSheet === 'function') { try { closeBottomSheet(); } catch {} }
+  const banner = b.closest('#inviteBanner,#chResumeBanner'); if (banner) banner.remove();
   go('pubprofile', b.dataset.pubProfile);
-});
+}, true);
 async function ensureSocialSession() {
   if (window.__sessionTick) await window.__sessionTick(true);
   if (!store.get('sessionToken', ''))
@@ -8802,11 +8902,6 @@ async function viewPublicProfile(pubId) {
     main.innerHTML = head('الملف الشخصي') + errBox(e) +
       '<button class="btn ghost" id="ppBack">رجوع</button></div>';
     $('#ppBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom); };
-    const ppMore = $('#ppMore');
-    if (ppMore) ppMore.onclick = () => { const el = main.querySelector('.pub-actions'); if (el) el.scrollIntoView({behavior:'smooth', block:'center'}); };
-    const ppChatIcon = $('#ppChatIcon');
-    if (ppChatIcon) ppChatIcon.onclick = () => { if (prof.canChat) go('chat', prof.pubId); };
-    wireStories(prof, false, draw);
     return;
   }
   if (seq !== chatSeq || current !== 'pubprofile') return;
@@ -8821,8 +8916,9 @@ async function viewPublicProfile(pubId) {
     main.innerHTML =
       '<div class="x-profile x-profile-exact">' +
       '<div class="x-prof-head' + (ownerProf ? ' qb-owner-profile' : '') + '">' +
-      '<div class="profile-cover x-cover' + (ownerProf ? ' qb-founder-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QuizGiant</b><span>مؤسس QuizGiant</span></div>' : cover
+      '<div class="profile-cover x-cover' + (ownerProf ? ' qb-founder-cover' : '') + (prof.isAbqarino ? ' abqarino-cover' : '') + '">' + (ownerProf && !cover ? '<div class="qb-blueprint"><b>QuizGiant</b><span>مؤسس QuizGiant</span></div>' : cover
         ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
+        : prof.isAbqarino ? '<div class="profile-cover-empty abqarino-cover-empty"><b>عبقرينو</b><span>مساعد QuizGiant الذكي — اتحداني لو قدّي</span></div>'
         : '<div class="profile-cover-empty"><b>QuizGiant</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>' ) +
       '<div class="x-cover-tools"><button type="button" class="x-cover-btn" id="ppBack" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
       '<button type="button" class="x-cover-btn" id="ppMore" aria-label="خيارات البروفايل"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div></div>' +
@@ -8836,7 +8932,7 @@ async function viewPublicProfile(pubId) {
       presenceLineHTML(prof) +
       '<div class="row profile-main-actions">' +
       '<button class="qx-cta-btn" id="ppChallengeTop" type="button">اتحداني</button>' +
-      '<button class="qx-cta-btn" id="ppGift" type="button">إهداء نقاط</button></div>' +
+      '<button class="qx-cta-btn" id="ppGift" type="button">' + (prof.isAbqarino ? 'كلمني' : 'إهداء نقاط') + '</button></div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
@@ -8884,7 +8980,8 @@ async function viewPublicProfile(pubId) {
       '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + '</section>' +
       '<section data-profile-tab="rating" hidden>' + ratingHTML(prof.rating) + '</section>' +
       '<div class="panel"><div id="ppErr"></div><div class="row pub-actions">' +
-      (prof.isFriend
+      (prof.isAbqarino ? '<button class="btn cyan small" id="ppChat">كلمني</button>'
+      : prof.isFriend
         ? '<button class="btn ghost small" id="ppFriend">صديقك ✓ — إزالة</button>'
         : '<button class="btn cyan small" id="ppFriend">إضافة صديق</button>') +
       '<button class="btn small" id="ppChallenge">اتحداني ⚔️</button>' +
@@ -8896,9 +8993,10 @@ async function viewPublicProfile(pubId) {
         : '<p class="muted" style="margin-top:8px">' + (prof.blockedByMe
             ? 'انت حاظر الطالب ده — فك الحظر عشان تقدر تبعتله.'
             : 'الرسائل بين الأصدقاء بس، أو لو الطالب مفعّل «استقبال الرسائل» من ملفه. ضيفه صديق عشان تكلمه.') + '</p>') +
+      (prof.isAbqarino ? '' :
       '<div class="row" style="margin-top:10px">' +
       '<button class="btn ghost small" id="ppBlock">' + (prof.blockedByMe ? 'فك الحظر' : 'حظر') + '</button>' +
-      '<button class="btn ghost small" id="ppReport">إبلاغ عن الطالب</button></div>' +
+      '<button class="btn ghost small" id="ppReport">إبلاغ عن الطالب</button></div>') +
       '<p class="muted" style="margin-top:10px">اللي بيظهر هنا الاسم والصورة والإحصائيات بس — اليوزرنيم والـ ID مش بيظهروا لحد.</p>' +
       '</div></div>';
     wireProfileTabs(main); wireOwnerFounder();
@@ -8920,7 +9018,8 @@ async function viewPublicProfile(pubId) {
       } catch (e) { followBtn.disabled = false; err(e); }
     };
     const giftBtn = $('#ppGift');
-    if (giftBtn) giftBtn.onclick = async () => {
+    if (giftBtn && prof.isAbqarino) giftBtn.onclick = () => go('teacher');
+    else if (giftBtn) giftBtn.onclick = async () => {
       const raw = prompt('تهدي كام نقطة؟ من ١ ل١٠٠، وهتتخصم من رصيدك.', '10');
       if (raw === null) return;
       const amount = Number(raw);
@@ -8940,7 +9039,7 @@ async function viewPublicProfile(pubId) {
     const challengeTop = $('#ppChallengeTop');
     if (challengeTop) challengeTop.onclick = () =>
       openFriendChallenge({ pubId: prof.pubId, name: prof.name });
-    $('#ppFriend').onclick = async (ev) => {
+    if ($('#ppFriend')) $('#ppFriend').onclick = async (ev) => {
       ev.target.disabled = true;
       try {
         if (prof.isFriend) {
@@ -8959,8 +9058,8 @@ async function viewPublicProfile(pubId) {
     };
     $('#ppChallenge').onclick = () => openFriendChallenge({ pubId: prof.pubId, name: prof.name });
     const chatBtn = $('#ppChat');
-    if (chatBtn) chatBtn.onclick = () => go('chat', prof.pubId);
-    $('#ppBlock').onclick = async (ev) => {
+    if (chatBtn) chatBtn.onclick = () => prof.isAbqarino ? go('teacher') : go('chat', prof.pubId);
+    if ($('#ppBlock')) $('#ppBlock').onclick = async (ev) => {
       if (!prof.blockedByMe && !confirm('تحظر ' + prof.name + '؟ مش هيقدر يبعتلك رسائل.')) return;
       ev.target.disabled = true;
       try {
@@ -8970,7 +9069,7 @@ async function viewPublicProfile(pubId) {
         draw();
       } catch (e) { err(e); ev.target.disabled = false; }
     };
-    $('#ppReport').onclick = async (ev) => {
+    if ($('#ppReport')) $('#ppReport').onclick = async (ev) => {
       const reason = prompt('سبب البلاغ (اختياري):', '');
       if (reason === null) return;
       ev.target.disabled = true;
@@ -9025,10 +9124,11 @@ async function viewChat(peerPub) {
     opts = opts || {};
     return '<div class="conversation-row xm-row' + (opts.unread ? ' xm-unread' : '') + '">' +
       pubWrap(person.pubId, avatarHTML(person.photo, person.name, 'avatar-md'), 'conversation-avatar') +
-      '<button class="conversation-main" type="button" data-chat-open="' + esc(person.pubId) + '">' +
+      '<span class="conversation-main">' +
       (opts.pinned ? xPinHTML : '') +
-      '<span class="conversation-title"><b>' + nameWithBadge(person) + '</b></span>' +
-      '<span class="muted conversation-sub">' + esc(sub || '') + '</span></button>' +
+      pubWrap(person.pubId, '<span class="conversation-title"><b>' + nameWithBadge(person) + '</b></span>', 'conversation-title-btn') +
+      '<button class="conversation-sub-btn" type="button" data-chat-open="' + esc(person.pubId) + '">' +
+      '<span class="muted conversation-sub">' + esc(sub || '') + '</span></button></span>' +
       (opts.time ? '<span class="xm-time">' + esc(xMsgTime(opts.time)) + '</span>' : '') +
       (opts.unread ? '<span class="xm-dot" aria-label="' + fmt(opts.unread) + ' غير مقروءة"></span>' : '') +
       (opts.addFriend ? '<button class="btn ghost small conversation-action" type="button" data-chat-add="' +
@@ -9051,11 +9151,11 @@ async function viewChat(peerPub) {
       '<section class="conversation-section qb-conv-pinned xm-pinned"><div class="conversation-panel">' +
       (showTeacher
         ? '<div class="conversation-row qb-conv-row xm-row xm-unread">' +
-          '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span>' +
-          '<button class="conversation-main" type="button" data-go="teacher">' +
+          pubWrap('abqarino', '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span>', 'conversation-avatar') +
+          '<span class="conversation-main">' +
           xPinHTML +
-          '<span class="conversation-title"><b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b></span>' +
-          '<span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></button><span class="xm-dot" aria-hidden="true"></span></div>'
+          '<button type="button" class="conversation-title-btn" data-pub-profile="abqarino"><span class="conversation-title"><b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b></span></button>' +
+          '<button type="button" class="conversation-sub-btn" data-go="teacher"><span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></button></span><span class="xm-dot" aria-hidden="true"></span></div>'
         : '') +
       (showAnnouncements
         ? '<div class="conversation-row xm-row' + (ann.unread ? ' xm-unread' : '') + '"><span class="conversation-official">Q</span>' +
@@ -9087,7 +9187,9 @@ async function viewChat(peerPub) {
       '<section class="conversation-section xm-extra"><h3>مقترح</h3>' +
       (suggested.length
         ? '<div class="conversation-panel">' + suggested.map(f =>
-            personRow(f, [presenceText(f), f.branch, f.track].filter(Boolean).join(' • '), { addFriend: true })).join('') +
+            personRow(f, f.isAbqarino ? 'مساعد QuizGiant الذكي — كلمني أو اتحداني'
+              : [presenceText(f), f.branch, f.track].filter(Boolean).join(' • '),
+              { addFriend: !f.isAbqarino })).join('') +
           '</div><p class="muted conversation-privacy">المقترحين دول مفعّلين «استقبال الرسائل» بنفسهم. اللي بيظهر الاسم والصورة بس.</p>'
         : '<div class="conversation-empty center"><p class="muted">' + (query
             ? 'مفيش طالب مقترح مطابق لبحثك.'
@@ -9095,7 +9197,7 @@ async function viewChat(peerPub) {
           '</p></div>') +
       '</section>';
     box.querySelectorAll('[data-chat-open]').forEach(b => b.onclick = () =>
-      go('chat', b.dataset.chatOpen));
+      b.dataset.chatOpen === 'abqarino' ? go('teacher') : go('chat', b.dataset.chatOpen));
     box.querySelectorAll('[data-chat-add]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try {
@@ -9121,9 +9223,9 @@ async function viewChat(peerPub) {
         '<button type="button" class="ig-note" data-story-group="' + gi + '"><span class="ig-ring' + (g.unseen ? '' : ' seen') + '">' +
         avatarHTML(g.author.photo, g.author.name, 'avatar-md') + '</span><b>' + esc(g.author.name) + '</b><small>' +
         esc(presenceText(g.author)) + '</small></button>').join('') +
-      '<button type="button" class="ig-note" data-go="teacher"><span class="ig-ring"><img alt="" src="' + esc(teacherProfile().avatarUrl) + '"></span><b>' + esc(teacherProfile().name) + '</b><small>اسألني</small></button>' +
+      '<button type="button" class="ig-note" data-pub-profile="abqarino"><span class="ig-ring"><img alt="" src="' + esc(teacherProfile().avatarUrl) + '"></span><b>' + esc(teacherProfile().name) + '</b><small>اسألني</small></button>' +
       (data.friends || []).slice(0, 12).map(f =>
-        '<button type="button" class="ig-note" data-note-open="' + esc(f.pubId) + '"><span class="ig-ring' + (f.online ? '' : ' seen') + '">' +
+        '<button type="button" class="ig-note" data-pub-profile="' + esc(f.pubId) + '"><span class="ig-ring' + (f.online ? '' : ' seen') + '">' +
         avatarHTML(f.photo, f.name, 'avatar-md') + '</span><b>' + esc(f.name) + '</b><small>' + esc(presenceText(f)) + '</small></button>').join('') +
       '</div>' +
       '</section>';
@@ -9161,9 +9263,11 @@ async function viewChat(peerPub) {
       const people = [...data.friends, ...data.suggested];
       openBottomSheet('محادثة جديدة',
         people.length
-          ? people.map(f => sheetRow('data-new-chat="' + esc(f.pubId) + '"',
-              avatarHTML(f.photo, f.name, 'avatar-md'), esc(f.name),
-              f.online ? 'متصل الآن' : 'ابدأ محادثة')).join('')
+          ? people.map(f => '<div class="qb-sheet-row new-chat-row">' +
+              pubWrap(f.pubId, avatarHTML(f.photo, f.name, 'avatar-md') +
+                '<span class="qb-sheet-copy"><b>' + nameWithBadge(f) + '</b><small>' +
+                (f.online ? 'متصل الآن' : 'ابدأ محادثة') + '</small></span>', 'pub-row') +
+              '<button type="button" class="btn cyan small" data-new-chat="' + esc(f.pubId) + '">محادثة</button></div>').join('')
           : '<p class="muted">مفيش أصدقاء أو مقترحين دلوقتي — فعّل استقبال الرسائل أو ضيف صديق من أصدقائي.</p>',
         el => el.querySelectorAll('[data-new-chat]').forEach(b => b.onclick = () => {
           closeBottomSheet(); go('chat', b.dataset.newChat); }));
@@ -9250,7 +9354,7 @@ async function chatThread(peerPub, seq) {
         '<div class="xchat-id">' +
           '<button type="button" class="xchat-avatar" id="chatAvatarBtn" aria-label="ملف ' + esc(peer.name) + '">' +
             avatarHTML(peer.photo, peer.name, 'avatar-md') + '</button>' +
-          '<span class="xm-peer-text"><span class="xchat-name-pill">' + nameWithBadge(peer) + '</span>' +
+          '<span class="xm-peer-text">' + pubWrap(peer.pubId, '<span class="xchat-name-pill">' + nameWithBadge(peer) + '</span>', 'xchat-name-link') +
           '<small class="xchat-presence">' + esc(presenceText(peer)) + '</small></span>' +
         '</div>' +
         '<button type="button" class="xchat-dots" id="chatDots" aria-label="خيارات المحادثة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg></button>' +
@@ -12900,7 +13004,7 @@ async function viewGames(arg) {
       (r.game === 'chess' ? ' · ' + tcLabel(r.timeControl) : '') + (r.status === 'playing' ? ' · شغالة دلوقتي' : ' · مستنية لاعب') + '</small></span>' +
     '<button type="button" class="exact-btn grad small" data-game-open="' + r.code + '">' + btn + '</button></div>';
   main.innerHTML = '<div class="exact-screen games-screen">' +
-    exactTop('الألعاب', 'اتحدى صاحبك أو العب ضد الكمبيوتر') +
+    exactTop('الألعاب', 'اتحدى صاحبك أو عبقرينو') +
     '<div class="exact-glass games-hero"><img alt="" src="/icons3d/gamepad.webp?v=' + ASSET_V + '">' +
       '<div><b>استراحة الأبطال</b><small>' + gameStatsLine(d.gameStats) + '</small></div></div>' +
     (access.unlockedUntil
@@ -12921,8 +13025,13 @@ async function viewGames(arg) {
       '<div class="exact-glass game-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
       '<b>' + name + '</b><small>' + desc + '</small><small>' +
       gameRemainingText(access, game) + '</small>' +
-      '<button type="button" class="exact-btn grad" data-game-cpu="' + game + '"' +
-      (gameExhausted(access, game) ? ' disabled' : '') + '>ضد الكمبيوتر</button>' +
+      '<button type="button" class="exact-btn grad" data-game-abqarino="' + game + '"' +
+      (gameExhausted(access, game) ? ' disabled' : '') + '>اتحدى عبقرينو</button>' +
+      '<div class="chips game-ai-levels" data-ai-levels="' + game + '">' +
+      AI_LEVELS.map(([k,n]) => '<button type="button" class="chip' + (k === 'medium' ? ' on' : '') +
+        '" data-game-ai-level="' + k + '">' + n + '</button>').join('') + '</div>' +
+      '<button type="button" class="exact-btn glass" data-game-cpu="' + game + '"' +
+      (gameExhausted(access, game) ? ' disabled' : '') + '>تدريب سريع ضد عبقرينو</button>' +
       '<button type="button" class="exact-btn glass" data-game-open-room="' + game + '"' +
       (gameExhausted(access, game) ? ' disabled' : '') + '>غرفة مفتوحة لأي طالب</button>' +
       '<button type="button" class="exact-btn glass" data-game-invite="' + game + '"' +
@@ -12960,12 +13069,12 @@ async function viewGames(arg) {
       : '<p class="exact-muted center">مفيش غرف مفتوحة دلوقتي — اعمل واحدة وصحابك هيدخلوا.</p>') +
     '<div class="exact-section-head"><b>متصلون الآن — اتحدى حد</b></div>' +
     (d.online.length ? '<div class="exact-glass game-online">' + d.online.slice(0, 20).map(p =>
-      '<div class="game-online-row">' + avatarHTML(p.photo, p.name, 'avatar-md') +
-      '<span><b>' + nameWithBadge(p) + '</b><small>' +
+      '<div class="game-online-row">' + pubWrap(p.pubId, avatarHTML(p.photo, p.name, 'avatar-md') +
+      '<span><b>' + nameWithBadge(p) + '</b></span>', 'pub-row') + '<span><small>' +
         (p.status === 'playing' ? 'بيلعب تحدي دلوقتي' : 'متصل الآن') + '</small></span>' +
       '<button type="button" class="chip" data-game-challenge-xo="' + esc(p.pubId) + '" data-name="' + esc(p.name) + '">إكس أوه</button>' +
       '<button type="button" class="chip" data-game-challenge-chess="' + esc(p.pubId) + '" data-name="' + esc(p.name) + '">شطرنج</button></div>').join('') + '</div>'
-      : '<p class="exact-muted center">مفيش حد متصل دلوقتي غيرك — العب ضد الكمبيوتر أو اعمل غرفة مفتوحة.</p>') +
+      : '<p class="exact-muted center">مفيش حد متصل دلوقتي غيرك — العب ضد عبقرينو أو اعمل غرفة مفتوحة.</p>') +
     '</div>' + exactDock('quiz');
   const err = (e) => { const el = $('#gameErr'); if (el) el.innerHTML = errBox(e); };
   const cdEl = $('#gamesCountdown');
@@ -12980,15 +13089,24 @@ async function viewGames(arg) {
     };
     const cdTimer = setInterval(tickCd, 1000); tickCd();
   }
-  const create = async (game, targetPubId, isPublic) => {
+  const create = async (game, targetPubId, isPublic, extra) => {
     try {
-      const r = await post('/api/games/create', { game, targetPubId, isPublic,
-        timeControl: game === 'chess' ? chessTC() : undefined });
+      const r = await post('/api/games/create', Object.assign({ game, targetPubId, isPublic,
+        timeControl: game === 'chess' ? chessTC() : undefined }, extra || {}));
       gameRoom(r.code, r.room);
     } catch (e) { err(e); window.scrollTo(0, 0); }
   };
   main.querySelectorAll('[data-game-cpu]').forEach(b =>
     b.onclick = () => beginTrackedGame(b.dataset.gameCpu, () => gameVsComputer(b.dataset.gameCpu, chessTC())));
+  main.querySelectorAll('[data-game-ai-level]').forEach(b => b.onclick = () => {
+    const box = b.closest('[data-ai-levels]');
+    box.querySelectorAll('[data-game-ai-level]').forEach(x => x.classList.toggle('on', x === b));
+  });
+  main.querySelectorAll('[data-game-abqarino]').forEach(b => b.onclick = () => {
+    const game = b.dataset.gameAbqarino;
+    const box = main.querySelector('[data-ai-levels="' + game + '"] .chip.on');
+    create(game, null, false, { vsAbqarino: true, aiLevel: box ? box.dataset.gameAiLevel : 'medium' });
+  });
   main.querySelectorAll('[data-chess-tc]').forEach(b => b.onclick = () => {
     store.set('chessTimeControl', b.dataset.chessTc); viewGames(); });
   main.querySelectorAll('[data-trivia]').forEach(b =>
@@ -13038,7 +13156,7 @@ function gameResultText(room) {
   if (!meP) return 'بتتفرج على المباراة';
   return room.turn === meP.side
     ? (room.check ? 'دورك — الملك في كش! حرّك بحكمة' : 'دورك دلوقتي')
-    : 'دور خصمك…';
+    : room.vsAbqarino ? 'عبقرينو بيفكر…' : 'دور خصمك…';
 }
 function chessBoardHTML(state, mySide, selected, legalTargets, lastMove, interactive) {
   const order = [];
@@ -13102,8 +13220,10 @@ function gameRoom(code, room) {
       '<div class="exact-glass game-players">' +
         [oppP, meP].filter(Boolean).map(p =>
           '<div class="game-player' + (room.status === 'playing' && room.turn === p.side ? ' turn' : '') + '">' +
-          avatarHTML(p.photo, p.name, 'avatar-md') +
-          '<span><b>' + nameWithBadge(p, p.isMe ? ' (أنت)' : '') + '</b><small>' +
+          (p.isAbqarino ? pubWrap('abqarino', avatarHTML(p.photo, p.name, 'avatar-md'), 'conversation-avatar')
+            : avatarHTML(p.photo, p.name, 'avatar-md')) +
+          '<span>' + (p.isMe ? '<b>' + nameWithBadge(p, ' (أنت)') + '</b>'
+            : pubWrap(p.pubId || (p.isAbqarino ? 'abqarino' : ''), '<b>' + nameWithBadge(p) + '</b>', 'game-player-name')) + '<small>' +
             (room.game === 'xo' ? 'بيلعب ' + p.side : (p.side === 'w' ? 'الأبيض' : 'الأسود')) +
             (p.online ? ' · متصل' : '') + '</small>' +
             (room.game === 'chess' ? capturedHTML(room.state, p.side) : '') + '</span>' +
@@ -13245,7 +13365,7 @@ function gameVsComputer(game, tcKey) {
   const moves = [];
   function statusText() {
     if (over) return over;
-    return thinking ? 'الكمبيوتر بيفكر…' : 'دورك دلوقتي';
+    return thinking ? 'عبقرينو بيفكر…' : 'دورك دلوقتي';
   }
   function draw() {
     if (seq !== gamesSeq || current !== 'games') return;
@@ -13260,10 +13380,10 @@ function gameVsComputer(game, tcKey) {
         chessBoardHTML(board, flipped ? 'b' : 'w', selected, targets, lastMove, !over) + '</div>';
     }
     main.innerHTML = '<div class="exact-screen games-screen">' +
-      exactTop(GAME_LABEL[game], 'ضد الكمبيوتر — أنت الأبيض' + (game === 'xo' ? ' (X)' :
+      exactTop(GAME_LABEL[game], 'ضد عبقرينو — أنت الأبيض' + (game === 'xo' ? ' (X)' :
         ' · ' + (tc[0] ? (tc[0] / 60) + ' دقيقة' + (tc[1] ? ' +' + tc[1] : '') : 'من غير وقت'))) +
       (game === 'chess'
-        ? '<div class="chess-cpu-clocks"><span>الكمبيوتر ' + capturedHTML(board, 'b') +
+        ? '<div class="chess-cpu-clocks"><span>عبقرينو ' + capturedHTML(board, 'b') +
           '<b class="chess-clock" data-cpu-clock="b">' + fmtChessClock(clocks ? clocks.b : null) + '</b></span>' +
           '<span>أنت ' + capturedHTML(board, 'w') +
           '<b class="chess-clock" data-cpu-clock="w">' + fmtChessClock(clocks ? clocks.w : null) + '</b></span></div>' +
@@ -13292,7 +13412,7 @@ function gameVsComputer(game, tcKey) {
         const i = G.xoBest(board.slice(), 'O');
         if (i >= 0) { board[i] = 'O'; moves.push('O:' + (i + 1)); }
         w = G.xoWinner(board);
-        if (w) over = w.winner === 'draw' ? 'تعادل!' : 'الكمبيوتر كسب — جرب تاني';
+        if (w) over = w.winner === 'draw' ? 'تعادل!' : 'عبقرينو كسب — جرب تاني';
         thinking = false; draw();
       }, 350);
     });
@@ -13325,7 +13445,7 @@ function gameVsComputer(game, tcKey) {
   }
   function cpuChessMove(m) {
     if (clocks) { clocks.w = Math.max(0, clocks.w - (Date.now() - turnAt));
-      if (!clocks.w) { over = 'انتهى وقتك — الكمبيوتر كسب'; draw(); return; }
+      if (!clocks.w) { over = 'انتهى وقتك — عبقرينو كسب'; draw(); return; }
       clocks.w += tc[1] * 1000; }
     moves.push(G.moveLabel(board, m));
     board = G.applyMove(board, m);
@@ -13334,13 +13454,13 @@ function gameVsComputer(game, tcKey) {
     let st = G.chessStatus(board);
     if (st.over) {
       over = st.winner === 'draw' ? 'تعادل!' :
-        st.winner === 'w' ? 'كش مات — كسبت يا بطل!' : 'الكمبيوتر كسب';
+        st.winner === 'w' ? 'كش مات — كسبت يا بطل!' : 'عبقرينو كسب';
       draw(); return;
     }
     thinking = true; turnAt = Date.now(); draw();
     setTimeout(() => {
       if (clocks) { clocks.b = Math.max(0, clocks.b - (Date.now() - turnAt));
-        if (!clocks.b) { over = 'انتهى وقت الكمبيوتر — كسبت يا بطل!'; thinking = false; draw(); return; }
+        if (!clocks.b) { over = 'انتهى وقت عبقرينو — كسبت يا بطل!'; thinking = false; draw(); return; }
         clocks.b += tc[1] * 1000; }
       const bm = G.chessBest(board, 2);
       if (bm) {
@@ -13350,7 +13470,7 @@ function gameVsComputer(game, tcKey) {
       }
       st = G.chessStatus(board);
       if (st.over) over = st.winner === 'draw' ? 'تعادل!' :
-        st.winner === 'w' ? 'كش مات — كسبت يا بطل!' : 'كش مات — الكمبيوتر كسب، جرب تاني';
+        st.winner === 'w' ? 'كش مات — كسبت يا بطل!' : 'كش مات — عبقرينو كسب، جرب تاني';
       else if (G.inCheck(board, 'w')) over = null;
       thinking = false; turnAt = Date.now(); draw();
     }, 60);
@@ -13364,8 +13484,8 @@ function gameVsComputer(game, tcKey) {
         if (board.turn === side) ms -= (Date.now() - turnAt);
         el.textContent = fmtChessClock(ms);
         el.classList.toggle('low', ms < 30000);
-        if (ms <= 0) { over = side === 'w' ? 'انتهى وقتك — الكمبيوتر كسب'
-          : 'انتهى وقت الكمبيوتر — كسبت يا بطل!'; clearInterval(t); draw(); }
+        if (ms <= 0) { over = side === 'w' ? 'انتهى وقتك — عبقرينو كسب'
+          : 'انتهى وقت عبقرينو — كسبت يا بطل!'; clearInterval(t); draw(); }
       });
     }, 200);
   }
@@ -13580,11 +13700,11 @@ VIEWS.online = viewOnline;
 
 const MINI_GAMES = [
   ['memory','dna','لعبة الذاكرة','طابق البطاقات في أقل محاولات'],
-  ['connect4','geometry','4 في صف','ضد الكمبيوتر — وصّل أربعة قبل ما يوصّل'],
+  ['connect4','geometry','4 في صف','ضد عبقرينو — وصّل أربعة قبل ما يوصّل'],
   ['math','atom','سباق الحساب','10 عمليات سريعة ضد الوقت'],
   ['words','quill','رتّب الكلمة','حروف متلخبطة وانت ترتبها'],
   ['guess','target','خمّن الرقم','رقم من 1 لـ100 في 7 محاولات'],
-  ['rps','bolt','حجر ورقة مقص','الأفضل من 5 جولات ضد الكمبيوتر'],
+  ['rps','bolt','حجر ورقة مقص','الأفضل من 5 جولات ضد عبقرينو'],
   ['reaction','trivia','سرعة رد الفعل','دوس أول ما اللون يبقى أخضر'],
   ['sequence','tubes','كمّل النمط','اكتشف الرقم اللي جاي في التسلسل'],
   ['mines','shield','حقل الألغام','افتح الخانات الآمنة ومتدوسش على لغم'],
@@ -13595,7 +13715,7 @@ const MINI_GAMES = [
   ['stroop','mistakes','لون ولا كلمة','اختار لون الحبر مش الكلمة'],
   ['typing','phone','سباق الكتابة','اكتب الجملة صح وبسرعة'],
   ['whack','swords','صيد الهدف','دوس على الهدف قبل ما يتحرك'],
-  ['dice','invite','نرد الحظ','ارمي النرد واكسب الكمبيوتر'],
+  ['dice','invite','نرد الحظ','ارمي النرد واكسب عبقرينو'],
   ['higherlower','friends','أعلى ولا أقل','خمّن الرقم الجاي أعلى ولا أقل'],
   ['sliding','schedule','البازل المنزلق','رتّب الأرقام من 1 لـ8'],
   ['numbermemory','beads','ذاكرة الأرقام','احفظ الرقم واكتبه من ذاكرتك'],
@@ -13627,7 +13747,7 @@ function gameMini(kind) {
       '<div class="c4-board">'+board.map((v,i)=>'<button type="button" class="c4-cell '+v.toLowerCase()+'" data-c4="'+(i%7)+'" aria-label="عمود '+(i%7+1)+'"></button>').join('')+'</div>'+
       (over?'<button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button>':''));
       main.querySelectorAll('[data-c4]').forEach(b=>b.onclick=()=>{if(over)return;if(!drop(board,+b.dataset.c4,'X'))return;
-        if(win(board,'X'))over='كسبت يا بطل!';else if(board.every(Boolean))over='تعادل!';else{cpu();if(win(board,'O'))over='الكمبيوتر كسب — الجاية بتاعتك';else if(board.every(Boolean))over='تعادل!';}draw();});
+        if(win(board,'X'))over='كسبت يا بطل!';else if(board.every(Boolean))over='تعادل!';else{cpu();if(win(board,'O'))over='عبقرينو كسب — الجاية بتاعتك';else if(board.every(Boolean))over='تعادل!';}draw();});
       const ag=$('#miniAgain');if(ag)ag.onclick=()=>beginTrackedGame('connect4',()=>gameMini('connect4'));};
     return draw();
   }
@@ -13664,9 +13784,9 @@ function gameMini(kind) {
   if (kind === 'rps') {
     let meS=0,cpuS=0,msg='اختار: حجر ولا ورقة ولا مقص؟ الأفضل من 5';
     const names={rock:'حجر',paper:'ورقة',scissors:'مقص'};
-    const draw=()=>{const over=meS>=3||cpuS>=3;miniShell('حجر ورقة مقص',msg+' • أنت '+numW(meS)+' — الكمبيوتر '+numW(cpuS),
+    const draw=()=>{const over=meS>=3||cpuS>=3;miniShell('حجر ورقة مقص',msg+' • أنت '+numW(meS)+' — عبقرينو '+numW(cpuS),
       '<div class="trivia-opts">'+Object.keys(names).map(k=>'<button type="button" class="trivia-opt" data-rps="'+k+'"'+(over?' disabled':'')+'>'+names[k]+'</button>').join('')+'</div>'+
-      (over?'<div class="exact-glass trivia-result"><b>'+(meS>cpuS?'كسبت يا بطل!':'الكمبيوتر كسب — الجاية بتاعتك')+'</b><button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button></div>':''));
+      (over?'<div class="exact-glass trivia-result"><b>'+(meS>cpuS?'كسبت يا بطل!':'عبقرينو كسب — الجاية بتاعتك')+'</b><button type="button" class="exact-btn grad" id="miniAgain">العب تاني</button></div>':''));
       main.querySelectorAll('[data-rps]').forEach(b=>b.onclick=()=>{const mine=b.dataset.rps,cpu=Object.keys(names)[Math.floor(Math.random()*3)];
         if(mine===cpu)msg='تعادل — انتوا الاتنين '+names[mine];
         else if((mine==='rock'&&cpu==='scissors')||(mine==='paper'&&cpu==='rock')||(mine==='scissors'&&cpu==='paper')){meS++;msg='كسبت الجولة: '+names[mine]+' يكسب '+names[cpu];}
@@ -13847,15 +13967,15 @@ function gameMini(kind) {
     let me=0,cpu=0,msg='أول واحد يوصل 5 نقط يكسب',over='';
     const draw=()=>{miniShell('نرد الحظ',over||msg,
       '<div class="dice-row"><div class="exact-glass"><small>أنت</small><b>'+numW(me)+'</b></div>'+
-      '<div class="exact-glass"><small>الكمبيوتر</small><b>'+numW(cpu)+'</b></div></div>'+
+      '<div class="exact-glass"><small>عبقرينو</small><b>'+numW(cpu)+'</b></div></div>'+
       (over?againHTML:'<button type="button" class="exact-btn grad" id="diceBtn">ارمي النرد</button>'));wireAgain();
       const btn=$('#diceBtn');if(btn)btn.onclick=()=>{
         const a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6);
         if(a>b){me++;msg='رميت '+numW(a)+' والكمبيوتر '+numW(b)+' — نقطة ليك';}
-        else if(b>a){cpu++;msg='رميت '+numW(a)+' والكمبيوتر '+numW(b)+' — نقطة للكمبيوتر';}
+        else if(b>a){cpu++;msg='رميت '+numW(a)+' والكمبيوتر '+numW(b)+' — نقطة لعبقرينو';}
         else msg='تعادل '+numW(a)+' و'+numW(b);
         if(me>=5)over='كسبت يا بطل!';
-        else if(cpu>=5)over='الكمبيوتر كسب — الجاية بتاعتك';
+        else if(cpu>=5)over='عبقرينو كسب — الجاية بتاعتك';
         draw();};};
     return draw();
   }
@@ -13978,6 +14098,9 @@ async function viewPosts() {
       '<section class="qx-stories" aria-label="الاستوريهات">' +
       '<button type="button" class="qx-story" id="feedStoryAdd"><span class="qx-story-ring own">' +
         avatarHTML(mePerson.photo, mePerson.name, 'avatar-md') + '<i>+</i></span><b>استوريك</b></button>' +
+      '<button type="button" class="qx-story" data-pub-profile="abqarino"><span class="qx-story-ring">' +
+        avatarHTML(teacherProfile().avatarUrl, teacherProfile().name, 'avatar-md') +
+        '</span><b>' + esc(teacherProfile().name) + '</b></button>' +
       storyGroups.filter(g => !g.mine).slice(0, 20).map((g, i) =>
         '<button type="button" class="qx-story" data-feed-story="' + i + '"><span class="qx-story-ring' +
         (g.unseen ? '' : ' seen') + '">' + avatarHTML(g.author.photo, g.author.name, 'avatar-md') +
@@ -14058,6 +14181,11 @@ async function viewLeaderboardExact() {
       '<div class="lb-tabs">' + tabs.map(([k, label]) =>
         '<button type="button" class="lb-tab' + (k === active ? ' on' : '') +
         '" data-lb-tab="' + k + '">' + label + '</button>').join('') + '</div>' +
+      '<div class="exact-glass lb-row abqarino-hero-row">' +
+      pubWrap('abqarino', avatarHTML(teacherProfile().avatarUrl, teacherProfile().name, 'avatar-md') +
+        '<span class="lb-row-name"><b>' + nameWithBadge(teacherProfile()) + '</b>' +
+        '<small>مساعد QuizGiant الذكي — جاهز يتحداك</small></span>', 'pub-row') +
+      '<button type="button" class="qx-cta-btn" id="heroesAiChallenge">اتحداني</button></div>' +
       (rows.length
         ? '<div class="lb-podium-wrap"><img class="lb-trophy" alt="" src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
           '<div class="lb-podium">' + podiumOrder.map(u => {
@@ -14105,6 +14233,9 @@ async function viewLeaderboardExact() {
     main.querySelectorAll('[data-lb-tab]').forEach(b => b.onclick = () => {
       active = b.dataset.lbTab; draw();
     });
+    const heroesAi = $('#heroesAiChallenge');
+    if (heroesAi) heroesAi.onclick = () => openFriendChallenge(
+      { pubId: 'abqarino', name: teacherProfile().name });
     if (typeof loadHonorsPanel === 'function') loadHonorsPanel();
   }
   draw();
@@ -15166,7 +15297,7 @@ VIEWS.teacher = viewTeacher;
     if (!safePhoto(prof.photo)) prof.photo = ownPhoto(prof);
     const prefs = window.qbPrefs();
     const priv = Object.assign({ followers:'everyone', following:'everyone', mention:'everyone',
-      message: prof.acceptMessages ? 'everyone' : 'friends', call:'everyone', typing:true },
+      message: prof.acceptMessages ? 'everyone' : 'friends', call:'everyone', challengeChat:'everyone', typing:true },
       prof.privacyPrefs || store.get('privacyPrefs', {}));
     const curSkin = store.get('skin','x');
     const mode = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
@@ -15242,6 +15373,7 @@ VIEWS.teacher = viewTeacher;
       privRow('following','lock','من يمكنه رؤية من أتابعهم') +
       privRow('mention','mail','من يمكنه الإشارة إليك') +
       privRow('message','mail','من يمكنه مراسلتي') +
+      privRow('challengeChat','mail','شات التحدي') +
       privRow('call','phone','من يمكنه الاتصال بي') +
       toggleRow('typing','mail','إظهار أني أكتب','إظهار مؤشر «يكتب…» للطرف الآخر أثناء كتابتك',priv.typing !== false) +
       '</section>' +
