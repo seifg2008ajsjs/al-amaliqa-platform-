@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hs-photo-voice-smooth';
+const VERSION = 'quizgiant-20261218hu-telegram-entry-default';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1027,11 +1027,12 @@ function ensureTelegramProfileFields(u) {
   if (u.tgPhotoVer === undefined) u.tgPhotoVer = 0;
   if (u.tgProfileCheckedAt === undefined) u.tgProfileCheckedAt = 0;
   if (u.tgBioAvailable === undefined) u.tgBioAvailable = false;
-  if (!['telegram','manual'].includes(u.photoSource))
-    u.photoSource = u.photo ? 'manual' : 'telegram';
-  if (!['telegram','manual'].includes(u.bioSource))
-    u.bioSource = (u.bio && !(isOwnerUser(u) && u.bio === OWNER_IDENTITY.bio))
-      ? 'manual' : 'telegram';
+  /* hu: accounts created before source tracking existed enter with their
+     Telegram photo/bio by default, even if an old platform photo/bio is
+     still stored. Only an explicit manual source recorded by an actual
+     in-platform edit is preserved. */
+  if (!['telegram','manual'].includes(u.photoSource)) u.photoSource = 'telegram';
+  if (!['telegram','manual'].includes(u.bioSource)) u.bioSource = 'telegram';
   return u;
 }
 function effectiveBio(u) {
@@ -3058,11 +3059,10 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (verified) {
     const nextTgPhoto = /^https:\/\/t\.me\//.test(String(tgPhoto || ''))
       ? String(tgPhoto).slice(0, 300) : '';
-    if (u.tgPhoto !== nextTgPhoto) { u.tgPhoto = nextTgPhoto; u.tgPhotoVer = Date.now(); }
+    if (u.tgPhoto !== nextTgPhoto) u.tgPhoto = nextTgPhoto;
   } else if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) {
-    if (u.tgPhoto !== String(tgPhoto).slice(0, 300)) {
-      u.tgPhoto = String(tgPhoto).slice(0, 300); u.tgPhotoVer = Date.now();
-    }
+    if (u.tgPhoto !== String(tgPhoto).slice(0, 300))
+      u.tgPhoto = String(tgPhoto).slice(0, 300);
   }
   /* A placeholder coming from Telegram, local storage, or an old client is
      ignored completely. Verified Telegram name refreshes tgName; a real
@@ -3113,7 +3113,7 @@ async function refreshTelegramProfile(u, opts) {
   const fileId = String((chat.photo && (chat.photo.big_file_id || chat.photo.small_file_id)) || '');
   if (u.tgPhotoFileId !== fileId) {
     u.tgPhotoFileId = fileId.slice(0, 300);
-    u.tgPhotoVer = Date.now();
+    u.tgPhotoVer = stablePhotoVersion(u.tgPhotoFileId);
   }
   return true;
 }
@@ -3238,13 +3238,23 @@ function newPubId() {
   return id;
 }
 function ensurePub(u) { if (u && !u.pubId) u.pubId = newPubId(); return u; }
+/* ht: a profile-photo URL must be stable across entries. The version is
+   derived from the photo identity itself (manual upload stamp / Telegram
+   file_id), never from login time or a changing Telegram photo_url, so
+   the device cache hits and the picture does not reload every entry.
+   It changes only when the owner actually changes the photo. */
+const tgAvatarBufferCache = new Map(); /* file_id -> {type,buf} */
+function stablePhotoVersion(seed) {
+  const h = crypto.createHash('sha1').update(String(seed || '')).digest('hex');
+  return parseInt(h.slice(0, 12), 16) || 1;
+}
 function publicPhoto(u) {
   if (!u) return '';
   ensureTelegramProfileFields(u);
   if (u.photoSource === 'manual' && u.photo)
     return '/api/avatar/' + ensurePub(u).pubId + '?v=' + (+u.photoVer || 1);
   if (u.tgPhotoFileId)
-    return '/api/tg-avatar/' + ensurePub(u).pubId + '?v=' + (+u.tgPhotoVer || 1);
+    return '/api/tg-avatar/' + ensurePub(u).pubId + '?v=' + stablePhotoVersion(u.tgPhotoFileId);
   if (u.tgPhoto) return u.tgPhoto;
   if (u.photo) return '/api/avatar/' + ensurePub(u).pubId + '?v=' + (+u.photoVer || 1);
   return '';
@@ -7407,11 +7417,13 @@ async function api(req, res, url) {
     const guard = appLoginGuardFor(u.id);
     guard.fails = 0; guard.lockedUntil = 0;
     u.verified = true; u.lastSeen = Date.now(); u.logins = (u.logins || 0) + 1;
+    await refreshTelegramProfile(u, { force: true });
     logEvent({ id: u.id, name: u.name, username: u.username, action: 'login:app' });
     flushRuntime();
     return json(res, 200, { ok: true, session: issueAppSession(u, deviceId),
       me: { id: u.id, name: displayNameOf(u), verification: verificationOf(u), username: u.username || '',
-        photo: publicPhoto(u), friendCode: ensureFriendFields(u).friendCode,
+        photo: publicPhoto(u), bio: effectiveBio(u), ...telegramProfileFields(u),
+        friendCode: ensureFriendFields(u).friendCode,
         friendLink: friendLinkOf(u) },
       sectionAccess: sectionAccessForUser(u, req), maintenance: maintenanceState(),
       onboarding: onboardingView(u) });
@@ -7476,7 +7488,10 @@ async function api(req, res, url) {
       (verifiedUser&&verifiedUser.username)||(sessUser&&sessUser.username)||
         (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
-    if (!body.heartbeat || Date.now() - (+u.tgProfileCheckedAt || 0) > 6 * 3600 * 1000)
+    /* Every real entry refreshes Telegram photo/bio immediately; only
+       heartbeats stay throttled so presence ticks do not hammer Telegram. */
+    if (!body.heartbeat) await refreshTelegramProfile(u, { force: true });
+    else if (Date.now() - (+u.tgProfileCheckedAt || 0) > 6 * 3600 * 1000)
       await refreshTelegramProfile(u);
     if (!body.heartbeat) {
       u.logins = (u.logins||0)+1;
@@ -8352,9 +8367,9 @@ async function api(req, res, url) {
       return send(res, 304, '', 'image/' + m[1], { ETag: etag });
     if (req.method === 'HEAD')
       return send(res, 200, '', 'image/' + m[1],
-        { 'Content-Length': buf.length, ETag: etag, 'Cache-Control': 'public, max-age=86400, immutable' });
+        { 'Content-Length': buf.length, ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' });
     return send(res, 200, buf, 'image/' + m[1],
-      { ETag: etag, 'Cache-Control': 'public, max-age=86400, immutable' });
+      { ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' });
   }
   if (parts[1] === 'progress') {
     const meUser = sessionUser(req);
@@ -9157,6 +9172,19 @@ async function api(req, res, url) {
     if (!u || runtime.bans[u.id] || !ensureTelegramProfileFields(u).tgPhotoFileId ||
         !process.env.BOT_TOKEN)
       return json(res, 404, { error: 'الصورة غير موجودة' });
+    const tgEtag = '"' + crypto.createHash('sha1')
+      .update(String(u.tgPhotoFileId)).digest('hex').slice(0, 16) + '"';
+    if (req.headers['if-none-match'] === tgEtag)
+      return send(res, 304, '', 'image/jpeg', { ETag: tgEtag,
+        'Cache-Control': 'public, max-age=31536000, immutable' });
+    const cachedTg = tgAvatarBufferCache.get(u.tgPhotoFileId);
+    if (cachedTg) {
+      res.writeHead(200, { 'Content-Type': cachedTg.type,
+        'Content-Length': cachedTg.buf.length, ETag: tgEtag,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff' });
+      return res.end(cachedTg.buf);
+    }
     if (rateLimited(req, res, 'tg-avatar', 240)) return;
     const fr = await telegramCall('getFile', { file_id: u.tgPhotoFileId });
     const filePath = fr && fr.ok && fr.result && String(fr.result.file_path || '');
@@ -9169,8 +9197,11 @@ async function api(req, res, url) {
       const buf = Buffer.from(await img.arrayBuffer());
       if (!img.ok || !/^image\/(jpeg|png|webp)/.test(type) || buf.length > 2 * 1024 * 1024)
         return json(res, 404, { error: 'الصورة غير موجودة' });
+      if (tgAvatarBufferCache.size > 300) tgAvatarBufferCache.clear();
+      tgAvatarBufferCache.set(u.tgPhotoFileId, { type, buf });
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length,
-        'Cache-Control': 'public, max-age=86400, immutable',
+        ETag: tgEtag,
+        'Cache-Control': 'public, max-age=31536000, immutable',
         'X-Content-Type-Options': 'nosniff' });
       return res.end(buf);
     } catch { return json(res, 404, { error: 'الصورة غير موجودة' }); }
@@ -9274,7 +9305,7 @@ async function api(req, res, url) {
       (verifiedUser && verifiedUser.username) || (sessP && sessP.username) ||
         (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
-    await refreshTelegramProfile(u, { force: body.useTelegramProfile === true });
+    await refreshTelegramProfile(u, { force: body.useTelegramProfile === true || !!verifiedUser });
     const useTelegramProfile = body.useTelegramProfile === true;
     if (useTelegramProfile) { u.photoSource = 'telegram'; u.bioSource = 'telegram'; }
     const wantedName = body.displayName !== undefined ? body.displayName : body.name;
@@ -9302,14 +9333,22 @@ async function api(req, res, url) {
        explicitly pressed remove (photoClear/coverClear) — old clients
        sent '' on every save and the photo/cover disappeared on reload */
     if (!useTelegramProfile && body.photoClear === true) {
-      u.photo = ''; u.photoVer = Date.now(); u.photoSource = 'telegram';
+      if (u.photo) { u.photo = ''; u.photoVer = Date.now(); }
+      u.photoSource = 'telegram';
     } else if (!useTelegramProfile && typeof body.photo === 'string' &&
         body.photo.startsWith('data:image/')) {
-      u.photo = body.photo; u.photoVer = Date.now(); u.photoSource = 'manual';
+      /* Re-saving the same stored image (old clients/self-heal) is not a
+         new manual choice and must not switch a Telegram-default student
+         away from Telegram sync. */
+      const photoChanged = u.photo !== body.photo;
+      if (photoChanged) { u.photo = body.photo; u.photoVer = Date.now(); }
+      if (photoChanged || body.photoManual === true) u.photoSource = 'manual';
     }
-    if (body.coverClear === true) { u.cover = ''; u.coverVer = Date.now(); }
-    else if (typeof body.cover === 'string' && body.cover.startsWith('data:image/')) {
-      u.cover = body.cover; u.coverVer = Date.now(); }
+    if (body.coverClear === true) {
+      if (u.cover) { u.cover = ''; u.coverVer = Date.now(); }
+    } else if (typeof body.cover === 'string' && body.cover.startsWith('data:image/')) {
+      if (u.cover !== body.cover) { u.cover = body.cover; u.coverVer = Date.now(); }
+    }
     if (body.lamm !== undefined) u.lammPlan = body.lamm;
     if (body.privacyPrefs !== undefined) {
       u.privacyPrefs = cleanPrivacyPrefs(body.privacyPrefs, u);
