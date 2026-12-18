@@ -4475,3 +4475,20 @@ body:has(.x-profile)::before,body:has(.qx-screen)::before{display:none!important
 body:has(.x-profile),body:has(.qx-screen){background:#000!important;background-image:none!important}
 .x-profile-exact .x-prof-head,.x-profile .x-prof-head{background:#000!important;border-bottom:1px solid #2f3336!important}
 .x-profile .profile-old-sections{background:#000!important}
+
+/* ===== Badge choice literal preview + stories on top (2026-12-18) ===== */
+.verified-badge .verified-shine{fill:rgba(255,255,255,.18)!important;pointer-events:none}
+.verified-badge .verified-check{stroke:#fff!important;stroke-width:3.05!important;stroke-linecap:round!important;stroke-linejoin:round!important;fill:none!important;filter:none!important}
+.verified-badge .verified-seal{stroke:none!important}
+.verified-black .verified-seal{stroke:rgba(255,255,255,.55)!important;stroke-width:.7!important}
+.verified-black{filter:drop-shadow(0 1.5px 2.5px rgba(0,0,0,.5)) drop-shadow(0 0 4px rgba(255,255,255,.28))!important}
+.verified-tiktok{filter:drop-shadow(0 1.5px 2.5px rgba(0,0,0,.45)) drop-shadow(0 0 5px rgba(37,195,232,.35))!important}
+.verified-facebook{filter:drop-shadow(0 1.5px 2.5px rgba(0,0,0,.45)) drop-shadow(0 0 5px rgba(45,156,255,.35))!important}
+.verified-instagram{filter:drop-shadow(0 1.5px 2.5px rgba(0,0,0,.45)) drop-shadow(0 0 5px rgba(0,149,246,.35))!important}
+.owner-badge-chooser{max-height:min(88dvh,760px);overflow:auto}
+.owner-badge-chooser-options{grid-template-columns:1fr 1fr!important}
+.owner-badge-chooser-options button{grid-template-columns:34px 1fr!important;min-height:74px}
+.owner-badge-chooser-options .verified-badge{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;max-width:32px!important;max-height:32px!important}
+@media(max-width:420px){.owner-badge-chooser{padding:20px 16px}.owner-badge-chooser-options button{padding:11px 10px}.owner-badge-chooser-options b{font-size:15px}.owner-badge-chooser-options small{font-size:12px}}
+.xm-list .xm-stories{margin-top:4px!important;padding-top:10px!important;border-bottom:1px solid #262626!important}
+.xm-list .xm-stories h3{margin:2px 16px 8px!important;font-size:15px!important}
