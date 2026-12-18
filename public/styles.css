@@ -18,8 +18,8 @@ html[data-theme="light"]{
   --violet:#5a48d7;--good:#128a43;--bad:#d61c3f;
   --hero-grad:linear-gradient(150deg,#1d2a52 0%,#16223f 52%,#0d2b33 100%);
 }
-html{scroll-behavior:smooth}
-body{font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-family:"IBM Plex Sans Arabic","Noto Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-weight:600;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
   color:var(--text);min-height:100vh;overflow-x:hidden;background:var(--bg);
   -webkit-user-select:none;user-select:none}
 input,textarea,select{-webkit-user-select:text;user-select:text}
@@ -5072,3 +5072,50 @@ body:has(.x-profile),body:has(.x-profile) #main,body:has(.x-profile) #app{
 .x-profile .profile-main-actions{justify-content:flex-start!important;padding-inline:16px}
 .x-profile .profile-main-actions .qx-cta-btn{flex:1;max-width:none}
 .x-profile .hm-profile-stats,.x-profile .profile-old-sections,.x-profile .hm-vs-section{margin-inline:12px}
+
+/* hr: live = preview quality (Seif phone width/density, crisp text/images, full-strength glow) */
+img{image-rendering:auto}
+.avatar img,.profile-cover-img,.story-ring img,.lb-podium-wrap img,.post-media img,.msg-media img{transform:translateZ(0);backface-visibility:hidden}
+:root{--dim:#aeb9d4;--border:rgba(255,255,255,.14)}
+html[data-theme="dark"] body,body{color:#f6f8ff}
+@media(min-width:400px){
+  body{font-size:16.5px}
+  .exact-name,.x-name{font-size:1.06em}
+  .hm-stat b,.profile-stats b{font-size:1.08em}
+}
+
+/* ===== hs: photo viewer, instant skeleton, voice/video ===== */
+.x-profile .profile-avatar-overlap,.x-profile .exact-avatar-inner{cursor:zoom-in}
+.x-profile .profile-avatar-overlap .avatar-photo,.x-profile .exact-avatar-inner .avatar-photo{
+  object-fit:contain!important;background:linear-gradient(135deg,#13253f,#0b1524)}
+.hs-photo-viewer{position:fixed;inset:0;z-index:500;background:rgba(2,6,16,.96);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:18px}
+.hs-photo-viewer img{max-width:100%;max-height:82vh;object-fit:contain;border-radius:18px;
+  box-shadow:0 24px 70px rgba(0,0,0,.65)}
+.hs-photo-viewer b{color:#f6f8ff;font-size:18px}
+.hs-photo-close{position:absolute;top:calc(14px + env(safe-area-inset-top));inset-inline-end:14px;
+  width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);
+  background:rgba(255,255,255,.10);color:#fff;font-size:19px;cursor:pointer}
+.hs-skeleton{padding:18px 14px;background:linear-gradient(180deg,#0d1a2e,#0b1524);min-height:70vh}
+.hs-sk-head{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+.hs-sk-circle{width:64px;height:64px;border-radius:50%;flex:none}
+.hs-sk-lines{flex:1;display:flex;flex-direction:column;gap:9px}
+.hs-sk-lines i{display:block;height:14px;border-radius:99px}
+.hs-sk-lines i:last-child{width:55%}
+.hs-sk-card{height:118px;border-radius:20px;margin-bottom:14px}
+.hs-sk-card.short{height:76px}
+.hs-sk-circle,.hs-sk-lines i,.hs-sk-card{
+  background:linear-gradient(100deg,rgba(255,255,255,.05) 40%,rgba(148,197,255,.16) 50%,rgba(255,255,255,.05) 60%);
+  background-size:220% 100%;animation:hsShimmer 1.15s linear infinite}
+@keyframes hsShimmer{to{background-position:-220% 0}}
+.hs-voice{display:flex;align-items:center;gap:8px;min-width:min(260px,62vw)}
+.hs-voice audio{flex:1;height:38px}
+.hs-voice small{opacity:.8;font-weight:800}
+.hs-video{display:block;width:min(320px,72vw);max-height:420px;border-radius:14px;background:#000}
+.hs-voice-btn.recording{background:#ff2d55!important;color:#fff!important;
+  box-shadow:0 0 0 5px rgba(255,45,85,.25);animation:hsRec 1s ease-in-out infinite}
+@keyframes hsRec{50%{transform:scale(1.08)}}
+.x-post,.post-comment{-webkit-touch-callout:none}
+
+.x-profile .profile-avatar-overlap .avatar img.avatar-photo,
+.x-profile .exact-avatar-inner .avatar img.avatar-photo{object-fit:contain!important}
