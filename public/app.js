@@ -405,8 +405,8 @@ function wireStories(prof, own, redraw) {
     const close = () => { clearTimeout(timer); const wasOpen = box.isConnected; box.remove(); if (wasOpen && redraw) redraw(); };
     const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000));
       return m < 1 ? 'دلوقتي' : m < 60 ? 'من ' + m + ' د' : m < 1440 ? 'من ' + Math.round(m/60) + ' س' : 'من ' + Math.round(m/1440) + ' يوم'; };
-    const QUICK = ['❤️','👍','😂','😮','😢','😡','😍'];
-    const MORE = ['🥰','😘','🤩','😎','🥳','😭','🤔','😊','😁','🤗','👏','🙏','💪','🔥','⭐','💯','🎉'];
+    const QUICK = ['❤️','👍','😂','🤣','😮','😢','😭','😡','😍','🥰','😘','😗','😚','🤩','😎','🥳','🤔','😊','😁','😄','😃','😀','🙂','😉','😌','😋','😜','😝','🤪','😏','🙄','😴','🤤','😷','🤒','🥵','🥶','😱','😳','🥺','😤','🤗','🫡','👏','🙏','💪','🔥','⭐','💯','🎉','🎊','👌','✌️','🤞','🫶'];
+    const MORE = [];
     const draw = () => {
       clearTimeout(timer);
       const st = (prof.stories || [])[i]; if (!st) { close(); return; }
@@ -438,9 +438,9 @@ function wireStories(prof, own, redraw) {
             '<button type="button" class="ig-story-heart' + (st.liked ? ' liked' : '') + '" data-story-like aria-label="لاف">' +
             '<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>') +
         '</div>' +
-        (!st.mine ? '<div class="ig-story-reacts" data-keep-emoji>' +
+        (!st.mine ? '<div class="ig-story-reacts ia-story-reacts" data-keep-emoji hidden>' +
           QUICK.map(e => '<button type="button" data-story-react="' + e + '" class="' + (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') +
-          '<button type="button" data-story-react-more aria-label="رياكتات أكتر">+</button></div>' +
+          '</div>' +
           '<div class="ig-story-more" data-keep-emoji hidden>' +
           MORE.map(e => '<button type="button" data-story-react="' + e + '" class="' + (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') + '</div>' : '') +
         '<div class="ig-story-sheet" data-story-sheet hidden></div>' +
@@ -454,9 +454,11 @@ function wireStories(prof, own, redraw) {
       box.querySelector('[data-story-prev]').onclick = () => { if (i > 0) { i--; draw(); } };
       box.querySelector('[data-story-next]').onclick = next;
       const card = box.querySelector('.ig-story-card');
+      let iaStoryTimer = 0;
       card.addEventListener('pointerdown', e => { if (e.target.closest('button,input,.ig-story-sheet')) return;
-        clearTimeout(timer); card.classList.add('paused'); });
-      card.addEventListener('pointerup', () => { card.classList.remove('paused');
+        clearTimeout(timer); card.classList.add('paused');
+        iaStoryTimer = setTimeout(() => { const r = box.querySelector('.ig-story-reacts'); if (r && !st.mine) r.hidden = false; }, 450); });
+      card.addEventListener('pointerup', () => { clearTimeout(iaStoryTimer); card.classList.remove('paused');
         clearTimeout(timer); timer = setTimeout(next, 6000); });
       const menu = box.querySelector('[data-story-menu]');
       menu.onclick = () => {
@@ -686,8 +688,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hz-abqarino-empty-retry';
-const EXPECTED_VERSION = 'quizgiant-20261218hz-abqarino-empty-retry';
+const ASSET_V = '20261218ia-reactions-longpress';
+const EXPECTED_VERSION = 'quizgiant-20261218ia-reactions-longpress';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7885,7 +7887,7 @@ function postAttachmentHTML(post) {
 }
 
 /* ===== ho: many reactions + reply quote + image editor ===== */
-const HO_REACTS = ['❤️','👍','😂','😮','😢','😡','😍','🥰','😘','🤩','😎','🥳','😭','🤔','😊','😁','🤗','👏','🙏','💪','🔥','⭐','💯','🎉'];
+const HO_REACTS = ['❤️','👍','😂','🤣','😮','😢','😭','😡','😍','🥰','😘','😗','😚','🤩','😎','🥳','🤔','😊','😁','😄','😃','😀','🙂','😉','😌','😋','😜','😝','🤪','😏','🙄','😴','🤤','😷','🤒','🥵','🥶','😱','😳','🥺','😤','🤗','🫡','👏','🙏','💪','🔥','⭐','💯','🎉','🎊','👌','✌️','🤞','🫶'];
 const HO_LEGACY_REACT = {like:'👍',love:'❤️',fire:'🔥',clap:'👏','👀':'😮','🤯':'😮','👎':'😢','💔':'😢','✅':'👍','🫡':'👏','🌹':'❤️','⚡':'🔥','🏆':'⭐','📚':'⭐','✨':'⭐','🫶':'❤️','😴':'😊'};
 const hoEmoji = t => HO_REACTS.includes(t) ? t : (HO_LEGACY_REACT[t] || '');
 function hoReactSummary(reactions, reactors) {
@@ -8050,8 +8052,8 @@ function hoOpenImageEditor(file, onDone) {
 
 function postHTML(post) {
   const reactions = post.reactions || {};
-  const likeCount = (reactions['👍'] || 0) + (reactions['❤️'] || 0) + (reactions.like || 0) + (reactions.love || 0);
-  const liked = post.myReaction === 'like' || post.myReaction === 'love';
+  const likeCount = Number(post.likes || 0);
+  const liked = !!post.myLiked;
   const reactionBtn = (type, label) => '<button type="button" class="chip' +
     (post.myReaction === type ? ' on' : '') + '" data-post-react="' + esc(post.id) +
     '" data-reaction="' + type + '">' + label + ' ' + fmt(reactions[type] || 0) + '</button>';
@@ -8069,12 +8071,11 @@ function postHTML(post) {
     '<div class="x-post-actions">' +
       '<button type="button" class="x-act comment" data-post-focus-comment="' + esc(post.id) + '" aria-label="تعليق">' + xActIcon('comment') + '<span>' + fmt((post.comments || []).length) + '</span></button>' +
       '<button type="button" class="x-act repost' + (post.myReposted ? ' on' : '') + '" data-post-repost="' + esc(post.id) + '" aria-label="إعادة نشر">' + xActIcon('repost') + '<span>' + fmt(post.reposts || 0) + '</span></button>' +
-      '<button type="button" class="x-act like' + (liked ? ' on' : '') + '" data-post-react="' + esc(post.id) + '" data-reaction="like" aria-label="إعجاب">' + xActIcon('heart') + '<span>' + fmt(likeCount) + '</span></button>' +
+      '<button type="button" class="x-act like' + (liked ? ' on' : '') + '" data-post-like="' + esc(post.id) + '" aria-label="إعجاب">' + xActIcon('heart') + '<span>' + fmt(likeCount) + '</span></button>' +
       '<button type="button" class="x-act save' + (post.mySaved ? ' on' : '') + '" data-post-save="' + esc(post.id) + '" aria-label="حفظ">' + xActIcon('save') + '<span>' + fmt(post.saves || 0) + '</span></button>' +
       '<span class="x-act views" aria-label="مشاهدات">' + xActIcon('views') + '<span>' + fmt(post.views || 0) + '</span></span>' +
     '</div>' +
     hoReactSummary(post.reactions, post.reactors) +
-    hoReactBar('post', post.id, '', post.myReaction) +
     '<div class="ho-post-tools"><button type="button" class="ho-tool-btn" data-reply-to="' +
       esc(post.id) + '|' + esc(post.id) + '|' + esc(post.author.name) + '">رد على المنشور</button></div>' +
     '<div class="post-comments">' + (post.comments || []).map(c =>
@@ -8089,7 +8090,7 @@ function postHTML(post) {
       '<span class="ho-comment-tools">' +
       '<button type="button" class="ho-tool-btn" data-reply-to="' + esc(post.id) + '|' +
         esc(c.id) + '|' + esc(c.author.name) + '">رد</button>' +
-      hoReactBar('comment', post.id, c.id, c.myReaction) + '</span>' +
+      '</span>' +
       '</span></div>').join('') + '</div>' +
     '<div class="ho-reply-chip" data-reply-chip="' + esc(post.id) + '" hidden></div>' +
     '<div class="ho-img-preview" data-img-preview="' + esc(post.id) + '" hidden></div>' +
@@ -8200,6 +8201,10 @@ function wirePosts(root, state, redraw) {
   root.querySelectorAll('[data-post-focus-comment]').forEach(b => b.onclick = () => {
     const input = root.querySelector('[data-comment-input="' + CSS.escape(b.dataset.postFocusComment) + '"]');
     if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); input.focus(); }
+  });
+  root.querySelectorAll('[data-post-like]').forEach(b => b.onclick = async () => {
+    try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postLike) + '/like', {});
+      replacePost(d.post); } catch (e) { err(e); }
   });
   root.querySelectorAll('[data-post-react]').forEach(b => b.onclick = async () => {
     try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postReact) + '/react',
@@ -9760,7 +9765,7 @@ async function viewChat(peerPub) {
 }
 
 const CHAT_REACT_EMOJI = { like:'👍', love:'❤️', fire:'🔥', clap:'👏' };
-const CHAT_REACTS = ['❤️','👍','😂','😮','😢','😡','😍','🥰','😘','🤩','😎','🥳','😭','🤔','😊','😁','🤗','👏','🙏','💪','🔥','⭐','💯','🎉'];
+const CHAT_REACTS = ['❤️','👍','😂','🤣','😮','😢','😭','😡','😍','🥰','😘','😗','😚','🤩','😎','🥳','🤔','😊','😁','😄','😃','😀','🙂','😉','😌','😋','😜','😝','🤪','😏','🙄','😴','🤤','😷','🤒','🥵','🥶','😱','😳','🥺','😤','🤗','🫡','👏','🙏','💪','🔥','⭐','💯','🎉','🎊','👌','✌️','🤞','🫶'];
 async function chatThread(peerPub, seq) {
   let data;
   try { data = await api('/api/chat/' + encodeURIComponent(peerPub)); }
@@ -9846,8 +9851,6 @@ async function chatThread(peerPub, seq) {
         attachHTML(m) +
         (m.text ? '<p>' + esc(m.text) + '</p>' : '') +
         badge + '</div>' +
-        '<button type="button" class="ig-react-btn" data-react-open="' + esc(m.id) +
-        '" aria-label="اعمل رياكت">☺</button>' +
         '<button type="button" class="ig-react-btn ho-msg-reply" data-msg-reply="' + esc(m.id) +
         '" aria-label="رد على الرسالة">↩</button></div>' +
         (showMeta ? '<div class="xm-meta ' + (m.mine ? 'out' : 'in') + '">' + esc(xClock(m.at)) +
@@ -9962,18 +9965,18 @@ async function chatThread(peerPub, seq) {
       const msg = data.messages.find(m => m.id === messageId);
       const bar = document.createElement('div');
       bar.id = 'igReactBar'; bar.className = 'ig-react-bar'; bar.setAttribute('data-keep-emoji','');
-      bar.innerHTML = CHAT_REACTS.slice(0, 7).map(e =>
+      bar.innerHTML = CHAT_REACTS.map(e =>
         '<button type="button" data-react-pick="' + e + '" class="' +
         (msg && msg.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') +
-        '<button type="button" class="ig-react-more" data-react-more="1" aria-label="رياكتات أكتر">＋</button>';
+'';
       document.body.appendChild(bar);
       const r = anchor.getBoundingClientRect();
-      bar.style.top = Math.max(8, r.top - 64) + 'px';
+      bar.style.top = Math.max(8, Math.min(r.top - 64, innerHeight - bar.offsetHeight - 8)) + 'px';
       bar.style.left = Math.max(8, Math.min(innerWidth - bar.offsetWidth - 8,
         r.left + r.width / 2 - bar.offsetWidth / 2)) + 'px';
       bar.querySelectorAll('[data-react-pick]').forEach(b => b.onclick = () => {
         closeReactBar(); doReact(messageId, b.dataset.reactPick); });
-      bar.querySelector('[data-react-more]').onclick = () => {
+      const iaMore = bar.querySelector('[data-react-more]'); if (iaMore) iaMore.onclick = () => {
         bar.classList.add('full');
         bar.innerHTML = CHAT_REACTS.map(e =>
           '<button type="button" data-react-pick="' + e + '" class="' +
