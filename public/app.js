@@ -3427,12 +3427,13 @@ const QB_AVATAR_GRADS = [['#38bdf8','#6366f1'],['#f472b6','#a855f7'],['#34d399',
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
   const clean = displayNameOrStudent(name);
-  const initial = esc(clean.charAt(0) || 'ط');
+  const initialChar = (Array.from(clean).find(ch => /[\p{L}\p{N}]/u.test(ch)) || 'ط').toLocaleUpperCase('ar-EG');
+  const initial = esc(initialChar);
   let h = 0; for (const ch of clean) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   const g = QB_AVATAR_GRADS[h % QB_AVATAR_GRADS.length];
   return '<span class="avatar qb-avatar-default ' + (cls || '') + '" aria-hidden="true" style="background:linear-gradient(135deg,' +
     g[0] + ',' + g[1] + ')">' +
-    '<span class="avatar-initial"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4z"/></svg><i>' + initial + '</i></span>' +
+     '<span class="avatar-initial" aria-hidden="true">' + initial + '</span>' +
     (p ? '<img alt="" decoding="async" src="' + esc(p) + '" onerror="window.__avatarFallback(this)">' : '') + '</span>';
 }
 function presenceText(person) {
@@ -8898,8 +8899,7 @@ async function viewChat(peerPub) {
       '<section class="conversation-section"><h3>طلاب مقترحين</h3>' +
       (suggested.length
         ? '<div class="conversation-panel">' + suggested.map(f =>
-            personRow(f, [presenceText(f), f.branch, f.track, f.title,
-              'مفعّل استقبال الرسائل'].filter(Boolean).join(' • '), { addFriend: true })).join('') +
+            personRow(f, [presenceText(f), f.branch, f.track].filter(Boolean).join(' • '), { addFriend: true })).join('') +
           '</div><p class="muted conversation-privacy">المقترحين دول مفعّلين «استقبال الرسائل» بنفسهم. اللي بيظهر الاسم والصورة بس.</p>'
         : '<div class="conversation-empty center"><p class="muted">' + (query
             ? 'مفيش طالب مقترح مطابق لبحثك.'

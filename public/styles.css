@@ -4107,3 +4107,28 @@ body:has(.x-profile-exact) .channel-banner{display:none!important}
   max-width:44px;max-height:44px}
 .qb-signature-core .verified-badge{width:28px;height:28px;min-width:28px;min-height:28px;
   max-width:28px;max-height:28px}
+
+
+/* ===== Avatar + conversations fix (Seif screenshot, 2026-12-18) =====
+   Real photos fill the circle centered with no artificial zoom/crop.
+   No photo = one clear centered initial on the gradient. */
+.avatar>.avatar-initial{display:flex;align-items:center;justify-content:center;
+  font-size:1em;font-weight:900;line-height:1;color:#fff;
+  text-shadow:0 1px 5px rgba(0,0,0,.35);pointer-events:none}
+.avatar>img{transform:none!important;object-fit:cover!important;
+  object-position:center center!important;background:transparent!important}
+.qb-convs{padding-bottom:196px}
+.qb-convs .conversation-row{gap:12px;align-items:center}
+.qb-convs .conversation-main{min-width:0;overflow:hidden}
+.qb-convs .conversation-title{min-width:0}
+.qb-convs .conversation-title>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qb-convs .conversation-sub{display:-webkit-box;white-space:normal;overflow:hidden;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.45;font-size:14px}
+.qb-convs .conversation-action{flex:none;min-width:74px;padding:10px 14px;margin:0}
+.qb-convs-fab{width:62px;height:62px;bottom:calc(112px + env(safe-area-inset-bottom))}
+@media(max-width:420px){
+  .qb-convs .conversation-row{gap:10px}
+  .qb-convs .conversation-row .avatar{width:54px;height:54px;font-size:22px}
+  .qb-convs .conversation-action{min-width:68px;padding-inline:11px}
+  .qb-convs .conversation-sub{font-size:13.5px}
+}
