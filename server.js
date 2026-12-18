@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hq-owner-identity-fix';
+const VERSION = 'quizgiant-20261218hr-preview-quality';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -9233,7 +9233,7 @@ async function api(req, res, url) {
     if (body.track !== undefined && String(body.track).length > 40)
       return json(res, 400, { error: 'المسار أطول من 40 حرف' });
     for (const [field, maxChars, maxBytes, label] of
-        [['photo', 170000, 120 * 1024, 'الصورة'], ['cover', 260000, 190 * 1024, 'صورة الغلاف']]) {
+        [['photo', 230000, 165 * 1024, 'الصورة'], ['cover', 480000, 350 * 1024, 'صورة الغلاف']]) {
       if (body[field] === undefined) continue;
       const img = String(body[field] || '');
       if (img === '' || /^\/api\/(avatar|cover)\/p[\w-]+(\?v=\d+)?$/.test(img)) continue;
