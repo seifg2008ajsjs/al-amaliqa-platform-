@@ -212,7 +212,7 @@ document.addEventListener('keydown', e => {
 const PLACEHOLDER_NAMES = new Set(['anonymous participant','anonymous user','anonymous','participant','unknown user','unknown','telegram user','user','مشارك مجهول','مستخدم مجهول','مجهول','طالب']);
 const realDisplayName = (value) => {
   const name = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
-  return PLACEHOLDER_NAMES.has(name.toLowerCase()) ? '' : name;
+  return (!/[\p{L}\p{N}]/u.test(name) || PLACEHOLDER_NAMES.has(name.toLowerCase())) ? '' : name;
 };
 const displayNameOrStudent = (value) => realDisplayName(value) || 'طالب';
 window.__qbOwnerSelf = false;
@@ -565,7 +565,7 @@ const store = {
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
 const ASSET_V = '20261217-quizgiant-5';
-const EXPECTED_VERSION = 'quizgiant-20261218gz-x-messages-exact';
+const EXPECTED_VERSION = 'quizgiant-20261218ha-x-polish-fixes';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -3412,11 +3412,27 @@ function setProfileImgBackup(field, dataUrl) {
   b.at = Date.now();
   store.set('profileImgBackup', b);
 }
-window.__avatarFallback = function (img) {
-  const b = profileImgBackup();
-  if (b.photo && img.src.indexOf('data:') !== 0) { img.src = b.photo; return; }
-  img.remove();
+window.__avatarFallback = function (img) { if (img) img.remove(); };
+window.__avatarLoaded = function (img) {
+  if (!img || img.naturalWidth < 8 || img.naturalHeight < 8) { if (img) img.remove(); return; }
+  img.classList.add('is-loaded');
 };
+document.addEventListener('load', e => {
+  if (e.target && e.target.classList && e.target.classList.contains('avatar-photo')) window.__avatarLoaded(e.target);
+}, true);
+document.addEventListener('error', e => {
+  if (e.target && e.target.classList && e.target.classList.contains('avatar-photo')) e.target.remove();
+}, true);
+window.__avatarScan = function (root) {
+  (root || document).querySelectorAll && (root || document).querySelectorAll('img.avatar-photo').forEach(img => {
+    if (img.complete) window.__avatarLoaded(img);
+  });
+};
+new MutationObserver(records => {
+  records.forEach(r => r.addedNodes.forEach(node => {
+    if (node.nodeType === 1) window.__avatarScan(node);
+  }));
+}).observe(document.documentElement, { childList: true, subtree: true });
 window.__coverFallback = function (img) {
   const b = profileImgBackup();
   if (b.cover && img.src.indexOf('data:') !== 0) { img.src = b.cover; return; }
@@ -3434,7 +3450,7 @@ function avatarHTML(photo, name, cls) {
   return '<span class="avatar qb-avatar-default ' + (cls || '') + '" aria-hidden="true" style="background:linear-gradient(135deg,' +
     g[0] + ',' + g[1] + ')">' +
      '<span class="avatar-initial" aria-hidden="true">' + initial + '</span>' +
-    (p ? '<img alt="" decoding="async" src="' + esc(p) + '" onerror="window.__avatarFallback(this)">' : '') + '</span>';
+    (p ? '<img class="avatar-photo" alt="" decoding="async" src="' + esc(p) + '" onload="window.__avatarLoaded(this)" onerror="window.__avatarFallback(this)">' : '') + '</span>';
 }
 function presenceText(person) {
   if (!person) return '';
@@ -7503,9 +7519,10 @@ function postHTML(post) {
 function postsHTML(posts, own) {
   return (own ? '<div class="panel post-composer"><label class="f" for="postText">شارك تقدمك أو نصيحة مذاكرة</label>' +
       '<textarea class="in" id="postText" maxlength="500" rows="3" placeholder="مثال: خلصت درس قانون أوم النهارده…"></textarea>' +
-      '<div class="x-composer-tools"><label>نوع المنشور <select class="in" id="postKind">' +
-      '<option value="text">منشور نصي</option><option value="question">سؤال باختيارات</option>' +
-      '<option value="file">ملف PDF / ملخص</option></select></label>' +
+      '<div class="x-composer-tools"><div class="x-kind-field"><span>نوع المنشور</span>' +
+      '<input type="hidden" id="postKind" value="text">' +
+      '<button type="button" class="x-kind-trigger" id="postKindTrigger" aria-haspopup="dialog">' +
+      '<b id="postKindLabel">منشور نصي</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>' +
       '<div id="postQuestionFields" hidden>' +
       [1,2,3,4].map(i => '<input class="in" maxlength="80" placeholder="اختيار ' + i + '" data-poll-opt="' + (i-1) + '">').join('') +
       '<label>رقم الاختيار الصح (اختياري) <input class="in" id="postPollCorrect" type="number" min="1" max="4" placeholder="١-٤"></label></div>' +
@@ -7553,10 +7570,36 @@ function wirePosts(root, state, redraw) {
     } catch (e) { create.disabled = false; err(e); }
   };
   const kindSel = root.querySelector('#postKind');
-  if (kindSel) kindSel.onchange = () => {
+  const kindTrigger = root.querySelector('#postKindTrigger');
+  const postKinds = [
+    ['text','منشور نصي','شارك تقدمك أو نصيحة مذاكرة'],
+    ['question','سؤال باختيارات','سؤال منك واختيارات للطلاب'],
+    ['file','ملف PDF / ملخص','شارك ملخص أو ملف مفيد']
+  ];
+  const applyPostKind = (value) => {
+    if (!kindSel) return;
+    kindSel.value = value;
+    const label = root.querySelector('#postKindLabel');
+    const found = postKinds.find(k => k[0] === value);
+    if (label && found) label.textContent = found[1];
     const q = root.querySelector('#postQuestionFields'), f = root.querySelector('#postFileFields');
-    if (q) q.hidden = kindSel.value !== 'question';
-    if (f) f.hidden = kindSel.value !== 'file';
+    if (q) q.hidden = value !== 'question';
+    if (f) f.hidden = value !== 'file';
+  };
+  if (kindTrigger) kindTrigger.onclick = () => {
+    const currentKind = kindSel ? kindSel.value : 'text';
+    openBottomSheet('نوع المنشور',
+      '<div class="x-kind-sheet" role="listbox" aria-label="نوع المنشور">' +
+      postKinds.map(k => '<button type="button" role="option" aria-selected="' + (k[0] === currentKind) +
+        '" class="x-kind-option' + (k[0] === currentKind ? ' on' : '') + '" data-post-kind="' + k[0] + '">' +
+        '<span><b>' + k[1] + '</b><small>' + k[2] + '</small></span>' +
+         '<i aria-hidden="true">' + (k[0] === currentKind ? '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7"/></svg>' : '') + '</i></button>').join('') +
+      '<button type="button" class="x-kind-close" data-sheet-close>إغلاق</button></div>',
+      el => {
+        el.querySelectorAll('[data-post-kind]').forEach(btn => btn.onclick = () => {
+          applyPostKind(btn.dataset.postKind); closeBottomSheet();
+        });
+      });
   };
   root.querySelectorAll('[data-post-vote]').forEach(b => b.onclick = async () => {
     try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postVote) + '/vote',
