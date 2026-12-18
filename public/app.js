@@ -446,7 +446,7 @@ function wireStories(prof, own, redraw) {
         '<div class="ig-story-bottom">' +
         (st.mine
           ? '<button type="button" class="ig-story-audience" data-story-audience>' +
-            '<span class="ig-aud-avatars">' + (st.audience || []).slice(0,3).map(a => avatarHTML(a.photo, a.name, 'avatar-sm')).join('') + '</span>' +
+            '<span class="ig-aud-avatars">' + (st.audience || []).slice(0,3).map(a => pubWrap(a.pubId, avatarHTML(a.photo, a.name, 'avatar-sm'), 'ig-aud-mini')).join('') + '</span>' +
             '<b>شافها ' + fmt(st.views || 0) + '</b><span>· لاف ' + fmt(st.likes || 0) + ' · رياكت ' + fmt(st.reactionsCount || 0) + '</span>' +
             '<span class="ig-aud-up">⌃</span></button>'
           : '<div class="ig-story-reply"><input type="text" data-story-reply maxlength="300" placeholder="رد على ' + esc(displayNameOrStudent(prof.name)) + '…">' +
@@ -704,8 +704,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261219if-profile-social-head';
-const EXPECTED_VERSION = 'quizgiant-20261219if-profile-social-head';
+const ASSET_V = '20261219ig-profile-tap-fix';
+const EXPECTED_VERSION = 'quizgiant-20261219ig-profile-tap-fix';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7936,13 +7936,13 @@ function ifMediaGridHTML(list) {
 }
 function ifQuoteCardHTML(q) {
   if (!q) return '';
-  return '<button type="button" class="if-quote-card" data-quote-open="' + esc(q.id) + '">' +
-    '<span class="if-quote-head">' + avatarHTML(q.author.photo, q.author.name, 'avatar-sm') +
-    '<b>' + nameWithBadge(q.author) + '</b><span class="muted">· ' + esc(ifPostDate(q.at)) + '</span></span>' +
+  return '<div role="button" tabindex="0" class="if-quote-card" data-quote-open="' + esc(q.id) + '">' +
+    '<span class="if-quote-head">' + pubWrap(q.author.pubId, avatarHTML(q.author.photo, q.author.name, 'avatar-sm'), 'ig-quote-profile') +
+    pubWrap(q.author.pubId, '<b>' + nameWithBadge(q.author) + '</b>', 'ig-quote-name') + '<span class="muted">· ' + esc(ifPostDate(q.at)) + '</span></span>' +
     (q.text ? '<span class="if-quote-text">' + esc(q.text) + '</span>' : '') +
     ifMediaGridHTML(q.mediaList && q.mediaList.length ? q.mediaList
       : (q.media && q.media.type === 'image' ? [q.media.data] : [])) +
-    '</button>';
+    '</div>';
 }
 function postAttachmentHTML(post) {
   let head = '';
@@ -8006,8 +8006,8 @@ function hoQuoteHTML(replyTo, postId) {
   const a = replyTo.author || {};
   return '<button type="button" class="ho-quote" data-quote-jump="' + esc(postId || '') + '|' +
     esc(replyTo.id || '') + '">' +
-    (a.pubId ? avatarHTML(a.photo, a.name, 'avatar-sm') : '') +
-    '<span><b>' + esc(a.name || 'طالب') + '</b><small>' + esc(replyTo.text || 'صورة') +
+    (a.pubId ? pubWrap(a.pubId, avatarHTML(a.photo, a.name, 'avatar-sm'), 'ig-reply-profile') : '') +
+    '<span>' + pubWrap(a.pubId, '<b>' + esc(a.name || 'طالب') + '</b>', 'ig-reply-name') + '<small>' + esc(replyTo.text || 'صورة') +
     '</small></span></button>';
 }
 function hoOpenAllReacts(kind, postId, commentId, onPick) {
@@ -10223,10 +10223,10 @@ async function viewChat(peerPub) {
   const personRow = (person, sub, opts) => {
     opts = opts || {};
     return '<div class="conversation-row xm-row ic-chat-row' + (opts.unread ? ' xm-unread' : '') + '" role="button" tabindex="0" data-chat-open="' + esc(person.pubId) + '" aria-label="فتح المحادثة">' +
-      '<span class="conversation-avatar">' + avatarHTML(person.photo, person.name, 'avatar-md') + '</span>' +
+      pubWrap(person.pubId, avatarHTML(person.photo, person.name, 'avatar-md'), 'conversation-avatar ig-conv-profile') +
       '<span class="conversation-main">' +
       (opts.pinned ? xPinHTML : '') +
-      '<span class="conversation-title"><b>' + nameWithBadge(person) + '</b></span>' +
+      '<span class="conversation-title">' + pubWrap(person.pubId, '<b>' + nameWithBadge(person) + '</b>', 'ig-conv-name') + '</span>' +
       '<span class="muted conversation-sub">' + esc(sub || '') + '</span></span>' +
       (opts.time ? '<span class="xm-time">' + esc(xMsgTime(opts.time)) + '</span>' : '') +
       (opts.unread ? '<span class="xm-dot" aria-label="' + fmt(opts.unread) + ' غير مقروءة"></span>' : '') +
@@ -10250,10 +10250,10 @@ async function viewChat(peerPub) {
       '<section class="conversation-section qb-conv-pinned xm-pinned"><div class="conversation-panel">' +
       (showTeacher
         ? '<div class="conversation-row qb-conv-row xm-row xm-unread ic-chat-row" role="button" tabindex="0" data-go="teacher" aria-label="فتح محادثة عبقرينو">' +
-          '<span class="conversation-avatar">' + '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span></span>' +
+          pubWrap('abqarino', '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span>', 'conversation-avatar ig-conv-profile') +
           '<span class="conversation-main">' +
           xPinHTML +
-          '<span class="conversation-title"><b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b></span>' +
+          '<span class="conversation-title">' + pubWrap('abqarino', '<b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b>', 'ig-conv-name') + '</span>' +
           '<span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></span><span class="xm-dot" aria-hidden="true"></span></div>'
         : '') +
       (showAnnouncements
@@ -10297,7 +10297,7 @@ async function viewChat(peerPub) {
       '</section>';
     box.querySelectorAll('[data-chat-open]').forEach(b => {
       const open = () => b.dataset.chatOpen === 'abqarino' ? go('teacher') : go('chat', b.dataset.chatOpen);
-      b.onclick = e => { if (e.target.closest('[data-chat-add]')) return; open(); };
+      b.onclick = e => { if (e.target.closest('[data-chat-add],[data-pub-profile]')) return; open(); };
       b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
     });
     box.querySelectorAll('[data-chat-add]').forEach(b => b.onclick = async e => {
@@ -10502,8 +10502,8 @@ async function chatThread(peerPub, seq) {
         '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '" data-msg-id="' + esc(m.id) + '">' +
         (m.replyTo ? '<button type="button" class="ho-quote ho-quote-chat" data-msg-jump="' +
           esc(m.replyTo.id) + '">' +
-          (m.replyTo.author ? avatarHTML(m.replyTo.author.photo, m.replyTo.author.name, 'avatar-sm') : '') +
-          '<span><b>' + esc((m.replyTo.author && m.replyTo.author.name) || 'طالب') + '</b><small>' +
+          (m.replyTo.author ? pubWrap(m.replyTo.author.pubId, avatarHTML(m.replyTo.author.photo, m.replyTo.author.name, 'avatar-sm'), 'ig-reply-profile') : '') +
+          '<span>' + pubWrap(m.replyTo.author && m.replyTo.author.pubId, '<b>' + esc((m.replyTo.author && m.replyTo.author.name) || 'طالب') + '</b>', 'ig-reply-name') + '<small>' +
           esc(m.replyTo.text || 'مرفق') + '</small></span></button>' : '') +
         attachHTML(m) +
         (m.text ? '<p>' + esc(m.text) + '</p>' : '') +
@@ -11077,8 +11077,8 @@ async function loadHonorsPanel() {
   if (!document.getElementById('honorsSlot')) return;
   const card = (label, iconTxt, p, stats) => p
     ? '<div class="honor-card"><span class="honor-ic">' + iconTxt + '</span>' +
-      avatarHTML(p.photo, p.name, 'avatar-md') +
-      '<span class="player-info"><b>' + esc(label) + ': ' + esc(p.name) + '</b>' +
+      pubWrap(p.pubId, avatarHTML(p.photo, p.name, 'avatar-md'), 'ig-honor-profile') +
+      '<span class="player-info">' + pubWrap(p.pubId, '<b>' + esc(label) + ': ' + esc(p.name) + '</b>', 'ig-honor-name') +
       '<span class="muted">' + esc(stats) + '</span></span></div>'
     : '';
   const mine = d.me && (d.me.isChampion || d.me.isStar);
