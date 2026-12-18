@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hn-profile-sections-compact';
+const VERSION = 'quizgiant-20261218ho-profile-tap-fix';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -4478,14 +4478,29 @@ function postView(post, viewer, now) {
     myReposted: !!(viewer && reposts.includes(ensurePub(viewer).pubId)),
     author: socialPersonView(author, now), mine: !!(viewer && viewer.id === author.id),
     hidden: !!post.hiddenAt,
-    reactions: reactionCounts, abqarinoReaction: cleanAbqarinoReaction(post.abqarinoReaction,post.text,post.id),
+    reactions: reactionCounts,
+    reactors: Object.entries(reactions).slice(-12).map(([pub,type]) => {
+      const ru = userByPub(pub); return ru ? { pubId: pub, name: displayNameOf(ru),
+        photo: publicPhoto(ru), emoji: type } : null; }).filter(Boolean),
+    abqarinoReaction: cleanAbqarinoReaction(post.abqarinoReaction,post.text,post.id),
     myReaction: viewer ? (reactions[ensurePub(viewer).pubId] || '') : '',
     comments: (post.comments || []).filter(c => !c.deletedAt && !c.hiddenAt)
       .filter(c => { const ca = userByPub(c.authorPub);
         return ca && !runtime.bans[ca.id] && !(viewer && blockedBetween(viewer, ca)); })
-      .slice(-100).map(c => ({ id: c.id, text: c.text, at: c.at,
-        author: socialPersonView(userByPub(c.authorPub), now),
-        mine: !!(viewer && viewer.id === userByPub(c.authorPub).id) })) };
+      .slice(-100).map(c => {
+        const cr = c.reactions && typeof c.reactions === 'object' ? c.reactions : {};
+        const cc = {}; for (const t of Object.values(cr)) cc[t] = (cc[t] || 0) + 1;
+        const rt = c.replyTo && c.replyTo.authorPub ? userByPub(c.replyTo.authorPub) : null;
+        return { id: c.id, text: c.text, at: c.at, image: c.image || '',
+          replyTo: c.replyTo ? { kind: c.replyTo.kind, id: c.replyTo.id,
+            text: c.replyTo.text || '', author: rt ? socialPersonView(rt, now) : null } : null,
+          reactions: cc,
+          reactors: Object.entries(cr).slice(-12).map(([pub,type]) => {
+            const ru = userByPub(pub); return ru ? { pubId: pub, name: displayNameOf(ru),
+              photo: publicPhoto(ru), emoji: type } : null; }).filter(Boolean),
+          myReaction: viewer ? (cr[ensurePub(viewer).pubId] || '') : '',
+          author: socialPersonView(userByPub(c.authorPub), now),
+          mine: !!(viewer && viewer.id === userByPub(c.authorPub).id) }; }) };
 }
 function postsForAuthor(author, viewer, now, limit) {
   return (runtime.posts || []).filter(p => p.authorPub === ensurePub(author).pubId &&
@@ -4630,8 +4645,11 @@ function chatConv(meUser, other, create) {
 }
 const chatMessageView = (m, meUser) => { const reactions=m.reactions&&typeof m.reactions==='object'?m.reactions:{};
  const counts={}; for(const type of Object.values(reactions)) if(CHAT_REACTIONS.includes(type))counts[type]=(counts[type]||0)+1;
+ const rt=m.replyTo&&m.replyTo.fromPub?Object.values(runtime.users).find(u=>u.pubId===m.replyTo.fromPub):null;
  return { id:m.id,mine:m.fromPub===ensurePub(meUser).pubId,text:m.text,at:m.at,read:!!m.readAt,
  attachment:m.attachment||null,
+ replyTo:m.replyTo?{id:m.replyTo.id,text:m.replyTo.text||'',
+   author:rt?{pubId:rt.pubId,name:displayNameOf(rt),photo:publicPhoto(rt)}:null}:null,
  reactions:counts,myReaction:reactions[ensurePub(meUser).pubId]||'' }; };
 function chatUnreadFor(meUser) {
   ensurePub(meUser);
@@ -7817,7 +7835,7 @@ async function api(req, res, url) {
         if (rlS('post-react', 60)) return;
         const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
         const type = String(body.type || '');
-        if (![...ABQARINO_REACTIONS,''].includes(type))
+        if (![...CHAT_REACTIONS,''].includes(type))
           return json(res, 400, { error: 'نوع التفاعل غير صالح' });
         if (!post.reactions || typeof post.reactions !== 'object') post.reactions = {};
         if (!type || post.reactions[meUser.pubId] === type) delete post.reactions[meUser.pubId];
@@ -7848,9 +7866,19 @@ async function api(req, res, url) {
       }
       if (req.method === 'POST' && parts[4] === 'comments' && !parts[5]) {
         if (rlS('post-comment', 30)) return;
-        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const body = await readBody(req, 2 * 1024 * 1024); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
         const text = cleanPostText(body.text, 280);
-        if (!text) return json(res, 400, { error: 'اكتب تعليقك الأول' });
+        const image = String(body.image || '');
+        if (image && (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 900000))
+          return json(res, 400, { error: 'الصورة كبيرة أو نوعها مش مدعوم' });
+        if (!text && !image) return json(res, 400, { error: 'اكتب تعليقك الأول' });
+        let replyTo = null;
+        const replyId = String(body.replyToId || '');
+        if (replyId === post.id) replyTo = { kind: 'post', id: post.id,
+          authorPub: post.authorPub, text: String(post.text || '').slice(0, 120) };
+        else if (replyId) { const rc = (post.comments || []).find(c => c.id === replyId && !c.deletedAt);
+          if (rc) replyTo = { kind: 'comment', id: rc.id, authorPub: rc.authorPub,
+            text: String(rc.text || (rc.image ? 'صورة' : '')).slice(0, 120) }; }
         const today = cairoDay();
         const dayStart = Date.parse(today + 'T00:00:00Z') - 2 * 3600 * 1000;
         const myComments = (runtime.posts || []).flatMap(p => p.comments || [])
@@ -7861,7 +7889,8 @@ async function api(req, res, url) {
         if (last && now - last.at < 30000)
           return json(res, 429, { error: 'استنى ٣٠ ثانية بين التعليقات' });
         const comment = { id: 'c' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
-          authorPub: meUser.pubId, text, at: now, hiddenAt: 0, deletedAt: 0 };
+          authorPub: meUser.pubId, text, image, replyTo, reactions: {},
+          at: now, hiddenAt: 0, deletedAt: 0 };
         if (!Array.isArray(post.comments)) post.comments = [];
         post.comments.push(comment);
         if (post.comments.length > 300) post.comments = post.comments.slice(-300);
@@ -7870,6 +7899,19 @@ async function api(req, res, url) {
           title: displayNameOf(meUser) + ' علّق على منشورك',
           body: text.slice(0, 140), actorUser: meUser,
           link: { view: 'pubprofile', pubId: author.pubId }, bot: false });
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
+      if (req.method === 'POST' && parts[4] === 'comments' && parts[6] === 'react') {
+        if (rlS('comment-react', 60)) return;
+        const comment = (post.comments || []).find(c => c.id === String(parts[5] || ''));
+        if (!comment || comment.deletedAt) return json(res, 404, { error: 'التعليق مش موجود' });
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const type = String(body.type || '');
+        if (![...CHAT_REACTIONS,''].includes(type)) return json(res, 400, { error: 'نوع التفاعل غير صالح' });
+        if (!comment.reactions || typeof comment.reactions !== 'object') comment.reactions = {};
+        if (!type || comment.reactions[meUser.pubId] === type) delete comment.reactions[meUser.pubId];
+        else comment.reactions[meUser.pubId] = type;
+        saveRuntime();
         return json(res, 200, { ok: true, post: postView(post, meUser, now) });
       }
       if (req.method === 'POST' && parts[4] === 'comments' && parts[6] === 'delete') {
@@ -8164,8 +8206,13 @@ async function api(req, res, url) {
           : 'الرسائل مقفولة عند الطالب ده — الرسائل بين الأصدقاء بس، أو لو هو مفعّل «استقبال الرسائل» من ملفه',
           chatLocked: true });
       const conv = chatConv(meUser, peer, true);
+      let replyTo = null;
+      const replyId = String(body.replyToId || '');
+      if (replyId) { const rm = conv.messages.find(m => m.id === replyId);
+        if (rm) replyTo = { id: rm.id, fromPub: rm.fromPub,
+          text: String(rm.text || (rm.attachment ? 'مرفق' : '')).slice(0, 120) }; }
       const msg = { id: 'm' + now.toString(36) + crypto.randomBytes(6).toString('base64url'),
-        fromPub: meUser.pubId, text, attachment, at: now, readAt: 0 };
+        fromPub: meUser.pubId, text, attachment, replyTo, at: now, readAt: 0 };
       conv.messages.push(msg);
       if (conv.messages.length > 500) conv.messages = conv.messages.slice(-500);
       conv.updatedAt = now;
