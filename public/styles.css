@@ -4831,3 +4831,11 @@ body:has(.xm-chat) nav.bottom{display:none!important}
 .ch-chat .btn{margin-top:6px}
 .conversation-title-btn{display:block;max-width:100%}
 .ch-chat{scroll-margin-bottom:190px;margin-bottom:160px}
+
+.qb-tg-profile{display:flex;align-items:center;gap:12px;justify-content:space-between;
+  padding:12px 0 4px;border-top:1px solid rgba(127,140,160,.18);margin-top:10px}
+.qb-tg-profile b{display:block;font-size:15px}
+.qb-tg-profile small{display:block;opacity:.72;line-height:1.55;margin-top:3px}
+.qb-tg-profile .btn{flex:0 0 auto}
+@media (max-width:430px){.qb-tg-profile{align-items:flex-start;flex-direction:column}
+  .qb-tg-profile .btn{width:100%}}
