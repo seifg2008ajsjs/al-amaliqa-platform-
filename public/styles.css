@@ -4492,3 +4492,7 @@ body:has(.x-profile),body:has(.qx-screen){background:#000!important;background-i
 @media(max-width:420px){.owner-badge-chooser{padding:20px 16px}.owner-badge-chooser-options button{padding:11px 10px}.owner-badge-chooser-options b{font-size:15px}.owner-badge-chooser-options small{font-size:12px}}
 .xm-list .xm-stories{margin-top:4px!important;padding-top:10px!important;border-bottom:1px solid #262626!important}
 .xm-list .xm-stories h3{margin:2px 16px 8px!important;font-size:15px!important}
+
+/* he: stories clearly at top of Home too */
+.home-stories{margin:0 -16px 14px;border-radius:18px;border:1px solid rgba(255,255,255,.08)}
+@media(max-width:480px){.home-stories{margin-inline:-12px}}
