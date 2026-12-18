@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218he-cachefix-stories-top';
+const VERSION = 'quizgiant-20261218hf-more-badges';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -814,7 +814,7 @@ delete runtime.settings.aiAssistant;
 /* Seif 2026-12-16: crown is one of his verification choices
    (crown/blue/gold/none), never fixed beside the name. Migrate the old
    fixed-crown state to crown so his look only changes when he taps. */
-const OWNER_BADGE_TYPES = ['crown','facebook','x','instagram','tiktok','black','gold','none'];
+const OWNER_BADGE_TYPES = ['crown','facebook','x','instagram','threads','tiktok','youtube','telegram','snapchat','whatsapp','linkedin','twitch','black','gold','none'];
 if (runtime.settings.ownerBadgeType === 'blue') runtime.settings.ownerBadgeType = 'x';
 if (runtime.settings.ownerBadgeChoiceVersion !== 4) {
   if (!OWNER_BADGE_TYPES.includes(runtime.settings.ownerBadgeType))
@@ -865,7 +865,7 @@ function onboardingView(u) {
 /* Verified badges are server-owned only. A student can never set this
    through profile/social payloads; the panel endpoint below is the sole
    grant/revoke path. Gold = owner/official, blue = verified person. */
-const VERIFICATION_TYPES = ['facebook','x','instagram','tiktok','black','gold'];
+const VERIFICATION_TYPES = ['facebook','x','instagram','threads','tiktok','youtube','telegram','snapchat','whatsapp','linkedin','twitch','black','gold'];
 function cleanVerification(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   if (v.type === 'blue') v = { ...v, type:'x' };
