@@ -132,7 +132,7 @@ function xProfileMetaHTML(prof, opts) {
   const owner = isOwnerProfile(prof);
   const handle = ''; /* username/ID are never shown to students */
   const subtitle = handle || prof.title || [prof.branch, prof.track].filter(Boolean).join(' · ');
-  const place = owner ? 'مؤسس QuizGiant' : (prof.title ? [prof.branch, prof.track].filter(Boolean).join(' · ') : '');
+  const place = owner ? '' : (prof.title ? [prof.branch, prof.track].filter(Boolean).join(' · ') : '');
   const joined = xJoinedText(prof.joinedAt);
   const pin = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>';
   const link = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg>';
@@ -671,8 +671,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hm-video-profile-heroes';
-const EXPECTED_VERSION = 'quizgiant-20261218hm-video-profile-heroes';
+const ASSET_V = '20261218hn-profile-sections-compact';
+const EXPECTED_VERSION = 'quizgiant-20261218hn-profile-sections-compact';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -7614,7 +7614,7 @@ function wireChallengeFilters(root, list, emptyText, meInfo) {
 }
 
 /* ===== hm: video-matched profile stats + VS (real data only) ===== */
-function hmProfileStatsHTML(prof, st, meInfo) {
+function hmProfileStatsHTML(prof, st, meInfo, includeVs) {
   st = st || {};
   const wins = st.wins || 0, losses = st.losses || 0, draws = st.draws || 0;
   const total = st.challengeTotal !== undefined && st.challengeTotal !== null
@@ -7641,12 +7641,15 @@ function hmProfileStatsHTML(prof, st, meInfo) {
       '<span>النتائج <b>' + fmt(st.quizzes || 0) + ' اختبار</b></span>' +
       '<span>التقييم <b>' + rating + ' من ٥</b></span>' +
       '<span>النقاط <b>' + fmt(st.points || 0) + '</b></span></div>' +
-    '<div class="hm-vs-wrap">' +
-      challengeSectionHTML(prof.recentChallenges, 'all',
-        'لسه مفيش تحديات منتهية — أول تحدي هيظهر هنا بكارت VS.', meInfo || prof) +
-    '</div></section>';
+    (includeVs === false ? '' : hmProfileVsHTML(prof, meInfo)) + '</section>';
 }
 
+function hmProfileVsHTML(prof, meInfo) {
+  return '<section class="hm-vs-section" aria-label="تحديات VS"><div class="hm-vs-wrap">' +
+    challengeSectionHTML(prof.recentChallenges, 'all',
+      'لسه مفيش تحديات منتهية — أول تحدي هيظهر هنا بكارت VS.', meInfo || prof) +
+    '</div></section>';
+}
 function profileTabsHTML(active, tabs) {
   const list = tabs || [['challenges','التحديات'],['results','النتائج'],['rating','التقييم']];
   return '<div class="profile-tabs x-profile-tabs" role="tablist">' +
@@ -8188,7 +8191,7 @@ async function viewProfile4() {
         xProfileMetaHTML(prof, { own: true }) +
       '</div></div>' +
     hmProfileStatsHTML(prof, { wins: cs.wins, losses: cs.losses, draws: cs.draws,
-      challengeTotal: winTotal, points, quizzes: exams }, prof) +
+      challengeTotal: winTotal, points, quizzes: exams }, prof, false) +
     profileOldSectionsHTML([
       ['challenges','التحديات','swords', fmt(winTotal) + ' تحدي · ' + fmt(cs.wins) + ' فوز'],
       ['achievements','الإنجازات','trophy', fmt((prof.achievements || []).filter(a => a.earned).length) + ' / ' + fmt((prof.achievements || []).length) + ' إنجاز'],
@@ -8196,7 +8199,7 @@ async function viewProfile4() {
       ['certificates','الشهادات','profilebadge', fmt(myCertificates.length) + ' شهادة'],
       ['results','النتائج','exam', fmt(exams) + ' اختبار · متوسط ' + avg],
       ['rating','التقييم','shield', (prof.rating && prof.rating.score !== null && prof.rating.score !== undefined ? fmt(prof.rating.score) + ' من ٥' : 'من نتائجك الحقيقية')]
-    ]) +
+    ]) + hmProfileVsHTML(prof, prof) +
     profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['highlights','المميزة'],['media','الوسائط'],['likes','الإعجابات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم'],['analytics','تحليلاتي وشهاداتي'],['achievements','الإنجازات'],['certificates','الشهادات'],['files','الملخصات والملفات'],['questions','الأسئلة']]) +
     '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], true) + '</section>' +
     '<section data-profile-tab="analytics" hidden>' +
@@ -8972,7 +8975,7 @@ async function viewPublicProfile(pubId) {
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
-      hmProfileStatsHTML(prof, st, prof) +
+      hmProfileStatsHTML(prof, st, prof, false) +
       profileOldSectionsHTML([
         ['challenges','التحديات','swords', fmt(st.challengeTotal || 0) + ' تحدي · ' + fmt(st.wins) + ' فوز'],
         ['achievements','الإنجازات','trophy', fmt((prof.achievements || []).filter(a => a.earned).length) + ' / ' + fmt((prof.achievements || []).length) + ' إنجاز'],
@@ -8980,7 +8983,7 @@ async function viewPublicProfile(pubId) {
         ['rating','التقييم','shield', (prof.rating && prof.rating.score !== null && prof.rating.score !== undefined ? fmt(prof.rating.score) + ' من ٥' : 'من نتائجه الحقيقية')],
         ['files','الملخصات والملفات','summaries', 'منشورات وملفات الطالب'],
         ['questions','الأسئلة','quiz3d', 'أسئلة منشورة باختيارات']
-      ]) +
+      ]) + hmProfileVsHTML(prof, prof) +
       profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['highlights','المميزة'],['media','الوسائط'],['likes','الإعجابات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم'],['achievements','الإنجازات'],['files','الملخصات والملفات'],['questions','الأسئلة']]) +
       '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], false) + '</section>' +
       profileSpecSectionsHTML(prof, false) +
