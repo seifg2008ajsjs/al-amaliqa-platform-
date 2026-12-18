@@ -312,7 +312,9 @@ document.addEventListener('keydown', e => {
 });
 const PLACEHOLDER_NAMES = new Set(['anonymous participant','anonymous user','anonymous','participant','unknown user','unknown','telegram user','user','مشارك مجهول','مستخدم مجهول','مجهول','طالب']);
 const realDisplayName = (value) => {
-  const name = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  const name = String(value || '')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u2726-\u2728\u2605\u2606]/gu, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 60).trim();
   return (!/[\p{L}\p{N}]/u.test(name) || PLACEHOLDER_NAMES.has(name.toLowerCase())) ? '' : name;
 };
 const displayNameOrStudent = (value) => realDisplayName(value) || 'طالب';
@@ -671,8 +673,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hp-familiar-reactions';
-const EXPECTED_VERSION = 'quizgiant-20261218hp-familiar-reactions';
+const ASSET_V = '20261218hq-owner-identity-fix';
+const EXPECTED_VERSION = 'quizgiant-20261218hq-owner-identity-fix';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -2757,7 +2759,7 @@ window.go = go;
 async function appLogout(btn) {
   if (btn) btn.disabled = true;
   try { await post('/api/app-login/logout', {}); } catch {}
-  store.set('appLogin', null); store.set('sessionToken', '');
+  store.set('appLogin', null); store.set('sessionToken', ''); store.set('profile', null);
   location.reload();
 }
 function accountPanelHTML() {
@@ -2778,6 +2780,10 @@ function wireAccountPanel() {
   const inn = $('#profileLoginBtn'); if (inn) inn.onclick = () => viewAppLogin();
 }
 function applyAppLogin(d) {
+  if (String(me.id || '') !== String(d.me.id || '')) {
+    store.set('profile', null);
+    try { profileCache = null; } catch {}
+  }
   if (d.session) store.set('sessionToken', d.session);
   store.set('appLogin', { id: d.me.id, name: d.me.name, username: d.me.username,
     photo: d.me.photo || '', savedAt: Date.now() });
@@ -3632,7 +3638,49 @@ function avgText(v) {
   if (n > 0 && n <= 1) n = n * 100; /* tolerate fraction form */
   return fmt(Math.round(n)) + '٪';
 }
-let profileCache = store.get('profile', null);
+/* hq: profile cache is device-local and must never carry privilege.
+   Verification/founder title come from the server for THIS account only;
+   a stale cache from another account (or an older build) must not paint
+   Seif's badge/title onto a student. Server values, including null/'',
+   always overwrite cached identity fields. */
+const PROFILE_PRIVILEGE_FIELDS = ['verification','ownerIdentity','headline'];
+const FOUNDER_TITLE_RE_CLIENT = /مؤسس\s*QuizGiant|founder[^\n]{0,24}quizgiant/i;
+function stripProfilePrivilege(p) {
+  if (!p || typeof p !== 'object') return p;
+  const out = { ...p };
+  for (const k of PROFILE_PRIVILEGE_FIELDS) delete out[k];
+  if (FOUNDER_TITLE_RE_CLIENT.test(String(out.title || ''))) out.title = '';
+  if (Array.isArray(out.titles))
+    out.titles = out.titles.filter(t => !FOUNDER_TITLE_RE_CLIENT.test(String(t || '')));
+  return out;
+}
+function mergeServerProfile(target, d) {
+  if (!d || typeof d !== 'object') return target;
+  for (const k of Object.keys(d)) target[k] = d[k];
+  if (!(d.verification && d.verification.owner)) {
+    if (!d.verification) target.verification = null;
+    target.ownerIdentity = false;
+    if (FOUNDER_TITLE_RE_CLIENT.test(String(target.title || ''))) target.title = '';
+    if (FOUNDER_TITLE_RE_CLIENT.test(String(target.headline || ''))) target.headline = '';
+    if (Array.isArray(target.titles))
+      target.titles = target.titles.filter(t => !FOUNDER_TITLE_RE_CLIENT.test(String(t || '')));
+  }
+  return target;
+}
+let profileCache = (() => {
+  const raw = store.get('profile', null);
+  if (!raw || typeof raw !== 'object') return null;
+  const accountId = String(raw.__accountId || '');
+  if (accountId && me.id && accountId !== String(me.id)) {
+    store.set('profile', null); return null;
+  }
+  if (!accountId && raw.name && me.name && raw.name !== me.name) {
+    store.set('profile', null); return null;
+  }
+  const clean = stripProfilePrivilege(raw);
+  store.set('profile', clean);
+  return clean;
+})();
 
 /* ---- richer activity logging (username + anon_id + meta) ---- */
 logActivity = function (action, score, meta) {
@@ -3807,10 +3855,10 @@ VIEWS.quiz = async function (arg) {
         if (saved && saved.profile) d = Object.assign({}, d, saved.profile);
       }
       if (d && typeof d === 'object') {
-        profileCache = Object.assign({}, profileCache || {});
-        Object.keys(d).forEach(k => {
-          if (d[k] !== '' && d[k] !== null && d[k] !== undefined) profileCache[k] = d[k]; });
-        store.set('profile', profileCache);
+        profileCache = mergeServerProfile(
+          stripProfilePrivilege(Object.assign({}, profileCache || {})), d);
+        profileCache.__accountId = String(me.id || '');
+        store.set('profile', stripProfilePrivilege(profileCache));
         if (current === 'home') injectHeroAvatar();
       }
     } catch { injectHeroAvatar(); }
@@ -3858,7 +3906,7 @@ async function viewProfile2() {
   try {
     const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
     if (d && typeof d === 'object') {
-      Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
+      mergeServerProfile(prof, d);
     }
   } catch { /* offline / not saved yet: local copy below is used */ }
   if (!prof.name) prof.name = me.name;
@@ -6179,7 +6227,7 @@ async function viewProfile3() {
       api('/api/certificates/mine').catch(() => ({certificates: []}))]);
     prof.certificates = cd.certificates || [];
     if (d && typeof d === 'object')
-      Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
+      mergeServerProfile(prof, d);
   } catch {}
   if (!prof.name) prof.name = me.name;
   let photo = safePhoto(prof.photo);
@@ -8293,7 +8341,7 @@ async function viewProfile4() {
       api('/api/certificates/mine').catch(() => ({certificates: []}))]);
     prof.certificates = cd.certificates || [];
     if (d && typeof d === 'object')
-      Object.keys(d).forEach(k => { if (d[k] !== '' && d[k] !== null && d[k] !== undefined) prof[k] = d[k]; });
+      mergeServerProfile(prof, d);
   } catch {}
   if (!prof.name) prof.name = me.name;
   /* self-heal: server lost the uploaded image (runtime reset) but the
@@ -15596,7 +15644,7 @@ VIEWS.teacher = viewTeacher;
     '<span class="qb-settings-chev">‹</span></button>';
   async function viewSettings() {
     const prof0 = Object.assign({ name: me.name, username: me.username || '', bio: '', photo: '' }, profileCache || {});
-    let prof = prof0;
+    let prof = stripProfilePrivilege(prof0);
     try { const d = await api('/api/profile?id=' + encodeURIComponent(myId()));
       if (d && typeof d === 'object') prof = Object.assign({}, prof0, d); } catch {}
     if (!safePhoto(prof.photo)) prof.photo = ownPhoto(prof);
