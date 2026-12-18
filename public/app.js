@@ -346,7 +346,11 @@ function ownerCrownHTML(person, extraClass, plain) {
   return '<span class="' + cls + '" role="img" aria-label="مؤسس QuizGiant" title="مؤسس QuizGiant">' + inner + '</span>';
 }
 const nameBadgeHTML = (name, person, extraClass, suffix) => {
-  const text = esc(displayNameOrStudent(name));
+  const rawText = esc(displayNameOrStudent(name));
+  const fx = person && person.verification && person.verification.owner && person.nameEffect;
+  const fxType = fx && ['gold','lightning','color'].includes(fx.type) ? fx.type : '';
+  const fxColor = fx && /^#[0-9a-fA-F]{6}$/.test(String(fx.color || '')) ? fx.color : '#f5c542';
+  const text = fxType ? '<span class="qb-name-fx qb-name-fx-' + fxType + '" style="--name-fx:' + fxColor + '">' + rawText + '</span>' : rawText;
   const owner = !!(person && person.verification && person.verification.owner);
   let badge = verifiedBadgeHTML(person, extraClass);
   if (owner) {
@@ -688,8 +692,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218ib-chat-video-voice';
-const EXPECTED_VERSION = 'quizgiant-20261218ib-chat-video-voice';
+const ASSET_V = '20261218ic-chat-nameeffect-photo-speed';
+const EXPECTED_VERSION = 'quizgiant-20261218ic-chat-nameeffect-photo-speed';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -913,7 +917,22 @@ document.addEventListener('visibilitychange', () => {
     lockPanelSession('خلصت جلسة لوحة المطور واتقفلت');
 });
 const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', essay: 'المقالي', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
+const __apiInflight = new Map();
 async function api(path, opts) {
+  opts = opts || {};
+  const __method = String(opts.method || 'GET').toUpperCase();
+  if (__method === 'GET' && !opts.body) {
+    const hit = __apiInflight.get(path);
+    if (hit) return hit;
+    const promise = apiOnce(path, opts).finally(() => {
+      if (__apiInflight.get(path) === promise) __apiInflight.delete(path);
+    });
+    __apiInflight.set(path, promise);
+    return promise;
+  }
+  return apiOnce(path, opts);
+}
+async function apiOnce(path, opts) {
   opts = opts || {};
   if (panelSessionToken && /^\/api\/(admin\/|models|past-exams|profile|quran-mem|religion|custom-exams|section-access)/.test(path))
     opts.headers = Object.assign({ 'x-admin-session': panelSessionToken }, opts.headers || {});
@@ -1300,7 +1319,7 @@ async function sectionIsLocked(section) {
    Tapping the same tab again forces a fresh load. ===== */
 const __tabCache = {};
 let __tabKey = null;
-const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1 };
+const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1 };
 function __snapshotTab() {
   if (!__tabKey || !main.firstChild || main.querySelector('.spin')) return;
   const frag = document.createDocumentFragment();
@@ -3902,7 +3921,14 @@ function injectHeroAvatar() {
   }
 }
 const viewHomeOrig = viewHome;
-VIEWS.home = async function () { await viewHomeOrig(); injectHeroAvatar(); };
+VIEWS.home = async function () { await viewHomeOrig(); injectHeroAvatar();
+  const idle = window.requestIdleCallback || (fn => setTimeout(fn, 700));
+  idle(() => { if (store.get('sessionToken','')) {
+    api('/api/social/posts?mode=all').catch(() => {});
+    api('/api/chat').catch(() => {});
+    api('/api/leaderboard').catch(() => {});
+  } }, { timeout: 2500 });
+};
 /* quiz start logging: wrap quiz view, read chosen subject chip on start tap */
 const viewQuiz2Orig = viewQuiz2;
 VIEWS.quiz = async function (arg) {
@@ -6319,7 +6345,7 @@ async function viewProfile3() {
     profileCache || {});
   delete prof.username;
   try {
-    await window.__sessionTick(true);
+    if (!store.get('sessionToken', '')) await window.__sessionTick(true); else window.__sessionTick(false).catch(() => {});
     const [d, cd] = await Promise.all([api('/api/profile?id=' + encodeURIComponent(myId())),
       api('/api/certificates/mine').catch(() => ({certificates: []}))]);
     prof.certificates = cd.certificates || [];
@@ -9341,7 +9367,8 @@ document.addEventListener('click', async e => {
   } catch { b.disabled = false; }
 }, true);
 async function ensureSocialSession() {
-  if (window.__sessionTick) await window.__sessionTick(true);
+  if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(true);
+  else if (window.__sessionTick) window.__sessionTick(false).catch(() => {});
   if (!store.get('sessionToken', ''))
     throw new Error('افتح المنصة من بوت @QuestionBank_1bot عشان تستخدم الأصدقاء والرسائل بهويتك.');
 }
@@ -9582,13 +9609,12 @@ async function viewChat(peerPub) {
   const matches = (...values) => !query || values.some(v => norm(v).includes(query));
   const personRow = (person, sub, opts) => {
     opts = opts || {};
-    return '<div class="conversation-row xm-row' + (opts.unread ? ' xm-unread' : '') + '">' +
-      pubWrap(person.pubId, avatarHTML(person.photo, person.name, 'avatar-md'), 'conversation-avatar') +
+    return '<div class="conversation-row xm-row ic-chat-row' + (opts.unread ? ' xm-unread' : '') + '" role="button" tabindex="0" data-chat-open="' + esc(person.pubId) + '" aria-label="فتح المحادثة">' +
+      '<span class="conversation-avatar">' + avatarHTML(person.photo, person.name, 'avatar-md') + '</span>' +
       '<span class="conversation-main">' +
       (opts.pinned ? xPinHTML : '') +
-      pubWrap(person.pubId, '<span class="conversation-title"><b>' + nameWithBadge(person) + '</b></span>', 'conversation-title-btn') +
-      '<button class="conversation-sub-btn" type="button" data-chat-open="' + esc(person.pubId) + '">' +
-      '<span class="muted conversation-sub">' + esc(sub || '') + '</span></button></span>' +
+      '<span class="conversation-title"><b>' + nameWithBadge(person) + '</b></span>' +
+      '<span class="muted conversation-sub">' + esc(sub || '') + '</span></span>' +
       (opts.time ? '<span class="xm-time">' + esc(xMsgTime(opts.time)) + '</span>' : '') +
       (opts.unread ? '<span class="xm-dot" aria-label="' + fmt(opts.unread) + ' غير مقروءة"></span>' : '') +
       (opts.addFriend ? '<button class="btn ghost small conversation-action" type="button" data-chat-add="' +
@@ -9610,21 +9636,21 @@ async function viewChat(peerPub) {
     box.innerHTML =
       '<section class="conversation-section qb-conv-pinned xm-pinned"><div class="conversation-panel">' +
       (showTeacher
-        ? '<div class="conversation-row qb-conv-row xm-row xm-unread">' +
-          pubWrap('abqarino', '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span>', 'conversation-avatar') +
+        ? '<div class="conversation-row qb-conv-row xm-row xm-unread ic-chat-row" role="button" tabindex="0" data-go="teacher" aria-label="فتح محادثة عبقرينو">' +
+          '<span class="conversation-avatar">' + '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span></span>' +
           '<span class="conversation-main">' +
           xPinHTML +
-          '<button type="button" class="conversation-title-btn" data-pub-profile="abqarino"><span class="conversation-title"><b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b></span></button>' +
-          '<button type="button" class="conversation-sub-btn" data-go="teacher"><span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></button></span><span class="xm-dot" aria-hidden="true"></span></div>'
+          '<span class="conversation-title"><b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b></span>' +
+          '<span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></span><span class="xm-dot" aria-hidden="true"></span></div>'
         : '') +
       (showAnnouncements
-        ? '<div class="conversation-row xm-row' + (ann.unread ? ' xm-unread' : '') + '">' + announcementsAvatarHTML('avatar-md conversation-official') +
-          '<button class="conversation-main" type="button" data-go="notifications">' +
+        ? '<div class="conversation-row xm-row ic-chat-row' + (ann.unread ? ' xm-unread' : '') + '" role="button" tabindex="0" data-go="notifications" aria-label="فتح إعلانات QuizGiant">' + announcementsAvatarHTML('avatar-md conversation-official') +
+          '<span class="conversation-main">' +
            xPinHTML +
            '<span class="conversation-title"><b>' + nameWithBadge({name:'إعلانات QuizGiant', isAnnouncements:true, verification: ann.verification === undefined ? {type:'x',badgeType:'x',label:'حساب QuizGiant الرسمي',official:true,announcements:true} : ann.verification}) + '</b></span>' +
           '<span class="muted conversation-sub">' + esc(latest
             ? latest.title + (latest.body ? ' — ' + latest.body : '')
-            : 'لسه مفيش إعلانات رسمية — أي بث أو محتوى جديد هيظهر هنا.') + '</span></button>' +
+            : 'لسه مفيش إعلانات رسمية — أي بث أو محتوى جديد هيظهر هنا.') + '</span></span>' +
           (latest ? '<span class="xm-time">' + esc(xMsgTime(latest.at)) + '</span>' : '') +
           (ann.unread ? '<span class="xm-dot" aria-label="غير مقروء"></span>' : '') + '</div>'
         : '') +
@@ -9656,9 +9682,13 @@ async function viewChat(peerPub) {
             : 'مفيش طلاب مقترحين دلوقتي — بنقترح بس اللي مفعّلين استقبال الرسائل بنفسهم.') +
           '</p></div>') +
       '</section>';
-    box.querySelectorAll('[data-chat-open]').forEach(b => b.onclick = () =>
-      b.dataset.chatOpen === 'abqarino' ? go('teacher') : go('chat', b.dataset.chatOpen));
-    box.querySelectorAll('[data-chat-add]').forEach(b => b.onclick = async () => {
+    box.querySelectorAll('[data-chat-open]').forEach(b => {
+      const open = () => b.dataset.chatOpen === 'abqarino' ? go('teacher') : go('chat', b.dataset.chatOpen);
+      b.onclick = e => { if (e.target.closest('[data-chat-add]')) return; open(); };
+      b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+    });
+    box.querySelectorAll('[data-chat-add]').forEach(b => b.onclick = async e => {
+      e.stopPropagation();
       b.disabled = true;
       try {
         await post('/api/friends/add', { pubId: b.dataset.chatAdd });
@@ -15508,7 +15538,6 @@ async function viewTeacher() {
     clearInterval(voiceGuard);
     document.body.classList.remove('teacher-keyboard-open');
     document.body.classList.remove('teacher-expanded-open');
-  document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
     if (voice.state === 'recording') finishVoice(false);
   }, 800);
   function wire() {
@@ -16017,6 +16046,12 @@ VIEWS.teacher = viewTeacher;
       avatarHTML(safePhoto(prof.photo), prof.name, 'avatar-lg') + '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i>' + '</button>' +
       '<input type="file" id="qbEditPhoto" accept="image/*" class="visually-hidden"></div>' +
       '<label class="qb-field"><span>الاسم</span><input id="qbEditName" maxlength="60" value="' + esc(prof.name||'') + '"></label>' +
+      (isOwnerProfile(prof) ? '<div class="qb-name-fx-settings"><span>تأثير اسمي</span><div class="qb-name-fx-preview" id="qbNameFxPreview">' + nameBadgeHTML(prof.name, prof) + '</div>' +
+        '<div class="qb-name-fx-row">' +
+        [['none','عادي'],['gold','ينور ذهبي'],['lightning','صاعقة صفرا'],['color','لون من اختياري']].map(o =>
+          '<button type="button" class="btn ghost small' + (((prof.nameEffect && prof.nameEffect.type) || 'none') === o[0] ? ' on' : '') + '" data-name-fx="' + o[0] + '">' + o[1] + '</button>').join('') +
+        '<label class="qb-name-fx-color">اللون <input type="color" id="qbNameFxColor" value="' + esc((prof.nameEffect && prof.nameEffect.color) || '#f5c542') + '"></label></div>' +
+        '<small>التأثير ده ليك انت بس يا سيف، الطلبة ما يقدروش يعملوه.</small></div>' : '') +
       '<label class="qb-field"><span class="qb-field-top">نبذة <em id="qbBioCount"></em></span>' +
       '<textarea id="qbEditBio" maxlength="200" rows="3">' + esc(prof.bio||'') + '</textarea></label>' +
       '<div class="qb-tg-profile"><div><b>صورة وبايو تيليجرام</b><small>' +
@@ -16133,6 +16168,26 @@ VIEWS.teacher = viewTeacher;
           $('#qbEditMsg').innerHTML = '<div class="okbox">اتغيرت صورة البروفايل واتحفظت على طول ✓</div>';
         } catch (e) { $('#qbEditMsg').innerHTML = errBox(
           'الصورة باينة عندك بس الحفظ على السيرفر فشل: ' + (e && e.message || e)); } }; }
+    let nameFx = prof.nameEffect ? { type: prof.nameEffect.type, color: prof.nameEffect.color || '#f5c542' } : null;
+    const drawNameFx = () => {
+      const prev = $('#qbNameFxPreview');
+      if (prev) prev.innerHTML = nameBadgeHTML($('#qbEditName').value || prof.name,
+        Object.assign({}, prof, { nameEffect: nameFx }));
+      main.querySelectorAll('[data-name-fx]').forEach(b =>
+        b.classList.toggle('on', b.dataset.nameFx === ((nameFx && nameFx.type) || 'none')));
+    };
+    main.querySelectorAll('[data-name-fx]').forEach(b => b.onclick = () => {
+      const type = b.dataset.nameFx;
+      const color = ($('#qbNameFxColor') || {}).value || '#f5c542';
+      nameFx = type === 'none' ? null : { type, color: type === 'lightning' ? '#facc15' : color };
+      drawNameFx();
+    });
+    const fxColor = $('#qbNameFxColor');
+    if (fxColor) fxColor.oninput = () => {
+      if (nameFx && nameFx.type === 'color') nameFx.color = fxColor.value;
+      else if (nameFx && nameFx.type === 'gold') nameFx.color = fxColor.value;
+      drawNameFx();
+    };
     const done = $('#qbEditDone');
     if (done) done.onclick = async () => {
       done.disabled = true;
@@ -16143,6 +16198,7 @@ VIEWS.teacher = viewTeacher;
           bio: bio.value.trim() === String(prof.bio || '').trim() ? undefined : bio.value.trim().slice(0,200),
           branch: ($('#qbEditBranch')||{}).value || '', track: (($('#qbEditTrack')||{}).value||'').trim(),
           photo: newPhoto || undefined, photoManual: !!newPhoto, privacyPrefs: priv,
+          nameEffect: isOwnerProfile(prof) ? nameFx : undefined,
           initData: (tg && tg.initData) || '' });
         profileCache = Object.assign({}, profileCache || {}, { name,
           bio: (saved.profile && saved.profile.bio) || bio.value.trim(),
