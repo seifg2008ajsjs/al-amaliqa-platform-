@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219ie-tablet-portrait';
+const VERSION = 'quizgiant-20261219if-profile-social-head';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -4532,6 +4532,7 @@ const cleanPostText = (v, max) => String(v || '')
   .replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
 function postVisibleTo(post, viewer) {
   if (!post || post.deletedAt) return false;
+  if (post.expiresAt && post.expiresAt <= Date.now() && !(viewer && viewer.pubId === post.authorPub)) return false;
   const author = userByPub(post.authorPub);
   if (!author || runtime.bans[author.id]) return false;
   if (post.hiddenAt && !(viewer && viewer.id === author.id)) return false;
@@ -4572,6 +4573,16 @@ function postView(post, viewer, now) {
   const reposts = Array.isArray(post.reposts) ? post.reposts : [];
   return { id: post.id, text: post.text, at: post.at, editedAt: post.editedAt || null,
     kind: post.kind || 'text', attachment: post.attachment || null, poll,
+    topic: post.topic || '', expiresAt: post.expiresAt || 0,
+    replyPolicy: post.replyPolicy || 'anyone', media: post.media || null,
+    mediaList: Array.isArray(post.mediaList) ? post.mediaList : [],
+    quotes: (runtime.posts || []).filter(q => q.quoteId === post.id && !q.deletedAt).length,
+    quote: (() => { const q = post.quoteId ? (runtime.posts || []).find(x => x.id === post.quoteId) : null;
+      if (!q || !postVisibleTo(q, viewer)) return null;
+      const qa = userByPub(q.authorPub);
+      return { id: q.id, text: q.text, at: q.at, topic: q.topic || '',
+        media: q.media || null, mediaList: Array.isArray(q.mediaList) ? q.mediaList : [],
+        author: socialPersonView(qa, now) }; })(),
     views: Number(post.views) || 0, saves: saves.length, reposts: reposts.length,
     likes: likes.length, myLiked: !!(viewer && likes.includes(ensurePub(viewer).pubId)),
     mySaved: !!(viewer && saves.includes(ensurePub(viewer).pubId)),
@@ -4591,7 +4602,8 @@ function postView(post, viewer, now) {
         const cr = c.reactions && typeof c.reactions === 'object' ? c.reactions : {};
         const cc = reactionCountsOf(cr);
         const rt = c.replyTo && c.replyTo.authorPub ? userByPub(c.replyTo.authorPub) : null;
-        return { id: c.id, text: c.text, at: c.at, image: c.image || '',
+        return { id: c.id, text: c.text, at: c.at, image: c.image || '', audio: c.audio || '',
+          authorFollowing: !!(viewer && (viewer.following || []).includes(c.authorPub)),
           replyTo: c.replyTo ? { kind: c.replyTo.kind, id: c.replyTo.id,
             text: c.replyTo.text || '', author: rt ? socialPersonView(rt, now) : null } : null,
           reactions: cc,
@@ -7882,9 +7894,40 @@ async function api(req, res, url) {
       }
       if (req.method === 'POST' && !parts[3]) {
         if (rlS('post-create', 10)) return;
-        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const body = await readBody(req, 6 * 1024 * 1024); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
         const text = cleanPostText(body.text, 500);
-        if (!text) return json(res, 400, { error: 'اكتب منشورك الأول' });
+        let media = null;
+        if (body.media && typeof body.media === 'object') {
+          const data = String(body.media.data || '');
+          const type = String(body.media.type || '');
+          const okImg = type === 'image' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(data) && data.length <= 1200000;
+          const okVid = type === 'video' && /^data:video\/(mp4|webm|ogg);base64,[A-Za-z0-9+/=]+$/.test(data) && data.length <= 4200000;
+          const okAud = type === 'audio' && /^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(data) && data.length <= 1600000;
+          if (!okImg && !okVid && !okAud)
+            return json(res, 400, { error: 'الوسائط كبيرة أو نوعها مش مدعوم — صورة لحد ٩٠٠KB وفيديو قصير لحد ٣MB وفويس قصير' });
+          media = { type, data };
+        }
+        let mediaList = [];
+        if (Array.isArray(body.mediaList) && body.mediaList.length) {
+          if (body.mediaList.length > 4)
+            return json(res, 400, { error: 'أقصى حاجة ٤ صور في المنشور' });
+          for (const item of body.mediaList) {
+            const data = String(item || '');
+            if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > 900000)
+              return json(res, 400, { error: 'صورة كبيرة أو نوعها مش مدعوم' });
+            mediaList.push(data);
+          }
+          media = null;
+        }
+        let quoteId = '';
+        if (body.quoteId) {
+          const q = (runtime.posts || []).find(x => x.id === String(body.quoteId));
+          if (!q || !postVisibleTo(q, meUser))
+            return json(res, 400, { error: 'المنشور المقتبس مش موجود' });
+          quoteId = q.id;
+        }
+        if (!text && !media && !mediaList.length && !quoteId)
+          return json(res, 400, { error: 'اكتب منشورك الأول' });
         const today = cairoDay();
         const dayStart = Date.parse(today + 'T00:00:00Z') - 2 * 3600 * 1000;
         const mine = (runtime.posts || []).filter(p => p.authorPub === meUser.pubId && !p.deletedAt);
@@ -7905,10 +7948,15 @@ async function api(req, res, url) {
           if (options.length < 2) return json(res, 400, { error: 'السؤال محتاج اختيارين على الأقل' });
           const correct = Number.isInteger(body.poll.correct) && body.poll.correct >= 0 &&
             body.poll.correct < options.length ? body.poll.correct : null;
-          kind = 'question'; poll = { options, correct, votes: {} };
+          kind = body.poll.kind === 'poll' ? 'poll' : 'question';
+          poll = { options, correct: kind === 'poll' ? null : correct, votes: {} };
         }
+        const topic = cleanPostText(String(body.topic || '').replace(/^#+/, ''), 40).replace(/\s+/g, '_');
+        const replyPolicy = ['anyone','following','none'].includes(body.replyPolicy) ? body.replyPolicy : 'anyone';
         const post = { id: 'post' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
-          authorPub: meUser.pubId, text, at: now, kind, attachment, poll, views: 0, saves: [], reposts: [], likes: [],
+          authorPub: meUser.pubId, text, at: now, kind, attachment, poll, media, mediaList, quoteId, topic, replyPolicy,
+          expiresAt: body.temporary ? now + 24 * 3600 * 1000 : 0,
+          views: 0, saves: [], reposts: [], likes: [],
           reactions: {}, abqarinoReaction: abqarinoReactionFor(text,meUser.pubId+now), comments: [],
           hiddenAt: 0, deletedAt: 0 };
         runtime.posts.push(post);
@@ -7925,6 +7973,11 @@ async function api(req, res, url) {
         return json(res, 200, { ok: true, post: postView(post, meUser, now) });
       }
       const post = (runtime.posts || []).find(p => p.id === String(parts[3] || ''));
+      if (req.method === 'GET' && parts[3] && !parts[4]) {
+        if (!post || !postVisibleTo(post, meUser))
+          return json(res, 404, { error: 'المنشور مش موجود' });
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
       if (!post || post.deletedAt) return json(res, 404, { error: 'المنشور مش موجود' });
       const author = userByPub(post.authorPub);
       if (!author || runtime.bans[author.id]) return json(res, 404, { error: 'المنشور مش موجود' });
@@ -7937,6 +7990,11 @@ async function api(req, res, url) {
         return json(res, 404, { error: 'المنشور مش موجود' });
       if (blockedBetween(meUser, author) && author.id !== meUser.id)
         return json(res, 403, { error: 'التفاعل مش متاح بسبب الحظر' });
+      if (req.method === 'POST' && parts[4] === 'view' && !parts[5]) {
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        post.views = (Number(post.views) || 0) + 1; saveRuntime();
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
       if (req.method === 'POST' && parts[4] === 'like' && !parts[5]) {
         if (rlS('post-like', 60)) return;
         const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
@@ -7984,9 +8042,17 @@ async function api(req, res, url) {
         const body = await readBody(req, 2 * 1024 * 1024); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
         const text = cleanPostText(body.text, 280);
         const image = String(body.image || '');
-        if (image && (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 900000))
+        if (image && (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 1200000))
           return json(res, 400, { error: 'الصورة كبيرة أو نوعها مش مدعوم' });
-        if (!text && !image) return json(res, 400, { error: 'اكتب تعليقك الأول' });
+        const audio = String(body.audio || '');
+        if (audio && (!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(audio) || audio.length > 1600000))
+          return json(res, 400, { error: 'الفويس كبير أو نوعه مش مدعوم' });
+        if (!text && !image && !audio) return json(res, 400, { error: 'اكتب تعليقك الأول' });
+        if (author.id !== meUser.id && post.replyPolicy === 'none')
+          return json(res, 403, { error: 'صاحب المنشور قافل الردود' });
+        if (author.id !== meUser.id && post.replyPolicy === 'following' &&
+            !(author.following || []).includes(meUser.pubId))
+          return json(res, 403, { error: 'الردود متاحة للي صاحب المنشور بيتابعهم بس' });
         let replyTo = null;
         const replyId = String(body.replyToId || '');
         if (replyId === post.id) replyTo = { kind: 'post', id: post.id,
@@ -8004,7 +8070,7 @@ async function api(req, res, url) {
         if (last && now - last.at < 30000)
           return json(res, 429, { error: 'استنى ٣٠ ثانية بين التعليقات' });
         const comment = { id: 'c' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
-          authorPub: meUser.pubId, text, image, replyTo, reactions: {},
+          authorPub: meUser.pubId, text, image, audio, replyTo, reactions: {},
           at: now, hiddenAt: 0, deletedAt: 0 };
         if (!Array.isArray(post.comments)) post.comments = [];
         post.comments.push(comment);
