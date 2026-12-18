@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hz-abqarino-empty-retry';
+const VERSION = 'quizgiant-20261218ia-reactions-longpress';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -4515,7 +4515,7 @@ function postVisibleTo(post, viewer) {
 }
 const ABQARINO_REACTIONS=['like','love','fire','clap'];
 /* hp: familiar Telegram/Messenger/Instagram reactions only */
-const FAMILIAR_REACTIONS=['❤️','👍','😂','😮','😢','😡','😍','🥰','😘','🤩','😎','🥳','😭','🤔','😊','😁','🤗','👏','🙏','💪','🔥','⭐','💯','🎉'];
+const FAMILIAR_REACTIONS=['❤️','👍','😂','🤣','😮','😢','😭','😡','😍','🥰','😘','😗','😚','🤩','😎','🥳','🤔','😊','😁','😄','😃','😀','🙂','😉','😌','😋','😜','😝','🤪','😏','🙄','😴','🤤','😷','🤒','🥵','🥶','😱','😳','🥺','😤','🤗','🫡','👏','🙏','💪','🔥','⭐','💯','🎉','🎊','👌','✌️','🤞','🫶'];
 const LEGACY_REACTION_MAP={like:'👍',love:'❤️',fire:'🔥',clap:'👏','👀':'😮','🤯':'😮','👎':'😢','💔':'😢','✅':'👍','🫡':'👏','🌹':'❤️','⚡':'🔥','🏆':'⭐','📚':'⭐','✨':'⭐','🫶':'❤️','😴':'😊'};
 const CHAT_REACTIONS=FAMILIAR_REACTIONS;
 const normalizeReaction=v=>FAMILIAR_REACTIONS.includes(v)?v:(LEGACY_REACTION_MAP[v]||'');
@@ -4543,10 +4543,12 @@ function postView(post, viewer, now) {
       correct: (myVote !== null || minePost) && Number.isInteger(post.poll.correct) ? post.poll.correct : null };
   })() : null;
   const saves = Array.isArray(post.saves) ? post.saves : [];
+  const likes = Array.isArray(post.likes) ? post.likes : Object.entries(reactions).filter(([,t])=>['like','love'].includes(t)).map(([pub])=>pub);
   const reposts = Array.isArray(post.reposts) ? post.reposts : [];
   return { id: post.id, text: post.text, at: post.at, editedAt: post.editedAt || null,
     kind: post.kind || 'text', attachment: post.attachment || null, poll,
     views: Number(post.views) || 0, saves: saves.length, reposts: reposts.length,
+    likes: likes.length, myLiked: !!(viewer && likes.includes(ensurePub(viewer).pubId)),
     mySaved: !!(viewer && saves.includes(ensurePub(viewer).pubId)),
     myReposted: !!(viewer && reposts.includes(ensurePub(viewer).pubId)),
     author: socialPersonView(author, now), mine: !!(viewer && viewer.id === author.id),
@@ -4584,7 +4586,7 @@ function postsForAuthor(author, viewer, now, limit) {
 function likedPostsFor(u, viewer, now, limit) {
   const pub = ensurePub(u).pubId;
   return (runtime.posts || []).filter(p => postVisibleTo(p, viewer) &&
-      p.reactions && ['👍','❤️'].includes(normalizeReaction(p.reactions[pub])))
+      ((Array.isArray(p.likes)&&p.likes.includes(pub)) || (p.reactions && ['like','love'].includes(p.reactions[pub]))))
     .sort((a, b) => b.at - a.at).slice(0, limit || 12)
     .map(p => postView(p, viewer, now));
 }
@@ -7881,7 +7883,7 @@ async function api(req, res, url) {
           kind = 'question'; poll = { options, correct, votes: {} };
         }
         const post = { id: 'post' + now.toString(36) + crypto.randomBytes(5).toString('base64url'),
-          authorPub: meUser.pubId, text, at: now, kind, attachment, poll, views: 0, saves: [], reposts: [],
+          authorPub: meUser.pubId, text, at: now, kind, attachment, poll, views: 0, saves: [], reposts: [], likes: [],
           reactions: {}, abqarinoReaction: abqarinoReactionFor(text,meUser.pubId+now), comments: [],
           hiddenAt: 0, deletedAt: 0 };
         runtime.posts.push(post);
@@ -7910,6 +7912,15 @@ async function api(req, res, url) {
         return json(res, 404, { error: 'المنشور مش موجود' });
       if (blockedBetween(meUser, author) && author.id !== meUser.id)
         return json(res, 403, { error: 'التفاعل مش متاح بسبب الحظر' });
+      if (req.method === 'POST' && parts[4] === 'like' && !parts[5]) {
+        if (rlS('post-like', 60)) return;
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        if (!Array.isArray(post.likes)) post.likes = Object.entries(post.reactions||{}).filter(([,t])=>['like','love'].includes(t)).map(([pub])=>pub);
+        const i = post.likes.indexOf(meUser.pubId);
+        if (i >= 0) post.likes.splice(i, 1); else post.likes.push(meUser.pubId);
+        saveRuntime();
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
       if (req.method === 'POST' && parts[4] === 'react' && !parts[5]) {
         if (rlS('post-react', 60)) return;
         const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
