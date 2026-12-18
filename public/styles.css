@@ -4496,3 +4496,18 @@ body:has(.x-profile),body:has(.qx-screen){background:#000!important;background-i
 /* he: stories clearly at top of Home too */
 .home-stories{margin:0 -16px 14px;border-radius:18px;border:1px solid rgba(255,255,255,.08)}
 @media(max-width:480px){.home-stories{margin-inline:-12px}}
+
+/* hf: Threads inverts with theme and YouTube is a bare grey check,
+   exactly as Seif's preview board (dark: white seal/black check and
+   #AAAAAA check; light: black seal/white check and #606060 check). */
+.verified-threads stop{stop-color:#fff}
+.verified-threads .verified-check{stroke:#000!important}
+html[data-theme="light"] .verified-threads stop{stop-color:#000}
+html[data-theme="light"] .verified-threads .verified-check{stroke:#fff!important}
+.verified-youtube .verified-check-only{stroke:#AAAAAA!important;stroke-width:3.55}
+html[data-theme="light"] .verified-youtube .verified-check-only{stroke:#606060!important}
+.verified-linkedin .verified-check-shield{stroke-width:2.3}
+.owner-badge-chooser{max-height:calc(100dvh - 36px);overflow-y:auto}
+.owner-badge-chooser-options{grid-template-columns:1fr 1fr}
+.owner-badge-chooser-options button{grid-template-columns:30px 1fr;padding:11px 12px}
+@media(max-width:380px){.owner-badge-chooser-options{grid-template-columns:1fr}}
