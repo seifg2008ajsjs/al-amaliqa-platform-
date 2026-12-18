@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hy-bank-reactions-photo-calc';
+const VERSION = 'quizgiant-20261218hz-abqarino-empty-retry';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2767,9 +2767,11 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
     }
     /* Transient source/network failure on a text question: one retry on
        a fresh conversation before telling the student anything. */
-    if (streamErr && !reply && !attachment && streamErr.code !== 'AI_QUOTA' && budget() > 45000) {
+    if (!reply && !attachment && (!streamErr || streamErr.code !== 'AI_QUOTA') && budget() > 45000) {
       try {
         status('🧮 الاتصال اتعثر، بحاول تاني...');
+        maState().jwt = ''; maState().sessionToken = '';
+        await maEnsureAuth(true);
         sess.cid = await maCreateConversation();
         sess.seeded = false;
         const retryPayload = { service: 'chat', method: 'POST', path: '/v1/responses',
@@ -2804,6 +2806,7 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
     console.log('[abqarino] ' + (audio ? 'voice' : image ? 'image' : 'text') + ' reply ms=' +
       (Date.now() - t0) + ' chars=' + cleaned.length + ' seeded=' + sess.seeded);
     if (!cleaned) {
+      sess.cid = null; sess.seeded = false;
       const err = new Error('❌ موصلش رد، جرب تبعت تاني.');
       err.code = 'AI_UNAVAILABLE'; err.status = 502; throw err;
     }
