@@ -232,11 +232,11 @@ function closeOwnerBadgeChooser() {
   if (old) old.remove();
 }
 function openOwnerBadgeChooser(currentType, target) {
-  target = target === 'abqarino' ? 'abqarino' : 'owner';
+  target = ['abqarino','announcements'].includes(target) ? target : 'owner';
   if (!window.__qbOwnerSelf) return;
   closeOwnerBadgeChooser();
   const cur = QG_OWNER_BADGE_TYPES.includes(qgBadgeType(currentType)) ? qgBadgeType(currentType) :
-    target === 'abqarino' ? 'x' :
+    target !== 'owner' ? 'x' :
     (QG_OWNER_BADGE_TYPES.includes(qgBadgeType(window.__qbOwnerBadgeType)) ? qgBadgeType(window.__qbOwnerBadgeType) : 'crown');
   const opts = [
     ['crown','التاج','علامة مؤسس QuizGiant'],
@@ -259,7 +259,7 @@ function openOwnerBadgeChooser(currentType, target) {
   wrap.className = 'owner-badge-chooser-backdrop';
   wrap.innerHTML = '<section class="owner-badge-chooser" role="dialog" aria-modal="true" aria-label="اختيار علامة التوثيق">' +
     '<button type="button" class="owner-badge-chooser-close" data-owner-badge-close aria-label="اقفل">×</button>' +
-     '<h3>' + (target === 'abqarino' ? 'علامة توثيق عبقرينو' : 'علامة التوثيق بتاعتك') + '</h3><p>' + (target === 'abqarino' ? 'اختار العلامة اللي تظهر جنب اسم عبقرينو، أو شيلها خالص. ده تحكمك انت بس.' : 'اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.') + '</p>' +
+     '<h3>' + (target === 'abqarino' ? 'علامة توثيق عبقرينو' : target === 'announcements' ? 'علامة توثيق إعلانات QuizGiant' : 'علامة التوثيق بتاعتك') + '</h3><p>' + (target === 'abqarino' ? 'اختار العلامة اللي تظهر جنب اسم عبقرينو في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : target === 'announcements' ? 'اختار العلامة اللي تظهر جنب إعلانات QuizGiant في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : 'اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.') + '</p>' +
     '<div class="owner-badge-chooser-options">' +
     opts.map(([type,name,sub]) => '<button type="button" data-owner-badge-pick="' + type + '" class="' + (cur === type ? 'on' : '') + '">' +
       (type === 'crown' ? ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true)
@@ -277,13 +277,13 @@ function openOwnerBadgeChooser(currentType, target) {
     const msg = wrap.querySelector('.owner-badge-chooser-msg');
     msg.textContent = 'بنحفظ اختيارك…';
     try {
-      const d = await post(target === 'abqarino' ? '/api/owner/abqarino-badge' : '/api/owner/badge', { type });
-      if (target !== 'abqarino') window.__qbOwnerBadgeType = d.ownerBadgeType || type;
+      const d = await post(target === 'abqarino' ? '/api/owner/abqarino-badge' : target === 'announcements' ? '/api/owner/announcements-badge' : '/api/owner/badge', { type });
+      if (target === 'owner') window.__qbOwnerBadgeType = d.ownerBadgeType || type;
       closeOwnerBadgeChooser();
       let box = document.querySelector('.verification-detail-box');
       if (!box) { box = document.createElement('div'); box.className = 'verification-detail-box'; document.body.appendChild(box); }
       const names = {crown:'التاج',facebook:'Facebook',x:'X أزرق',instagram:'Instagram',threads:'Threads',tiktok:'TikTok',youtube:'YouTube',telegram:'Telegram',snapchat:'Snapchat',whatsapp:'WhatsApp',linkedin:'LinkedIn',twitch:'Twitch',black:'السودا',gold:'الصفرا'};
-      box.textContent = target === 'abqarino' ? (type === 'none' ? 'اتشالت علامة عبقرينو.' : 'بقت علامة عبقرينو ' + names[type] + '.') : (type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.');
+      box.textContent = target === 'abqarino' ? (type === 'none' ? 'اتشالت علامة عبقرينو.' : 'بقت علامة عبقرينو ' + names[type] + '.') : target === 'announcements' ? (type === 'none' ? 'اتشالت علامة الإعلانات.' : 'بقت علامة الإعلانات ' + names[type] + '.') : (type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.');
       box.classList.add('show');
       clearTimeout(box._hideTimer);
       box._hideTimer = setTimeout(() => box.classList.remove('show'), 4200);
@@ -295,6 +295,11 @@ function openOwnerBadgeChooser(currentType, target) {
   });
 }
 document.addEventListener('click', e => {
+  const annB = e.target.closest && e.target.closest('[data-announcements-badge-open]');
+  if (annB && window.__qbOwnerSelf) {
+    e.preventDefault(); e.stopPropagation();
+    openOwnerBadgeChooser(annB.dataset.announcementsBadgeOpen, 'announcements'); return;
+  }
   const abq = e.target.closest && e.target.closest('[data-abqarino-badge-open]');
   if (abq && window.__qbOwnerSelf) {
     e.preventDefault(); e.stopPropagation();
@@ -354,6 +359,14 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
         '" role="button" tabindex="0" aria-label="غيّر علامة التوثيق" title="دوس على العلامة عشان تغيّرها">' + badge + '</span>';
   }
   const isAbq = !!(person && (person.isAbqarino || person.pubId === 'abqarino'));
+  const isAnn = !!(person && person.isAnnouncements);
+  if ((isAbq || isAnn) && person.verification && qgBadgeType(person.verification.badgeType) === 'crown')
+    badge = ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true);
+  if (isAnn && window.__qbOwnerSelf && badge) {
+    const bt = (person.verification && (person.verification.badgeType || person.verification.type)) || 'x';
+    badge = '<span class="owner-badge-button" data-announcements-badge-open="' + esc(bt) +
+      '" role="button" tabindex="0" aria-label="غيّر علامة الإعلانات" title="دوس عشان تغيّر علامة الإعلانات">' + badge + '</span>';
+  }
   if (isAbq && window.__qbOwnerSelf && badge) {
     const bt = (person.verification && (person.verification.badgeType || person.verification.type)) || 'x';
     badge = '<span class="owner-badge-button" data-abqarino-badge-open="' + esc(bt) +
@@ -380,7 +393,7 @@ function storyRailHTML(prof, own) {
   return '<section class="story-rail" aria-label="الاستوريهات">' +
     stories.map((st,i) => '<button type="button" class="story-thumb' + (st.seen ? ' seen' : '') +
       '" data-story-open="' + i + '">' + avatarHTML(prof.photo, prof.name, 'avatar-md') +
-      '<b>' + esc(displayNameOrStudent(prof.name)) + '</b>' + (st.text ? '<small>' + esc(st.text.slice(0,28)) + '</small>' : '') + '</button>').join('') +
+      '<b>' + esc(displayNameOrStudent(prof.name)) + '</b>' + (st.text ? '<small>' + esc(st.text) + '</small>' : '') + '</button>').join('') +
     '</section>';
 }
 function wireStories(prof, own, redraw) {
@@ -673,8 +686,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hu-telegram-entry-default';
-const EXPECTED_VERSION = 'quizgiant-20261218hu-telegram-entry-default';
+const ASSET_V = '20261218hy-bank-reactions-photo-calc';
+const EXPECTED_VERSION = 'quizgiant-20261218hy-bank-reactions-photo-calc';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -685,13 +698,17 @@ function teacherProfile() {
       ? p.avatarUrl : '/icons3d/teacher.webp?v=' + ASSET_V,
     hasCustomAvatar: !!p.hasCustomAvatar, updatedAt: +p.updatedAt || 0,
     pubId: 'abqarino', isAbqarino: true,
-    verification: { type:'x', badgeType:'x', label:'حساب موثق', official:true } };
+    verification: (p.verification && typeof p.verification === 'object') ? p.verification
+      : p.verification === null ? null
+      : { type:'x', badgeType:'x', label:'حساب موثق', official:true, abqarino:true } };
 }
+const announcementsAvatarHTML = (cls) => '<span class="avatar ' + (cls || 'avatar-md') + ' announcements-avatar"><img alt="إعلانات QuizGiant" src="/announcements.png?v=' + ASSET_V + '"></span>';
 function setTeacherProfile(p) {
   if (!p || typeof p !== 'object') return;
   teacherProfileCache = { name: String(p.name || 'عبقرينو').slice(0, 60),
     avatarUrl: String(p.avatarUrl || ''), hasCustomAvatar: !!p.hasCustomAvatar,
-    updatedAt: +p.updatedAt || 0 };
+    updatedAt: +p.updatedAt || 0,
+    verification: (p.verification && typeof p.verification === 'object') ? p.verification : null };
   store.set('teacherProfile', teacherProfileCache);
 }
 (function selfUpdate() {
@@ -973,7 +990,6 @@ const ICONS = {
   scroll: '<path d="M7 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7"/><path d="M7 4a2 2 0 1 0 0 4h11M7 20a2 2 0 1 1 0-4h4"/>',
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
   heart: '<path d="M12 20.5S3.5 15.5 3.5 9.3A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.5 3.3c0 6.2-8.5 11.2-8.5 11.2z"/><path d="M7 12h3l1.5-3 2 5L15 12h2"/>',
-  sparkles: '<path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/><path d="M5 16l.7 1.8L7.5 18.5l-1.8.7L5 21l-.7-1.8L2.5 18.5l1.8-.7z"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.5 2.9.7a2 2 0 0 1 1.6 1.9z"/>',
@@ -1062,7 +1078,7 @@ const EMOJI_ICON = {
   '🟠':'dot-orange','⏹️':'stop','⏹':'stop','👤':'profile','🚫':'ban','🔢':'calc','🔘':'target',
   '🏦':'bank','🧾':'receipt','🗂️':'layers','🗂':'layers','🧹':'broom','🗳️':'inbox','🗳':'inbox',
   '👏':'thumb','⏸️':'pause','⏸':'pause','↩️':'refresh','↩':'refresh','↻':'refresh','⟲':'refresh',
-  '🟢':'dot-green','🔴':'dot-red','⚡':'3d:bolt','✨':'sparkles','🤍':'heart2','🧮':'3d:calculator','🆕':'sparkles','💭':'3d:chat','📌':'bookmark','🖼️':'palette','🖼':'palette','📊':'target','📘':'3d:bookshelf','🌙':'3d:beads','🌈':'palette','🫧':'sparkles','🔠':'pencil','📏':'pencil','🪟':'layers','🃏':'layers','⚪':'dot-green','🟦':'dot-green','🟨':'dot-orange','❓':'search','🤝':'thumb','🎮':'3d:gamepad','⛔':'ban','🔍':'search'
+  '🟢':'dot-green','🔴':'dot-red','⚡':'3d:bolt','✨':'','🤍':'heart2','🧮':'3d:calculator','🆕':'party','💭':'3d:chat','📌':'bookmark','🖼️':'palette','🖼':'palette','📊':'target','📘':'3d:bookshelf','🌙':'3d:beads','🌈':'palette','🫧':'','🔠':'pencil','📏':'pencil','🪟':'layers','🃏':'layers','⚪':'dot-green','🟦':'dot-green','🟨':'dot-orange','❓':'search','🤝':'thumb','🎮':'3d:gamepad','⛔':'ban','🔍':'search'
 };
 const emojiIconHTML = (spec) => {
   if (!spec) return '';
@@ -1071,7 +1087,7 @@ const emojiIconHTML = (spec) => {
   return '<span class="ic-inline">' + icon(spec) + '</span>';
 };
 const EMOJI_RE = /(?:[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{203C}\u{2049}\u{3030}\u{303D}\u{3297}\u{3299}](?:\uFE0F|\u{1F3FB}|\u{1F3FC}|\u{1F3FD}|\u{1F3FE}|\u{1F3FF})?(?:\u200D[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}](?:\uFE0F)?)*)/gu;
-const EMOJI_SKIP = '.qtext,.passage,.ce-passage,.qm-question,.opt,.qm-option,.chat-msg,.post-text,.post-comment,textarea,script,style,[data-keep-emoji]';
+const EMOJI_SKIP = '.qtext,.passage,.ce-passage,.qm-question,.opt,.qm-option,.chat-msg,.post-text,.post-comment,textarea,script,style,[data-keep-emoji],.ho-react-bar,.ho-react-grid,.ho-react-summary,.ig-react-bar,.ig-react-badge,.ig-story-reacts,.ig-story-more,.ig-aud-marks,.xm-emoji-grid,.teacher-reaction,.chat-reactions,[data-ho-pick],[data-react-pick],[data-story-react]'; /* hw: reactions stay yellow social emoji, never swapped for drawn icons */
 function swapEmojiInText(node) {
   const text = node.nodeValue;
   if (!text || !EMOJI_RE.test(text)) { EMOJI_RE.lastIndex = 0; return; }
@@ -1080,7 +1096,7 @@ function swapEmojiInText(node) {
   let last = 0, m;
   while ((m = EMOJI_RE.exec(text))) {
     if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
-    const spec = EMOJI_ICON[m[0]] || EMOJI_ICON[m[0].replace(/\uFE0F/g, '')] || 'sparkles';
+    const spec = EMOJI_ICON[m[0]] ?? EMOJI_ICON[m[0].replace(/\uFE0F/g, '')] ?? ''; /* hy: unknown/sparkle emoji removed, never a purple sparkle */
     const tmp = document.createElement('span');
     tmp.innerHTML = emojiIconHTML(spec);
     while (tmp.firstChild) frag.appendChild(tmp.firstChild);
@@ -1092,11 +1108,17 @@ function swapEmojiInText(node) {
 function swapEmoji(root) {
   if (!root || root.nodeType !== 1) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement && n.parentElement.closest(EMOJI_SKIP))
+    acceptNode: (n) => (n.parentElement && n.parentElement.closest('textarea,script,style'))
       ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
-  nodes.forEach(swapEmojiInText);
+  nodes.forEach(n => {
+    if (n.parentElement && n.parentElement.closest(EMOJI_SKIP)) {
+      if (/[✨✦✧]/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/[✨✦✧]\uFE0F?/gu, '').replace(/ {2,}/g, ' ');
+      return;
+    }
+    swapEmojiInText(n);
+  });
   root.querySelectorAll && root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el => {
     ['placeholder','title','aria-label'].forEach(a => {
       const v = el.getAttribute(a);
@@ -2465,8 +2487,12 @@ function calcEval(src, degMode) {
   function parseExpr() { let v = parseTerm();
     while (peek() === '+' || peek() === '-') { const op = s[pos++]; const r = parseTerm(); v = op === '+' ? v + r : v - r; } return v; }
   function parseTerm() { let v = parseFactor();
-    while (peek() === '*' || peek() === '/' || peek() === '%') { const op = s[pos++]; const r = parseFactor();
-      v = op === '*' ? v * r : op === '/' ? v / r : v % r; } return v; }
+    while (true) {
+      if (peek() === '*' || peek() === '/' || peek() === '%') { const op = s[pos++]; const r = parseFactor();
+        v = op === '*' ? v * r : op === '/' ? v / r : v % r; }
+      else if (peek() === '(' || /[0-9a-zπ]/.test(peek() || '')) { v = v * parseFactor(); }
+      else break;
+    } return v; }
   function parseFactor() { let v = parseUnary();
     while (peek() === '!' || peek() === '^') {
       if (peek() === '!') { pos++;
@@ -2480,7 +2506,7 @@ function calcEval(src, degMode) {
     if (peek() === '(') { pos++; const v = parseExpr(); if (peek() !== ')') throw new Error('قوس ناقص'); pos++; return v; }
     const m = /^[0-9]*\.?[0-9]+/.exec(s.slice(pos));
     if (m) { pos += m[0].length; return parseFloat(m[0]); }
-    const f = /^(sin|cos|tan|asin|acos|atan|sqrt|log|ln|abs|pi|e)\b/.exec(s.slice(pos));
+    const f = /^(sinh|cosh|tanh|asin|acos|atan|sin|cos|tan|sec|csc|cot|sqrt|cbrt|log2|log|ln|exp|abs|floor|ceil|round|pi|e)\b/.exec(s.slice(pos));
     if (f) { pos += f[0].length;
       if (f[0] === 'pi') return Math.PI;
       if (f[0] === 'e') return Math.E;
@@ -2489,9 +2515,12 @@ function calcEval(src, degMode) {
       const rad = DEG ? v * Math.PI / 180 : v;
       const inv = DEG ? 180 / Math.PI : 1;
       return { sin: Math.sin(rad), cos: Math.cos(rad), tan: Math.tan(rad),
+        sec: 1/Math.cos(rad), csc: 1/Math.sin(rad), cot: 1/Math.tan(rad),
+        sinh: Math.sinh(v), cosh: Math.cosh(v), tanh: Math.tanh(v),
         asin: Math.asin(v) * inv, acos: Math.acos(v) * inv,
-        atan: Math.atan(v) * inv, sqrt: Math.sqrt(v),
-        log: Math.log10(v), ln: Math.log(v), abs: Math.abs(v) }[f[0]]; }
+        atan: Math.atan(v) * inv, sqrt: Math.sqrt(v), cbrt: Math.cbrt(v),
+        log: Math.log10(v), log2: Math.log2(v), ln: Math.log(v), exp: Math.exp(v),
+        abs: Math.abs(v), floor: Math.floor(v), ceil: Math.ceil(v), round: Math.round(v) }[f[0]]; }
     throw new Error('تعبير غير صالح');
   }
   const v = parseExpr();
@@ -2500,22 +2529,33 @@ function calcEval(src, degMode) {
   return Math.round(v * 1e10) / 1e10;
 }
 function viewCalc() {
-  const keys = ['C', '(', ')', '\u00f7', '⌫', '7', '8', '9', '×', '√', '4', '5', '6', '−', '^',
-    '1', '2', '3', '+', 'π', '0', '.', 'sin(', 'cos(', 'tan(', 'log(', 'ln(', '%', '=', 'e'];
-  main.innerHTML = head('آلة حاسبة علمية', 'الدوال المثلثية بالدرجات. اضغط الأزرار أو اكتب التعبير.') +
+  const keys = [
+    ['C','clear'],['⌫','back'],['(', '('],[')',')'],['÷','÷'],
+    ['sin','sin('],['cos','cos('],['tan','tan('],['π','π'],['×','×'],
+    ['sin⁻¹','asin('],['cos⁻¹','acos('],['tan⁻¹','atan('],['e','e'],['−','−'],
+    ['√','sqrt('],['∛','cbrt('],['x²','^2'],['xʸ','^'],['+','+'],
+    ['log','log('],['ln','ln('],['10ˣ','10^('],['eˣ','exp('],['%','/100'],
+    ['7','7'],['8','8'],['9','9'],['1/x','inv'],['!','!'],
+    ['4','4'],['5','5'],['6','6'],['|x|','abs('],['mod','%'],
+    ['1','1'],['2','2'],['3','3'],['ANS','ans'],['=','='],
+    ['0','0'],['.','.'],['DEG','deg'],['floor','floor('],['ceil','ceil(']];
+  main.innerHTML = head('آلة حاسبة علمية', 'كل العمليات: مثلثات وعكسها، لوغاريتمات، قوى وجذور، مضروب ونسبة. اضغط الأزرار.') +
     '<div class="panel"><div class="calc-display" id="calcDisp">0</div>' +
-    '<div class="calc-grid">' + keys.map(k =>
-      '<button data-k="' + esc(k) + '" class="' + (k === '=' ? 'eq' : '×−+^%'.includes(k) ? 'op' : '') + '">' + esc(k) + '</button>').join('') +
-    '</div><p class="muted" style="margin-top:10px">مثال: sin(30) + √9 — زر √ بيكتب sqrt(</p></div></div>';
-  let expr = '';
+    '<div class="calc-grid calc-grid-full" data-keep-emoji>' + keys.map(([label,k]) =>
+      '<button type="button" data-k="' + esc(k) + '" class="' + (k === '=' ? 'eq' : '×÷−+^%!'.includes(k) ? 'op' : '') + '">' + esc(label) + '</button>').join('') +
+    '</div><p class="muted" style="margin-top:10px">مثال: sin(30) + √9 + 2π — الضرب الضمني شغال.</p></div></div>';
+  let expr = '', deg = true, ans = '';
   const disp = $('#calcDisp');
   const show = () => { disp.textContent = expr || '0'; };
   main.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
     const k = b.dataset.k;
-    if (k === 'C') expr = '';
-    else if (k === '⌫') expr = expr.replace(/(sin\(|cos\(|tan\(|log\(|ln\(|sqrt\()$/, '').slice(0, -1) || expr.slice(0, -1);
-    else if (k === '√') expr += 'sqrt(';
-    else if (k === '=') { try { expr = String(calcEval(expr)); } catch (e) { disp.textContent = e.message; return; } }
+    if (k === 'clear') expr = '';
+    else if (k === 'back') expr = expr.replace(/(sinh\(|cosh\(|tanh\(|asin\(|acos\(|atan\(|sin\(|cos\(|tan\(|sec\(|csc\(|cot\(|sqrt\(|cbrt\(|log2\(|log\(|ln\(|exp\(|abs\(|floor\(|ceil\(|round\()$/, '').slice(0, -1) || expr.slice(0, -1);
+    else if (k === 'deg') { deg = !deg; b.textContent = deg ? 'DEG' : 'RAD'; return; }
+    else if (k === 'inv') expr = expr ? '1/(' + expr + ')' : '1/(';
+    else if (k === 'ans') expr += ans;
+    else if (k === '=') { try { const v = calcEval(expr, deg); ans = String(v); expr = String(v); }
+      catch (e) { disp.textContent = e.message; return; } }
     else expr += k;
     show();
   });
@@ -4325,8 +4365,10 @@ function viewAdmin3() {
       (actorOwner() ? '<div class="owner-badge-choice"><b>علامة التوثيق بتاعتك إنت</b><span class="muted">اختار من الـ15 أو من غير علامة، وتقدر تغيّرها كمان بدوسة على العلامة جنب اسمك.</span><div class="row">' +
         badgeRow('owner-badge', d.ownerBadgeType || 'crown') + '</div></div>' +
         '<div class="owner-badge-choice"><b>علامة توثيق عبقرينو</b><span class="muted">اختار له أي علامة من الـ15 أو شيلها، وتقدر تغيّرها كمان من بروفايله بدوسة على علامته. الافتراضي العلامة الزرقا.</span><div class="row">' +
-        badgeRow('abqarino-badge', d.abqarinoBadgeType || 'x') + '</div></div>'
-        : '<p class="muted">اختيار علامتك وعلامة عبقرينو لصاحب المنصة بس.</p>') +
+        badgeRow('abqarino-badge', d.abqarinoBadgeType || 'x') + '</div></div>' +
+        '<div class="owner-badge-choice"><b>علامة توثيق إعلانات QuizGiant</b><span class="muted">اختار لها أي علامة من الـ15 أو شيلها، وتقدر تغيّرها كمان بدوسة على علامتها في المحادثات. الافتراضي العلامة الزرقا.</span><div class="row">' +
+        badgeRow('announcements-badge', d.announcementsBadgeType || 'x') + '</div></div>'
+        : '<p class="muted">اختيار علامتك وعلامة عبقرينو وعلامة الإعلانات لصاحب المنصة بس.</p>') +
       '</div>';
   }
   function storyInsightsHTML(d) {
@@ -4736,6 +4778,16 @@ function viewAdmin3() {
       b.disabled = true;
       try { await post('/api/owner/abqarino-badge', { type }, headers());
         adminNotice = type === 'none' ? 'اتشالت علامة عبقرينو.' : 'اتحفظت علامة عبقرينو.';
+        await load(false);
+      } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
+    });
+    main.querySelectorAll('[data-announcements-badge]').forEach(b => b.onclick = async () => {
+      const type = b.dataset.announcementsBadge;
+      if ((data.announcementsBadgeType || 'x') === type) return;
+      if (!confirm(type === 'none' ? 'تشيل علامة الإعلانات خالص؟' : 'تخلي علامة الإعلانات ' + type + '؟')) return;
+      b.disabled = true;
+      try { await post('/api/owner/announcements-badge', { type }, headers());
+        adminNotice = type === 'none' ? 'اتشالت علامة الإعلانات.' : 'اتحفظت علامة الإعلانات.';
         await load(false);
       } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
     });
@@ -6399,13 +6451,15 @@ function openCalculator() {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', 'آلة حاسبة علمية');
   const keys = [
-    ['C', 'clear'], ['⌫', 'back'], ['(', '('], [')', ')'], ['÷', '÷'],
-    ['sin(', 'sin('], ['cos(', 'cos('], ['tan(', 'tan('], ['π', 'π'], ['×', '×'],
-    ['√', 'sqrt('], ['x²', '^2'], ['xʸ', '^'], ['e', 'e'], ['−', '−'],
-    ['7', '7'], ['8', '8'], ['9', '9'], ['log(', 'log('], ['+', '+'],
-    ['4', '4'], ['5', '5'], ['6', '6'], ['ln(', 'ln('], ['%', '%'],
-    ['1', '1'], ['2', '2'], ['3', '3'], ['1/x', 'inv'], ['!', '!'],
-    ['0', '0'], ['.', '.'], ['ANS', 'ans'], ['=', '='],
+    ['C','clear'],['⌫','back'],['(', '('],[')',')'],['÷','÷'],
+    ['sin','sin('],['cos','cos('],['tan','tan('],['π','π'],['×','×'],
+    ['sin⁻¹','asin('],['cos⁻¹','acos('],['tan⁻¹','atan('],['e','e'],['−','−'],
+    ['√','sqrt('],['∛','cbrt('],['x²','^2'],['xʸ','^'],['+','+'],
+    ['log','log('],['ln','ln('],['10ˣ','10^('],['eˣ','exp('],['%','/100'],
+    ['7','7'],['8','8'],['9','9'],['1/x','inv'],['!','!'],
+    ['4','4'],['5','5'],['6','6'],['|x|','abs('],['mod','%'],
+    ['1','1'],['2','2'],['3','3'],['ANS','ans'],['=','='],
+    ['0','0'],['.','.'],['floor','floor('],['ceil','ceil('],['round','round('],
   ];
   el.innerHTML =
     '<div class="calc-sheet">' +
@@ -6413,7 +6467,7 @@ function openCalculator() {
     '<button type="button" class="chip" id="calcDegBtn">DEG</button>' +
     '<button type="button" class="chip" id="calcClose">✕ إغلاق</button></div>' +
     '<div class="calc-display" id="calcOverlayDisp">0</div>' +
-    '<div class="calc-grid calc-grid-overlay">' + keys.map(([label, k]) =>
+    '<div class="calc-grid calc-grid-overlay" data-keep-emoji>' + keys.map(([label, k]) =>
       '<button type="button" data-ck="' + esc(k) + '" class="' +
       (k === '=' ? 'eq' : '×÷−+^%!'.includes(k) ? 'op' : '') + '">' + esc(label) + '</button>').join('') +
     '</div><p class="muted center" style="margin-top:10px">إجابتك ووقتك زي ما هما — الآلة فوق السؤال بس.</p></div>';
@@ -6432,7 +6486,7 @@ function openCalculator() {
     const k = b.dataset.ck;
     if (k === 'clear') calcExpr = '';
     else if (k === 'back')
-      calcExpr = calcExpr.replace(/(sin\(|cos\(|tan\(|asin\(|acos\(|atan\(|log\(|ln\(|sqrt\()$/, '')
+      calcExpr = calcExpr.replace(/(sinh\(|cosh\(|tanh\(|asin\(|acos\(|atan\(|sin\(|cos\(|tan\(|sec\(|csc\(|cot\(|sqrt\(|cbrt\(|log2\(|log\(|ln\(|exp\(|abs\(|floor\(|ceil\(|round\()$/, '')
         .slice(0, -1) || calcExpr.slice(0, -1);
     else if (k === 'inv') calcExpr = calcExpr ? '1/(' + calcExpr + ')' : '1/(';
     else if (k === 'ans') calcExpr += calcAns;
@@ -7838,7 +7892,7 @@ function hoReactSummary(reactions, reactors) {
   const merged = {}; for (const [t,n] of Object.entries(reactions || {})) { const e = hoEmoji(t); if (e && n > 0) merged[e] = (merged[e] || 0) + n; }
   const entries = Object.entries(merged);
   if (!entries.length) return '';
-  return '<div class="ho-react-summary">' +
+  return '<div class="ho-react-summary" data-keep-emoji>' +
     entries.map(([t,n]) => '<span class="ho-react-chip">' + esc(t) + ' ' + fmt(n) + '</span>').join('') +
     ((reactors || []).length ? '<span class="ho-reactors">' + reactors.slice(0,5).map(r =>
       pubWrap(r.pubId, avatarHTML(r.photo, r.name, 'avatar-sm'), 'post-reactor')).join('') + '</span>' : '') +
@@ -7848,7 +7902,7 @@ function hoReactBar(kind, postId, commentId, myReaction) {
   const attr = kind === 'post'
     ? 'data-post-react="' + esc(postId) + '"'
     : 'data-comment-react="' + esc(postId) + '|' + esc(commentId) + '"';
-  return '<div class="ho-react-bar">' + HO_REACTS.slice(0,7).map(e =>
+  return '<div class="ho-react-bar" data-keep-emoji>' + HO_REACTS.slice(0,7).map(e =>
     '<button type="button" class="ho-react-btn' + (myReaction === e ? ' on' : '') + '" ' + attr +
     ' data-reaction="' + e + '" aria-label="رياكت">' + e + '</button>').join('') +
     '<button type="button" class="ho-react-btn ho-react-plus" data-react-all="' + kind + '|' +
@@ -7865,7 +7919,7 @@ function hoQuoteHTML(replyTo, postId) {
 }
 function hoOpenAllReacts(kind, postId, commentId, onPick) {
   openBottomSheet('كل الرياكتات',
-    '<div class="ho-react-grid">' + HO_REACTS.map(e =>
+    '<div class="ho-react-grid" data-keep-emoji>' + HO_REACTS.map(e =>
       '<button type="button" data-ho-pick="' + e + '">' + e + '</button>').join('') + '</div>',
     el => el.querySelectorAll('[data-ho-pick]').forEach(b => b.onclick = () => {
       closeBottomSheet(); onPick(b.dataset.hoPick); }));
@@ -9115,13 +9169,15 @@ async function viewNotifications() {
       '<div class="ig-notif-row' + (n.read ? '' : ' unread') + '">' +
       (n.actor && n.actor.pubId ? pubWrap(n.actor.pubId, avatarHTML(n.actor.photo, n.actor.name, 'avatar-md'), 'conversation-avatar')
         : n.actor ? avatarHTML(n.actor.photo, n.actor.name, 'avatar-md')
-        : '<span class="avatar avatar-md ig-notif-sys">' + exactIcon('bell') + '</span>') +
+        : announcementsAvatarHTML('avatar-md ig-notif-sys')) +
       '<button type="button" class="ig-notif-main" data-notif="' + esc(n.id) + '">' +
       '<span class="ig-notif-text"><b>' + esc(n.title) + '</b>' +
       (n.body ? ' ' + esc(n.body) : '') +
       ' <span class="ig-notif-time">' + esc(notifTime(n.at)) + '</span></span></button>' +
       (n.read ? '' : '<span class="ig-notif-dot" aria-label="غير مقروء"></span>') + '</div>';
     main.innerHTML = '<div class="ig-notifs">' +
+      '<div class="announcements-head">' + announcementsAvatarHTML('avatar-lg') +
+      '<span><b>' + nameWithBadge({name:'إعلانات QuizGiant', isAnnouncements:true, verification: data.announcementsVerification === undefined ? {type:'x',badgeType:'x',label:'حساب QuizGiant الرسمي',official:true,announcements:true} : data.announcementsVerification}) + '</b><small>إعلانات QuizGiant الرسمية وإشعاراتك</small></span></div>' +
       '<div class="ig-notifs-head"><h2>الإشعارات</h2>' +
       '<button type="button" class="ig-notifs-readall" id="notifReadAll">علّم الكل كمقروء</button></div>' +
       '<div class="ig-notifs-prefs"><label class="ig-notifs-pref"><span>إشعارات البوت على تيليجرام' +
@@ -9557,10 +9613,10 @@ async function viewChat(peerPub) {
           '<button type="button" class="conversation-sub-btn" data-go="teacher"><span class="muted conversation-sub">مساعدك الذكي — اسألني في أي مادة أو فضفض معايا</span></button></span><span class="xm-dot" aria-hidden="true"></span></div>'
         : '') +
       (showAnnouncements
-        ? '<div class="conversation-row xm-row' + (ann.unread ? ' xm-unread' : '') + '"><span class="conversation-official">Q</span>' +
+        ? '<div class="conversation-row xm-row' + (ann.unread ? ' xm-unread' : '') + '">' + announcementsAvatarHTML('avatar-md conversation-official') +
           '<button class="conversation-main" type="button" data-go="notifications">' +
            xPinHTML +
-           '<span class="conversation-title"><b>إعلانات QuizGiant' + verifiedBadgeHTML({verification:{type:'x',label:'حساب QuizGiant الرسمي',official:true}}) + '</b></span>' +
+           '<span class="conversation-title"><b>' + nameWithBadge({name:'إعلانات QuizGiant', isAnnouncements:true, verification: ann.verification === undefined ? {type:'x',badgeType:'x',label:'حساب QuizGiant الرسمي',official:true,announcements:true} : ann.verification}) + '</b></span>' +
           '<span class="muted conversation-sub">' + esc(latest
             ? latest.title + (latest.body ? ' — ' + latest.body : '')
             : 'لسه مفيش إعلانات رسمية — أي بث أو محتوى جديد هيظهر هنا.') + '</span></button>' +
@@ -9768,7 +9824,7 @@ async function chatThread(peerPub, seq) {
         const _rm = {}; for (const [t,n] of Object.entries(m.reactions || {})) { const e = hoEmoji(t); if (e && n > 0) _rm[e] = (_rm[e] || 0) + n; }
         const reacts = Object.entries(_rm);
         const badge = reacts.length
-          ? '<button type="button" class="ig-react-badge" data-react-badge="' + esc(m.id) +
+          ? '<button type="button" class="ig-react-badge" data-keep-emoji data-react-badge="' + esc(m.id) +
             '" aria-label="التفاعلات">' + reacts.map(([t,n]) =>
               '<span>' + esc(t) + (n > 1 ? '<i>' + n + '</i>' : '') + '</span>').join('') + '</button>'
           : '';
@@ -9801,7 +9857,7 @@ async function chatThread(peerPub, seq) {
       (data.canChat
         ? '<div class="xchat-compose-wrap xm-compose-wrap">' +
           '<div class="xchat-plus-menu xm-plus-menu" id="chatPlusMenu" hidden>' +
-            '<div class="xm-emoji-grid">' + CHAT_REACTS.map(e =>
+            '<div class="xm-emoji-grid" data-keep-emoji>' + CHAT_REACTS.map(e =>
               '<button type="button" data-emoji="' + e + '" aria-label="إيموجي">' + e + '</button>').join('') + '</div>' +
             '<button type="button" id="chatMic"><span>إملاء صوتي</span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg></i></button>' +
             '<button type="button" data-attach="camera"><span>الكاميرا</span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i></button>' +
@@ -9905,7 +9961,7 @@ async function chatThread(peerPub, seq) {
       closeReactBar();
       const msg = data.messages.find(m => m.id === messageId);
       const bar = document.createElement('div');
-      bar.id = 'igReactBar'; bar.className = 'ig-react-bar';
+      bar.id = 'igReactBar'; bar.className = 'ig-react-bar'; bar.setAttribute('data-keep-emoji','');
       bar.innerHTML = CHAT_REACTS.slice(0, 7).map(e =>
         '<button type="button" data-react-pick="' + e + '" class="' +
         (msg && msg.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') +
@@ -10464,7 +10520,7 @@ async function renderCertificate(cert) {
       ctx.fillText(line, W / 2, lines.length > 1 ? 782 + i * 52 : 794));
   }
   /* premium coordinated ornaments: gold laurel branches flanking the
-     name, sparkle stars in the glows, and a QuizGiant wax-seal medallion
+     name, a QuizGiant wax-seal medallion
      bottom-centre — same navy/gold/cyan identity throughout */
   const laurel = (cx, cy, dir) => {
     ctx.save(); ctx.translate(cx, cy); ctx.scale(dir, 1);
@@ -10485,20 +10541,6 @@ async function renderCertificate(cert) {
     ctx.restore();
   };
   laurel(196, 560, 1); laurel(W - 196, 560, -1);
-  const sparkle = (x, y, r, color) => {
-    ctx.save(); ctx.translate(x, y); ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(0, -r); ctx.quadraticCurveTo(r * 0.16, -r * 0.16, r, 0);
-    ctx.quadraticCurveTo(r * 0.16, r * 0.16, 0, r);
-    ctx.quadraticCurveTo(-r * 0.16, r * 0.16, -r, 0);
-    ctx.quadraticCurveTo(-r * 0.16, -r * 0.16, 0, -r);
-    ctx.fill(); ctx.restore();
-  };
-  sparkle(330, 150, 17, 'rgba(125,215,245,.9)');
-  sparkle(1275, 205, 13, 'rgba(247,207,125,.95)');
-  sparkle(1180, 880, 15, 'rgba(247,207,125,.8)');
-  sparkle(420, 905, 11, 'rgba(125,215,245,.75)');
-  sparkle(800, 128, 10, 'rgba(255,233,168,.9)');
   /* seal medallion */
   ctx.save(); ctx.translate(W / 2, 968);
   const sealG = ctx.createRadialGradient(-16, -18, 8, 0, 0, 62);
@@ -14572,7 +14614,7 @@ async function viewPosts() {
         avatarHTML(mePerson.photo, mePerson.name, 'avatar-md') + '<i>+</i></span><b>استوريك</b></button>' +
       '<button type="button" class="qx-story" data-pub-profile="abqarino"><span class="qx-story-ring">' +
         avatarHTML(teacherProfile().avatarUrl, teacherProfile().name, 'avatar-md') +
-        '</span><b>' + esc(teacherProfile().name) + '</b></button>' +
+        '</span><b>' + nameWithBadge(teacherProfile()) + '</b></button>' +
       storyGroups.filter(g => !g.mine).slice(0, 20).map((g, i) =>
         '<button type="button" class="qx-story" data-feed-story="' + i + '"><span class="qx-story-ring' +
         (g.unseen ? '' : ' seen') + '">' + avatarHTML(g.author.photo, g.author.name, 'avatar-md') +
@@ -14941,7 +14983,7 @@ async function viewTeacher() {
       '<header class="teacher-chat-head">' +
         '<button type="button" class="teacher-head-btn" id="teacherHome" aria-label="رجوع للرئيسية" title="رجوع">‹</button>' +
         '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
-        '<div class="teacher-head-text"><b>' + esc(tp.name) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
+        '<div class="teacher-head-text"><b>' + nameWithBadge(tp) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></small></div></div>' +
         '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
       '</header>' +
