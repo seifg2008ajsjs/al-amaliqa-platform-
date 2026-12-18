@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hu-telegram-entry-default';
+const VERSION = 'quizgiant-20261218hy-bank-reactions-photo-calc';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1840,7 +1840,8 @@ function aiTeacherProfileView() {
     customName: t.name || '',
     avatarUrl: t.avatar ? '/api/ai-teacher/avatar?v=' + (t.updatedAt || 1)
       : '/icons3d/teacher.webp?v=' + VERSION,
-    hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0 };
+    hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0,
+    verification: abqarinoVerification() };
 }
 
 /* ---------- Abqarino as a first-class verified profile/opponent ----------
@@ -1860,6 +1861,18 @@ function abqarinoVerification() {
   if (badgeType === 'none') return null;
   return { type: VERIFICATION_TYPES.includes(badgeType) ? badgeType : null, badgeType,
     label:'حساب موثق', official:true, abqarino:true };
+}
+/* hy: Seif controls every seal literally — his, Abqarino's, announcements'. */
+function announcementsBadgeType() {
+  const t = runtime.settings && runtime.settings.announcementsBadgeType === 'blue' ? 'x'
+    : runtime.settings && runtime.settings.announcementsBadgeType;
+  return OWNER_BADGE_TYPES.includes(t) ? t : 'x';
+}
+function announcementsVerification() {
+  const badgeType = announcementsBadgeType();
+  if (badgeType === 'none') return null;
+  return { type: VERIFICATION_TYPES.includes(badgeType) ? badgeType : null, badgeType,
+    label:'حساب QuizGiant الرسمي', official:true, announcements:true };
 }
 /* Seif 2026-12-18 hk: Abqarino solves correctly, never plays dumb.
    Default/hard = full correct answers, best move, no blunders.
@@ -5018,20 +5031,6 @@ function renderCertificateJpeg(cert) {
       ctx.restore();
     };
     laurel(196, 560, 1); laurel(W - 196, 560, -1);
-    const sparkle = (x, y, r, color) => {
-      ctx.save(); ctx.translate(x, y); ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(0, -r); ctx.quadraticCurveTo(r * 0.16, -r * 0.16, r, 0);
-      ctx.quadraticCurveTo(r * 0.16, r * 0.16, 0, r);
-      ctx.quadraticCurveTo(-r * 0.16, r * 0.16, -r, 0);
-      ctx.quadraticCurveTo(-r * 0.16, -r * 0.16, 0, -r);
-      ctx.fill(); ctx.restore();
-    };
-    sparkle(330, 150, 17, 'rgba(125,215,245,.9)');
-    sparkle(1275, 205, 13, 'rgba(247,207,125,.95)');
-    sparkle(1180, 880, 15, 'rgba(247,207,125,.8)');
-    sparkle(420, 905, 11, 'rgba(125,215,245,.75)');
-    sparkle(800, 128, 10, 'rgba(255,233,168,.9)');
     ctx.save(); ctx.translate(W / 2, 968);
     const sealG = ctx.createRadialGradient(-16, -18, 8, 0, 0, 62);
     sealG.addColorStop(0, '#ffe9a8'); sealG.addColorStop(0.55, '#f0b23e');
@@ -7468,6 +7467,21 @@ async function api(req, res, url) {
     saveRuntime();
     return json(res, 200, { ok:true, abqarinoBadgeType:type, verification:abqarinoVerification() });
   }
+  /* Seif alone controls the announcements seal: any of the 15, or none. */
+  if (req.method === 'POST' && url.pathname === '/api/owner/announcements-badge') {
+    const meUser = sessionUser(req);
+    if (!meUser || !isOwnerUser(meUser))
+      return json(res, 403, { error: 'علامة الإعلانات يقدر يغيّرها صاحب المنصة بس' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    if (rateLimited(req, res, 'owner-announcements-badge', 30, meUser.id)) return;
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const type = String(body.type || 'none') === 'blue' ? 'x' : String(body.type || 'none');
+    if (!OWNER_BADGE_TYPES.includes(type))
+      return json(res, 400, { error: 'اختار علامة من الاختيارات المتاحة' });
+    runtime.settings.announcementsBadgeType = type;
+    saveRuntime();
+    return json(res, 200, { ok:true, announcementsBadgeType:type, verification:announcementsVerification() });
+  }
   /* session / presence */
   if (req.method === 'POST' && url.pathname === '/api/session') {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
@@ -8027,7 +8041,7 @@ async function api(req, res, url) {
       const limit = clampInt(q.get('limit'), 50, 1, 100);
       const list = runtime.notifications.filter(n => n.userId === meUser.id)
         .sort((a, b) => b.at - a.at).slice(0, limit).map(notificationView);
-      return json(res, 200, { notifications: list, unread: unreadNotifications(meUser), chatUnread: chatUnreadFor(meUser),
+      return json(res, 200, { notifications: list, announcementsVerification: announcementsVerification(), unread: unreadNotifications(meUser), chatUnread: chatUnreadFor(meUser),
         notifyBot: meUser.notifyBot !== false, botNotify: !!process.env.BOT_TOKEN,
         maintenance: maintenanceState() });
     }
@@ -8210,7 +8224,8 @@ async function api(req, res, url) {
           .sort((a,b)=>((b.mine?1:0)-(a.mine?1:0)) || ((b.unseen?1:0)-(a.unseen?1:0))).slice(0, 40); })();
       return json(res, 200, { conversations, friends, suggested, storyGroups,
         me: { pubId: meUser.pubId, name: displayNameOf(meUser), photo: publicPhoto(meUser), verification: verificationOf(meUser) },
-        announcements: { latest: announcements[0] ? notificationView(announcements[0]) : null,
+        announcements: { verification: announcementsVerification(),
+          latest: announcements[0] ? notificationView(announcements[0]) : null,
           unread: announcements.filter(n => !n.readAt).length,
           total: announcements.length },
         acceptMessages: meUser.acceptMessages === true,
@@ -9632,7 +9647,7 @@ async function api(req, res, url) {
         bans: (actor.owner || panelCan(actor, 'users')) ? Object.keys(runtime.bans) : [],
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
         sectionGrants: actor.owner ? sectionGrantsList() : [],
-        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (OWNER_BADGE_TYPES.includes(runtime.settings.ownerBadgeType) ? runtime.settings.ownerBadgeType : 'crown') : null, abqarinoBadgeType: actor.owner ? abqarinoBadgeType() : null,
+        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (OWNER_BADGE_TYPES.includes(runtime.settings.ownerBadgeType) ? runtime.settings.ownerBadgeType : 'crown') : null, abqarinoBadgeType: actor.owner ? abqarinoBadgeType() : null, announcementsBadgeType: actor.owner ? announcementsBadgeType() : null,
         verifiedUsers: (actor.owner || panelCan(actor, 'verify')) ? allUsers.filter(u => verificationOf(u)).map(u => ({ id:u.id, name:displayNameOf(u), username:u.username||'', verification:verificationOf(u), record:cleanVerification(u.verification) })) : [],
         botNotify: !!process.env.BOT_TOKEN,
         challengeChannel: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
@@ -9822,7 +9837,7 @@ async function api(req, res, url) {
         models: ['نماذج استرشادية جديدة 📝', 'models'],
         past: ['امتحانات سنين سابقة جديدة 🗂️', 'past'],
         books: ['كتب جديدة في المكتبة 📖', 'books'],
-        summaries: ['ملخصات جديدة ✨', 'summaries'] };
+        summaries: ['ملخصات جديدة', 'summaries'] };
       const kind = KINDS[String(body.kind || '')] ? String(body.kind) : 'questions';
       const title = String(body.title || '').trim().slice(0, 160) || KINDS[kind][0];
       const text = String(body.body || '').trim().slice(0, 700) ||
