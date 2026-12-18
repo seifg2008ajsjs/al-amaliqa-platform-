@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hp-familiar-reactions';
+const VERSION = 'quizgiant-20261218hq-owner-identity-fix';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -61,7 +61,11 @@ const ABQARINO_ENABLED = true;
    and fall back in Arabic to «طالب» without exposing the username. */
 const PLACEHOLDER_NAMES = new Set(['anonymous participant','anonymous user','anonymous','participant','unknown user','unknown','telegram user','user','مشارك مجهول','مستخدم مجهول','مجهول','طالب']);
 function realName(value) {
-  const name = String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  /* hq: names render clean everywhere — no sparkle/decorative emoji
+     beside a name; only the earned verification seal may sit there. */
+  const name = String(value || '')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u2726-\u2728\u2605\u2606]/gu, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
   return PLACEHOLDER_NAMES.has(name.toLowerCase()) ? '' : name;
 }
 function bestDisplayName(u) {
@@ -971,6 +975,35 @@ const isOwnerUser = (u) => !!(u && process.env.ADMIN_TELEGRAM_ID &&
 const OWNER_IDENTITY = { title:'مؤسس QuizGiant',
   headline:'مؤسس QuizGiant', branch:'', track:'',
   bio:'مؤسس منصة QuizGiant.' };
+/* hq: founder title is owner-only, even if an old record/cache stored it
+   on a student. Students keep their ordinary earned titles only. */
+const FOUNDER_TITLE_RE = /مؤسس\s*QuizGiant|founder[^\n]{0,24}quizgiant|quizgiant[^\n]{0,24}founder/i;
+const isFounderTitle = (t) => FOUNDER_TITLE_RE.test(String(t || ''));
+function safeActiveTitle(u) {
+  if (!u) return '';
+  if (isOwnerUser(u)) return OWNER_IDENTITY.title;
+  return isFounderTitle(u.activeTitle) ? '' : String(u.activeTitle || '');
+}
+function safeTitles(u) {
+  if (!u || !Array.isArray(u.titles)) return [];
+  const list = u.titles.map(t => String(t || '')).filter(Boolean);
+  return (isOwnerUser(u) ? list : list.filter(t => !isFounderTitle(t))).slice(0, 20);
+}
+{
+  let strippedTitles = 0;
+  for (const u of Object.values(runtime.users || {})) {
+    if (!u || typeof u !== 'object' || isOwnerUser(u)) continue;
+    if (isFounderTitle(u.activeTitle)) { u.activeTitle = ''; strippedTitles++; }
+    if (Array.isArray(u.titles)) {
+      const before = u.titles.length;
+      u.titles = u.titles.filter(t => !isFounderTitle(t));
+      strippedTitles += before - u.titles.length;
+    }
+    if (u.verification) u.verification = null;
+  }
+  if (!runtime.settings.studentFounderTitleStrippedHq)
+    runtime.settings.studentFounderTitleStrippedHq = { strippedTitles, at: Date.now() };
+}
 function ownerSafeBio(u) {
   const bio = effectiveBio(u);
   return (!bio || /علمي\s*(علوم|رياضة)|شعبة|تالتة ثانوي/.test(bio)) ? OWNER_IDENTITY.bio : bio;
@@ -1019,7 +1052,7 @@ function profileIdentityFields(u) {
     ? { bio:ownerSafeBio(u), branch:'', track:'', title:OWNER_IDENTITY.title,
         headline:OWNER_IDENTITY.headline, ownerIdentity:true }
     : { bio:effectiveBio(u), branch:u.branch || '', track:u.track || '',
-        title:u.activeTitle || '', headline:'', ownerIdentity:false };
+        title:safeActiveTitle(u), headline:'', ownerIdentity:false };
 }
 
 function stripFakeBadgeText(value) {
@@ -4214,7 +4247,7 @@ function friendView(u, now) {
   return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), online, lastSeenAt: +u.lastSeen || 0,
     status: online ? 'online' : 'offline',
-    title: u.activeTitle || '',
+    title: safeActiveTitle(u),
     challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } };
 }
 function friendsPayload(meUser, now) {
@@ -4325,7 +4358,7 @@ function socialPersonView(u, now) {
   ensurePub(u);
   return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u),
     photo: publicPhoto(u), ...presenceFields(u, now),
-    title: u.activeTitle || '' };
+    title: safeActiveTitle(u) };
 }
 function followingOf(u) {
   ensureSocialFields(u);
@@ -4625,7 +4658,7 @@ function publicProfileView(u, meUser, now) {
         winRate: total ? Math.round((cs.wins || 0) / total * 100) : 0,
         studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
         streak: u.streak || 0 }; })(),
-    titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
+    titles: safeTitles(u),
     followers: followListView(u, meUser, 'followers', now),
     following: followListView(u, meUser, 'following', now),
     followingCount: ensureSocialFields(u).following.length,
@@ -8132,7 +8165,7 @@ async function api(req, res, url) {
           (b.lastSeen - a.lastSeen))
         .slice(0, 11)
         .map(u => Object.assign(chatPeerView(u, now), {
-          title: u.activeTitle || '', branch: u.branch || '', track: u.track || '',
+          title: safeActiveTitle(u), branch: u.branch || '', track: u.track || '',
           canChat: true, isFriend: false }));
       suggested.unshift({ ...abqarinoPerson(), branch: '', track: '', canChat: true, isFriend: false });
       const announcementTypes = n => n.type === 'broadcast' ||
@@ -9037,7 +9070,7 @@ async function api(req, res, url) {
     if (req.method === 'GET' && parts[2] === 'top') {
       const top = Object.values(runtime.users).filter(u=>(u.pomoPoints||0)>0 || (u.studyMinutes||0)>0)
         .sort((a,b)=>(b.pomoPoints-a.pomoPoints)||(b.studyMinutes-a.studyMinutes)).slice(0,10)
-        .map(u=>({ pubId:ensurePub(u).pubId, name:displayNameOf(u), verification:verificationOf(u), photo:publicPhoto(u), title:u.activeTitle||'', points:u.pomoPoints||0,
+        .map(u=>({ pubId:ensurePub(u).pubId, name:displayNameOf(u), verification:verificationOf(u), photo:publicPhoto(u), title:safeActiveTitle(u), points:u.pomoPoints||0,
           minutes:Math.round(u.studyMinutes||0), streak:u.streak||0 }));
       return json(res, 200, { top });
     }
@@ -9046,7 +9079,7 @@ async function api(req, res, url) {
     if (runtime.bans[id]) return json(res, 403, { error: 'الحساب موقوف' });
     const pub = () => ({ points:u.pomoPoints||0, studyMinutes:Math.round(u.studyMinutes||0), cycles:u.cycles||0,
       streak:u.streak||0, longestStreak:u.longestStreak||0, freezes:u.freezes||0,
-      xpBoostUntil:u.xpBoostUntil||0, titles:u.titles||[], activeTitle:u.activeTitle||'',
+      xpBoostUntil:u.xpBoostUntil||0, titles:safeTitles(u), activeTitle:safeActiveTitle(u),
       fajr: cairoHour()>=5 && cairoHour()<8, shop: SHOP });
     if (req.method === 'GET' && parts[2] === 'me') return json(res, 200, pub());
     if (req.method === 'POST' && parts[2] === 'complete') {
@@ -9079,7 +9112,7 @@ async function api(req, res, url) {
       u.pomoPoints -= item.price;
       if (body.item === 'freeze') u.freezes = (u.freezes||0)+1;
       else if (body.item === 'boost') u.xpBoostUntil = Date.now() + 24*3600*1000;
-      else { u.titles = [...new Set([...(u.titles||[]), item.name])]; u.activeTitle = item.name; }
+      else if (!isFounderTitle(item.name) || isOwnerUser(u)) { u.titles = [...new Set([...(u.titles||[]), item.name])]; u.activeTitle = item.name; }
       saveRuntime();
       return json(res, 200, pub());
     }
@@ -9163,7 +9196,7 @@ async function api(req, res, url) {
       points: (u.points || 0) + (u.pomoPoints || 0),
       level: levelOf((u.points || 0) + (u.pomoPoints || 0)),
       exams: u.exams || 0, avgScore: avgScoreOf(u), streak: u.streak || 0,
-      titles: Array.isArray(u.titles) ? u.titles.slice(0, 20) : [],
+      titles: safeTitles(u),
       studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
       recentChallenges: challengeHistoryForUser(u, 12),
       pubId: ensurePub(u).pubId,
@@ -9359,7 +9392,7 @@ async function api(req, res, url) {
       .map(u => ({ pubId: ensurePub(u).pubId, isMe: !!(meLb && meLb.id === u.id),
         name: displayNameOf(u), verification: verificationOf(u), photo: publicPhoto(u),
         points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0,
-        title: u.activeTitle || '', ...correctOf(u) }));
+        title: safeActiveTitle(u), ...correctOf(u) }));
     const top = all.slice().sort((a, b) => b.points - a.points).slice(0, 20);
     const correctToday = all.filter(u => u.correctToday > 0)
       .sort((a, b) => b.correctToday - a.correctToday || b.points - a.points).slice(0, 20);
