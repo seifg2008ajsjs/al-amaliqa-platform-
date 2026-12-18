@@ -671,8 +671,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261218hn-profile-sections-compact';
-const EXPECTED_VERSION = 'quizgiant-20261218hn-profile-sections-compact';
+const ASSET_V = '20261218ho-profile-tap-fix';
+const EXPECTED_VERSION = 'quizgiant-20261218ho-profile-tap-fix';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -5205,8 +5205,8 @@ const chStatusText = (st) => st === 'playing' ? 'في مباراة دلوقتي'
   : st === 'waiting' ? 'منتظر تحدي' : 'متصل الآن';
 function pubWrap(pubId, inner, cls) {
   if (!pubId) return inner;
-  return '<button type="button" class="pub-link ' + (cls || '') +
-    '" data-pub-profile="' + esc(pubId) + '" aria-label="فتح الملف الشخصي">' + inner + '</button>';
+  return '<span role="button" tabindex="0" class="pub-link ' + (cls || '') +
+    '" data-pub-profile="' + esc(pubId) + '" aria-label="فتح الملف الشخصي">' + inner + '</span>';
 }
 function chPlayerRow(p, btn) {
   return '<div class="player-row">' + pubWrap(p.pubId,
@@ -7737,6 +7737,109 @@ function postAttachmentHTML(post) {
   }
   return '';
 }
+
+/* ===== ho: many reactions + reply quote + image editor ===== */
+const HO_REACTS = ['❤️','😂','😮','😢','😡','👍','🔥','👏','😍','🥰','😘','🤔','👀','💯','🎉','🙏','💪','🤯','😴','🥳','👎','💔','⭐','✅'];
+const HO_REACT_EMOJI = { like:'👍', love:'❤️', fire:'🔥', clap:'👏' };
+const hoEmoji = t => HO_REACT_EMOJI[t] || t;
+function hoReactSummary(reactions, reactors) {
+  const entries = Object.entries(reactions || {}).filter(([,n]) => n > 0);
+  if (!entries.length) return '';
+  return '<div class="ho-react-summary">' +
+    entries.map(([t,n]) => '<span class="ho-react-chip">' + esc(hoEmoji(t)) + ' ' + fmt(n) + '</span>').join('') +
+    ((reactors || []).length ? '<span class="ho-reactors">' + reactors.slice(0,5).map(r =>
+      pubWrap(r.pubId, avatarHTML(r.photo, r.name, 'avatar-sm'), 'post-reactor')).join('') + '</span>' : '') +
+    '</div>';
+}
+function hoReactBar(kind, postId, commentId, myReaction) {
+  const attr = kind === 'post'
+    ? 'data-post-react="' + esc(postId) + '"'
+    : 'data-comment-react="' + esc(postId) + '|' + esc(commentId) + '"';
+  return '<div class="ho-react-bar">' + HO_REACTS.slice(0,7).map(e =>
+    '<button type="button" class="ho-react-btn' + (myReaction === e ? ' on' : '') + '" ' + attr +
+    ' data-reaction="' + e + '" aria-label="رياكت">' + e + '</button>').join('') +
+    '<button type="button" class="ho-react-btn ho-react-plus" data-react-all="' + kind + '|' +
+    esc(postId) + '|' + esc(commentId || '') + '" aria-label="كل الرياكتات">+</button></div>';
+}
+function hoQuoteHTML(replyTo, postId) {
+  if (!replyTo) return '';
+  const a = replyTo.author || {};
+  return '<button type="button" class="ho-quote" data-quote-jump="' + esc(postId || '') + '|' +
+    esc(replyTo.id || '') + '">' +
+    (a.pubId ? avatarHTML(a.photo, a.name, 'avatar-sm') : '') +
+    '<span><b>' + esc(a.name || 'طالب') + '</b><small>' + esc(replyTo.text || 'صورة') +
+    '</small></span></button>';
+}
+function hoOpenAllReacts(kind, postId, commentId, onPick) {
+  openBottomSheet('كل الرياكتات',
+    '<div class="ho-react-grid">' + HO_REACTS.map(e =>
+      '<button type="button" data-ho-pick="' + e + '">' + e + '</button>').join('') + '</div>',
+    el => el.querySelectorAll('[data-ho-pick]').forEach(b => b.onclick = () => {
+      closeBottomSheet(); onPick(b.dataset.hoPick); }));
+}
+/* image editor: pen colors/sizes, undo, clear; drawing baked into image */
+function hoOpenImageEditor(file, onDone) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+    const W = Math.max(1, Math.round(img.width * scale));
+    const H = Math.max(1, Math.round(img.height * scale));
+    const ov = document.createElement('div');
+    ov.className = 'ho-editor';
+    ov.innerHTML = '<div class="ho-editor-box"><b>علّم على الصورة بالقلم</b>' +
+      '<canvas width="' + W + '" height="' + H + '"></canvas>' +
+      '<div class="ho-editor-colors">' +
+      ['#ff2d55','#ff9500','#ffd60a','#34c759','#0a84ff','#bf5af2','#ffffff','#000000'].map((c,i) =>
+        '<button type="button" data-pen-color="' + c + '" class="' + (i===0?'on':'') +
+        '" style="background:' + c + '" aria-label="لون القلم"></button>').join('') + '</div>' +
+      '<div class="ho-editor-tools">' +
+      [3,6,12].map((w,i) => '<button type="button" data-pen-size="' + w + '" class="' +
+        (i===1?'on':'') + '">قلم ' + w + '</button>').join('') +
+      '<button type="button" data-pen-undo="1">تراجع</button>' +
+      '<button type="button" data-pen-clear="1">مسح الرسم</button></div>' +
+      '<div class="row"><button type="button" class="btn cyan" data-editor-send="1">استخدم الصورة</button>' +
+      '<button type="button" class="btn ghost" data-editor-cancel="1">إلغاء</button></div></div>';
+    document.body.appendChild(ov);
+    const canvas = ov.querySelector('canvas');
+    const ctx = canvas.getContext('2d');
+    const base = document.createElement('canvas'); base.width = W; base.height = H;
+    base.getContext('2d').drawImage(img, 0, 0, W, H);
+    ctx.drawImage(base, 0, 0);
+    let color = '#ff2d55', size = 6, drawing = false, last = null;
+    const history = [];
+    const snapshot = () => { history.push(canvas.toDataURL('image/png'));
+      if (history.length > 20) history.shift(); };
+    const pos = e => { const r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
+    canvas.addEventListener('pointerdown', e => { e.preventDefault();
+      snapshot(); drawing = true; last = pos(e);
+      canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', e => { if (!drawing) return;
+      const p = pos(e); ctx.strokeStyle = color; ctx.lineWidth = size;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      last = p; });
+    ['pointerup','pointercancel'].forEach(ev =>
+      canvas.addEventListener(ev, () => { drawing = false; }));
+    ov.querySelectorAll('[data-pen-color]').forEach(b => b.onclick = () => {
+      color = b.dataset.penColor;
+      ov.querySelectorAll('[data-pen-color]').forEach(x => x.classList.toggle('on', x === b)); });
+    ov.querySelectorAll('[data-pen-size]').forEach(b => b.onclick = () => {
+      size = Number(b.dataset.penSize);
+      ov.querySelectorAll('[data-pen-size]').forEach(x => x.classList.toggle('on', x === b)); });
+    ov.querySelector('[data-pen-undo]').onclick = () => {
+      const prev = history.pop(); if (!prev) return;
+      const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0); im.src = prev; };
+    ov.querySelector('[data-pen-clear]').onclick = () => { snapshot(); ctx.drawImage(base, 0, 0); };
+    ov.querySelector('[data-editor-cancel]').onclick = () => { ov.remove(); URL.revokeObjectURL(url); };
+    ov.querySelector('[data-editor-send]').onclick = () => {
+      const data = canvas.toDataURL('image/jpeg', 0.85);
+      ov.remove(); URL.revokeObjectURL(url); onDone(data); };
+  };
+  img.src = url;
+}
+
 function postHTML(post) {
   const reactions = post.reactions || {};
   const likeCount = (reactions.like || 0) + (reactions.love || 0);
@@ -7745,9 +7848,11 @@ function postHTML(post) {
     (post.myReaction === type ? ' on' : '') + '" data-post-react="' + esc(post.id) +
     '" data-reaction="' + type + '">' + label + ' ' + fmt(reactions[type] || 0) + '</button>';
   return '<article class="panel post-card x-post" data-post-card="' + esc(post.id) + '">' +
-    '<div class="post-head">' + pubWrap(post.author.pubId,
-      '<span class="post-avatar-wrap">' + avatarHTML(post.author.photo, post.author.name, 'avatar-md') +
-      (post.mine ? '' : '<i class="post-follow-plus" aria-hidden="true">+</i>') + '</span>' +
+    '<div class="post-head"><span class="post-avatar-wrap">' +
+      pubWrap(post.author.pubId, avatarHTML(post.author.photo, post.author.name, 'avatar-md'), 'post-avatar-link') +
+      (post.mine ? '' : '<button type="button" class="post-follow-plus" data-follow-plus="' +
+        esc(post.author.pubId) + '" aria-label="متابعة">+</button>') + '</span>' +
+      pubWrap(post.author.pubId,
        '<span class="player-info"><b>' + nameWithBadge(post.author) + '</b>' +
       '<span class="muted">' + esc(notifTime(post.at)) + (post.hidden ? ' • مخفي بالإشراف' : '') + '</span></span>', 'pub-row') +
     (post.mine ? '<button type="button" class="post-dots" data-post-delete="' + esc(post.id) + '" aria-label="حذف المنشور">…</button>'
@@ -7760,17 +7865,30 @@ function postHTML(post) {
       '<button type="button" class="x-act save' + (post.mySaved ? ' on' : '') + '" data-post-save="' + esc(post.id) + '" aria-label="حفظ">' + xActIcon('save') + '<span>' + fmt(post.saves || 0) + '</span></button>' +
       '<span class="x-act views" aria-label="مشاهدات">' + xActIcon('views') + '<span>' + fmt(post.views || 0) + '</span></span>' +
     '</div>' +
-    ((post.comments || []).length ? '<div class="post-reactors">' +
-      (post.comments || []).slice(0, 3).map(c => pubWrap(c.author.pubId, avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'post-reactor')).join('') + '</div>' : '') +
-    '<div class="chips post-reactions">' + reactionBtn('fire','🔥') + reactionBtn('clap','👏') + '</div>' +
+    hoReactSummary(post.reactions, post.reactors) +
+    hoReactBar('post', post.id, '', post.myReaction) +
+    '<div class="ho-post-tools"><button type="button" class="ho-tool-btn" data-reply-to="' +
+      esc(post.id) + '|' + esc(post.id) + '|' + esc(post.author.name) + '">رد على المنشور</button></div>' +
     '<div class="post-comments">' + (post.comments || []).map(c =>
-      '<div class="post-comment">' + pubWrap(c.author.pubId,
+      '<div class="post-comment" data-comment-card="' + esc(c.id) + '">' + pubWrap(c.author.pubId,
         avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
-       '<span>' + pubWrap(c.author.pubId, '<b>' + nameWithBadge(c.author) + '</b>', 'comment-author') +
+       '<span class="ho-comment-main">' + pubWrap(c.author.pubId, '<b>' + nameWithBadge(c.author) + '</b>', 'comment-author') +
        ' <span class="muted">' + esc(notifTime(c.at)) + '</span>' +
-      '<p>' + esc(c.text) + '</p></span>' +
-      '</div>').join('') + '</div>' +
-    '<div class="post-comment-form"><input class="in" maxlength="280" placeholder="اكتب تعليق محترم…" data-comment-input="' + esc(post.id) + '">' +
+      hoQuoteHTML(c.replyTo, post.id) +
+      (c.text ? '<p>' + esc(c.text) + '</p>' : '') +
+      (c.image ? '<img class="ho-comment-img" alt="صورة الرد" src="' + esc(c.image) + '">' : '') +
+      hoReactSummary(c.reactions, c.reactors) +
+      '<span class="ho-comment-tools">' +
+      '<button type="button" class="ho-tool-btn" data-reply-to="' + esc(post.id) + '|' +
+        esc(c.id) + '|' + esc(c.author.name) + '">رد</button>' +
+      hoReactBar('comment', post.id, c.id, c.myReaction) + '</span>' +
+      '</span></div>').join('') + '</div>' +
+    '<div class="ho-reply-chip" data-reply-chip="' + esc(post.id) + '" hidden></div>' +
+    '<div class="ho-img-preview" data-img-preview="' + esc(post.id) + '" hidden></div>' +
+    '<div class="post-comment-form">' +
+    '<button type="button" class="ho-tool-btn" data-comment-image="' + esc(post.id) + '" aria-label="رد بصورة">صورة</button>' +
+    '<input type="file" accept="image/*" hidden data-comment-file="' + esc(post.id) + '">' +
+    '<input class="in" maxlength="280" placeholder="اكتب تعليق محترم…" data-comment-input="' + esc(post.id) + '">' +
     '<button type="button" class="btn cyan small" data-comment-send="' + esc(post.id) + '">علّق</button></div>' +
     '</article>';
 }
@@ -7879,13 +7997,71 @@ function wirePosts(root, state, redraw) {
     try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.postReact) + '/react',
       { type: b.dataset.reaction }); replacePost(d.post); } catch (e) { err(e); }
   });
+  const hoState = root.__hoState || (root.__hoState = {});
+  root.querySelectorAll('[data-reply-to]').forEach(b => b.onclick = () => {
+    const [postId, targetId, name] = b.dataset.replyTo.split('|');
+    hoState[postId] = Object.assign({}, hoState[postId], { replyToId: targetId });
+    const chip = root.querySelector('[data-reply-chip="' + CSS.escape(postId) + '"]');
+    if (chip) { chip.hidden = false;
+      chip.innerHTML = '<span>بترد على ' + esc(name || 'طالب') + '</span>' +
+        '<button type="button" data-reply-cancel="' + esc(postId) + '">إلغاء</button>';
+      chip.querySelector('[data-reply-cancel]').onclick = () => {
+        delete hoState[postId].replyToId; chip.hidden = true; chip.innerHTML = ''; }; }
+    const input = root.querySelector('[data-comment-input="' + CSS.escape(postId) + '"]');
+    if (input) { input.scrollIntoView({ behavior:'smooth', block:'center' }); input.focus(); }
+  });
+  root.querySelectorAll('[data-comment-image]').forEach(b => b.onclick = () => {
+    const f = root.querySelector('[data-comment-file="' + CSS.escape(b.dataset.commentImage) + '"]');
+    if (f) f.click();
+  });
+  root.querySelectorAll('[data-comment-file]').forEach(f => f.onchange = () => {
+    const file = f.files && f.files[0]; const postId = f.dataset.commentFile;
+    f.value = ''; if (!file) return;
+    hoOpenImageEditor(file, data => {
+      hoState[postId] = Object.assign({}, hoState[postId], { image: data });
+      const prev = root.querySelector('[data-img-preview="' + CSS.escape(postId) + '"]');
+      if (prev) { prev.hidden = false;
+        prev.innerHTML = '<img alt="الصورة المرسوم عليها" src="' + data + '">' +
+          '<button type="button" data-img-remove="' + esc(postId) + '">شيل الصورة</button>';
+        prev.querySelector('[data-img-remove]').onclick = () => {
+          delete hoState[postId].image; prev.hidden = true; prev.innerHTML = ''; }; }
+    });
+  });
+  root.querySelectorAll('[data-comment-react]').forEach(b => b.onclick = async () => {
+    const [postId, commentId] = b.dataset.commentReact.split('|');
+    try { const d = await post('/api/social/posts/' + encodeURIComponent(postId) +
+      '/comments/' + encodeURIComponent(commentId) + '/react',
+      { type: b.dataset.reaction }); replacePost(d.post); } catch (e) { err(e); }
+  });
+  root.querySelectorAll('[data-react-all]').forEach(b => b.onclick = () => {
+    const [kind, postId, commentId] = b.dataset.reactAll.split('|');
+    hoOpenAllReacts(kind, postId, commentId, async type => {
+      try { const d = kind === 'post'
+        ? await post('/api/social/posts/' + encodeURIComponent(postId) + '/react', { type })
+        : await post('/api/social/posts/' + encodeURIComponent(postId) + '/comments/' +
+            encodeURIComponent(commentId) + '/react', { type });
+        replacePost(d.post); } catch (e) { err(e); }
+    });
+  });
+  root.querySelectorAll('[data-quote-jump]').forEach(b => b.onclick = () => {
+    const [postId, targetId] = b.dataset.quoteJump.split('|');
+    const target = targetId === postId
+      ? root.querySelector('[data-post-card="' + CSS.escape(postId) + '"]')
+      : root.querySelector('[data-comment-card="' + CSS.escape(targetId) + '"]');
+    if (target) { target.scrollIntoView({ behavior:'smooth', block:'center' });
+      target.classList.remove('ho-flash'); void target.offsetWidth;
+      target.classList.add('ho-flash'); }
+  });
   root.querySelectorAll('[data-comment-send]').forEach(b => b.onclick = async () => {
-    const input = root.querySelector('[data-comment-input="' + CSS.escape(b.dataset.commentSend) + '"]');
+    const postId = b.dataset.commentSend;
+    const input = root.querySelector('[data-comment-input="' + CSS.escape(postId) + '"]');
     const text = input && input.value.trim();
-    if (!text) return;
+    const st = hoState[postId] || {};
+    if (!text && !st.image) return;
     b.disabled = true;
-    try { const d = await post('/api/social/posts/' + encodeURIComponent(b.dataset.commentSend) + '/comments',
-      { text }); replacePost(d.post); } catch (e) { b.disabled = false; err(e); }
+    try { const d = await post('/api/social/posts/' + encodeURIComponent(postId) + '/comments',
+      { text, image: st.image || undefined, replyToId: st.replyToId || undefined });
+      delete hoState[postId]; replacePost(d.post); } catch (e) { b.disabled = false; err(e); }
   });
   root.querySelectorAll('[data-post-delete]').forEach(b => b.onclick = async () => {
     if (!confirm('تحذف المنشور ده؟')) return;
@@ -8913,15 +9089,39 @@ go = function (view, arg) {
   if (view !== 'pubprofile' && view !== 'chat') pubProfileFrom = view;
   goBeforeChat(view, arg);
 };
-document.addEventListener('click', e => {
-  const b = e.target.closest && e.target.closest('[data-pub-profile]');
+let __pubTapAt = 0;
+function __openPubProfile(e) {
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if (t.closest('[data-follow-plus],[data-owner-crown],[data-owner-badge-open]')) return;
+  const b = t.closest('[data-pub-profile]');
   if (!b || !b.dataset.pubProfile) return;
-  if (e.target.closest && e.target.closest('[data-owner-crown],[data-owner-badge-open]')) return;
+  const now = Date.now();
+  if (now - __pubTapAt < 450) { e.preventDefault(); e.stopPropagation(); return; }
+  __pubTapAt = now;
   e.preventDefault(); e.stopPropagation();
   const viewer = b.closest('.story-viewer'); if (viewer) viewer.remove();
   if (typeof closeBottomSheet === 'function') { try { closeBottomSheet(); } catch {} }
   const banner = b.closest('#inviteBanner,#chResumeBanner'); if (banner) banner.remove();
   go('pubprofile', b.dataset.pubProfile);
+}
+document.addEventListener('click', __openPubProfile, true);
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches &&
+      e.target.matches('[data-pub-profile]')) __openPubProfile(e);
+}, true);
+/* follow-plus on post avatar: follows, never opens profile */
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-follow-plus]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b.disabled) return;
+  b.disabled = true;
+  try {
+    const d = await post('/api/social/follow', { pubId: b.dataset.followPlus, following: true });
+    b.textContent = d && d.isFollowing ? '✓' : '+';
+    b.classList.toggle('on', !!(d && d.isFollowing));
+  } catch { b.disabled = false; }
 }, true);
 async function ensureSocialSession() {
   if (window.__sessionTick) await window.__sessionTick(true);
@@ -9420,11 +9620,18 @@ async function chatThread(peerPub, seq) {
         return (showDay ? '<div class="xm-day">' + esc(dayLabel) + ' · ' + esc(xClock(m.at)) + '</div>' : '') +
         '<div class="ig-msg-row ' + (m.mine ? 'mine' : 'theirs') + '">' +
         '<div class="chat-msg ' + (m.mine ? 'mine' : 'theirs') + '" data-msg-id="' + esc(m.id) + '">' +
+        (m.replyTo ? '<button type="button" class="ho-quote ho-quote-chat" data-msg-jump="' +
+          esc(m.replyTo.id) + '">' +
+          (m.replyTo.author ? avatarHTML(m.replyTo.author.photo, m.replyTo.author.name, 'avatar-sm') : '') +
+          '<span><b>' + esc((m.replyTo.author && m.replyTo.author.name) || 'طالب') + '</b><small>' +
+          esc(m.replyTo.text || 'مرفق') + '</small></span></button>' : '') +
         attachHTML(m) +
         (m.text ? '<p>' + esc(m.text) + '</p>' : '') +
         badge + '</div>' +
         '<button type="button" class="ig-react-btn" data-react-open="' + esc(m.id) +
-        '" aria-label="اعمل رياكت">☺</button></div>' +
+        '" aria-label="اعمل رياكت">☺</button>' +
+        '<button type="button" class="ig-react-btn ho-msg-reply" data-msg-reply="' + esc(m.id) +
+        '" aria-label="رد على الرسالة">↩</button></div>' +
         (showMeta ? '<div class="xm-meta ' + (m.mine ? 'out' : 'in') + '">' + esc(xClock(m.at)) +
           (m.mine ? (m.read ? ' · تمت المشاهدة' : ' · تم الإرسال') : '') + '</div>' : '');
       }).join('') +
@@ -9619,7 +9826,8 @@ async function chatThread(peerPub, seq) {
         sendBtn.disabled = true;
         try {
           const d = await post('/api/chat/' + encodeURIComponent(peerPub) + '/send',
-            { text, attachment: attachment || undefined });
+            { text, attachment: attachment || undefined,
+              replyToId: (window.__hoChatReply && window.__hoChatReply()) || undefined });
           data.messages.push(d.message);
           data.canChat = d.canChat;
           input.value = '';
@@ -9628,6 +9836,30 @@ async function chatThread(peerPub, seq) {
           draw(true);
         } catch (e) { err(e); sendBtn.disabled = false; }
       };
+      let hoReplyTo = null;
+      main.querySelectorAll('[data-msg-reply]').forEach(b => b.onclick = () => {
+        hoReplyTo = b.dataset.msgReply;
+        let chip = $('#hoChatReplyChip');
+        if (!chip) { chip = document.createElement('div'); chip.id = 'hoChatReplyChip';
+          chip.className = 'ho-reply-chip';
+          const wrap = input.closest('.xchat-compose-wrap') || input.parentElement;
+          wrap.insertBefore(chip, wrap.firstChild); }
+        const orig = data.messages.find(m => m.id === hoReplyTo);
+        chip.hidden = false;
+        chip.innerHTML = '<span>بترد على: ' + esc((orig && orig.text) || 'رسالة') + '</span>' +
+          '<button type="button" id="hoChatReplyCancel">إلغاء</button>';
+        chip.querySelector('#hoChatReplyCancel').onclick = () => {
+          hoReplyTo = null; chip.hidden = true; chip.innerHTML = ''; };
+        input.focus();
+      });
+      main.querySelectorAll('[data-msg-jump]').forEach(b => b.onclick = ev => {
+        ev.stopPropagation();
+        const target = main.querySelector('[data-msg-id="' + CSS.escape(b.dataset.msgJump) + '"]');
+        if (target) { target.scrollIntoView({ behavior:'smooth', block:'center' });
+          target.classList.remove('ho-flash'); void target.offsetWidth;
+          target.classList.add('ho-flash'); }
+      });
+      window.__hoChatReply = () => hoReplyTo;
       sendBtn.onclick = () => send(null);
       input.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(null); }
