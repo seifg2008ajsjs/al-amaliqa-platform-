@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hk-abqarino-correct-verified-only';
+const VERSION = 'quizgiant-20261218hl-telegram-profile';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -972,14 +972,53 @@ const OWNER_IDENTITY = { title:'مؤسس QuizGiant',
   headline:'مؤسس QuizGiant', branch:'', track:'',
   bio:'مؤسس منصة QuizGiant.' };
 function ownerSafeBio(u) {
-  const bio = String((u && u.bio) || '').trim();
+  const bio = effectiveBio(u);
   return (!bio || /علمي\s*(علوم|رياضة)|شعبة|تالتة ثانوي/.test(bio)) ? OWNER_IDENTITY.bio : bio;
+}
+
+/* Telegram profile sync: photo + bio are the default identity.
+   A student's own manual photo/bio wins until they explicitly choose
+   "use Telegram photo and bio" again. Username/ID stay server-side. */
+function cleanPublicBio(value) {
+  return stripFakeBadgeText(String(value || '')
+    .replace(/https?:\/\/(?:t\.me|telegram\.me)\/[^\s]+/gi, ' ')
+    .replace(/(?:^|\s)@[A-Za-z0-9_]{3,32}\b/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, ' '))
+    .replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+function ensureTelegramProfileFields(u) {
+  if (!u || typeof u !== 'object') return u;
+  if (u.tgBio === undefined) u.tgBio = '';
+  if (u.tgPhoto === undefined) u.tgPhoto = '';
+  if (u.tgPhotoFileId === undefined) u.tgPhotoFileId = '';
+  if (u.tgPhotoVer === undefined) u.tgPhotoVer = 0;
+  if (u.tgProfileCheckedAt === undefined) u.tgProfileCheckedAt = 0;
+  if (u.tgBioAvailable === undefined) u.tgBioAvailable = false;
+  if (!['telegram','manual'].includes(u.photoSource))
+    u.photoSource = u.photo ? 'manual' : 'telegram';
+  if (!['telegram','manual'].includes(u.bioSource))
+    u.bioSource = (u.bio && !(isOwnerUser(u) && u.bio === OWNER_IDENTITY.bio))
+      ? 'manual' : 'telegram';
+  return u;
+}
+function effectiveBio(u) {
+  if (!u) return '';
+  ensureTelegramProfileFields(u);
+  const raw = u.bioSource === 'manual' ? u.bio : u.tgBio;
+  return verificationOf(u) ? cleanPublicBio(raw) : cleanPublicBio(raw);
+}
+function telegramProfileFields(u) {
+  ensureTelegramProfileFields(u);
+  return { photoSource:u.photoSource, bioSource:u.bioSource,
+    useTelegramProfile:u.photoSource === 'telegram' && u.bioSource === 'telegram',
+    telegramBio:cleanPublicBio(u.tgBio), telegramBioAvailable:!!u.tgBioAvailable,
+    hasTelegramPhoto:!!(u.tgPhoto || u.tgPhotoFileId) };
 }
 function profileIdentityFields(u) {
   return isOwnerUser(u)
     ? { bio:ownerSafeBio(u), branch:'', track:'', title:OWNER_IDENTITY.title,
         headline:OWNER_IDENTITY.headline, ownerIdentity:true }
-    : { bio:u.bio || '', branch:u.branch || '', track:u.track || '',
+    : { bio:effectiveBio(u), branch:u.branch || '', track:u.track || '',
         title:u.activeTitle || '', headline:'', ownerIdentity:false };
 }
 
@@ -1315,12 +1354,17 @@ function trashPanelQuestion(actor, key, reason) {
   return { ok: true, key };
 }
 /* ---- Telegram Bot API (bot-only actions; honest when unconfigured) ---- */
+function telegramApiBase() {
+  return /^https:\/\//.test(process.env.TELEGRAM_API_BASE || '') ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.TELEGRAM_API_BASE || '')
+    ? process.env.TELEGRAM_API_BASE.replace(/\/$/, '') : 'https://api.telegram.org';
+}
 async function telegramCall(method, payload) {
   if (!process.env.BOT_TOKEN)
     return { ok: false, needsConnection: true,
       error: 'يحتاج ربط البوت: BOT_TOKEN مش متعين على سيرفر المنصة، فالإجراء ده ما اتنفذش.' };
   try {
-    const tgBase = /^https:\/\//.test(process.env.TELEGRAM_API_BASE || '') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.TELEGRAM_API_BASE || '') ? process.env.TELEGRAM_API_BASE.replace(/\/$/, '') : 'https://api.telegram.org';
+    const tgBase = telegramApiBase();
     const r = await fetch(tgBase + '/bot' + process.env.BOT_TOKEN + '/' + method, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload || {}), signal: AbortSignal.timeout(8000) });
@@ -2940,7 +2984,9 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (!u) u = runtime.users[key] = { id:key, name:cleanName(name), username:String(username||'').slice(0,64),
     firstSeen:now, lastSeen:now, logins:0, exams:0, points:0, pomoPoints:0, studyMinutes:0, cycles:0,
     streak:0, longestStreak:0, lastActiveDay:'', freezes:0, xpBoostUntil:0, titles:[], activeTitle:'',
-    bio:'', branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
+    bio:'', tgBio:'', tgPhoto:'', tgPhotoFileId:'', tgPhotoVer:0, tgProfileCheckedAt:0,
+    tgBioAvailable:false, photoSource:'telegram', bioSource:'telegram',
+    branch:'', track:'', photo:'', cover:'', lammPlan:null, scoreSum:0, scoreCount:0,
     displayName:'', tgName:'', friendCode:'', friends:[], following:[], missionClaims:{}, pomoDays:{}, notifyBot:true, acceptMessages:false, showOnline:true, blockedPubs:[], sectionGrants:{}, onboardingSeenVersion:0, onboardingSeenAt:0,
     verified:!!verified, verification:null, banned:false };
   if (u.bio === undefined) u.bio = '';
@@ -2968,9 +3014,17 @@ function touchUser(id, name, username, verified, tgPhoto) {
   if (!u.missionClaims || typeof u.missionClaims !== 'object' || Array.isArray(u.missionClaims)) u.missionClaims = {};
   if (!u.pomoDays || typeof u.pomoDays !== 'object' || Array.isArray(u.pomoDays)) u.pomoDays = {};
   delete u.aiUsage;
-  if (u.tgPhoto === undefined) u.tgPhoto = '';
+  ensureTelegramProfileFields(u);
   if (!u.challengeStats) u.challengeStats = { wins: 0, losses: 0, draws: 0 };
-  if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) u.tgPhoto = String(tgPhoto).slice(0, 300);
+  if (verified) {
+    const nextTgPhoto = /^https:\/\/t\.me\//.test(String(tgPhoto || ''))
+      ? String(tgPhoto).slice(0, 300) : '';
+    if (u.tgPhoto !== nextTgPhoto) { u.tgPhoto = nextTgPhoto; u.tgPhotoVer = Date.now(); }
+  } else if (tgPhoto && /^https:\/\/t\.me\//.test(String(tgPhoto))) {
+    if (u.tgPhoto !== String(tgPhoto).slice(0, 300)) {
+      u.tgPhoto = String(tgPhoto).slice(0, 300); u.tgPhotoVer = Date.now();
+    }
+  }
   /* A placeholder coming from Telegram, local storage, or an old client is
      ignored completely. Verified Telegram name refreshes tgName; a real
      student-chosen displayName still wins, and an unverified/stale client
@@ -2992,25 +3046,39 @@ function touchUser(id, name, username, verified, tgPhoto) {
    (or no first name), ask the bot for that same verified user's chat profile.
    This is throttled and only fills tgName; a student-chosen displayName is
    never overwritten, and the username is never used as the public name. */
-async function refreshTelegramName(u) {
-  if (!u || !/^\d+$/.test(String(u.id || '')) || realName(u.tgName) || realName(u.displayName)) return false;
+async function refreshTelegramProfile(u, opts) {
+  if (!u || !/^\d+$/.test(String(u.id || '')) || !process.env.BOT_TOKEN) return false;
+  ensureTelegramProfileFields(u);
   const now = Date.now();
-  if (now - (+u.tgNameCheckedAt || 0) < 6 * 3600 * 1000) return false;
-  u.tgNameCheckedAt = now;
+  const force = !!(opts && opts.force);
+  if (!force && now - (+u.tgProfileCheckedAt || 0) < 15 * 60 * 1000) return false;
+  u.tgProfileCheckedAt = now;
   const call = telegramCall('getChat', { chat_id: Number(u.id) });
-  const r = await Promise.race([call, new Promise(resolve => setTimeout(() => resolve(null), 3000))]);
+  const r = await Promise.race([call, new Promise(resolve => setTimeout(() => resolve(null), 3500))]);
   const chat = r && r.ok ? r.result : null;
   if (!chat || String(chat.id) !== String(u.id)) {
-    u.tgNameCheckedAt = now - 6 * 3600 * 1000 + 30 * 60 * 1000;
+    /* Bot has not been started by this student yet (or Telegram is
+       unreachable): keep the Mini App photo, retry in 30 minutes. */
+    u.tgBioAvailable = false;
+    u.tgProfileCheckedAt = now - 15 * 60 * 1000 + 30 * 60 * 1000;
     return false;
   }
   const fetched = realName([chat.first_name, chat.last_name].filter(Boolean).join(' '));
-  if (!fetched) return false;
-  u.tgName = fetched;
-  if (!realName(u.displayName)) u.name = fetched;
-  if (chat.username && !u.username) u.username = String(chat.username).slice(0, 64);
+  if (fetched) {
+    u.tgName = fetched;
+    if (!realName(u.displayName)) u.name = fetched;
+  }
+  if (chat.username) u.username = String(chat.username).slice(0, 64);
+  u.tgBio = cleanPublicBio(chat.bio || '');
+  u.tgBioAvailable = true;
+  const fileId = String((chat.photo && (chat.photo.big_file_id || chat.photo.small_file_id)) || '');
+  if (u.tgPhotoFileId !== fileId) {
+    u.tgPhotoFileId = fileId.slice(0, 300);
+    u.tgPhotoVer = Date.now();
+  }
   return true;
 }
+const refreshTelegramName = (u) => refreshTelegramProfile(u);
 function onlineCount() { const t=Date.now()-ONLINE_WINDOW_MS; return Object.values(runtime.users).filter(u=>u.lastSeen>t && !String(u.id).startsWith('anon-') && !runtime.bans[u.id]).length; }
 const avgScoreOf = (u) => (u && u.scoreCount > 0) ? Math.round((u.scoreSum / u.scoreCount) * 10) / 10 : 0;
 function sanitizeMeta(meta) {
@@ -3133,8 +3201,14 @@ function newPubId() {
 function ensurePub(u) { if (u && !u.pubId) u.pubId = newPubId(); return u; }
 function publicPhoto(u) {
   if (!u) return '';
+  ensureTelegramProfileFields(u);
+  if (u.photoSource === 'manual' && u.photo)
+    return '/api/avatar/' + ensurePub(u).pubId + '?v=' + (+u.photoVer || 1);
+  if (u.tgPhotoFileId)
+    return '/api/tg-avatar/' + ensurePub(u).pubId + '?v=' + (+u.tgPhotoVer || 1);
+  if (u.tgPhoto) return u.tgPhoto;
   if (u.photo) return '/api/avatar/' + ensurePub(u).pubId + '?v=' + (+u.photoVer || 1);
-  return u.tgPhoto || '';
+  return '';
 }
 function publicCover(u) {
   if (!u || !u.cover) return '';
@@ -7337,7 +7411,8 @@ async function api(req, res, url) {
       (verifiedUser&&verifiedUser.username)||(sessUser&&sessUser.username)||
         (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
-    if (verifiedUser) await refreshTelegramName(u);
+    if (!body.heartbeat || Date.now() - (+u.tgProfileCheckedAt || 0) > 6 * 3600 * 1000)
+      await refreshTelegramProfile(u);
     if (!body.heartbeat) {
       u.logins = (u.logins||0)+1;
       logEvent({ id, name: u.name, username: u.username, action: 'login' });
@@ -7352,6 +7427,7 @@ async function api(req, res, url) {
         ? issueAppSession(u, String(req.headers['x-qbank-device'] || '')) : issueSession(u)),
       appLogin: isAppSession,
       me: { name: displayNameOf(u), verification: verificationOf(u), photo: publicPhoto(u),
+        bio: effectiveBio(u), ...telegramProfileFields(u),
         friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u) },
       maintenance: maintenanceState(), sectionAccess: sectionAccessForUser(u, req),
       notificationsUnread: unreadNotifications(u),
@@ -8973,6 +9049,33 @@ async function api(req, res, url) {
     }
   }
 
+
+  /* Telegram profile photo proxy: the bot token never reaches students. */
+  if (req.method === 'GET' && url.pathname.startsWith('/api/tg-avatar/')) {
+    const pub = decodeURIComponent(url.pathname.slice('/api/tg-avatar/'.length));
+    const u = userByPub(pub);
+    if (!u || runtime.bans[u.id] || !ensureTelegramProfileFields(u).tgPhotoFileId ||
+        !process.env.BOT_TOKEN)
+      return json(res, 404, { error: 'الصورة غير موجودة' });
+    if (rateLimited(req, res, 'tg-avatar', 240)) return;
+    const fr = await telegramCall('getFile', { file_id: u.tgPhotoFileId });
+    const filePath = fr && fr.ok && fr.result && String(fr.result.file_path || '');
+    if (!filePath || filePath.includes('..') || !/^[A-Za-z0-9_.\/-]+$/.test(filePath))
+      return json(res, 404, { error: 'الصورة غير موجودة' });
+    try {
+      const img = await fetch(telegramApiBase() + '/file/bot' + process.env.BOT_TOKEN +
+        '/' + filePath, { signal: AbortSignal.timeout(8000) });
+      const type = String(img.headers.get('content-type') || '');
+      const buf = Buffer.from(await img.arrayBuffer());
+      if (!img.ok || !/^image\/(jpeg|png|webp)/.test(type) || buf.length > 2 * 1024 * 1024)
+        return json(res, 404, { error: 'الصورة غير موجودة' });
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length,
+        'Cache-Control': 'public, max-age=86400, immutable',
+        'X-Content-Type-Options': 'nosniff' });
+      return res.end(buf);
+    } catch { return json(res, 404, { error: 'الصورة غير موجودة' }); }
+  }
+
   /* profile */
   if (req.method === 'GET' && url.pathname === '/api/profile') {
     /* public profile by opaque pubId: name+photo+bio+badges+stats ONLY.
@@ -8997,7 +9100,7 @@ async function api(req, res, url) {
     return json(res, 200, { name: displayNameOf(u),
       displayName: u.displayName || '', ...profileIdentityFields(u),
       verification: verificationOf(u), joinedAt: u.firstSeen || 0, friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
-      photo: publicPhoto(u), tgPhoto: u.tgPhoto || '',
+      photo: publicPhoto(u), tgPhoto: u.tgPhoto || '', ...telegramProfileFields(u),
       hasUploadedPhoto: !!u.photo,
       cover: publicCover(u),
       hasCover: !!u.cover,
@@ -9071,7 +9174,9 @@ async function api(req, res, url) {
       (verifiedUser && verifiedUser.username) || (sessP && sessP.username) ||
         (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
-    if (verifiedUser) await refreshTelegramName(u);
+    await refreshTelegramProfile(u, { force: body.useTelegramProfile === true });
+    const useTelegramProfile = body.useTelegramProfile === true;
+    if (useTelegramProfile) { u.photoSource = 'telegram'; u.bioSource = 'telegram'; }
     const wantedName = body.displayName !== undefined ? body.displayName : body.name;
     if (wantedName !== undefined) {
       let dn = String(wantedName || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
@@ -9084,7 +9189,10 @@ async function api(req, res, url) {
       if (dn && dn !== realName(u.tgName)) { u.displayName = dn; u.name = dn; }
       else { u.displayName = ''; u.name = realName(u.tgName) || realName(u.name) || 'طالب'; }
     }
-    if (body.bio !== undefined) u.bio = (verificationOf(u) ? String(body.bio || '') : stripFakeBadgeText(body.bio)).slice(0, 200);
+    if (!useTelegramProfile && body.bio !== undefined) {
+      const nextBio = cleanPublicBio(body.bio);
+      if (nextBio !== effectiveBio(u)) { u.bio = nextBio; u.bioSource = 'manual'; }
+    }
     if (isOwnerUser(u)) { u.branch = ''; u.track = ''; }
     else {
       if (body.branch !== undefined) u.branch = String(body.branch || '');
@@ -9093,9 +9201,12 @@ async function api(req, res, url) {
     /* empty photo/cover NEVER wipes a saved image unless the student
        explicitly pressed remove (photoClear/coverClear) — old clients
        sent '' on every save and the photo/cover disappeared on reload */
-    if (body.photoClear === true) { u.photo = ''; u.photoVer = Date.now(); }
-    else if (typeof body.photo === 'string' && body.photo.startsWith('data:image/')) {
-      u.photo = body.photo; u.photoVer = Date.now(); }
+    if (!useTelegramProfile && body.photoClear === true) {
+      u.photo = ''; u.photoVer = Date.now(); u.photoSource = 'telegram';
+    } else if (!useTelegramProfile && typeof body.photo === 'string' &&
+        body.photo.startsWith('data:image/')) {
+      u.photo = body.photo; u.photoVer = Date.now(); u.photoSource = 'manual';
+    }
     if (body.coverClear === true) { u.cover = ''; u.coverVer = Date.now(); }
     else if (typeof body.cover === 'string' && body.cover.startsWith('data:image/')) {
       u.cover = body.cover; u.coverVer = Date.now(); }
@@ -9114,7 +9225,8 @@ async function api(req, res, url) {
       ...profileIdentityFields(u),
       acceptMessages: ensureChatFields(u).acceptMessages === true,
       showOnline: true,
-      photo: publicPhoto(u), tgPhoto: u.tgPhoto || '', hasUploadedPhoto: !!u.photo,
+      photo: publicPhoto(u), tgPhoto: u.tgPhoto || '', ...telegramProfileFields(u),
+      hasUploadedPhoto: !!u.photo,
       cover: publicCover(u), hasCover: !!u.cover,
       points: (u.points || 0) + (u.pomoPoints || 0), exams: u.exams || 0, avgScore: avgScoreOf(u),
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } } });
@@ -9283,7 +9395,7 @@ async function api(req, res, url) {
         firstSeen:u.firstSeen, lastSeen:u.lastSeen, logins:u.logins||0, exams:u.exams||0,
         points:u.points||0, pomoPoints:u.pomoPoints||0, studyMinutes:Math.round(u.studyMinutes||0),
         streak:u.streak||0, verified:!!u.verified, banned:!!runtime.bans[u.id],
-        bio:u.bio||'', branch:u.branch||'', track:u.track||'',
+        bio:effectiveBio(u), branch:u.branch||'', track:u.track||'',
         photo:(u.photo && u.photo.length <= 170000) ? u.photo : '',
         avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - ONLINE_WINDOW_MS,
         challengeStats:u.challengeStats||{wins:0,losses:0,draws:0},
