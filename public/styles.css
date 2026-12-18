@@ -4978,3 +4978,38 @@ body:has(.xm-chat) nav.bottom{display:none!important}
 .x-profile .x-avatar-row{align-items:center}
 .x-profile .exact-avatar-ring,.x-profile .profile-avatar-overlap{margin-inline:auto}
 .qx-me-card{position:static}
+
+/* ===== hn: compact navy profile, old sections back under stats ===== */
+body:has(.x-profile),body:has(.x-profile) #main,body:has(.x-profile) #app{
+  background:#0b1524!important;background-image:linear-gradient(180deg,#0d1a2e,#0b1524 420px)!important}
+.x-profile,.exact-profile-screen{background:transparent!important;padding-bottom:calc(104px + env(safe-area-inset-bottom))!important}
+.x-profile .x-prof-head{background:linear-gradient(180deg,#12233d,#0b1524 92%)!important;border-bottom:0!important;padding-bottom:2px}
+.x-profile .profile-cover,.x-profile .exact-cover{height:150px!important;aspect-ratio:auto!important;max-height:150px!important}
+.x-profile .x-cover::after{height:54px;background:linear-gradient(180deg,transparent,#0b1524)}
+.x-profile .x-avatar-row{margin-top:-52px!important;gap:6px!important;padding-inline:14px!important}
+.x-profile .profile-avatar-overlap .avatar-lg,.x-profile .exact-avatar-inner .avatar-lg{width:104px!important;height:104px!important}
+.x-profile .x-head-actions{margin-top:0!important;gap:7px!important}
+.x-profile .x-edit-btn,.x-profile .x-follow-btn{padding:8px 22px!important}
+.x-profile .x-identity{padding:2px 16px 0!important}
+.x-profile .x-identity h1{margin:2px 0 0!important;line-height:1.18!important}
+.x-profile .x-handle{margin:1px 0 0!important;line-height:1.35!important}
+.x-profile .x-bio{margin:2px 0 0!important;line-height:1.45!important}
+.x-profile .x-meta{margin-top:3px!important;gap:4px 14px!important;line-height:1.4!important}
+.x-profile .x-follow{margin-top:4px!important}
+.x-profile .profile-main-actions{margin-top:8px!important}
+.x-profile .story-rail{margin-top:8px!important;padding-bottom:6px!important}
+.hm-profile-stats{margin:8px 12px 0!important;padding:12px 12px 6px!important;background:linear-gradient(180deg,rgba(29,155,240,.09),rgba(19,37,63,.55))!important}
+.hm-winbar{margin-top:10px!important}.hm-stats-sub{margin-top:8px!important}
+.x-profile .profile-old-sections{background:transparent!important;padding:10px 12px 2px!important}
+.profile-old-head{margin-bottom:7px!important}
+.profile-old-card{background:linear-gradient(180deg,#162a45,#101f35)!important;border:1px solid rgba(148,197,255,.16)!important;min-height:58px!important}
+.hm-vs-section{margin:8px 12px 0;padding:2px 0 0}
+.hm-vs-section .hm-vs-wrap{margin-top:0}
+.x-profile .profile-tabs{background:rgba(11,21,36,.96)!important;margin-top:8px!important}
+.x-profile .profile-tabs button{padding:12px 14px!important}
+@media(max-width:480px){
+  .x-profile .profile-cover,.x-profile .exact-cover{height:140px!important;max-height:140px!important}
+  .x-profile .x-avatar-row{margin-top:-48px!important}
+  .x-profile .profile-avatar-overlap .avatar-lg,.x-profile .exact-avatar-inner .avatar-lg{width:98px!important;height:98px!important}
+  .profile-old-card{min-height:60px!important}
+}
