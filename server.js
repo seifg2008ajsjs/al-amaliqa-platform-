@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hb-threads-ig-x-social';
+const VERSION = 'quizgiant-20261218hc-badge-choice-stories-top';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -814,12 +814,12 @@ delete runtime.settings.aiAssistant;
 /* Seif 2026-12-16: crown is one of his verification choices
    (crown/blue/gold/none), never fixed beside the name. Migrate the old
    fixed-crown state to crown so his look only changes when he taps. */
-if (runtime.settings.ownerBadgeChoiceVersion !== 3) {
-  if (!['crown','blue','gold','none'].includes(runtime.settings.ownerBadgeType))
+const OWNER_BADGE_TYPES = ['crown','facebook','x','instagram','tiktok','black','gold','none'];
+if (runtime.settings.ownerBadgeType === 'blue') runtime.settings.ownerBadgeType = 'x';
+if (runtime.settings.ownerBadgeChoiceVersion !== 4) {
+  if (!OWNER_BADGE_TYPES.includes(runtime.settings.ownerBadgeType))
     runtime.settings.ownerBadgeType = 'crown';
-  else if (runtime.settings.ownerBadgeType === 'none')
-    runtime.settings.ownerBadgeType = 'crown';
-  runtime.settings.ownerBadgeChoiceVersion = 3;
+  runtime.settings.ownerBadgeChoiceVersion = 4;
 }
 if (!runtime.settings.sections || typeof runtime.settings.sections !== 'object')
   runtime.settings.sections = {};
@@ -865,9 +865,11 @@ function onboardingView(u) {
 /* Verified badges are server-owned only. A student can never set this
    through profile/social payloads; the panel endpoint below is the sole
    grant/revoke path. Gold = owner/official, blue = verified person. */
-const VERIFICATION_TYPES = ['blue','gold'];
+const VERIFICATION_TYPES = ['facebook','x','instagram','tiktok','black','gold'];
 function cleanVerification(v) {
-  if (!v || typeof v !== 'object' || Array.isArray(v) || !VERIFICATION_TYPES.includes(v.type)) return null;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  if (v.type === 'blue') v = { ...v, type:'x' };
+  if (!VERIFICATION_TYPES.includes(v.type)) return null;
   const expiresAt = +v.expiresAt > 0 ? +v.expiresAt : null;
   return { type:v.type, label:String(v.label || '').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
     grantedAt:+v.grantedAt || 0, grantedBy:String(v.grantedBy || '').slice(0,64), expiresAt };
@@ -940,19 +942,20 @@ function verificationOf(u) {
   if (!u || runtime.bans[u.id]) return null;
   const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
   if (ownerId && String(u.id) === ownerId) {
-    const badgeType = ['crown','blue','gold','none'].includes(runtime.settings && runtime.settings.ownerBadgeType)
-      ? runtime.settings.ownerBadgeType : 'crown';
-    return { type: ['blue','gold'].includes(badgeType) ? badgeType : null, badgeType,
+    const rawBadge = runtime.settings && runtime.settings.ownerBadgeType === 'blue' ? 'x'
+      : runtime.settings && runtime.settings.ownerBadgeType;
+    const badgeType = OWNER_BADGE_TYPES.includes(rawBadge) ? rawBadge : 'crown';
+    return { type: VERIFICATION_TYPES.includes(badgeType) ? badgeType : null, badgeType,
       label:'مؤسس QuizGiant', official:true, owner:true };
   }
   const v = cleanVerification(u.verification);
   if (v && (!v.expiresAt || v.expiresAt > Date.now()))
-    return { type:v.type, label:v.label || (v.type === 'gold' ? 'حساب رسمي' : 'حساب موثق'),
-      official:v.type === 'gold', grantedAt:v.grantedAt || null, expiresAt:v.expiresAt || null };
+    return { type:v.type, label:v.label || ((v.type === 'gold' || v.type === 'black') ? 'حساب رسمي' : 'حساب موثق'),
+      official:v.type === 'gold' || v.type === 'black', grantedAt:v.grantedAt || null, expiresAt:v.expiresAt || null };
   const admins = runtime.settings && runtime.settings.panel && Array.isArray(runtime.settings.panel.admins)
     ? runtime.settings.panel.admins : [];
   if (admins.some(a => String(a.id) === String(u.id)))
-    return { type:'blue', label:'إدارة QuizGiant', official:false, admin:true };
+    return { type:'x', label:'إدارة QuizGiant', official:false, admin:true };
   return null;
 }
 const verificationFields = (u) => ({ verification: verificationOf(u) });
@@ -7047,11 +7050,11 @@ async function api(req, res, url) {
     if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
     if (rateLimited(req, res, 'owner-badge', 30, meUser.id)) return;
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
-    const type = String(body.type || 'none');
-    if (!['crown','none','blue','gold'].includes(type))
-      return json(res, 400, { error: 'اختار تاج أو زرقا أو صفرا أو من غير علامة' });
+    const type = String(body.type || 'none') === 'blue' ? 'x' : String(body.type || 'none');
+    if (!OWNER_BADGE_TYPES.includes(type))
+      return json(res, 400, { error: 'اختار علامة من الاختيارات المتاحة' });
     runtime.settings.ownerBadgeType = type;
-    runtime.settings.ownerBadgeChoiceVersion = 3;
+    runtime.settings.ownerBadgeChoiceVersion = 4;
     saveRuntime();
     return json(res, 200, { ok:true, ownerBadgeType:type, verification:verificationOf(meUser) });
   }
@@ -8951,7 +8954,7 @@ async function api(req, res, url) {
         bans: (actor.owner || panelCan(actor, 'users')) ? Object.keys(runtime.bans) : [],
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
         sectionGrants: actor.owner ? sectionGrantsList() : [],
-        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (['crown','blue','gold','none'].includes(runtime.settings.ownerBadgeType) ? runtime.settings.ownerBadgeType : 'crown') : null,
+        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (OWNER_BADGE_TYPES.includes(runtime.settings.ownerBadgeType) ? runtime.settings.ownerBadgeType : 'crown') : null,
         verifiedUsers: (actor.owner || panelCan(actor, 'verify')) ? allUsers.filter(u => verificationOf(u)).map(u => ({ id:u.id, name:displayNameOf(u), username:u.username||'', verification:verificationOf(u), record:cleanVerification(u.verification) })) : [],
         botNotify: !!process.env.BOT_TOKEN,
         challengeChannel: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
@@ -9079,18 +9082,18 @@ async function api(req, res, url) {
       const target = runtime.users[String(body.id || '').slice(0, 64)];
       if (!target) return json(res, 404, { error: 'الطالب ده مش موجود في المنصة لسه' });
       const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
-      const type = String(body.type || 'none');
+      const type = String(body.type || 'none') === 'blue' ? 'x' : String(body.type || 'none');
       if (ownerId && String(target.id) === ownerId) {
         if (!actor.owner) return json(res, 403, { error: 'علامة صاحب QuizGiant يقدر يغيرها صاحب المنصة بس' });
-        if (!['crown','none','blue','gold'].includes(type))
-          return json(res, 400, { error: 'اختار تاج أو زرقا أو صفرا أو من غير علامة لحسابك' });
+        if (!OWNER_BADGE_TYPES.includes(type))
+          return json(res, 400, { error: 'اختار علامة من الاختيارات المتاحة لحسابك' });
         runtime.settings.ownerBadgeType = type;
-        runtime.settings.ownerBadgeChoiceVersion = 3;
+        runtime.settings.ownerBadgeChoiceVersion = 4;
         saveRuntime(); panelAudit(actor, 'owner-badge-' + type, String(target.id));
         return json(res, 200, { ok:true, id:target.id, ownerBadgeType:type,
           verification:verificationOf(target), record:null });
       }
-      if (!['none','blue','gold'].includes(type)) return json(res, 400, { error: 'نوع توثيق غير معروف' });
+      if (!['none',...VERIFICATION_TYPES].includes(type)) return json(res, 400, { error: 'نوع توثيق غير معروف' });
       if (type === 'gold' && !actor.owner)
         return json(res, 403, { error: 'التوثيق الذهبي لصاحب QuizGiant بس' });
       if (type === 'none') {
@@ -9108,7 +9111,7 @@ async function api(req, res, url) {
           label: String(body.label || '').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
           grantedAt: Date.now(), grantedBy: actor.id, expiresAt };
         createNotification(target, { type:'verification_granted',
-          title: type === 'gold' ? 'حسابك بقى موثق ذهبي' : 'حسابك بقى موثق',
+          title: (type === 'gold' || type === 'black') ? 'حسابك بقى موثق رسمي' : 'حسابك بقى موثق',
           body:'علامة التوثيق ظهرت جنب اسمك في QuizGiant.', link:{ view:'profile' } });
       }
       saveRuntime(); panelAudit(actor, 'verification-' + type, String(target.id));
