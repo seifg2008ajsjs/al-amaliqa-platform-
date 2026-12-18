@@ -5119,3 +5119,36 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 
 .x-profile .profile-avatar-overlap .avatar img.avatar-photo,
 .x-profile .exact-avatar-inner .avatar img.avatar-photo{object-fit:contain!important}
+
+
+/* ===== ht: full profile photo + stable avatars (Seif device) =====
+   Root cause: hs put object-fit:contain inside a circular overflow:hidden
+   avatar, so the circle itself still clipped a non-square photo; and every
+   re-render restarted the img at opacity:0 behind the initial letter.
+   The large profile photo is now a rounded rectangle (whole image visible,
+   letterboxed on the navy gradient), small avatars stay circular, and a
+   photo that painted before renders already-loaded with no flash. */
+.avatar.qb-avatar-default>img.avatar-photo.avatar-known{
+  opacity:1!important;transition:none!important}
+.x-profile .profile-avatar-overlap .avatar-lg,
+.x-profile .exact-avatar-inner .avatar-lg,
+#pAvatarSlot .avatar-lg{
+  border-radius:30px!important;overflow:hidden!important;aspect-ratio:1/1;
+  background:linear-gradient(135deg,#13253f,#0b1524)!important}
+.x-profile .exact-avatar-inner,
+.x-profile .exact-avatar-ring{border-radius:32px!important;overflow:visible!important}
+.x-profile .profile-avatar-overlap .avatar-lg>img.avatar-photo,
+.x-profile .exact-avatar-inner .avatar-lg>img.avatar-photo,
+#pAvatarSlot .avatar-lg>img.avatar-photo{
+  object-fit:contain!important;object-position:center!important;
+  border-radius:30px!important;background:linear-gradient(135deg,#13253f,#0b1524)!important}
+.x-profile .profile-avatar-overlap .avatar-lg>.avatar-initial,
+.x-profile .exact-avatar-inner .avatar-lg>.avatar-initial,
+#pAvatarSlot .avatar-lg>.avatar-initial{border-radius:30px!important}
+#qbEditPhotoBtn .avatar-lg,#qbEditPhotoBtn .avatar{
+  border-radius:30px!important;overflow:hidden!important}
+#qbEditPhotoBtn .avatar-lg>img.avatar-photo,#qbEditPhotoBtn .avatar>img.avatar-photo{
+  object-fit:contain!important;border-radius:30px!important;
+  background:linear-gradient(135deg,#13253f,#0b1524)!important}
+.hs-photo-viewer img{width:auto;height:auto;max-width:100%;max-height:82vh;
+  object-fit:contain!important}
