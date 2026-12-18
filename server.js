@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218hj-profile-chat-consent';
+const VERSION = 'quizgiant-20261218hk-abqarino-correct-verified-only';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -874,8 +874,21 @@ function cleanVerification(v) {
   return { type:v.type, label:String(v.label || '').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,60),
     grantedAt:+v.grantedAt || 0, grantedBy:String(v.grantedBy || '').slice(0,64), expiresAt };
 }
-for (const u of Object.values(runtime.users || {}))
-  if (u && typeof u === 'object') u.verification = cleanVerification(u.verification);
+/* Seif 2026-12-18 hk: verification is ONLY Seif + Abqarino +
+   QuizGiant announcements/official basics. Strip every student record
+   (delegated admins included) once; verificationOf below also refuses
+   students forever, so no grant path can bring a student badge back. */
+{
+  const ownerId = String(process.env.ADMIN_TELEGRAM_ID || '');
+  let stripped = 0;
+  for (const u of Object.values(runtime.users || {})) {
+    if (!u || typeof u !== 'object') continue;
+    u.verification = cleanVerification(u.verification);
+    if (u.verification && String(u.id) !== ownerId) { u.verification = null; stripped++; }
+  }
+  if (!runtime.settings.studentVerificationStrippedHk)
+    runtime.settings.studentVerificationStrippedHk = { stripped, at: Date.now() };
+}
 /* Repair names saved by older clients before this release. A placeholder
    displayName must not hide a real Telegram name already stored in tgName;
    snapshots in rooms/history/activity are refreshed from the user record
@@ -948,14 +961,8 @@ function verificationOf(u) {
     return { type: VERIFICATION_TYPES.includes(badgeType) ? badgeType : null, badgeType,
       label:'مؤسس QuizGiant', official:true, owner:true };
   }
-  const v = cleanVerification(u.verification);
-  if (v && (!v.expiresAt || v.expiresAt > Date.now()))
-    return { type:v.type, label:v.label || ((v.type === 'gold' || v.type === 'black') ? 'حساب رسمي' : 'حساب موثق'),
-      official:v.type === 'gold' || v.type === 'black', grantedAt:v.grantedAt || null, expiresAt:v.expiresAt || null };
-  const admins = runtime.settings && runtime.settings.panel && Array.isArray(runtime.settings.panel.admins)
-    ? runtime.settings.panel.admins : [];
-  if (admins.some(a => String(a.id) === String(u.id)))
-    return { type:'x', label:'إدارة QuizGiant', official:false, admin:true };
+  /* Students (delegated admins included) are never verified: only the
+     owner above, Abqarino, and QuizGiant announcements/official basics. */
   return null;
 }
 const verificationFields = (u) => ({ verification: verificationOf(u) });
@@ -1764,13 +1771,27 @@ function aiTeacherProfileView() {
    settings, followers = students whose following includes his pubId. */
 const ABQARINO_ID = 'abqarino-ai';
 const ABQARINO_PUB = 'abqarino';
-const ABQARINO_VERIFICATION = { type:'x', badgeType:'x', label:'حساب موثق', official:true };
+/* Seif controls Abqarino's seal (any of the 15, or none); default blue X. */
+function abqarinoBadgeType() {
+  const t = runtime.settings && runtime.settings.abqarinoBadgeType === 'blue' ? 'x'
+    : runtime.settings && runtime.settings.abqarinoBadgeType;
+  return OWNER_BADGE_TYPES.includes(t) ? t : 'x';
+}
+function abqarinoVerification() {
+  const badgeType = abqarinoBadgeType();
+  if (badgeType === 'none') return null;
+  return { type: VERIFICATION_TYPES.includes(badgeType) ? badgeType : null, badgeType,
+    label:'حساب موثق', official:true, abqarino:true };
+}
+/* Seif 2026-12-18 hk: Abqarino solves correctly, never plays dumb.
+   Default/hard = full correct answers, best move, no blunders.
+   Easy/medium exist only when the student explicitly picks them. */
 const ABQARINO_LEVELS = {
   easy:   { label:'سهل',   accuracy:0.45, delay:[0.35,0.75], xoBlunder:0.55, chessDepth:1 },
   medium: { label:'متوسط', accuracy:0.68, delay:[0.25,0.60], xoBlunder:0.22, chessDepth:2 },
-  hard:   { label:'صعب',   accuracy:0.88, delay:[0.15,0.45], xoBlunder:0.03, chessDepth:3 },
+  hard:   { label:'صعب — بيحل صح', accuracy:1, delay:[0.20,0.55], xoBlunder:0, chessDepth:3 },
 };
-const cleanAiLevel = (v) => ABQARINO_LEVELS[v] ? v : 'medium';
+const cleanAiLevel = (v) => ABQARINO_LEVELS[v] ? v : 'hard';
 function abqarinoState() {
   if (!runtime.settings.abqarino || typeof runtime.settings.abqarino !== 'object' ||
       Array.isArray(runtime.settings.abqarino)) runtime.settings.abqarino = {};
@@ -1783,7 +1804,7 @@ function abqarinoState() {
 function abqarinoPerson() {
   const tp = aiTeacherProfileView();
   return { pubId: ABQARINO_PUB, name: tp.name, photo: tp.avatarUrl,
-    verification: { ...ABQARINO_VERIFICATION }, online: true, lastSeenAt: Date.now(),
+    verification: abqarinoVerification(), online: true, lastSeenAt: Date.now(),
     title: 'مساعد QuizGiant الذكي', isAbqarino: true, status: 'online' };
 }
 function abqarinoFollowers(meUser, now) {
@@ -1808,7 +1829,7 @@ function abqarinoProfileView(meUser, now) {
         myScore: meP ? meP.score : null,
         opponent: opp ? { pubId:opp.pubId, name:opp.name, photo:opp.photo, score:opp.score,
           verification: verificationOf(Object.values(runtime.users).find(x => x.pubId === opp.pubId)) } : null }; });
-  return { pubId: ABQARINO_PUB, name: tp.name, verification: { ...ABQARINO_VERIFICATION },
+  return { pubId: ABQARINO_PUB, name: tp.name, verification: abqarinoVerification(),
     joinedAt: a.joinedAt, photo: tp.avatarUrl, cover: '',
     bio: 'أنا عبقرينو، مساعد QuizGiant الذكي من صنع سيف. اسألني في أي مادة، أو اتحداني في البنك والألعاب لو قدّي!',
     branch: '', track: '', title: 'مساعد QuizGiant الذكي', headline: 'مساعد QuizGiant الذكي',
@@ -2065,7 +2086,8 @@ function aiTeacherSystem(subject, mode) {
     '',
     'قواعد الدقة والسرعة:',
     '1. لو المسألة مبعوتة في صورة، افتحها بـ view_image مرة واحدة بس واقرأ كل كلمة ورقم بدقة، وابدأ الحل مباشرة من غير مقدمات طويلة.',
-    '2. تأكد من الحسابات وتحويل الوحدات عشان الناتج يكون صح 100%.',
+    '2. حل بجد وما تستهبلش أبدًا: راجع كل خطوة وحساب وتحويل وحدة قبل ما تبعت، وقارن الناتج بالاختيارات المعروضة، ولو طلع برّه الاختيارات راجع الحل من الأول بدل ما تخمن.',
+    '2ب. لو السؤال ناقص معطى أو الصورة مش واضحة أو فيه اختيارين ينفعوا، قول إيه الناقص أو اللبس بالظبط واسأل عنه، وما تخترعش معطيات ولا إجابة.',
     '3. لو السؤال "اختيار من متعدد" (MCQ): اشرح الحل بالخطوات المركزة، وبعدين استبعد الاختيارات الغلط باختصار ووضوح:',
     '   ❌ الاختيار (أ): مستبعد لأن ...',
     '   ✅ الاختيار (ب): هو الصح لأن ...',
@@ -3293,7 +3315,7 @@ function gameView(g, meId) {
     isPublic: !!g.isPublic, targetPubId: g.targetPubId || null,
     vsAbqarino: !!g.vsAbqarino, aiLevel: g.aiLevel || null,
     players: g.players.map(p => ({ pubId: p.pubId, name: runtime.users[p.id] ? displayNameOf(runtime.users[p.id]) : cleanName(p.name), photo: p.photo,
-      verification: p.id === ABQARINO_ID ? { ...ABQARINO_VERIFICATION } : verificationOf(runtime.users[p.id]),
+      verification: p.id === ABQARINO_ID ? abqarinoVerification() : verificationOf(runtime.users[p.id]),
       isAbqarino: p.id === ABQARINO_ID,
       side: p.side, isMe: p.id === meId, online: now - (p.lastSeenAt || 0) < 20000 })),
     state: g.state, turn: g.turn, winner: g.winner || null,
@@ -3961,7 +3983,7 @@ function challengeRoomView(room, now, viewerId, spectate) {
   for (const listName of ['players','scores']) if (Array.isArray(v[listName]))
     v[listName] = v[listName].map((pl,i) => ({ ...pl,
       verification: (room.players[i] || {}).id === ABQARINO_ID
-        ? { ...ABQARINO_VERIFICATION }
+        ? abqarinoVerification()
         : verificationOf(runtime.users[(room.players[i] || {}).id]),
       isAbqarino: (room.players[i] || {}).id === ABQARINO_ID }));
   v.vsAbqarino = !!room.vsAbqarino;
@@ -4075,7 +4097,7 @@ function activeChallengeFor(u, now) {
     opponent: opp ? { pubId: opp.pubId,
       name: oppUser ? displayNameOf(oppUser) : cleanName(opp.name),
       photo: oppUser ? publicPhoto(oppUser) : opp.photo,
-      verification: opp.id === ABQARINO_ID ? { ...ABQARINO_VERIFICATION } : verificationOf(oppUser), away: !!opp.awaySince } : null };
+      verification: opp.id === ABQARINO_ID ? abqarinoVerification() : verificationOf(oppUser), away: !!opp.awaySince } : null };
 }
 
 /* ---------- friends (inside platform only) ----------
@@ -4233,9 +4255,13 @@ function socialPersonView(u, now) {
 }
 function followingOf(u) {
   ensureSocialFields(u);
-  return u.following.map(pub => userByPub(pub))
+  /* Abqarino is followable like anyone: he appears in following lists
+     with his real follower count, and following never verifies a student. */
+  return u.following.map(pub => pub === ABQARINO_PUB
+      ? { ...abqarinoPerson(), id: ABQARINO_ID, lastSeen: Date.now() }
+      : userByPub(pub))
     .filter(x => x && x.id !== u.id && !runtime.bans[x.id])
-    .sort((a, b) => b.lastSeen - a.lastSeen);
+    .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
 }
 function followListView(u, meUser, kind, now) {
   const list = kind === 'following' ? followingOf(u) : followersOf(u);
@@ -4245,7 +4271,8 @@ function followListView(u, meUser, kind, now) {
     (pref === 'friends' && areFriends(meUser, u));
   return { count: list.length, canView, privacy: pref,
     people: canView ? list.slice(0, 100).map(x => {
-      const person = socialPersonView(x, now || Date.now());
+      const person = x.isAbqarino ? { ...abqarinoPerson() }
+        : socialPersonView(x, now || Date.now());
       /* Username only for the platform owner; Telegram ID never leaves. */
       if (isOwnerUser(meUser) && x.username)
         person.username = String(x.username).replace(/^@/, '');
@@ -7275,6 +7302,21 @@ async function api(req, res, url) {
     saveRuntime();
     return json(res, 200, { ok:true, ownerBadgeType:type, verification:verificationOf(meUser) });
   }
+  /* Seif alone controls Abqarino's seal: any of the 15, or none. */
+  if (req.method === 'POST' && url.pathname === '/api/owner/abqarino-badge') {
+    const meUser = sessionUser(req);
+    if (!meUser || !isOwnerUser(meUser))
+      return json(res, 403, { error: 'علامة عبقرينو يقدر يغيّرها صاحب المنصة بس' });
+    if (runtime.bans[meUser.id]) return json(res, 403, { error: 'الحساب موقوف' });
+    if (rateLimited(req, res, 'owner-abqarino-badge', 30, meUser.id)) return;
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+    const type = String(body.type || 'none') === 'blue' ? 'x' : String(body.type || 'none');
+    if (!OWNER_BADGE_TYPES.includes(type))
+      return json(res, 400, { error: 'اختار علامة من الاختيارات المتاحة' });
+    runtime.settings.abqarinoBadgeType = type;
+    saveRuntime();
+    return json(res, 200, { ok:true, abqarinoBadgeType:type, verification:abqarinoVerification() });
+  }
   /* session / presence */
   if (req.method === 'POST' && url.pathname === '/api/session') {
     const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
@@ -7433,9 +7475,14 @@ async function api(req, res, url) {
     }
     if (req.method === 'GET' && parts[2] === 'follow-list' && !parts[3]) {
       if (rlS('follow-list', 60)) return;
+      const kind = q.get('kind') === 'following' ? 'following' : 'followers';
+      if (String(q.get('pub') || '') === ABQARINO_PUB)
+        return json(res, 200, { ok: true, kind, name: aiTeacherProfileView().name,
+          ...(kind === 'following'
+            ? { count: 0, canView: true, privacy: 'everyone', people: [] }
+            : abqarinoFollowers(meUser, now)) });
       const other = userByPub(q.get('pub'));
       if (!other || runtime.bans[other.id]) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
-      const kind = q.get('kind') === 'following' ? 'following' : 'followers';
       if (blockedBetween(meUser, other) && !isOwnerUser(meUser))
         return json(res, 403, { error: 'القائمة مش متاحة بسبب الحظر' });
       return json(res, 200, { ok: true, kind, name: displayNameOf(other),
@@ -8504,7 +8551,7 @@ async function api(req, res, url) {
                 .find(x => x.pubId === opp.pubId);
               return { pubId: opp.pubId,
                 name: cur ? displayNameOf(cur) : cleanName(opp.name),
-                verification: opp.pubId === ABQARINO_PUB ? { ...ABQARINO_VERIFICATION } : (cur ? verificationOf(cur) : null),
+                verification: opp.pubId === ABQARINO_PUB ? abqarinoVerification() : (cur ? verificationOf(cur) : null),
                 photo: opp.pubId === ABQARINO_PUB ? aiTeacherProfileView().avatarUrl : (cur ? publicPhoto(cur) : opp.photo), score: opp.score }; })() : null };
         });
       return json(res, 200, { history: mine,
@@ -9334,7 +9381,7 @@ async function api(req, res, url) {
         bans: (actor.owner || panelCan(actor, 'users')) ? Object.keys(runtime.bans) : [],
         maintenance: maintenanceState(), sectionLocks: sectionLocksState(),
         sectionGrants: actor.owner ? sectionGrantsList() : [],
-        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (OWNER_BADGE_TYPES.includes(runtime.settings.ownerBadgeType) ? runtime.settings.ownerBadgeType : 'crown') : null,
+        storyInsights: actor.owner ? storyInsightsOwner(now) : [], ownerBadgeType: actor.owner ? (OWNER_BADGE_TYPES.includes(runtime.settings.ownerBadgeType) ? runtime.settings.ownerBadgeType : 'crown') : null, abqarinoBadgeType: actor.owner ? abqarinoBadgeType() : null,
         verifiedUsers: (actor.owner || panelCan(actor, 'verify')) ? allUsers.filter(u => verificationOf(u)).map(u => ({ id:u.id, name:displayNameOf(u), username:u.username||'', verification:verificationOf(u), record:cleanVerification(u.verification) })) : [],
         botNotify: !!process.env.BOT_TOKEN,
         challengeChannel: (actor.owner || panelCan(actor, 'chats') || panelCan(actor, 'pub'))
@@ -9474,8 +9521,12 @@ async function api(req, res, url) {
           verification:verificationOf(target), record:null });
       }
       if (!['none',...VERIFICATION_TYPES].includes(type)) return json(res, 400, { error: 'نوع توثيق غير معروف' });
-      if (type === 'gold' && !actor.owner)
-        return json(res, 403, { error: 'التوثيق الذهبي لصاحب QuizGiant بس' });
+      /* hk: no student is ever verified. Only Seif (above), Abqarino,
+         and QuizGiant announcements/official basics carry a seal. */
+      if (type !== 'none') {
+        target.verification = null; saveRuntime();
+        return json(res, 403, { error: 'التوثيق لسيف وعبقرينو وإعلانات QuizGiant بس، الطلاب ما بيتمنحوش توثيق' });
+      }
       if (type === 'none') {
         target.verification = null;
         createNotification(target, { type:'verification_revoked', title:'اتشالت علامة التوثيق',
