@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261218ho-profile-tap-fix';
+const VERSION = 'quizgiant-20261218hp-familiar-reactions';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -4446,7 +4446,12 @@ function postVisibleTo(post, viewer) {
   return true;
 }
 const ABQARINO_REACTIONS=['like','love','fire','clap'];
-const CHAT_REACTIONS=[...ABQARINO_REACTIONS,'❤️','😂','😮','😢','😡','👍','🔥','👏','😍','🥰','😘','🤔','👀','💯','🎉','🙏','💪','🤯','😴','🥳','👎','💔','⭐','✅'];
+/* hp: familiar Telegram/Messenger/Instagram reactions only */
+const FAMILIAR_REACTIONS=['❤️','👍','😂','😮','😢','😡','😍','🥰','😘','🤩','😎','🥳','😭','🤔','😊','😁','🤗','👏','🙏','💪','🔥','⭐','💯','🎉'];
+const LEGACY_REACTION_MAP={like:'👍',love:'❤️',fire:'🔥',clap:'👏','👀':'😮','🤯':'😮','👎':'😢','💔':'😢','✅':'👍','🫡':'👏','🌹':'❤️','⚡':'🔥','🏆':'⭐','📚':'⭐','✨':'⭐','🫶':'❤️','😴':'😊'};
+const CHAT_REACTIONS=FAMILIAR_REACTIONS;
+const normalizeReaction=v=>FAMILIAR_REACTIONS.includes(v)?v:(LEGACY_REACTION_MAP[v]||'');
+const reactionCountsOf=obj=>{const c={};for(const t of Object.values(obj||{})){const n=normalizeReaction(t);if(n)c[n]=(c[n]||0)+1;}return c;};
 function abqarinoReactionFor(text,seed){const x=String(text||'').toLowerCase();
  if(/(حزين|تعبان|مخنوق|زعلان|عيط|بكيت|خايف|قلقان|وحيد|مكسور|ضغط|مش قادر|يائس)/.test(x))return'love';
  if(/(نجحت|خلصت|أنجزت|انجزت|فزت|كسبت|الأول|الاول|درجة كاملة|ممتاز|رائع|برافو|عاش|وحش)/.test(x))return'fire';
@@ -4458,7 +4463,7 @@ function postView(post, viewer, now) {
   const author = userByPub(post.authorPub);
   const reactions = post.reactions && typeof post.reactions === 'object' ? post.reactions : {};
   const reactionCounts = {};
-  for (const type of Object.values(reactions)) reactionCounts[type] = (reactionCounts[type] || 0) + 1;
+  Object.assign(reactionCounts, reactionCountsOf(reactions));
   const poll = post.poll && Array.isArray(post.poll.options) ? (() => {
     const votes = post.poll.votes && typeof post.poll.votes === 'object' ? post.poll.votes : {};
     const counts = post.poll.options.map((_, i) => Object.values(votes).filter(v => v === i).length);
@@ -4481,15 +4486,15 @@ function postView(post, viewer, now) {
     reactions: reactionCounts,
     reactors: Object.entries(reactions).slice(-12).map(([pub,type]) => {
       const ru = userByPub(pub); return ru ? { pubId: pub, name: displayNameOf(ru),
-        photo: publicPhoto(ru), emoji: type } : null; }).filter(Boolean),
+        photo: publicPhoto(ru), emoji: normalizeReaction(type) } : null; }).filter(x=>x&&x.emoji),
     abqarinoReaction: cleanAbqarinoReaction(post.abqarinoReaction,post.text,post.id),
-    myReaction: viewer ? (reactions[ensurePub(viewer).pubId] || '') : '',
+    myReaction: viewer ? normalizeReaction(reactions[ensurePub(viewer).pubId] || '') : '',
     comments: (post.comments || []).filter(c => !c.deletedAt && !c.hiddenAt)
       .filter(c => { const ca = userByPub(c.authorPub);
         return ca && !runtime.bans[ca.id] && !(viewer && blockedBetween(viewer, ca)); })
       .slice(-100).map(c => {
         const cr = c.reactions && typeof c.reactions === 'object' ? c.reactions : {};
-        const cc = {}; for (const t of Object.values(cr)) cc[t] = (cc[t] || 0) + 1;
+        const cc = reactionCountsOf(cr);
         const rt = c.replyTo && c.replyTo.authorPub ? userByPub(c.replyTo.authorPub) : null;
         return { id: c.id, text: c.text, at: c.at, image: c.image || '',
           replyTo: c.replyTo ? { kind: c.replyTo.kind, id: c.replyTo.id,
@@ -4497,8 +4502,8 @@ function postView(post, viewer, now) {
           reactions: cc,
           reactors: Object.entries(cr).slice(-12).map(([pub,type]) => {
             const ru = userByPub(pub); return ru ? { pubId: pub, name: displayNameOf(ru),
-              photo: publicPhoto(ru), emoji: type } : null; }).filter(Boolean),
-          myReaction: viewer ? (cr[ensurePub(viewer).pubId] || '') : '',
+              photo: publicPhoto(ru), emoji: normalizeReaction(type) } : null; }).filter(x=>x&&x.emoji),
+          myReaction: viewer ? normalizeReaction(cr[ensurePub(viewer).pubId] || '') : '',
           author: socialPersonView(userByPub(c.authorPub), now),
           mine: !!(viewer && viewer.id === userByPub(c.authorPub).id) }; }) };
 }
@@ -4511,7 +4516,7 @@ function postsForAuthor(author, viewer, now, limit) {
 function likedPostsFor(u, viewer, now, limit) {
   const pub = ensurePub(u).pubId;
   return (runtime.posts || []).filter(p => postVisibleTo(p, viewer) &&
-      p.reactions && ['like','love'].includes(p.reactions[pub]))
+      p.reactions && ['👍','❤️'].includes(normalizeReaction(p.reactions[pub])))
     .sort((a, b) => b.at - a.at).slice(0, limit || 12)
     .map(p => postView(p, viewer, now));
 }
@@ -4550,7 +4555,7 @@ function storyInteractions(list){
 const storyInteractionPubs=(list)=>storyInteractions(list).map(x=>x.pub);
 function storyReactions(list){ const byPub=new Map();
   for(const item of Array.isArray(list)?list:[]){ const pub=String(item&&item.pub||'').slice(0,32);
-    const emoji=String(item&&item.emoji||'').slice(0,16); if(!pub||!emoji)continue;
+    const emoji=normalizeReaction(String(item&&item.emoji||'').slice(0,16)); if(!pub||!emoji)continue;
     byPub.set(pub,{pub,emoji,at:Number(item.at)||0}); }
   return [...byPub.values()].slice(-1000); }
 function storyAudiencePerson(pub,at,extra){ const u=userByPub(pub);
@@ -4644,13 +4649,13 @@ function chatConv(meUser, other, create) {
   return conv || null;
 }
 const chatMessageView = (m, meUser) => { const reactions=m.reactions&&typeof m.reactions==='object'?m.reactions:{};
- const counts={}; for(const type of Object.values(reactions)) if(CHAT_REACTIONS.includes(type))counts[type]=(counts[type]||0)+1;
+ const counts=reactionCountsOf(reactions);
  const rt=m.replyTo&&m.replyTo.fromPub?Object.values(runtime.users).find(u=>u.pubId===m.replyTo.fromPub):null;
  return { id:m.id,mine:m.fromPub===ensurePub(meUser).pubId,text:m.text,at:m.at,read:!!m.readAt,
  attachment:m.attachment||null,
  replyTo:m.replyTo?{id:m.replyTo.id,text:m.replyTo.text||'',
    author:rt?{pubId:rt.pubId,name:displayNameOf(rt),photo:publicPhoto(rt)}:null}:null,
- reactions:counts,myReaction:reactions[ensurePub(meUser).pubId]||'' }; };
+ reactions:counts,myReaction:normalizeReaction(reactions[ensurePub(meUser).pubId]||'') }; };
 function chatUnreadFor(meUser) {
   ensurePub(meUser);
   let n = 0;
@@ -7727,7 +7732,7 @@ async function api(req, res, url) {
       if(req.method==='POST'&&parts[4]==='react'&&!parts[5]){
         if(rlS('story-react',60))return;
         const body=await readBody(req); if(!body)return json(res,400,{error:'طلب غير صالح'});
-        const emoji=String(body.emoji||'').trim().slice(0,16);
+        const emoji=normalizeReaction(String(body.emoji||'').trim().slice(0,16));
         if(emoji&&!/^[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}][\uFE0F\u{1F3FB}-\u{1F3FF}\u200D\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]*$/u.test(emoji))
           return json(res,400,{error:'اختار رياكت صحيح'});
         story.reactions=storyReactions(story.reactions);
@@ -7838,7 +7843,7 @@ async function api(req, res, url) {
         if (![...CHAT_REACTIONS,''].includes(type))
           return json(res, 400, { error: 'نوع التفاعل غير صالح' });
         if (!post.reactions || typeof post.reactions !== 'object') post.reactions = {};
-        if (!type || post.reactions[meUser.pubId] === type) delete post.reactions[meUser.pubId];
+        if (!type || normalizeReaction(post.reactions[meUser.pubId]) === type) delete post.reactions[meUser.pubId];
         else post.reactions[meUser.pubId] = type;
         saveRuntime();
         return json(res, 200, { ok: true, post: postView(post, meUser, now) });
@@ -7909,7 +7914,7 @@ async function api(req, res, url) {
         const type = String(body.type || '');
         if (![...CHAT_REACTIONS,''].includes(type)) return json(res, 400, { error: 'نوع التفاعل غير صالح' });
         if (!comment.reactions || typeof comment.reactions !== 'object') comment.reactions = {};
-        if (!type || comment.reactions[meUser.pubId] === type) delete comment.reactions[meUser.pubId];
+        if (!type || normalizeReaction(comment.reactions[meUser.pubId]) === type) delete comment.reactions[meUser.pubId];
         else comment.reactions[meUser.pubId] = type;
         saveRuntime();
         return json(res, 200, { ok: true, post: postView(post, meUser, now) });
@@ -8239,7 +8244,7 @@ async function api(req, res, url) {
       const conv=chatConv(meUser,peer,false); const msg=conv&&conv.messages.find(m=>m.id===String(body.messageId||''));
       if(!msg)return json(res,404,{error:'الرسالة مش موجودة'});
       if(!msg.reactions||typeof msg.reactions!=='object')msg.reactions={};
-      if(!type||msg.reactions[meUser.pubId]===type)delete msg.reactions[meUser.pubId];else msg.reactions[meUser.pubId]=type;
+      if(!type||normalizeReaction(msg.reactions[meUser.pubId])===type)delete msg.reactions[meUser.pubId];else msg.reactions[meUser.pubId]=type;
       saveRuntime(); return json(res,200,{ok:true,message:chatMessageView(msg,meUser)});
     }
     if (req.method === 'POST' && parts[3] === 'block') {
