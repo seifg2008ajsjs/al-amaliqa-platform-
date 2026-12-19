@@ -1171,8 +1171,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219iq-games-icon';
-const EXPECTED_VERSION = 'quizgiant-20261219iq-games-icon';
+const ASSET_V = '20261219ir-games-icons';
+const EXPECTED_VERSION = 'quizgiant-20261219ir-games-icons';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -14326,7 +14326,7 @@ async function viewGames(arg) {
     return;
   }
   const roomCard = (r, btn) => '<div class="exact-glass game-room-card">' +
-    '<img alt="" src="/icons3d/' + (r.game === 'xo' ? 'xo' : 'chess') + '.webp?v=' + ASSET_V + '">' +
+    '<img alt="" src="/icons3d/' + (r.game === 'xo' ? 'xo-ir' : 'chess-ir') + '.webp?v=' + ASSET_V + '">' +
     '<span><b>' + GAME_LABEL[r.game] + '</b><small>' +
       r.players.map(p => esc(p.name) + (p.isMe ? ' (أنت)' : '')).join(' ضد ') +
       (r.game === 'chess' ? ' · ' + tcLabel(r.timeControl) : '') + (r.status === 'playing' ? ' · شغالة دلوقتي' : ' · مستنية لاعب') + '</small></span>' +
@@ -14347,8 +14347,8 @@ async function viewGames(arg) {
     (d.mine.length ? '<div class="exact-section-head"><b>مبارياتك الشغالة</b></div>' +
       d.mine.map(r => roomCard(r, 'كمّل')).join('') : '') +
     '<div class="games-grid">' +
-    [['xo','xo','إكس أوه','سريعة وحماسية — 3 على خط واحد وتكسب'],
-     ['chess','chess','الشطرنج','لعبة الملوك كاملة بالقوانين: تبييت وترقية وكش مات']]
+     [['xo','xo-ir','إكس أوه','سريعة وحماسية — 3 على خط واحد وتكسب'],
+     ['chess','chess-ir','الشطرنج','لعبة الملوك كاملة بالقوانين: تبييت وترقية وكش مات']]
     .map(([game, ic, name, desc]) =>
       '<div class="exact-glass game-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
       '<b>' + name + '</b><small>' + desc + '</small><small>' +
@@ -14371,8 +14371,8 @@ async function viewGames(arg) {
         '" data-chess-tc="' + k + '">' + label + '</button>').join('') + '</div></div>' +
     '<div class="exact-section-head"><b>ألعاب سريعة</b><small>10 أسئلة · 20 ثانية للسؤال · من غير نقاط رهان</small></div>' +
     '<div class="games-grid trivia-grid">' +
-    [['general','globe','معلومات عامة','جغرافيا وتاريخ وعلوم ورياضة'],
-     ['religion','religion','أسئلة دينية','قرآن وسيرة وفقه بشكل خفيف'],
+     [['general','general-ir','معلومات عامة','جغرافيا وتاريخ وعلوم ورياضة'],
+     ['religion','religion-ir','أسئلة دينية','قرآن وسيرة وفقه بشكل خفيف'],
      ['flags','flags','خمّن العلم','شوف العلم واختار الدولة الصح']]
     .map(([kind, ic, name, desc]) =>
       '<div class="exact-glass game-card trivia-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
@@ -14904,7 +14904,7 @@ function gameTrivia(kind) {
   stopGamesPoll(); document.body.classList.add('exact45');
   const seq = ++gamesSeq;
   const titles = { general: 'معلومات عامة', religion: 'أسئلة دينية', flags: 'خمّن العلم' };
-  const icons = { general: 'globe', religion: 'religion', flags: 'flags' };
+  const icons = { general: 'general-ir', religion: 'religion-ir', flags: 'flags' };
   let qs;
   if (kind === 'flags') qs = shuffleArr(TRIVIA.flags).slice(0, 10).map(([name, code, opts]) => {
     const o = shuffleArr(opts); return { q: 'علم أي دولة ده؟', flag: code, o, c: o.indexOf(name),
@@ -15029,25 +15029,24 @@ VIEWS.online = viewOnline;
 const MINI_GAMES = [
   ['memory','dna','لعبة الذاكرة','طابق البطاقات في أقل محاولات'],
   ['connect4','geometry','4 في صف','ضد عبقرينو — وصّل أربعة قبل ما يوصّل'],
-  ['math','atom','سباق الحساب','10 عمليات سريعة ضد الوقت'],
-  ['words','quill','رتّب الكلمة','حروف متلخبطة وانت ترتبها'],
+  ['math','math-ir','سباق الحساب','10 عمليات سريعة ضد الوقت'],
+  ['words','words-ir','رتّب الكلمة','حروف متلخبطة وانت ترتبها'],
   ['guess','target','خمّن الرقم','رقم من 1 لـ100 في 7 محاولات'],
-  ['rps','bolt','حجر ورقة مقص','الأفضل من 5 جولات ضد عبقرينو'],
+  ['rps','rps-ir','حجر ورقة مقص','الأفضل من 5 جولات ضد عبقرينو'],
   ['reaction','trivia','سرعة رد الفعل','دوس أول ما اللون يبقى أخضر'],
   ['sequence','tubes','كمّل النمط','اكتشف الرقم اللي جاي في التسلسل'],
   ['mines','shield','حقل الألغام','افتح الخانات الآمنة ومتدوسش على لغم'],
-  ['game2048','calculator','2048','ادمج الأرقام ووصل لأعلى رقم'],
-  ['snake','steps','الثعبان','كل واكبر من غير ما تخبط'],
-  ['simon','speech','سايمون','احفظ تسلسل الألوان وكرره'],
-  ['hangman','summaries','خمّن الكلمة','اختار الحروف قبل ما تخلص المحاولات'],
-  ['stroop','mistakes','لون ولا كلمة','اختار لون الحبر مش الكلمة'],
-  ['typing','phone','سباق الكتابة','اكتب الجملة صح وبسرعة'],
-  ['whack','swords','صيد الهدف','دوس على الهدف قبل ما يتحرك'],
-  ['dice','invite','نرد الحظ','ارمي النرد واكسب عبقرينو'],
+  ['game2048','2048-ir','2048','ادمج الأرقام ووصل لأعلى رقم'],
+  ['snake','snake-ir','الثعبان','كل واكبر من غير ما تخبط'],
+  ['simon','simon-ir','سايمون','احفظ تسلسل الألوان وكرره'],
+  ['hangman','hangman-ir','خمّن الكلمة','اختار الحروف قبل ما تخلص المحاولات'],
+  ['stroop','stroop-ir','لون ولا كلمة','اختار لون الحبر مش الكلمة'],
+  ['typing','typing-ir','سباق الكتابة','اكتب الجملة صح وبسرعة'],
+  ['whack','whack-ir','صيد الهدف','دوس على الهدف قبل ما يتحرك'],
   ['higherlower','friends','أعلى ولا أقل','خمّن الرقم الجاي أعلى ولا أقل'],
   ['sliding','schedule','البازل المنزلق','رتّب الأرقام من 1 لـ8'],
-  ['numbermemory','beads','ذاكرة الأرقام','احفظ الرقم واكتبه من ذاكرتك'],
-  ['truefalse','addbot','صح ولا غلط','10 معلومات سريعة ضد الوقت'],
+  ['numbermemory','numbermemory-ir','ذاكرة الأرقام','احفظ الرقم واكتبه من ذاكرتك'],
+  ['truefalse','truefalse-ir','صح ولا غلط','10 معلومات سريعة ضد الوقت'],
 ];
 function miniShell(title, sub, body) {
   main.innerHTML = '<div class="exact-screen games-screen">' + exactTop(title, sub) + body +
@@ -15290,22 +15289,6 @@ function gameMini(kind) {
       if(left<=0){over='خلص الوقت — نتيجتك '+numW(score);clearInterval(timer);}
       draw();},1000);
     draw();return;
-  }
-  if (kind === 'dice') {
-    let me=0,cpu=0,msg='أول واحد يوصل 5 نقط يكسب',over='';
-    const draw=()=>{miniShell('نرد الحظ',over||msg,
-      '<div class="dice-row"><div class="exact-glass"><small>أنت</small><b>'+numW(me)+'</b></div>'+
-      '<div class="exact-glass"><small>عبقرينو</small><b>'+numW(cpu)+'</b></div></div>'+
-      (over?againHTML:'<button type="button" class="exact-btn grad" id="diceBtn">ارمي النرد</button>'));wireAgain();
-      const btn=$('#diceBtn');if(btn)btn.onclick=()=>{
-        const a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6);
-        if(a>b){me++;msg='رميت '+numW(a)+' والكمبيوتر '+numW(b)+' — نقطة ليك';}
-        else if(b>a){cpu++;msg='رميت '+numW(a)+' والكمبيوتر '+numW(b)+' — نقطة لعبقرينو';}
-        else msg='تعادل '+numW(a)+' و'+numW(b);
-        if(me>=5)over='كسبت يا بطل!';
-        else if(cpu>=5)over='عبقرينو كسب — الجاية بتاعتك';
-        draw();};};
-    return draw();
   }
   if (kind === 'higherlower') {
     let card=2+Math.floor(Math.random()*11),streak=0,over='',msg='الرقم الجاي أعلى ولا أقل؟';
