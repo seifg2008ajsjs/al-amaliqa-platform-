@@ -5933,3 +5933,8 @@ nav.bottom button[data-nav="profile"]{order:7}
   .game-card img[src*="-ir.webp"]{width:96px;height:96px}
   .trivia-card img[src*="-ir.webp"]{width:80px;height:80px}
 }
+
+/* ix: no long-press callout / link preview on media or links */
+img,video,a,canvas,picture{-webkit-touch-callout:none!important}
+img,video{-webkit-user-drag:none;user-drag:none;-webkit-user-select:none;user-select:none}
+a img,a video{pointer-events:none}
