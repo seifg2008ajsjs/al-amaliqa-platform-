@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219iy-qissa-added';
+const VERSION = 'quizgiant-20261219iz-telegram-img-shield';
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -6467,7 +6467,7 @@ function send(res, status, body, type, extraHeaders) {
     'Cache-Control': 'no-store',
     'X-Permitted-Cross-Domain-Policies': 'none',
     'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' data: blob: https://cdn.mp3quran.net https://*.mp3quran.net https://cdn.islamic.network; connect-src 'self' https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://t.me; media-src 'self' data: blob: https://cdn.mp3quran.net https://*.mp3quran.net https://cdn.islamic.network; connect-src 'self' data: blob: https://t.me https://telegram.org https://*.telesco.pe https://api.aladhan.com https://www.mp3quran.net https://cdn.mp3quran.net; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'",
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-DNS-Prefetch-Control': 'off',
