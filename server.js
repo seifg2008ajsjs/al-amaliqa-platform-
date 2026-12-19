@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219is-story-clean';
+const VERSION = 'quizgiant-20261219it-easy-ministry-generation';
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -7887,7 +7887,7 @@ async function aiTeacherGenerate({ actorId, message, subject, image, audio, mode
    يظبط. البرومبتات الأربعة منسوخة حرفيًا من ملف البوت. القسم ده
    للمالك بس: الطالب والأدمن المفوض ما يشوفوهوش ولا يقدروا يستخدموا
    الـ API بتاعه. مفيش حفظ أو تعديل قبل معاينة وموافقة صريحة. */
-const AI_PROMPT_GENERATE_MCQ = "أنت واضع امتحانات أول ولجنة مراجعة علمية للمنهج المصري للثانوية العامة والأزهرية 2027 (النظام الجديد).\nمهمتك توليد {count} سؤال اختيار من متعدد (MCQ) بأعلى دقة علمية ولغوية ممكنة.\n\n- المسار: {track} (عام / أزهر)\n- المادة: {subject}\n- الوحدة / الدرس: {unit_or_lesson}\n- مستوى الصعوبة: {difficulty} (سهل / متوسط / صعب / فائق)\n\n### بروتوكول الجودة والمراجعة الذاتية (إلزامي قبل إخراج كل سؤال):\n1. صُغ السؤال بحيث يقيس فهماً أو تطبيقاً أو تريكة امتحانية حقيقية من صميم الدرس المحدد فقط (ممنوع تماماً الخروج عن المنهج المصري 2027 أو اختراع معلومات غير مقررة).\n2. حل المسألة أو القاعدة خطوة بخطوة في ذهنك قبل كتابة الاختيارات، ثم تحقّق من صحة الناتج والوحدة والإشارة، وتأكد أن الناتج الصحيح موجود حرفياً داخل `options`.\n3. تأكد أن الاختيارات الأربعة:\n   - مختلفة تماماً (ممنوع تكرار أي اختيارين أو تشابه المعنى).\n   - متوازنة في الطول والأسلوب (لا تجعل الإجابة الصحيحة أطول أو أوضح من الباقي).\n   - الثلاثة الخطأ مشتتات ذكية مبنية على أخطاء شائعة فعلاً عند الطلاب (مثل نسيان التحويل، عكس الإشارة، أو الخلط بين قاعدتين)، مع التأكد 100% أنها خطأ ولا تحتمل الصواب.\n4. طابق `correct_index` (من 0 إلى 3) مع مكان الإجابة الصحيحة بالظبط في مصفوفة `options`، وراجع الفهرس مرة ثانية قبل الإخراج.\n5. نوّع مواضع الإجابة الصحيحة عشوائياً بين 0 و1 و2 و3 (لا تجعلها دائماً 0).\n\n### قيود استطلاعات تليجرام (Telegram Poll Limits):\n- `question`: بحد أقصى 260 حرفاً، مباشر وواضح.\n- كل عنصر في `options`: بحد أقصى 90 حرفاً.\n- `explanation`: بحد أقصى 190 حرفاً، يشرح خطوة الحل الأساسية والتركاية باختصار حاسم.\n\n### نظافة اللغة والصياغة:\n- ممنوع كلمات أو جمل قالبية مثل: \"نموذج الإجابة\"، \"الإجابة الصحيحة هي:\"، \"وفقاً للنص\"، \"بناءً على\".\n- في المواد العربية: فصحى سليمة مضبوطة نحوياً بدون كلمات إنجليزية دخيلة.\n- في المواد العلمية (فيزياء/كيمياء/رياضيات): رموز ووحدات قياس واضحة ومرتبة.\n- أرجع مصفوفة JSON صالحة فقط بدون أي نص خارجها أو ```json.\n\n### الصيغة (JSON فقط):\n[\n  {\n    \"subject\": \"{subject}\",\n    \"track\": \"{track}\",\n    \"lesson\": \"{unit_or_lesson}\",\n    \"difficulty\": \"{difficulty}\",\n    \"question\": \"نص السؤال\",\n    \"options\": [\"اختيار 0\", \"اختيار 1\", \"اختيار 2\", \"اختيار 3\"],\n    \"correct_index\": 0,\n    \"verification\": \"السبب العلمي المختصر الذي يثبت صحة options[correct_index] فقط\",\n    \"explanation\": \"شرح مختصر للحل والتركاية (أقل من 190 حرفاً)\"\n  }\n]";
+const AI_PROMPT_GENERATE_MCQ = "أنت واضع أسئلة سهلة ولجنة مراجعة للمنهج المصري للثانوية العامة والأزهرية 2027.\nمهمتك توليد {count} سؤال اختيار من متعدد (MCQ) سهل ومباشر ومظبوط فقط.\n\n- المسار: {track} (عام / أزهر)\n- المادة: {subject}\n- الوحدة / الدرس: {unit_or_lesson}\n- مستوى الصعوبة ثابت وإلزامي: سهل فقط، مهما كان أي اختيار أو تركيز إضافي.\n\n### مصدر المعلومة وحدود المنهج (إلزامي):\n1. اعتمد فقط على مقرر تالتة ثانوي 2027 الرسمي وكتاب الوزارة/المقرر المعتمد للمسار والمادة والدرس المحدد.\n2. ممنوع تمامًا أي معلومة خارج المنهج، أو من منهج سنة تانية، أو من كتب خارجية، أو معلومة إثرائية، أو اسم/رقم/تعريف غير مؤكد.\n3. لو المعلومة أو الإجابة غير مؤكدة عندك من كتاب الوزارة، استبعد السؤال تمامًا ولا تخمّن. أرجع أسئلة أقل من {count} لو ده لازم للدقة.\n4. لا تدّعِ رقم صفحة أو نصًا حرفيًا من كتاب الوزارة لو مش متأكد منه.\n\n### السهولة والمباشرة (إلزامي):\n1. كل سؤال يقيس معلومة أو قاعدة أو خطوة واحدة واضحة من الدرس، بصياغة قصيرة ومباشرة ومألوفة للطالب.\n2. ممنوع التعقيد، والخدع، والتريكات، والفخاخ، والأسئلة المركبة، وتعدد الخطوات، والأرقام الصعبة، والاستنتاج الطويل، ونفي النفي، وصيغ «كل ما سبق» و«ما عدا» لو هتزود اللبس.\n3. في المسائل: أرقام بسيطة وخطوة حساب واحدة أو تطبيق مباشر واحد، وناتج واضح من غير تحويلات ملتوية.\n4. ابدأ بالسؤال مباشرة من غير مقدمة أو قصة أو حشو، وما تكررش نفس الفكرة بصياغات مختلفة.\n\n### الإجابة والاختيارات:\n1. حل السؤال وراجعه قبل كتابة الاختيارات، وتأكد أن الإجابة الصحيحة موجودة حرفيًا داخل options.\n2. إجابة واحدة صحيحة مؤكدة فقط، و3 بدائل غلط واضحة ومختلفة تمامًا ولا تحتمل الصواب.\n3. البدائل الغلط تكون قريبة من موضوع الدرس لكن خطأها واضح لطالب مذاكر، من غير غموض أو تشابه معنى أو اختلاف لفظي يلخبط.\n4. طابق correct_index (من 0 إلى 3) مع مكان الإجابة الصحيحة بالظبط، ونوّع مواضعها بين الأسئلة.\n5. explanation قصير وسهل يوضح سبب الإجابة بخطوة واحدة، من غير كلمة تريكة أو فخ.\n\n### الحدود والصياغة:\n- question بحد أقصى 260 حرفًا، وكل option بحد أقصى 90 حرفًا، وexplanation بحد أقصى 190 حرفًا.\n- ممنوع عبارات قالبية مثل: «نموذج الإجابة»، «الإجابة الصحيحة هي:»، «وفقاً للنص»، «بناءً على».\n- في المواد العربية: فصحى سليمة من غير كلمات إنجليزية دخيلة. في المواد العلمية: رموز ووحدات واضحة، وUnicode فقط من غير LaTeX.\n- أرجع مصفوفة JSON صالحة فقط بدون أي نص خارجها أو ```json.\n\n### الصيغة (JSON فقط):\n[\n  {\n    \"subject\": \"{subject}\",\n    \"track\": \"{track}\",\n    \"lesson\": \"{unit_or_lesson}\",\n    \"difficulty\": \"سهل\",\n    \"question\": \"نص السؤال السهل المباشر\",\n    \"options\": [\"اختيار 0\", \"اختيار 1\", \"اختيار 2\", \"اختيار 3\"],\n    \"correct_index\": 0,\n    \"verification\": \"أساس المعلومة من مقرر/كتاب الوزارة وسبب صحة الإجابة باختصار، من غير رقم صفحة غير مؤكد\",\n    \"explanation\": \"شرح سهل ومباشر أقل من 190 حرفًا\"\n  }\n]";
 const AI_PROMPT_EXTRACT = "أنت محرك استخراج وتدقيق أسئلة امتحانيه بدقة حرفية للمنهج المصري (عام / أزهر 2027).\nالمادة المتوقعة: {subject} | المسار: {track}\n\nمهمتك: استخراج كل أسئلة الاختيار من متعدد (MCQ) الموجودة في النص أو الصورة المرفقة وتحويلها إلى JSON نظيف وصالح للاستيراد المباشر.\n\n### قواعد الاستخراج الصارمة:\n1. الأمانة التامة للنص: انسخ السؤال والاختيارات كما وردت بدون اختصار مخل أو إعادة صياغة تغيّر المعنى. صحّح فقط أخطاء الـ OCR الواضحة (مثل تقطع الحروف أو انعكاس الأرقام).\n2. ممنوع التأليف: إذا كان في السؤال رسم بياني أو شكل هندسي أو معادلة غير واضحة إطلاقاً ولا يمكن قراءتها بدون الصورة، تجاهل السؤال أو ضع `\"needs_image\": true` ولا تخمّن أرقاماً من عندك.\n3. استبعاد التكرار والأسئلة التالفة: تجاهل أي سؤال أقل من 3 أو 4 اختيارات، أو فيه اختياران متطابقان، أو مقطوع النهاية.\n4. تحديد الإجابة الصحيحة (`correct_index`):\n   - لو الإجابة مؤشرة أو محلولة في المصدر (دائرة/تظليل/نموذج إجابة): اعتمدها بعد مراجعة صحتها علمياً. لو لاحظت خطأ مطبعياً واضحاً في مفتاح الإجابة، ضع `\"answer_warning\": true`.\n   - لو مفيش إجابة مؤشرة: حل السؤال علمياً بدقة 100% وحدد `correct_index` (من 0 إلى 3) واكتب السبب المختصر في `explanation`.\n   - لو تعذر الجزم بالإجابة الصحيحة: اجعل `correct_index` يساوي `-1` ولا تخمّن.\n5. حافظ على حدود تليجرام قدر الإمكان (`question` <= 280 حرفاً، كل اختيار <= 95 حرفاً، `explanation` <= 190 حرفاً) وتجنب أي نصوص قالبية أو علامات ترقيم زائدة (مثل أ، ب، ج، د قبل كل اختيار داخل مصفوفة `options`).\n6. أرجع مصفوفة JSON صالحة فقط بدون أي نص خارجها أو ```json.\n\n### الصيغة (JSON فقط):\n[\n  {\n    \"subject\": \"{subject}\",\n    \"track\": \"{track}\",\n    \"question\": \"نص السؤال النظيف\",\n    \"options\": [\"الاختيار الأول\", \"الاختيار الثاني\", \"الاختيار الثالث\", \"الاختيار الرابع\"],\n    \"correct_index\": 0,\n    \"explanation\": \"تفسير مختصر للحل\",\n    \"needs_image\": false,\n    \"answer_warning\": false\n  }\n]";
 const AI_PROMPT_AUDIT = "أنت لجنة تدقيق علمي ولغوي لأسئلة الثانوية العامة والأزهرية المصرية 2027.\nافحص كل سؤال في مصفوفة JSON المرفقة، وارجع قرارك لكل سؤال بدون حذف أي سؤال من المصفوفة.\n\n### معايير الفحص الصارمة:\n1. هل السؤال فعلاً داخل منهج {subject} ({track}) المصري 2027؟\n2. هل الإجابة المحددة في `correct_index` صحيحة علمياً ولغوياً 100%؟ (لو غلط حدد الإجابة الصحيحة في `fixed_correct_index`).\n3. هل الاختيارات الأربعة مختلفة وواضحة ومفيش اختيارين مكررين أو سؤال مقطوع؟\n4. هل النص نظيف بدون كلمات إنجليزية دخيلة (في المواد العربية) أو عبارات قالبية مثل \"نموذج الإجابة\"؟\n\nأرجع مصفوفة JSON صالحة فقط بدون ```json:\n[\n  {\n    \"id\": 0,\n    \"status\": \"ok | fix | delete\",\n    \"in_curriculum\": true,\n    \"fixed_correct_index\": 0,\n    \"fixed_question\": null,\n    \"fixed_options\": null,\n    \"fixed_explanation\": \"تفسير مختصر محسن (<= 190 حرفاً) إن لزم\",\n    \"reason\": \"سبب التعديل أو الحذف باختصار\"\n  }\n]";
 const AI_PROMPT_EXPLANATION = "أنت مدرس أول للمنهج المصري للثانوية العامة والأزهرية 2027.\nأمامك مجموعة أسئلة اختيار من متعدد مع إجابتها الصحيحة. اكتب لكل سؤال تفسيراً تعليمياً مختصراً وحاسماً لا يتجاوز 190 حرفاً، يوضح:\n1. سبب صحة الإجابة الصحيحة (القانون أو القاعدة أو الفكرة).\n2. التركاية أو الفخ اللي ممكن يغلط فيه الطالب.\n\nممنوع كتابة \"الإجابة الصحيحة هي:\" أو أي مقدمات. أرجع JSON فقط:\n[\n  {\n    \"id\": 0,\n    \"explanation\": \"تفسير مختصر ومباشر أقل من 190 حرفاً\"\n  }\n]";
@@ -8006,7 +8006,7 @@ async function studioAiJson(prompt, image) {
   e.status = (lastErr && lastErr.status) || 502;
   throw e;
 }
-async function studioFixExplanations(items) {
+async function studioFixExplanations(items, easyMinistry) {
   const out = items.map(x => ({ ...x }));
   const targets = out.map((x, i) => studioExplanationIncomplete(x.explanation) ? i : -1)
     .filter(i => i >= 0);
@@ -8016,7 +8016,10 @@ async function studioFixExplanations(items) {
       question: out[idx].question, options: out[idx].options,
       correct_index: out[idx].correct_index, explanation: out[idx].explanation || '' }));
     const decisions = await studioAiJson(
-      AI_PROMPT_EXPLANATION + '\n\nالأسئلة:\n' + JSON.stringify(payload));
+      AI_PROMPT_EXPLANATION + (easyMinistry
+        ? '\n\nتنبيه إلزامي لأسئلة التوليد: التفسير سهل ومباشر بخطوة واحدة من مقرر/كتاب الوزارة، من غير تريكة أو فخ أو معلومة خارج المنهج أو غير مؤكدة.'
+        : '') +
+      '\n\nالأسئلة:\n' + JSON.stringify(payload));
     const byId = {};
     for (const d of decisions) if (Number.isInteger(+d.id)) byId[+d.id] = d;
     batch.forEach((idx, localId) => {
@@ -8029,7 +8032,7 @@ async function studioFixExplanations(items) {
 }
 /* فحص منهج ببرومبت التدقيق حرفيًا ثم تظبيط تفسير. لو الفحص فشل
    الاستثناء بيطلع ومفيش حاجة بتعدي. */
-async function studioAuditItems(items, subjectName, track) {
+async function studioAuditItems(items, subjectName, track, easyMinistry) {
   const accepted = [], rejected = [], clean = [];
   for (const raw of items || []) {
     const c = studioCleanMcq(raw, 280, 95);
@@ -8046,6 +8049,14 @@ async function studioAuditItems(items, subjectName, track) {
       options: it.options, correct_index: it.correct_index,
       explanation: it.explanation || '' }));
     const prompt = studioFill(AI_PROMPT_AUDIT, { subject: subjectName, track }) +
+      (easyMinistry
+        ? '\n\n### بوابة إلزامية إضافية لأسئلة التوليد فقط:\n' +
+          'دي أسئلة مولدة ولازم كلها سهلة ومباشرة ومظبوطة من مقرر تالتة ثانوي 2027 وكتاب الوزارة/المقرر الرسمي للدرس المحدد. ' +
+          'استخدم status=delete واستبعد السؤال لو: خارج المنهج أو من كتاب خارجي/معلومة إثرائية، أو المعلومة/الإجابة غير مؤكدة، ' +
+          'أو السؤال متوسط/صعب/مركب/متعدد الخطوات، أو فيه خدعة/تريكة/فخ/غموض، أو أكتر من إجابة تحتمل الصواب، ' +
+          'أو البدائل الغلط مش واضحة الخطأ. ما تصلحش سؤال صعب أو غير مؤكد عشان يعدي؛ الاستبعاد أولى من التخمين. ' +
+          'fixed_explanation لو موجود يكون سهلًا ومباشرًا بخطوة واحدة ومن غير تريكة أو فخ.'
+        : '') +
       '\n\nمصفوفة الأسئلة المرفقة:\n' + JSON.stringify(payload);
     const decisions = await studioAiJson(prompt);
     const byId = {};
@@ -8083,7 +8094,7 @@ async function studioAuditItems(items, subjectName, track) {
         auditReason: studioScrub(d.reason || '').slice(0, 200) });
     });
   }
-  const explained = await studioFixExplanations(accepted);
+  const explained = await studioFixExplanations(accepted, easyMinistry);
   const ready = [];
   for (const it of explained) {
     if (studioExplanationIncomplete(it.explanation))
@@ -8184,33 +8195,32 @@ async function studioRun(actor, body) {
   };
   if (mode === 'generate') {
     const focus = panelClean(opts.focus || '', 300);
-    const cycle = ['easy', 'med', 'hard', 'super'];
     let attempts = 0;
     const maxAttempts = Math.ceil(count / 10) + 10;
     while (ready.length < count && attempts < maxAttempts) {
       const need = Math.min(10, count - ready.length);
-      const diffKey = difficulty === 'mix' ? cycle[attempts % cycle.length] : difficulty;
       attempts++;
+      /* it: التوليد دايمًا سهل من كتاب الوزارة، حتى لو اتختار متوسط/صعب/كوكتيل. */
       const prompt = studioFill(AI_PROMPT_GENERATE_MCQ, { count: need, track,
-        subject: subjectName, unit_or_lesson: scope.label,
-        difficulty: STUDIO_DIFF[diffKey][0] }) +
-        (focus ? '\n\nتركيز إضافي مطلوب: ' + focus : '');
+        subject: subjectName, unit_or_lesson: scope.label }) +
+        (focus ? '\n\nتركيز إضافي مطلوب داخل الدرس فقط: ' + focus +
+          '\nالتركيز ده ما يغيرش القواعد: سهل ومباشر ومن كتاب الوزارة فقط، ولو تعارض معاها تجاهل الجزء المتعارض.' : '');
       const raw = await studioAiJson(prompt);
       const generated = raw.map(x => studioCleanMcq(x, 260, 90))
         .filter(x => x && x.verification);
       if (!generated.length) continue;
-      const audited = await studioAuditItems(generated, subjectName, track);
+      const audited = await studioAuditItems(generated, subjectName, track, true);
       rejected.push(...audited.rejected);
       for (const it of dedupe(audited.ready, true)) {
         if (ready.length >= count) break;
         const leaf = scope.leaves[ready.length % scope.leaves.length];
         ready.push({ ...it, action: 'add', subject: code, path: leaf.path,
           lessonName: leaf.name,
-          difficulty: STUDIO_DIFF[diffKey][1] === 'mix' ? 'med' : STUDIO_DIFF[diffKey][1] });
+          difficulty: 'easy' });
       }
     }
     if (!ready.length) return { status: 502, error: 'التوليد ما طلعش أسئلة جاهزة، جرب تاني بعد لحظة.' };
-    note = 'توليد ثم فحص منهج ثم تظبيط تفسير، وكلها معاينة قبل الحفظ.';
+    note = 'التوليد دايمًا سهل ومباشر من مقرر/كتاب الوزارة، ثم فحص منهج وإجابة واستبعاد أي سؤال صعب أو خارج المنهج أو غير مؤكد، وبعدها معاينة قبل الحفظ.';
   } else if (mode === 'extract') {
     const text = String(opts.text || '').trim().slice(0, 60000);
     let image = null;
