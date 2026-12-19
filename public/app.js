@@ -1060,8 +1060,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219ix-hide-link-longpress';
-const EXPECTED_VERSION = 'quizgiant-20261219ix-hide-link-longpress';
+const ASSET_V = '20261219iy-qissa-added';
+const EXPECTED_VERSION = 'quizgiant-20261219iy-qissa-added';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
