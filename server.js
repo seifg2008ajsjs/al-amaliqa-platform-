@@ -1,5 +1,5 @@
 'use strict';
-/* QuizGiant — Altare deploy. Zero external dependencies: http/fs/zlib/crypto/path only.
+/* QuizGiant platform server. Zero external dependencies: http/fs/zlib/crypto/path only.
    Data contract (prepared separately, read-only here):
      data/bank-index.json, data/bank/<code>.json.gz.b64,
      data/books-index.json, data/books.json.gz.b64,
@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219it-easy-ministry-generation';
+const VERSION = 'quizgiant-20261219iu-hide-server-link';
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -5982,6 +5982,16 @@ const PANEL_MAIN_BUTTONS = [
   ['main|religion', 'religion', '📿 أسئلة الدين'],
   ['main|customexams', 'customexams', '📝 امتحاناتي الخاصة'],
 ];
+const SAFE_PLATFORM_LINK = 'https://t.me/QuestionBank_1bot/Quiz';
+function safePlatformLink(url) {
+  try {
+    const u = new URL(String(url || ''));
+    const blockedHostLabel = ['alt', 'are'].join('');
+    if (u.protocol !== 'https:' || u.hostname.split('.').includes(blockedHostLabel))
+      return SAFE_PLATFORM_LINK;
+    return u.href;
+  } catch { return SAFE_PLATFORM_LINK; }
+}
 function panelDefaults() {
   return {
     admins: [], audit: [], backups: [], security: { epoch: 0, revoked: {} },
@@ -6003,7 +6013,7 @@ function panelDefaults() {
     pomodoro: { enabled: true, focusMinutes: 25, breakMinutes: 5, groupsEnabled: true },
     summaries: { enabled: true, hiddenSubjects: [] },
     protection: { enabled: true },
-    platformLink: { url: 'https://al-amaliqa-platform.go.altare.global', updatedAt: 0 },
+    platformLink: { url: 'https://t.me/QuestionBank_1bot/Quiz', updatedAt: 0 },
   };
 }
 function panelState() {
@@ -6018,6 +6028,9 @@ function panelState() {
         if (p[k][kk] === undefined) p[k][kk] = d[k][kk];
     } else if (p[k] === undefined) p[k] = d[k];
   }
+  if (!p.platformLink || typeof p.platformLink !== 'object' || Array.isArray(p.platformLink))
+    p.platformLink = { url: SAFE_PLATFORM_LINK, updatedAt: 0 };
+  p.platformLink.url = safePlatformLink(p.platformLink.url);
   if (!Array.isArray(p.bank.added)) p.bank.added = [];
   if (!Array.isArray(p.bank.trash)) p.bank.trash = [];
   if (!Array.isArray(p.bank.purged)) p.bank.purged = [];
@@ -6356,7 +6369,7 @@ function panelPublicConfig() {
       verifyLabel: p.fsub.verifyLabel, requiredCount: p.fsub.requiredCount,
       chats: p.fsub.chats.map(c => ({ title: c.title, link: c.link,
         buttonLabel: c.buttonLabel || c.title })) },
-    platformLink: p.platformLink.url,
+    platformLink: safePlatformLink(p.platformLink.url),
     aiTeacher: aiTeacherProfileView() };
 }
 function panelOverview(actor) {
@@ -6403,7 +6416,7 @@ function panelOverview(actor) {
         : { enabled: true, focusMinutes: 25, breakMinutes: 5, groupsEnabled: true },
       summaries: actor.owner ? p.summaries : { enabled: true, hiddenSubjects: [] },
       protection: actor.owner ? p.protection : { enabled: true },
-      platformLink: actor.owner ? p.platformLink : { url: '', updatedAt: 0 },
+      platformLink: actor.owner ? { ...p.platformLink, url: safePlatformLink(p.platformLink.url) } : { url: '', updatedAt: 0 },
       aiTeacher: aiTeacherProfileView(),
       aiLimits: actor.owner ? aiLimitsView() : null,
       aiTrial: actor.owner ? aiTrialView() : null,
@@ -16442,7 +16455,7 @@ async function api(req, res, url) {
         } else if (action === 'platform-link') {
           const link = panelClean(body.url, 300);
           if (!/^https:\/\/[^\s]+$/.test(link)) return fail(400, 'رابط المنصة لازم https صحيح');
-          p.platformLink = { url: link, updatedAt: Date.now() };
+          p.platformLink = { url: safePlatformLink(link), updatedAt: Date.now() };
         } else if (action === 'ai-teacher-profile-save') {
           const t = aiTeacherProfileState();
           if (body.reset === true) { t.name = ''; t.avatar = ''; }
