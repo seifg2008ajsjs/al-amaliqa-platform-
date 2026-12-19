@@ -797,8 +797,8 @@ function storyRailHTML(prof, own) {
       '<b>' + esc(displayNameOrStudent(prof.name)) + '</b></button>').join('') +
     '</section>';
 }
-function wireStories(prof, own, redraw) {
-  main.querySelectorAll('[data-story-open]').forEach(btn => btn.onclick = () => {
+function wireStories(prof, own, redraw, root) {
+  (root || main).querySelectorAll('[data-story-open]').forEach(btn => btn.onclick = () => {
     let i = Number(btn.dataset.storyOpen || 0);
     const box = document.createElement('div'); box.className = 'story-viewer ig-story';
     document.body.appendChild(box);
@@ -1034,13 +1034,8 @@ function openStoryGroup(group, onDone) {
     verification: group.author.verification, nameEffect: group.author.nameEffect, stories: group.stories };
   const holder = document.createElement('div');
   holder.innerHTML = storyRailHTML(prof, !!group.mine);
-  const btn = holder.querySelector('[data-story-open]');
-  if (!btn) return;
-  const realMain = main;
-  /* wireStories binds inside `main`; temporarily mount the rail there hidden */
-  holder.style.display = 'none';
-  realMain.appendChild(holder);
-  wireStories(prof, !!group.mine, () => { holder.remove(); if (onDone) onDone(); });
+  if (!holder.querySelector('[data-story-open]')) return;
+  wireStories(prof, !!group.mine, onDone, holder);
   holder.querySelector('[data-story-open]').click();
 }
 function profileSignatureHTML(prof, stats) {
@@ -1142,8 +1137,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219jc-duplicates-added';
-const EXPECTED_VERSION = 'quizgiant-20261219jc-duplicates-added';
+const ASSET_V = '20261219jd-games-hour-story-clean';
+const EXPECTED_VERSION = 'quizgiant-20261219jd-games-hour-story-clean';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1589,7 +1584,7 @@ const emojiIconHTML = (spec) => {
   return '<span class="ic-inline">' + icon(spec) + '</span>';
 };
 const EMOJI_RE = /(?:[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{203C}\u{2049}\u{3030}\u{303D}\u{3297}\u{3299}](?:\uFE0F|\u{1F3FB}|\u{1F3FC}|\u{1F3FD}|\u{1F3FE}|\u{1F3FF})?(?:\u200D[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}](?:\uFE0F)?)*)/gu;
-const EMOJI_SKIP = '.qtext,.passage,.ce-passage,.qm-question,.opt,.qm-option,.chat-msg,.post-text,.post-comment,textarea,script,style,[data-keep-emoji],.ho-react-bar,.ho-react-grid,.ho-react-summary,.ig-react-bar,.ig-react-badge,.ig-story-reacts,.ig-story-more,.ig-aud-marks,.xm-emoji-grid,.teacher-reaction,.chat-reactions,[data-ho-pick],[data-react-pick],[data-story-react]'; /* hw: reactions stay yellow social emoji, never swapped for drawn icons */
+const EMOJI_SKIP = '.qtext,.passage,.ce-passage,.qm-question,.opt,.qm-option,.chat-msg,.post-text,.post-comment,textarea,script,style,[data-keep-emoji],.ho-react-bar,.ho-react-grid,.ho-react-summary,.ig-react-bar,.ig-react-badge,.ig-story-reacts,.ig-aud-marks,.xm-emoji-grid,.teacher-reaction,.chat-reactions,[data-ho-pick],[data-react-pick],[data-story-react]'; /* hw: reactions stay yellow social emoji, never swapped for drawn icons */
 function swapEmojiInText(node) {
   const text = node.nodeValue;
   if (!text || !EMOJI_RE.test(text)) { EMOJI_RE.lastIndex = 0; return; }
@@ -14333,7 +14328,7 @@ function gameRemainingText(access, kind) {
   if (u.remainingSec === null) return 'وقت اللعب مفتوح ليك';
   if (u.exhausted) return 'خلصت ساعة اللعبة دي النهارده';
   const mins = Math.ceil(u.remainingSec / 60);
-  return 'باقي ' + numW(mins) + ' دقيقة النهارده';
+  return mins >= 60 ? 'باقي ساعة كاملة النهارده' : 'باقي ' + numW(mins) + ' دقيقة النهارده';
 }
 function gameExhausted(access, kind) {
   const u = access && access.usage && access.usage.games && access.usage.games[kind];
@@ -14431,7 +14426,7 @@ async function viewGames(arg) {
         '<div><b>الألعاب مقفولة دلوقتي</b><small>' +
         (access.claimedToday
           ? 'فتحت الألعاب النهارده ووقتها خلص — ارجع بكرة بعد مهام جديدة.'
-          : 'خلّص مهام النهارده وافتح الألعاب 30 دقيقة.') +
+          : 'خلّص مهام النهارده وافتح الألعاب ساعة.') +
         '</small></div></div>' +
       '<div class="exact-section-head"><b>مهام النهارده</b><small>خلّص الاتنين عشان تفتح الألعاب</small></div>' +
       '<div class="exact-glass games-missions">' + (access.missions || []).map(m =>
@@ -14442,7 +14437,7 @@ async function viewGames(arg) {
          '<strong dir="ltr">' + (m.complete ? 'خلصت' : numW(m.progress) + ' / ' + numW(m.target)) +
         '</strong></div>').join('') + '</div>' +
       (access.canClaim
-        ? '<button type="button" class="exact-btn grad games-unlock-btn" id="gamesUnlockBtn">افتح الألعاب 30 دقيقة</button>'
+        ? '<button type="button" class="exact-btn grad games-unlock-btn" id="gamesUnlockBtn">افتح الألعاب ساعة</button>'
         : '<div class="games-lock-actions">' +
           '<button type="button" class="exact-btn grad" data-go="quiz">روح اختبر نفسك</button></div>') +
       '<div id="gameErr"></div></div>' + exactDock('quiz');
@@ -15124,7 +15119,7 @@ async function viewOnline() {
       exactTop('المتصلون الآن', 'اتحدى في البنك أو العب — الاسم والصورة بس') +
       '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>' +
       fmt(d.count) + ' متصل دلوقتي</b><small>' +
-      (access && !access.unlocked ? 'تحدي البنك مفتوح للكل — ألعاب إكس أوه والشطرنج بتفتح بعد مهام النهارده 30 دقيقة.'
+      (access && !access.unlocked ? 'تحدي البنك مفتوح للكل — ألعاب إكس أوه والشطرنج بتفتح بعد مهام النهارده ساعة.'
         : 'الألعاب مفتوحة ليك دلوقتي — اختار أي طالب واتحداه.') + '</small></div>' +
       '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="duel">مباريات مباشرة</button>' +
       '<button type="button" class="exact-btn glass" data-go="games">كل الألعاب</button>' +
@@ -15145,7 +15140,7 @@ async function viewOnline() {
         go('games', 'g_' + r.code);
       } catch (e) {
         b.disabled = false;
-        if (e.status === 403) { qgAlert('الألعاب مقفولة — خلّص مهام النهارده الأول وافتحها 30 دقيقة.'); go('games'); }
+        if (e.status === 403) { qgAlert('الألعاب مقفولة — خلّص مهام النهارده الأول وافتحها ساعة.'); go('games'); }
         else { const el = $('#onlineErr'); if (el) el.innerHTML = errBox(e); }
       }
     });
