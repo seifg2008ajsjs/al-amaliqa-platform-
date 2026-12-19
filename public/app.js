@@ -1064,8 +1064,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219is-story-clean';
-const EXPECTED_VERSION = 'quizgiant-20261219is-story-clean';
+const ASSET_V = '20261219it-easy-ministry-generation';
+const EXPECTED_VERSION = 'quizgiant-20261219it-easy-ministry-generation';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -12474,10 +12474,14 @@ function __wireQuestionStudio(ctx) {
         esc(s.name) + ' (' + fmt(s.count) + ')</option>').join('') + '</select></div></div>' +
       '<label class="f">الدرس / القسم / المادة كلها</label><select class="in" id="qsScope">' +
       scopeOptions() + '</select>' +
-      '<div class="row"><div><label class="f">المستوى</label><select class="in" id="qsDiff">' +
-      diffs.map(([k, label]) => '<option value="' + k + '"' +
-        (S.difficulty === k ? ' selected' : '') + '>' + label + '</option>').join('') +
-      '</select></div><div><label class="f">العدد</label><select class="in" id="qsCount">' +
+      '<div class="row">' + (S.mode === 'generate'
+        ? '<div><label class="f">مستوى التوليد</label><select class="in" id="qsDiff" disabled>' +
+          '<option value="easy" selected>سهل — من كتاب الوزارة</option></select></div>'
+        : '<div><label class="f">المستوى</label><select class="in" id="qsDiff">' +
+          diffs.map(([k, label]) => '<option value="' + k + '"' +
+            (S.difficulty === k ? ' selected' : '') + '>' + label + '</option>').join('') +
+          '</select></div>') +
+      '<div><label class="f">العدد</label><select class="in" id="qsCount">' +
       [5, 10, 20, 50, 100].map(n => '<option value="' + n + '"' +
         (S.count === String(n) ? ' selected' : '') + '>' + n + '</option>').join('') +
       '<option value="custom"' + (S.count === 'custom' ? ' selected' : '') + '>مخصص لحد 500</option>' +
@@ -12486,8 +12490,8 @@ function __wireQuestionStudio(ctx) {
         ? '<div><label class="f">عدد مخصص</label><input class="in" id="qsCustomCount" type="number" min="1" max="500" value="' + esc(S.customCount) + '"></div>'
         : '') + '</div>' +
       (S.mode === 'generate'
-        ? '<label class="f">تركيز إضافي (اختياري)</label><input class="in" id="qsFocus" maxlength="300" placeholder="مثال: ركز على مسائل التحويلات" value="' + esc(S.focus) + '">' +
-          '<p class="muted">التوليد بيمر توليد ثم فحص منهج ثم تظبيط تفسير، وبعدها معاينة قبل الحفظ.</p>'
+        ? '<label class="f">تركيز إضافي (اختياري)</label><input class="in" id="qsFocus" maxlength="300" placeholder="مثال: ركز على تعريفات الدرس" value="' + esc(S.focus) + '">' +
+          '<p class="muted">التوليد دايمًا سهل ومباشر من مقرر/كتاب الوزارة، وبيمر فحص منهج وإجابة واستبعاد أي سؤال صعب أو خارج المنهج أو غير مؤكد، وبعدها معاينة قبل الحفظ.</p>'
         : '') +
       ((S.mode === 'audit' || S.mode === 'explanation')
         ? '<label class="f">مصدر الأسئلة</label><select class="in" id="qsSource">' +
@@ -12514,7 +12518,7 @@ function __wireQuestionStudio(ctx) {
     S.track = val('qsTrack') || S.track;
     S.subject = val('qsSubject') || S.subject;
     S.scope = val('qsScope') || 'ALL';
-    S.difficulty = val('qsDiff') || S.difficulty;
+    if (S.mode !== 'generate') S.difficulty = val('qsDiff') || S.difficulty;
     S.count = val('qsCount') || S.count;
     S.customCount = val('qsCustomCount');
     S.focus = val('qsFocus');
