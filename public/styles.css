@@ -5923,3 +5923,13 @@ nav.bottom button[data-nav="profile"]{order:7}
   .tile[data-go="games"] .tile-ic,.tile[data-go="games"] .tile-ic .ic3d{width:72px;height:72px}
   .games-hero img{width:88px;height:88px}
 }
+
+/* ir: Seif's chosen game icons, bigger and clear (other games untouched) */
+.game-card img[src*="-ir.webp"]{width:104px;height:104px;object-fit:contain;border-radius:20px;
+  filter:drop-shadow(0 12px 18px rgba(124,58,237,.45))}
+.trivia-card img[src*="-ir.webp"]{width:88px;height:88px;border-radius:18px}
+.game-room-card img[src*="-ir.webp"]{width:52px;height:52px;border-radius:12px}
+@media(max-width:420px){
+  .game-card img[src*="-ir.webp"]{width:96px;height:96px}
+  .trivia-card img[src*="-ir.webp"]{width:80px;height:80px}
+}
