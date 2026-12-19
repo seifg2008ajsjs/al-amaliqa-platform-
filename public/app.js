@@ -886,70 +886,15 @@ function openStoryComposer(onDone) {
   const box = document.createElement('div');
   box.className = 'ih-story-create'; box.dir = 'ltr';
   document.body.appendChild(box);
-  let image = '', caption = '', audience = 'story', filter = '', sticker = '', music = '';
-  let selected = [], selectMode = false, mode = '';
-  const filters = [['', 'Original'], ['saturate(1.35) contrast(1.08)', 'Vivid'], ['sepia(.45) contrast(1.05)', 'Warm'], ['grayscale(1) contrast(1.12)', 'Mono'], ['hue-rotate(18deg) saturate(1.2)', 'Cool']];
-  const templates = ['سؤال اليوم؟', 'تحدي النهاردة', 'خلصت مذاكرة', 'نقطة جديدة', 'أبطال QuizGiant'];
-  const songs = ['🎵 Study vibes', '🎵 Focus mode', '🎵 QuizGiant beats', '🎵 Night revision'];
+  let image = '', caption = '', audience = 'story';
   const close = () => { box.remove(); if (onDone) onDone(); };
   const toast = msg => { const el = box.querySelector('[data-ih-toast]'); if (!el) return;
     el.textContent = msg; el.hidden = false; setTimeout(() => { el.hidden = true; }, 2200); };
-  const bake = async () => {
-    if (!image || (image.startsWith('data:image/') && !filter && !sticker && !music)) return image;
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = image; });
-    const c = document.createElement('canvas'); c.width = 900; c.height = 1600;
-    const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 900, 1600);
-    const coverS = Math.max(900 / img.naturalWidth, 1600 / img.naturalHeight);
-    x.save(); x.filter = 'blur(42px) brightness(.72) saturate(1.15)';
-    x.drawImage(img, (900 - img.naturalWidth * coverS) / 2, (1600 - img.naturalHeight * coverS) / 2, img.naturalWidth * coverS, img.naturalHeight * coverS);
-    x.restore();
-    const s = Math.min(900 / img.naturalWidth, 1600 / img.naturalHeight);
-    x.filter = filter || 'none';
-    x.drawImage(img, (900 - img.naturalWidth * s) / 2, (1600 - img.naturalHeight * s) / 2, img.naturalWidth * s, img.naturalHeight * s);
-    x.filter = 'none'; x.textAlign = 'center';
-    if (sticker) { x.font = '900 54px sans-serif'; x.fillStyle = 'rgba(0,0,0,.45)';
-      const w = Math.min(760, x.measureText(sticker).width + 70);
-      x.beginPath(); x.roundRect((900 - w) / 2, 650, w, 104, 52); x.fill();
-      x.fillStyle = '#fff'; x.fillText(sticker, 450, 722); }
-    if (music) { x.font = '800 38px sans-serif'; x.fillStyle = 'rgba(0,0,0,.5)';
-      const w = Math.min(700, x.measureText(music).width + 60);
-      x.beginPath(); x.roundRect((900 - w) / 2, 1320, w, 82, 41); x.fill();
-      x.fillStyle = '#fff'; x.fillText(music, 450, 1375); }
-    let q = .82, out = c.toDataURL('image/jpeg', q);
-    while (out.length > 240000 && q > .45) { q -= .09; out = c.toDataURL('image/jpeg', q); }
-    return out;
-  };
-  const collage = async imgs => {
-    const loaded = await Promise.all(imgs.slice(0, 4).map(src => new Promise((res, rej) => {
-      const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; })));
-    const c = document.createElement('canvas'); c.width = 900; c.height = 1600;
-    const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 900, 1600);
-    const cells = loaded.length === 1 ? [[0,0,900,1600]] : loaded.length === 2 ? [[0,0,900,800],[0,800,900,800]]
-      : loaded.length === 3 ? [[0,0,900,800],[0,800,450,800],[450,800,450,800]]
-      : [[0,0,450,800],[450,0,450,800],[0,800,450,800],[450,800,450,800]];
-    loaded.forEach((img, i) => { const [cx, cy, cw, ch] = cells[i];
-      const s = Math.max(cw / img.naturalWidth, ch / img.naturalHeight);
-      x.save(); x.beginPath(); x.rect(cx, cy, cw, ch); x.clip();
-      x.drawImage(img, cx + (cw - img.naturalWidth * s) / 2, cy + (ch - img.naturalHeight * s) / 2, img.naturalWidth * s, img.naturalHeight * s);
-      x.restore(); });
-    let q = .82, out = c.toDataURL('image/jpeg', q);
-    while (out.length > 240000 && q > .45) { q -= .09; out = c.toDataURL('image/jpeg', q); }
-    return out;
-  };
   const editor = () => {
     box.innerHTML = '<div class="ih-editor">' +
-      (image ? '<img class="ii-editor-blur" alt="" aria-hidden="true" src="' + esc(image) + '"><img class="ih-editor-img ii-editor-img" alt="" src="' + esc(image) + '" style="filter:' + esc(filter || 'none') + '">' : '<div class="ih-editor-bg"></div>') +
+      (image ? '<img class="ii-editor-blur" alt="" aria-hidden="true" src="' + esc(image) + '"><img class="ih-editor-img ii-editor-img" alt="" src="' + esc(image) + '">' : '<div class="ih-editor-bg"></div>') +
       '<div class="ih-editor-shade"></div>' +
       '<button type="button" class="ih-editor-back" data-ih-back aria-label="رجوع">←</button>' +
-      '<div class="ih-editor-tools">' +
-        '<button type="button" data-ih-tool="text" aria-label="نص">Aa</button>' +
-        '<button type="button" data-ih-tool="sticker" aria-label="ملصق"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><path d="M8 15c1.2 1.4 6.8 1.4 8 0"/></svg></button>' +
-        '<button type="button" data-ih-tool="music" aria-label="موسيقى"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>' +
-        '<button type="button" data-ih-tool="draw" aria-label="رسم"><svg viewBox="0 0 24 24"><path d="M4 20l4.5-1L20 7.5a2.1 2.1 0 0 0-3-3L5.5 16zM14.5 7l3 3"/></svg></button>' +
-      '</div>' +
-      (sticker ? '<div class="ih-editor-sticker">' + esc(sticker) + '</div>' : '') +
-      (music ? '<div class="ih-editor-music">' + esc(music) + '</div>' : '') +
-      '<div class="ih-editor-panel" data-ih-panel hidden></div>' +
       '<label class="ih-caption"><span>Add a caption</span><input type="text" data-ih-caption maxlength="180" value="' + esc(caption) + '" placeholder=""></label>' +
       '<div class="ih-editor-bottom">' +
         '<button type="button" class="ih-audience' + (audience === 'story' ? ' on' : '') + '" data-ih-audience="story">' +
@@ -962,30 +907,12 @@ function openStoryComposer(onDone) {
     const cap = box.querySelector('[data-ih-caption]');
     cap.oninput = () => { caption = cap.value; };
     box.querySelectorAll('[data-ih-audience]').forEach(b => b.onclick = () => { audience = b.dataset.ihAudience; editor(); });
-    const panel = box.querySelector('[data-ih-panel]');
-    const showPanel = html => { panel.innerHTML = html; panel.hidden = false; };
-    box.querySelectorAll('[data-ih-tool]').forEach(b => b.onclick = () => {
-      const tool = b.dataset.ihTool;
-      if (tool === 'text') { showPanel('<b>Templates</b><div class="ih-chip-row">' +
-          templates.map(x => '<button type="button" data-ih-template="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>');
-        panel.querySelectorAll('[data-ih-template]').forEach(x => x.onclick = () => { sticker = x.dataset.ihTemplate; editor(); }); }
-      else if (tool === 'sticker') { showPanel('<b>Stickers</b><div class="ih-chip-row" data-keep-emoji>' +
-          ['🔥','💯','🏆','📚','⭐','💪','🎉','❤️'].map(x => '<button type="button" data-ih-sticker="' + x + '">' + x + '</button>').join('') + '</div>');
-        panel.querySelectorAll('[data-ih-sticker]').forEach(x => x.onclick = () => { sticker = x.dataset.ihSticker; editor(); }); }
-      else if (tool === 'music') { showPanel('<b>Music</b><div class="ih-chip-row">' +
-          songs.map(x => '<button type="button" data-ih-song="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>');
-        panel.querySelectorAll('[data-ih-song]').forEach(x => x.onclick = () => { music = x.dataset.ihSong; editor(); }); }
-      else { showPanel('<b>Effects</b><div class="ih-chip-row">' +
-          filters.map(f => '<button type="button" data-ih-filter="' + esc(f[0]) + '">' + f[1] + '</button>').join('') + '</div>');
-        panel.querySelectorAll('[data-ih-filter]').forEach(x => x.onclick = () => { filter = x.dataset.ihFilter; editor(); }); }
-    });
     box.querySelector('[data-ih-publish]').onclick = async ev => {
       const text = caption.trim();
-      if (!text && !image && !sticker) { toast('اختار صورة أو اكتب كابشن الأول'); return; }
+      if (!text && !image) { toast('اختار صورة أو اكتب كابشن الأول'); return; }
       const publishBtn = ev.currentTarget; publishBtn.disabled = true;
       try {
-        const finalImage = await bake();
-        await post('/api/social/stories', { text: text || sticker, image: finalImage, audience });
+        await post('/api/social/stories', { text, image, audience });
         close();
       } catch (e) { publishBtn.disabled = false; toast((e && e.message) || 'الاستوري ما اتنشرتش'); }
     };
@@ -998,59 +925,25 @@ function openStoryComposer(onDone) {
     } catch {}
     if (me.photo) recents.unshift(me.photo);
     recents = [...new Set(recents)].slice(0, 18);
-    const tiles = recents.map((src, i) => '<button type="button" class="ih-recent' + (selected.includes(src) ? ' selected' : '') +
-      '" data-ih-recent="' + i + '"><img alt="" src="' + esc(src) + '">' +
-      (selectMode ? '<i>' + (selected.includes(src) ? '✓' : '') + '</i>' : '') + '</button>').join('');
+    const tiles = recents.map((src, i) => '<button type="button" class="ih-recent" data-ih-recent="' + i + '"><img alt="" src="' + esc(src) + '"></button>').join('');
     box.innerHTML = '<div class="ih-add">' +
-      '<div class="ih-add-head"><button type="button" data-ih-close aria-label="إغلاق">×</button><b>Add to story</b>' +
-      '<button type="button" data-ih-settings aria-label="إعدادات"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg></button></div>' +
-      '<div class="ih-add-cards">' +
-        '<button type="button" data-ih-card="templates"><span class="ih-card-art ih-art-templates">Aa</span>Templates</button>' +
-        '<button type="button" data-ih-card="effects"><span class="ih-card-art ih-art-effects"><svg viewBox="0 0 24 24"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8zM19 15l.8 2.7L22.5 18.5l-2.7.8L19 22l-.8-2.7-2.7-.8 2.7-.8z"/></svg></span>Effects</button>' +
-        '<button type="button" data-ih-card="music"><span class="ih-card-art ih-art-music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span>Music</button>' +
-        '<button type="button" data-ih-card="collage"><span class="ih-card-art ih-art-collage"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg></span>Collage</button>' +
-      '</div>' +
-      '<div class="ih-recents-head"><button type="button" data-ih-recents>Recents <span>⌄</span></button>' +
-      '<button type="button" class="ih-select' + (selectMode ? ' on' : '') + '" data-ih-select><span>▭</span> Select</button></div>' +
+      '<div class="ih-add-head"><button type="button" data-ih-close aria-label="إغلاق">×</button><b>Add to story</b><span></span></div>' +
+      '<div class="ih-recents-head"><button type="button" data-ih-recents>Recents <span>⌄</span></button></div>' +
       '<div class="ih-recent-grid">' + tiles +
         '<label class="ih-recent ih-recent-add"><span>+</span><small>Gallery</small>' +
-        '<input type="file" data-ih-file accept="image/*" ' + (selectMode || mode === 'collage' ? 'multiple' : '') + ' class="visually-hidden"></label>' +
-      '</div>' +
-      (selected.length ? '<button type="button" class="ih-selected-next" data-ih-selected-next>Next · ' + selected.length + '</button>' : '') +
-      '<div class="ih-toast" data-ih-toast hidden></div></div>';
+        '<input type="file" data-ih-file accept="image/*" class="visually-hidden"></label>' +
+      '</div><div class="ih-toast" data-ih-toast hidden></div></div>';
     box.querySelector('[data-ih-close]').onclick = close;
-    box.querySelector('[data-ih-settings]').onclick = () => toast('الاستوري بتفضل 24 ساعة');
     box.querySelector('[data-ih-recents]').onclick = () => box.querySelector('[data-ih-file]').click();
-    box.querySelector('[data-ih-select]').onclick = () => { selectMode = !selectMode; if (!selectMode) selected = []; addScreen(); };
-    box.querySelectorAll('[data-ih-card]').forEach(b => b.onclick = () => {
-      mode = b.dataset.ihCard;
-      if (mode === 'collage') { selectMode = true; toast('اختار لحد 4 صور للكولاج'); addScreen(); return; }
-      if (!image && recents[0]) image = recents[0];
-      editor();
-      const tool = mode === 'templates' ? 'text' : mode === 'effects' ? 'draw' : 'music';
-      const btn = box.querySelector('[data-ih-tool="' + tool + '"]'); if (btn) btn.click();
+    box.querySelectorAll('[data-ih-recent]').forEach(b => b.onclick = () => {
+      image = recents[Number(b.dataset.ihRecent || 0)]; editor();
     });
-    box.querySelectorAll('[data-ih-recent]').forEach(b => b.onclick = async () => {
-      const src = recents[Number(b.dataset.ihRecent || 0)];
-      if (selectMode || mode === 'collage') {
-        selected = selected.includes(src) ? selected.filter(x => x !== src) : [...selected, src].slice(0, 4);
-        addScreen(); return;
-      }
-      image = src; editor();
-    });
-    const next = box.querySelector('[data-ih-selected-next]');
-    if (next) next.onclick = async () => {
-      image = selected.length > 1 ? await collage(selected) : selected[0];
-      selected = []; selectMode = false; editor();
-    };
     const file = box.querySelector('[data-ih-file]');
     file.onchange = async () => {
-      const files = [...(file.files || [])].slice(0, 4); file.value = '';
-      if (!files.length) return;
+      const f = (file.files || [])[0]; file.value = '';
+      if (!f) return;
       try {
-        const imgs = [];
-        for (const f of files) imgs.push(await shrinkImageDataUrl(f, 1080, 240000));
-        image = imgs.length > 1 ? await collage(imgs) : imgs[0];
+        image = await shrinkImageDataUrl(f, 1080, 240000);
         editor();
       } catch { toast('الصورة دي مش نافعة، اختار صورة تانية'); }
     };
@@ -1171,8 +1064,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219ir-games-icons';
-const EXPECTED_VERSION = 'quizgiant-20261219ir-games-icons';
+const ASSET_V = '20261219is-story-clean';
+const EXPECTED_VERSION = 'quizgiant-20261219is-story-clean';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
