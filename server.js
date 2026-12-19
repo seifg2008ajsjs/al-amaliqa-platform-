@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219jc-duplicates-added';
+const VERSION = 'quizgiant-20261219jd-games-hour-story-clean';
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -9149,9 +9149,9 @@ function tickGame(g, now) {
   }
 }
 /* Games are a reward: finish today's missions, then claim ONE
-   30-minute unlock per Cairo day. Enforced server-side on create/join;
+   60-minute unlock per Cairo day. Enforced server-side on create/join;
    a match already playing may finish after the window ends. */
-const GAMES_UNLOCK_MS = 30 * 60 * 1000;
+const GAMES_UNLOCK_MS = 60 * 60 * 1000;
 const GAME_DAILY_LIMIT_SEC = 60 * 60;
 const GAME_IDS = ['xo','chess','general','religion','flags','memory','connect4',
   'math','words','guess','rps','reaction','sequence','mines','game2048','snake',
@@ -9216,14 +9216,14 @@ function gamesAccessOf(u, now) {
   return { locked: !unlocked, unlocked, ownerBypass, missions, allDone,
     usage: gameUsageView(u, ownerBypass),
     canClaim: allDone && !claimedToday && !ownerBypass,
-    claimedToday, unlockMinutes: 30,
+    claimedToday, unlockMinutes: 60,
     unlockedUntil: unlocked && !ownerBypass ? unlockedUntil : null,
     remainingSec: unlocked && !ownerBypass
       ? Math.max(0, Math.ceil((unlockedUntil - now) / 1000)) : 0,
     serverNow: now };
 }
 function gamesLockedReply(res, u) {
-  return json(res, 403, { error: 'الألعاب مقفولة — خلّص مهام النهارده وافتحها 30 دقيقة',
+  return json(res, 403, { error: 'الألعاب مقفولة — خلّص مهام النهارده وافتحها ساعة',
     gamesAccess: gamesAccessOf(u) });
 }
 function pruneGames() {
@@ -14510,7 +14510,7 @@ async function api(req, res, url) {
         until: now + GAMES_UNLOCK_MS };
       saveRuntime();
       logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
-        action: 'games:unlock', meta: { detail: '30m' } });
+        action: 'games:unlock', meta: { detail: '60m' } });
       return json(res, 200, { ok: true, access: gamesAccessOf(meUser) });
     }
     if (req.method === 'POST' && parts[2] === 'usage') {
