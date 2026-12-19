@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219ij-question-studio';
+const VERSION = 'quizgiant-20261219ik-settings-cover';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -1064,7 +1064,7 @@ function profileIdentityFields(u) {
     ? { bio:ownerSafeBio(u), branch:'', track:'', title:OWNER_IDENTITY.title,
         headline:OWNER_IDENTITY.headline, ownerIdentity:true, nameEffect:nameEffectOf(u) }
     : { bio:effectiveBio(u), branch:u.branch || '', track:u.track || '',
-        title:safeActiveTitle(u), headline:'', ownerIdentity:false, nameEffect:null };
+        title:safeActiveTitle(u), headline:'', ownerIdentity:false, nameEffect:null, gender:u.gender || '' };
 }
 
 function stripFakeBadgeText(value) {
@@ -1843,6 +1843,12 @@ function aiTeacherProfileState() {
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(t.avatar || '')) ||
       String(t.avatar || '').length > 170000) t.avatar = '';
   t.updatedAt = +t.updatedAt || 0;
+  t.bio = String(t.bio || '').slice(0, 300);
+  t.title = String(t.title || '').slice(0, 80);
+  t.branch = String(t.branch || '').slice(0, 60);
+  t.track = String(t.track || '').slice(0, 60);
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(t.cover || '')) ||
+      String(t.cover || '').length > 900000) t.cover = '';
   return t;
 }
 function aiTeacherProfileView() {
@@ -1852,6 +1858,8 @@ function aiTeacherProfileView() {
     avatarUrl: t.avatar ? '/api/ai-teacher/avatar?v=' + (t.updatedAt || 1)
       : '/icons3d/teacher.webp?v=' + VERSION,
     hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0,
+    bio: t.bio || '', title: t.title || '', branch: t.branch || '', track: t.track || '',
+    cover: t.cover || '', hasCover: !!t.cover,
     verification: abqarinoVerification() };
 }
 
@@ -1938,9 +1946,10 @@ function abqarinoProfileView(meUser, now) {
         opponent: opp ? { pubId:opp.pubId, name:opp.name, photo:opp.photo, score:opp.score,
           verification: verificationOf(Object.values(runtime.users).find(x => x.pubId === opp.pubId)) } : null }; });
   return { pubId: ABQARINO_PUB, name: tp.name, verification: abqarinoVerification(),
-    joinedAt: a.joinedAt, photo: tp.avatarUrl, cover: '',
-    bio: 'أنا عبقرينو، مساعد QuizGiant الذكي من صنع سيف. اسألني في أي مادة، أو اتحداني في البنك والألعاب لو قدّي!',
-    branch: '', track: '', title: 'مساعد QuizGiant الذكي', headline: 'مساعد QuizGiant الذكي',
+    joinedAt: a.joinedAt, photo: tp.avatarUrl, cover: tp.cover || '',
+    bio: tp.bio || 'أنا عبقرينو، مساعد QuizGiant الذكي من صنع سيف. اسألني في أي مادة، أو اتحداني في البنك والألعاب لو قدّي!',
+    branch: tp.branch || '', track: tp.track || '',
+    title: tp.title || 'مساعد QuizGiant الذكي', headline: tp.title || 'مساعد QuizGiant الذكي',
     ownerIdentity: false, online: true, lastSeenAt: now || Date.now(),
     acceptMessages: true, isMe: false, isFriend: false, blockedByMe: false,
     canChat: true, isAbqarino: true,
@@ -1948,7 +1957,7 @@ function abqarinoProfileView(meUser, now) {
       wins: a.wins, losses: a.losses, draws: a.draws, challengeTotal: total,
       winRate, studyMinutes: 0, cycles: 0, streak: 0,
       gameWins: a.gameWins, gameLosses: a.gameLosses, gameDraws: a.gameDraws },
-    titles: ['مساعد QuizGiant الذكي', 'منافس التحديات'],
+    titles: [tp.title || 'مساعد QuizGiant الذكي', 'منافس التحديات'],
     followers: abqarinoFollowers(meUser, now),
     following: abqarinoFollowingView(now),
     followingCount: abqarinoFollowingView(now).count,
@@ -3387,6 +3396,15 @@ async function aiTeacherApi(req, res, url) {
   const body = await readBody(req, 4 * 1024 * 1024);
   if (!body) return json(res, 400, { error: 'طلب غير صالح أو الصورة كبيرة جدًا' }), true;
   const message = String(body.message || '').trim().slice(0, 4000);
+  if (message || body.image) {
+    if (!Array.isArray(runtime.abqarinoInbox)) runtime.abqarinoInbox = [];
+    runtime.abqarinoInbox.push({ userId: actor.id, pubId: actor.pubId || '',
+      name: actor.name || '', photo: (actor.photo && actor.photo.length <= 170000) ? actor.photo : '',
+      text: message || '📷 صورة', mode: body.mode === 'vent' ? 'vent' : 'solve',
+      subject: String(body.subject || 'عام').slice(0, 40), at: Date.now() });
+    if (runtime.abqarinoInbox.length > 1000)
+      runtime.abqarinoInbox = runtime.abqarinoInbox.slice(-1000);
+  }
   let image = null;
   if (body.image) {
     const mimeType = String(body.image.mimeType || '');
@@ -4842,8 +4860,9 @@ const blockedBetween = (a, b) => !!(a && b &&
 function cleanPrivacyPrefs(p, u) {
   const cur = (u && u.privacyPrefs && typeof u.privacyPrefs === 'object') ? u.privacyPrefs : {};
   const out = { followers:'everyone', following:'everyone', mention:'everyone',
-    message: (u && u.acceptMessages) ? 'everyone' : 'friends', call:'everyone', challengeChat:'everyone', typing:true, ...cur };
-  if (p && typeof p === 'object') for (const k of ['followers','following','mention','message','call','challengeChat'])
+    message: (u && u.acceptMessages) ? 'everyone' : 'friends', call:'everyone', challengeChat:'everyone', typing:true,
+    profile:'everyone', points:'everyone', suggestions:'everyone', ...cur };
+  if (p && typeof p === 'object') for (const k of ['followers','following','mention','message','call','challengeChat','profile','points','suggestions'])
     if (['everyone','friends','none'].includes(p[k])) out[k] = p[k];
   if (!['everyone','friends','none'].includes(out.challengeChat)) out.challengeChat = 'everyone';
   if (p && p.typing !== undefined) out.typing = p.typing === true;
@@ -5207,19 +5226,30 @@ function storyInsightsOwner(now){
 function storiesForAuthor(author,viewer,now){ pruneStories(now);
   return (runtime.stories||[]).filter(x=>x.authorPub===ensurePub(author).pubId&&storyVisibleTo(x,viewer))
    .sort((a,b)=>a.at-b.at).slice(-20).map(x=>storyView(x,viewer,now)); }
+const cleanProfileVideo = (u) => (isOwnerUser(u) &&
+  /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(u.profileVideo || '')) &&
+  String(u.profileVideo).length <= 4200000) ? u.profileVideo : '';
 function publicProfileView(u, meUser, now) {
   ensureChatFields(u);
+  const pp0 = cleanPrivacyPrefs(null, u);
+  const isMe0 = !!(meUser && meUser.id === u.id);
+  const friend0 = !isMe0 && areFriends(meUser, u);
+  const profileHidden = !isMe0 && !isOwnerUser(u) &&
+    (pp0.profile === 'none' || (pp0.profile === 'friends' && !friend0));
+  const pointsHidden = !isMe0 && !isOwnerUser(u) &&
+    (pp0.points === 'none' || (pp0.points === 'friends' && !friend0));
   const cs = u.challengeStats || { wins: 0, losses: 0, draws: 0 };
   const isMe = !!(meUser && meUser.id === u.id);
   return { pubId: u.pubId, name: displayNameOf(u), verification: verificationOf(u), nameEffect: nameEffectOf(u), joinedAt: u.firstSeen || 0,
-    photo: publicPhoto(u), cover: publicCover(u),
-    ...profileIdentityFields(u), ...presenceFields(u, now),
+    photo: publicPhoto(u), cover: publicCover(u), profileVideo: cleanProfileVideo(u),
+    ...(profileHidden ? { bio:'', branch:'', track:'', title:'', headline:'', ownerIdentity:false, nameEffect:null, gender:'' }
+      : profileIdentityFields(u)), ...presenceFields(u, now), profileHidden, pointsHidden,
     acceptMessages: u.acceptMessages === true,
     isMe, isFriend: !isMe && areFriends(meUser, u),
     blockedByMe: !!(meUser && !isMe &&
       ensureChatFields(meUser).blockedPubs.includes(u.pubId)),
     canChat: !isMe && canChatWith(meUser, u),
-    stats: (() => { const points = (u.points || 0) + (u.pomoPoints || 0);
+    stats: (() => { const points = pointsHidden ? 0 : (u.points || 0) + (u.pomoPoints || 0);
       const total = (cs.wins || 0) + (cs.losses || 0) + (cs.draws || 0);
       return { points, level: levelOf(points),
         quizzes: u.exams || 0, avgScore: avgScoreOf(u),
@@ -5229,15 +5259,15 @@ function publicProfileView(u, meUser, now) {
         studyMinutes: Math.round(u.studyMinutes || 0), cycles: u.cycles || 0,
         streak: u.streak || 0 }; })(),
     titles: safeTitles(u),
-    followers: followListView(u, meUser, 'followers', now),
-    following: followListView(u, meUser, 'following', now),
-    followingCount: ensureSocialFields(u).following.length,
+    followers: profileHidden ? { count:0, people:[] } : followListView(u, meUser, 'followers', now),
+    following: profileHidden ? { count:0, people:[] } : followListView(u, meUser, 'following', now),
+    followingCount: profileHidden ? 0 : ensureSocialFields(u).following.length,
     isFollowing: !!(meUser && !isMe && ensureSocialFields(meUser).following.includes(u.pubId)),
-    achievements: achievementsOf(u), rating: ratingOf(u),
-    posts: postsForAuthor(u, meUser, now || Date.now(), 12),
-    likedPosts: likedPostsFor(u, meUser, now || Date.now(), 12),
-    stories: storiesForAuthor(u, meUser, now || Date.now()),
-    recentChallenges: challengeHistoryForUser(u, 12),
+    achievements: profileHidden ? [] : achievementsOf(u), rating: profileHidden ? null : ratingOf(u),
+    posts: profileHidden ? [] : postsForAuthor(u, meUser, now || Date.now(), 12),
+    likedPosts: profileHidden ? [] : likedPostsFor(u, meUser, now || Date.now(), 12),
+    stories: profileHidden ? [] : storiesForAuthor(u, meUser, now || Date.now()),
+    recentChallenges: profileHidden ? [] : challengeHistoryForUser(u, 12),
     challengeStats: { wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0 } };
 }
 const chatKeyOf = (a, b) => [ensurePub(a).pubId, ensurePub(b).pubId].sort().join('|');
@@ -8631,6 +8661,130 @@ async function api(req, res, url) {
     return json(res, 404, { error: 'غير موجود' });
   }
 
+
+  /* ik: Seif controls Abqarino literally + enters his account (inbox) */
+  if (parts[1] === 'abqarino') {
+    const meA = sessionUser(req);
+    if (!meA) return json(res, 401, { error: 'سجل دخولك الأول' });
+    if (!isOwnerUser(meA)) return json(res, 403, { error: 'دي صلاحيات صاحب المنصة بس' });
+    if (req.method === 'GET' && parts[2] === 'control')
+      return json(res, 200, { ok: true,
+        profile: { ...aiTeacherProfileView(), badgeType: abqarinoBadgeType() } });
+    if (req.method === 'POST' && parts[2] === 'control') {
+      const body = await readBody(req, 2 * 1024 * 1024);
+      if (!body) return json(res, 400, { error: 'طلب غير صالح أو كبير جداً' });
+      const t = aiTeacherProfileState();
+      if (body.name !== undefined) {
+        const name = String(body.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
+          .replace(/\s+/g, ' ').trim().slice(0, 60);
+        t.name = name === AI_TEACHER_DEFAULT_NAME ? '' : name;
+      }
+      if (body.bio !== undefined) t.bio = String(body.bio || '').slice(0, 300);
+      if (body.title !== undefined) t.title = String(body.title || '').slice(0, 80);
+      if (body.branch !== undefined) t.branch = String(body.branch || '').slice(0, 60);
+      if (body.track !== undefined) t.track = String(body.track || '').slice(0, 60);
+      for (const [field, maxChars, label] of [['avatar', 170000, 'الصورة'], ['cover', 900000, 'الغلاف']]) {
+        if (body[field] === undefined) continue;
+        const img = String(body[field] || '');
+        if (img && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(img) ||
+            img.length > maxChars))
+          return json(res, 400, { error: label + ' غير صالحة أو كبيرة جداً' });
+        t[field] = img;
+      }
+      if (body.badgeType !== undefined) {
+        if (!OWNER_BADGE_TYPES.includes(body.badgeType))
+          return json(res, 400, { error: 'علامة غير صحيحة' });
+        runtime.settings.abqarinoBadgeType = body.badgeType;
+      }
+      t.updatedAt = Date.now();
+      const persisted = flushRuntime();
+      panelAudit(meA, 'abqarino-control', aiTeacherProfileView().name);
+      return json(res, 200, { ok: true, persisted,
+        profile: { ...aiTeacherProfileView(), badgeType: abqarinoBadgeType() } });
+    }
+    if (req.method === 'GET' && parts[2] === 'inbox') {
+      const rows = Array.isArray(runtime.abqarinoInbox) ? runtime.abqarinoInbox : [];
+      const byUser = new Map();
+      for (const r of rows) {
+        if (!byUser.has(r.userId)) byUser.set(r.userId, { userId: r.userId,
+          pubId: r.pubId, name: r.name, photo: r.photo, messages: [], lastAt: 0 });
+        const g = byUser.get(r.userId);
+        g.messages.push({ text: r.text, mode: r.mode, subject: r.subject, at: r.at });
+        g.lastAt = Math.max(g.lastAt, r.at); g.name = r.name || g.name;
+        if (r.photo) g.photo = r.photo;
+      }
+      const conversations = [...byUser.values()]
+        .sort((a, b) => b.lastAt - a.lastAt)
+        .map(g => ({ ...g, messages: g.messages.slice(-100) }));
+      return json(res, 200, { ok: true, conversations,
+        totalMessages: rows.length, totalStudents: conversations.length });
+    }
+    return json(res, 404, { error: 'غير موجود' });
+  }
+
+  /* ---------- ik: account data / progress reset / delete (session) ---------- */
+  if (parts[1] === 'account') {
+    const meUser = sessionUser(req);
+    if (!meUser) return json(res, 401, { error: 'افتح المنصة من بوت تيليجرام الأول' });
+    if (rateLimited(req, res, 'account', 30, meUser.id)) return;
+    ensureChatFields(meUser);
+    if (req.method === 'GET' && parts[2] === 'export') {
+      const pub = ensurePub(meUser).pubId;
+      return json(res, 200, { exportedAt: new Date().toISOString(), app: 'QuizGiant',
+        profile: { name: displayNameOf(meUser), bio: effectiveBio(meUser),
+          branch: meUser.branch || '', track: meUser.track || '', gender: meUser.gender || '',
+          points: (meUser.points || 0) + (meUser.pomoPoints || 0), exams: meUser.exams || 0,
+          privacyPrefs: cleanPrivacyPrefs(null, meUser), notifyBot: meUser.notifyBot !== false },
+        progress: progressOf(meUser),
+        posts: (runtime.posts || []).filter(p => p.authorPub === pub && !p.deletedAt)
+          .map(p => ({ text: p.text || '', at: p.at || 0 })),
+        notifications: (runtime.notifications || []).filter(n => n.userId === meUser.id)
+          .slice(-100).map(n => ({ text: n.text || n.title || '', at: n.at || 0 })) });
+    }
+    if (req.method === 'POST' && parts[2] === 'import') {
+      const body = await readBody(req, 786432);
+      if (!body || !body.data || body.data.app !== 'QuizGiant')
+        return json(res, 400, { error: 'الملف ده مش نسخة بيانات QuizGiant' });
+      const p = body.data.profile || {};
+      if (p.privacyPrefs) { meUser.privacyPrefs = cleanPrivacyPrefs(p.privacyPrefs, meUser);
+        meUser.acceptMessages = meUser.privacyPrefs.message === 'everyone'; }
+      if (p.notifyBot !== undefined) meUser.notifyBot = !!p.notifyBot;
+      if (['','ولد','بنت'].includes(String(p.gender || ''))) meUser.gender = String(p.gender || '');
+      if (body.data.progress) mergeProgress(meUser, body.data.progress);
+      saveRuntime();
+      return json(res, 200, { ok: true, privacyPrefs: cleanPrivacyPrefs(null, meUser),
+        notifyBot: meUser.notifyBot !== false, gender: meUser.gender || '' });
+    }
+    if (req.method === 'POST' && parts[2] === 'clear-progress') {
+      const body = await readBody(req) || {};
+      if (body.confirm !== true) return json(res, 400, { error: 'لازم تأكيد' });
+      meUser.points = 0; meUser.pomoPoints = 0; meUser.exams = 0;
+      meUser.studyMinutes = 0; meUser.cycles = 0; meUser.streak = 0;
+      meUser.progress = {}; meUser.solvedQuestions = {};
+      meUser.challengeStats = { wins: 0, losses: 0, draws: 0 };
+      saveRuntime();
+      return json(res, 200, { ok: true, points: 0, exams: 0 });
+    }
+    if (req.method === 'POST' && parts[2] === 'delete') {
+      const body = await readBody(req) || {};
+      if (body.confirm !== true) return json(res, 400, { error: 'لازم تأكيد' });
+      if (isOwnerUser(meUser)) return json(res, 403, { error: 'حساب المالك ما بيتمسحش من هنا' });
+      const pub = ensurePub(meUser).pubId, id = meUser.id;
+      delete runtime.users[id];
+      runtime.notifications = (runtime.notifications || []).filter(n => n.userId !== id);
+      for (const u of Object.values(runtime.users)) {
+        ensureChatFields(u); ensureSocialFields(u);
+        u.blockedPubs = u.blockedPubs.filter(x => x !== pub);
+        u.friends = (u.friends || []).filter(x => x !== pub);
+        u.following = (u.following || []).filter(x => x !== pub);
+        u.followers = (u.followers || []).filter(x => x !== pub);
+      }
+      saveRuntime();
+      return json(res, 200, { ok: true, deleted: true });
+    }
+    return json(res, 404, { error: 'غير موجود' });
+  }
+
   /* ---------- notifications centre (session token required) ---------- */
   if (parts[1] === 'notifications') {
     const meUser = sessionUser(req);
@@ -8797,6 +8951,7 @@ async function api(req, res, url) {
       const suggested = Object.values(runtime.users)
         .filter(u => u.id !== meUser.id && !runtime.bans[u.id] &&
           ensureChatFields(u).acceptMessages === true &&
+          cleanPrivacyPrefs(null, u).suggestions === 'everyone' &&
           !areFriends(meUser, u) && !blockedBetween(meUser, u) &&
           !conversationPubs.has(ensurePub(u).pubId))
         .sort((a, b) => ((b.lastSeen > now - ONLINE_WINDOW_MS) - (a.lastSeen > now - ONLINE_WINDOW_MS)) ||
@@ -9867,7 +10022,10 @@ async function api(req, res, url) {
       hasCover: !!u.cover,
       lamm: canAccessSection(req, 'lamm', u) ? (u.lammPlan || null) : null,
       acceptMessages: ensureChatFields(u).acceptMessages === true,
-      privacyPrefs: cleanPrivacyPrefs(null, u),
+      privacyPrefs: cleanPrivacyPrefs(null, u), gender: u.gender || '', profileVideo: cleanProfileVideo(u),
+      notifyBot: u.notifyBot !== false,
+      blocked: ensureChatFields(u).blockedPubs.map(pub => { const b = userByPub(pub);
+        return b ? { pubId: pub, name: displayNameOf(b), photo: publicPhoto(b) } : null; }).filter(Boolean),
       showOnline: true,
       points: (u.points || 0) + (u.pomoPoints || 0),
       level: levelOf((u.points || 0) + (u.pomoPoints || 0)),
@@ -9893,7 +10051,7 @@ async function api(req, res, url) {
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
   }
   if (req.method === 'POST' && url.pathname === '/api/profile') {
-    const body = await readBody(req, 786432);
+    const body = await readBody(req, 5 * 1024 * 1024);
     if (!body) return json(res, 400, { error: 'طلب غير صالح أو كبير جداً' });
     const verifiedUser = verifyInitData(body.initData);
     const sessP = sessionUser(req);
@@ -9954,10 +10112,18 @@ async function api(req, res, url) {
       const nextBio = cleanPublicBio(body.bio);
       if (nextBio !== effectiveBio(u)) { u.bio = nextBio; u.bioSource = 'manual'; }
     }
+    if (body.profileVideo !== undefined) {
+      if (!isOwnerUser(u)) return json(res, 403, { error: 'فيديو البروفايل لصاحب المنصة بس' });
+      const v = String(body.profileVideo || '');
+      if (v && (!/^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) || v.length > 4200000))
+        return json(res, 400, { error: 'الفيديو لازم MP4 أو WebM وميزيدش عن 3 ميجا' });
+      u.profileVideo = v;
+    }
     if (isOwnerUser(u)) { u.branch = ''; u.track = ''; }
     else {
       if (body.branch !== undefined) u.branch = String(body.branch || '');
       if (body.track !== undefined) u.track = String(body.track || '').slice(0, 40);
+      if (body.gender !== undefined && ['','ولد','بنت'].includes(String(body.gender))) u.gender = String(body.gender);
     }
     /* empty photo/cover NEVER wipes a saved image unless the student
        explicitly pressed remove (photoClear/coverClear) — old clients
