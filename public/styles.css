@@ -5702,3 +5702,23 @@ body:has(.if-composer) .qb-sheet-overlay,body:has(.if-post-detail) .qb-sheet-ove
 .ih-story-bottom .ig-story-reply{min-width:0}
 .ih-story-bottom .ig-story-reply input{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;min-width:0}
 .ih-story-bottom .ig-story-heart,.ih-story-share{flex:none}
+
+
+/* ii: internal dialogs + natural story image + instant navigation polish */
+.qg-dialog-backdrop{position:fixed;inset:0;z-index:12000;background:rgba(2,6,23,.68);display:grid;place-items:center;padding:20px;backdrop-filter:blur(5px)}
+.qg-dialog{width:min(390px,100%);box-sizing:border-box;background:#0b1524;color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:24px;padding:22px;box-shadow:0 24px 70px rgba(0,0,0,.55);font-family:'Noto Sans Arabic',system-ui,sans-serif}
+.qg-dialog-brand{display:flex;align-items:center;gap:9px;margin-bottom:14px}
+.qg-dialog-brand span{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#f6d365,#f59e0b);color:#111827;font-weight:900;font-size:20px}
+.qg-dialog-brand b{font-size:18px}
+.qg-dialog-msg{margin:0;font-size:17px;line-height:1.65;font-weight:700;white-space:pre-line}
+.qg-dialog-input{width:100%;box-sizing:border-box;margin-top:16px;border:1px solid rgba(255,255,255,.2);border-radius:14px;background:rgba(255,255,255,.07)!important;color:#fff;padding:13px 14px;font:inherit;font-size:16px;outline:0}
+.qg-dialog-input:focus{border-color:#38bdf8}
+.qg-dialog-actions{display:flex;gap:10px;margin-top:20px}
+.qg-dialog-actions button{flex:1;border:0;border-radius:999px;padding:13px 16px;font:inherit;font-size:16px;font-weight:900;cursor:pointer}
+.qg-dialog-ok{background:#1d9bf0;color:#fff}
+.qg-dialog-cancel{background:rgba(255,255,255,.1);color:#fff}
+.ih-story-stage .ii-story-blur,.ii-editor-blur{position:absolute;inset:-36px;width:calc(100% + 72px);height:calc(100% + 72px);object-fit:cover;filter:blur(34px) brightness(.72) saturate(1.15);transform:scale(1.04);pointer-events:none}
+.ih-story-stage .ig-story-img.ii-story-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain!important;object-position:center;background:transparent}
+.ih-editor-img.ii-editor-img{object-fit:contain!important;background:transparent}
+#bottomNav button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+main{contain:layout style}
