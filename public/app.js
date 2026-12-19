@@ -14,7 +14,7 @@
    raw image URL on long-press (Seif 2026-12-19). Radical fix: no raw
    <span class="qg-noimg" aria-hidden="true">Q</span>/<div class="qg-novideo qg-dialog" id="' + uid + '" style="--name-fx:' + fxColor + '" role="note">فيديو</div>' : '';
 }
-const ASSET_V = '20261219iz-telegram-img-shield';
+const ASSET_V = '20261219ja-no-images';
 const EXPECTED_VERSION = 'quizgiant-20261219ja-no-images';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
