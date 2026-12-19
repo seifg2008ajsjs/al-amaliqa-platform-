@@ -10106,7 +10106,7 @@ const cleanPostText = (v, max) => String(v || '')
   .replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
 function postVisibleTo(post, viewer) {
   if (!post || post.deletedAt) return false;
-  if (post.expiresAt && post.expiresAt <= Date.now() && !(viewer && viewer.pubId === post.authorPub)) return false;
+  if (post.expiresAt && post.expiresAt <= Date.now()) return false;
   const author = userByPub(post.authorPub);
   if (!author || runtime.bans[author.id]) return false;
   if (post.hiddenAt && !(viewer && viewer.id === author.id)) return false;
@@ -10162,6 +10162,14 @@ function postView(post, viewer, now) {
     mySaved: !!(viewer && saves.includes(ensurePub(viewer).pubId)),
     myReposted: !!(viewer && reposts.includes(ensurePub(viewer).pubId)),
     author: socialPersonView(author, now), mine: !!(viewer && viewer.id === author.id),
+    authorFollowing: !!(viewer && (viewer.following || []).includes(post.authorPub)),
+    repostedBy: (() => { if (!viewer) return null;
+      const followed = new Set([...(viewer.following || []), ensurePub(viewer).pubId]);
+      const pub = (Array.isArray(post.reposts) ? post.reposts : [])
+        .find(x => x !== post.authorPub && followed.has(x));
+      const ru = pub ? userByPub(pub) : null;
+      return ru ? { pubId: pub, name: displayNameOf(ru), photo: publicPhoto(ru),
+        mine: pub === ensurePub(viewer).pubId } : null; })(),
     hidden: !!post.hiddenAt,
     reactions: reactionCounts,
     reactors: Object.entries(reactions).slice(-12).map(([pub,type]) => {
@@ -10189,8 +10197,20 @@ function postView(post, viewer, now) {
           mine: !!(viewer && viewer.id === userByPub(c.authorPub).id) }; }) };
 }
 function postsForAuthor(author, viewer, now, limit) {
-  return (runtime.posts || []).filter(p => p.authorPub === ensurePub(author).pubId &&
+  const pub = ensurePub(author).pubId;
+  const when = p => Math.max(p.at || 0,
+    (p.repostTimes && Number(p.repostTimes[pub])) || 0);
+  return (runtime.posts || []).filter(p =>
+      (p.authorPub === pub || (Array.isArray(p.reposts) && p.reposts.includes(pub))) &&
       postVisibleTo(p, viewer))
+    .sort((a, b) => when(b) - when(a)).slice(0, limit || 30)
+    .map(p => postView(p, viewer, now));
+}
+function savedPostsFor(u, viewer, now, limit) {
+  if (!viewer || viewer.id !== u.id) return [];
+  const pub = ensurePub(u).pubId;
+  return (runtime.posts || []).filter(p => postVisibleTo(p, viewer) &&
+      Array.isArray(p.saves) && p.saves.includes(pub))
     .sort((a, b) => b.at - a.at).slice(0, limit || 30)
     .map(p => postView(p, viewer, now));
 }
@@ -10326,6 +10346,7 @@ function publicProfileView(u, meUser, now) {
     achievements: profileHidden ? [] : achievementsOf(u), rating: profileHidden ? null : ratingOf(u),
     posts: profileHidden ? [] : postsForAuthor(u, meUser, now || Date.now(), 12),
     likedPosts: profileHidden ? [] : likedPostsFor(u, meUser, now || Date.now(), 12),
+    savedPosts: profileHidden ? [] : savedPostsFor(u, meUser, now || Date.now(), 30),
     stories: profileHidden ? [] : storiesForAuthor(u, meUser, now || Date.now()),
     recentChallenges: profileHidden ? [] : challengeHistoryForUser(u, 12),
     challengeStats: { wins: cs.wins || 0, losses: cs.losses || 0, draws: cs.draws || 0 } };
@@ -13504,10 +13525,20 @@ async function api(req, res, url) {
         if (rlS('posts-feed', 60)) return;
         const mode = q.get('mode') === 'following' ? 'following' : 'all';
         const followed = new Set(meUser.following || []);
+        const repostedByFollowed = post => (Array.isArray(post.reposts) ? post.reposts : [])
+          .some(pub => pub === meUser.pubId || followed.has(pub));
+        const feedWhen = post => {
+          let when = post.at || 0;
+          for (const pub of (Array.isArray(post.reposts) ? post.reposts : []))
+            if (pub === meUser.pubId || followed.has(pub))
+              when = Math.max(when, (post.repostTimes && Number(post.repostTimes[pub])) || 0);
+          return when;
+        };
         const feed = (runtime.posts || [])
           .filter(post => postVisibleTo(post, meUser) &&
-            (mode === 'all' || post.authorPub === meUser.pubId || followed.has(post.authorPub)))
-          .sort((a, b) => b.at - a.at).slice(0, 60)
+            (mode === 'all' || post.authorPub === meUser.pubId ||
+             followed.has(post.authorPub) || repostedByFollowed(post)))
+          .sort((a, b) => feedWhen(b) - feedWhen(a)).slice(0, 60)
           .map(post => postView(post, meUser, now));
         return json(res, 200, { ok: true, mode, posts: feed,
           me: socialPersonView(meUser, now) });
@@ -13569,6 +13600,8 @@ async function api(req, res, url) {
           const correct = Number.isInteger(body.poll.correct) && body.poll.correct >= 0 &&
             body.poll.correct < options.length ? body.poll.correct : null;
           kind = body.poll.kind === 'poll' ? 'poll' : 'question';
+          if (kind === 'question' && correct === null)
+            return json(res, 400, { error: 'حدد رقم الاختيار الصح للاختبار' });
           poll = { options, correct: kind === 'poll' ? null : correct, votes: {} };
         }
         const topic = cleanPostText(String(body.topic || '').replace(/^#+/, ''), 40).replace(/\s+/g, '_');
@@ -13601,6 +13634,21 @@ async function api(req, res, url) {
       if (!post || post.deletedAt) return json(res, 404, { error: 'المنشور مش موجود' });
       const author = userByPub(post.authorPub);
       if (!author || runtime.bans[author.id]) return json(res, 404, { error: 'المنشور مش موجود' });
+      if (req.method === 'POST' && parts[4] === 'edit' && !parts[5]) {
+        if (author.id !== meUser.id) return json(res, 403, { error: 'تقدر تعدّل منشوراتك بس' });
+        const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const text = cleanPostText(body.text, 500);
+        if (!text && !post.media && !(post.mediaList || []).length && !post.quoteId &&
+            !post.poll && !post.attachment)
+          return json(res, 400, { error: 'اكتب نص المنشور الأول' });
+        post.text = text;
+        if (body.topic !== undefined)
+          post.topic = cleanPostText(String(body.topic || '').replace(/^#+/, ''), 40).replace(/\s+/g, '_');
+        if (['anyone','following','none'].includes(body.replyPolicy))
+          post.replyPolicy = body.replyPolicy;
+        post.editedAt = now; saveRuntime();
+        return json(res, 200, { ok: true, post: postView(post, meUser, now) });
+      }
       if (req.method === 'POST' && parts[4] === 'delete' && !parts[5]) {
         if (author.id !== meUser.id) return json(res, 403, { error: 'تقدر تحذف منشوراتك بس' });
         post.deletedAt = now; saveRuntime();
@@ -13652,6 +13700,11 @@ async function api(req, res, url) {
           if (!Array.isArray(post[key])) post[key] = [];
           const i = post[key].indexOf(meUser.pubId);
           if (i >= 0) post[key].splice(i, 1); else post[key].push(meUser.pubId);
+          if (key === 'reposts') {
+            if (!post.repostTimes || typeof post.repostTimes !== 'object') post.repostTimes = {};
+            if (i >= 0) delete post.repostTimes[meUser.pubId];
+            else post.repostTimes[meUser.pubId] = now;
+          }
         }
         post.views = (Number(post.views) || 0) + 1;
         saveRuntime();
@@ -15232,6 +15285,7 @@ async function api(req, res, url) {
       todayCorrect: correctOnDay(u, cairoDayOfTs(Date.now())),
       posts: postsForAuthor(u, u, Date.now(), 12),
       likedPosts: likedPostsFor(u, u, Date.now(), 12),
+      savedPosts: savedPostsFor(u, u, Date.now(), 30),
       stories: storiesForAuthor(u, u, Date.now()),
       giftTransactions: giftTransactionsFor(u, 10),
       challengeStats: u.challengeStats || { wins: 0, losses: 0, draws: 0 } });
