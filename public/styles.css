@@ -5722,3 +5722,14 @@ body:has(.if-composer) .qb-sheet-overlay,body:has(.if-post-detail) .qb-sheet-ove
 .ih-editor-img.ii-editor-img{object-fit:contain!important;background:transparent}
 #bottomNav button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 main{contain:layout style}
+
+/* ij: استوديو الأسئلة (مالك فقط) */
+.qs-modes{margin-bottom:12px}
+.qs-counts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.qs-counts span{background:var(--panel2,#16263f);border-radius:99px;padding:5px 12px;font-weight:700}
+.qs-counts .qs-ok{color:#4ade80}
+.qs-counts .qs-bad{color:#f87171}
+.qs-q{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid rgba(148,163,184,.18);line-height:1.8;cursor:pointer}
+.qs-q input{margin-top:6px;width:20px;height:20px;flex:0 0 auto}
+.qs-correct{color:#4ade80;font-weight:800}
+.qs-preview{margin-top:14px}
