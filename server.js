@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219ig-profile-tap-fix';
+const VERSION = 'quizgiant-20261219ih-story-instagram-exact';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -4644,6 +4644,7 @@ function pruneStories(now){ now=now||Date.now(); const before=(runtime.stories||
 function storyVisibleTo(story,viewer){ if(!story||story.deletedAt||story.expiresAt<=Date.now())return false;
   const author=userByPub(story.authorPub); if(!author||runtime.bans[author.id])return false;
   if(story.hiddenAt&&!(viewer&&viewer.id===author.id))return false;
+  if(story.audience==='close'&&!(viewer&&(viewer.id===author.id||ensureFriendFields(author).friends.includes(ensurePub(viewer).pubId))))return false;
   if(viewer&&blockedBetween(viewer,author)&&viewer.id!==author.id)return false; return true; }
 /* Story interactions are stored as {pub,at}. Older stories stored view
    pubIds as plain strings, so normalize at every read/write boundary.
@@ -4674,7 +4675,7 @@ function storyView(story,viewer,now){ const author=userByPub(story.authorPub);
   const mine=!!(viewer&&author&&viewer.id===author.id);
   const summary={}; reactions.forEach(r=>{summary[r.emoji]=(summary[r.emoji]||0)+1;});
   const likePubs=new Set(likes.map(x=>x.pub)); const reactByPub=new Map(reactions.map(r=>[r.pub,r.emoji]));
-  return {id:story.id,text:story.text||'',image:story.image||'',at:story.at,expiresAt:story.expiresAt,
+  return {id:story.id,text:story.text||'',image:story.image||'',audienceType:story.audience==='close'?'close':'story',at:story.at,expiresAt:story.expiresAt,
     author:socialPersonView(author,now||Date.now()),mine,
     seen:!!(viewerPub&&views.some(x=>x.pub===viewerPub)),
     liked:!!(viewerPub&&likePubs.has(viewerPub)),likes:likes.length,
@@ -7795,7 +7796,7 @@ async function api(req, res, url) {
           if(!groups.has(st.authorPub))groups.set(st.authorPub,[]);
           if(groups.get(st.authorPub).length<20)groups.get(st.authorPub).push(st);
         }
-        const list=[...groups.values()].map(items=>({author:socialPersonView(userByPub(items[0].authorPub),now),
+        const list=[...groups.values()].map(items=>({mine:items[0].authorPub===meUser.pubId,author:socialPersonView(userByPub(items[0].authorPub),now),
           stories:items.sort((a,b)=>a.at-b.at).map(x=>storyView(x,meUser,now)),
           unseen:items.some(x=>!storyInteractionPubs(x.views).includes(meUser.pubId))}))
           .sort((a,b)=>(b.unseen-a.unseen)||(b.stories.at(-1).at-a.stories.at(-1).at)).slice(0,60);
@@ -7814,7 +7815,7 @@ async function api(req, res, url) {
         const last=mine.sort((a,b)=>b.at-a.at)[0];
         if(last&&now-last.at<60000)return json(res,429,{error:'استنى دقيقة بين كل استوري والتانية'});
         const story={id:'story'+now.toString(36)+crypto.randomBytes(5).toString('base64url'),
-          authorPub:meUser.pubId,text,image,at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],reactions:[],abqarinoReaction: ABQARINO_ENABLED ? abqarinoReactionFor(text,meUser.pubId+now) : '',hiddenAt:0,deletedAt:0};
+          authorPub:meUser.pubId,text,image,audience:body.audience==='close'?'close':'story',at:now,expiresAt:now+STORY_TTL_MS,views:[],likes:[],reactions:[],abqarinoReaction: ABQARINO_ENABLED ? abqarinoReactionFor(text,meUser.pubId+now) : '',hiddenAt:0,deletedAt:0};
         runtime.stories.push(story); if(runtime.stories.length>2000)runtime.stories=runtime.stories.slice(-2000);
         saveRuntime(); logEvent({id:meUser.id,name:meUser.name,username:meUser.username,action:'story:create'});
         return json(res,200,{ok:true,story:storyView(story,meUser,now)});
@@ -8323,7 +8324,7 @@ async function api(req, res, url) {
           if (groups.get(st.authorPub).length < 20) groups.get(st.authorPub).push(st);
         }
         return [...groups.values()].map(items => ({ author: socialPersonView(userByPub(items[0].authorPub), now),
-          stories: items.sort((a,b)=>a.at-b.at).map(x => storyView(x, meUser, now)),
+          mine: items[0].authorPub === meUser.pubId, stories: items.sort((a,b)=>a.at-b.at).map(x => storyView(x, meUser, now)),
           unseen: items.some(x => !storyInteractionPubs(x.views).includes(meUser.pubId)),
           mine: items[0].authorPub === meUser.pubId }))
           .sort((a,b)=>((b.mine?1:0)-(a.mine?1:0)) || ((b.unseen?1:0)-(a.unseen?1:0))).slice(0, 40); })();
