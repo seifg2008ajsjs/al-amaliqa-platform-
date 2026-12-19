@@ -5227,29 +5227,49 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 
 /* ic: owner glowing name + whole conversation row tap */
 .qb-name-fx{position:relative;display:inline-block;font-weight:900;color:var(--name-fx,#f5c542)}
-/* il: Seif's name literally shines — a bright sweep travels across the
-   letters while a warm gold halo breathes around them. The base gradient
-   stays dark enough at the edges to keep every letter readable. */
+/* im: Seif wants the name to GLOW hard — much stronger than il.
+   White-hot gold core, a fast bright sweep across the letters, a blurred
+   gold aura copy behind them, and a big pulsing multi-layer halo.
+   Dark amber edges + a hard dark drop keep every letter readable. */
 .qb-name-fx-gold{
-  background:linear-gradient(100deg,#b45309 0%,#f59e0b 18%,#ffd21f 34%,#fff0a3 50%,#ffd21f 66%,#f59e0b 84%,#b45309 100%);
-  background-size:240% 100%;background-position:110% 50%;
+  isolation:isolate;padding:0 .1em;margin:0 -.1em;letter-spacing:.012em;
+  -webkit-text-stroke:.35px rgba(120,53,15,.9);
+  background:linear-gradient(100deg,#7c2d12 0%,#b45309 9%,#f59e0b 20%,#fbbf24 31%,#fde047 41%,#ffffff 50%,#fde047 59%,#fbbf24 69%,#f59e0b 80%,#b45309 91%,#7c2d12 100%);
+  background-size:260% 100%;background-position:115% 50%;
   -webkit-background-clip:text;background-clip:text;
   color:transparent;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 5px rgba(255,210,31,.85)) drop-shadow(0 0 14px rgba(245,158,11,.55)) drop-shadow(0 1px 1px rgba(0,0,0,.45));
-  animation:qb-name-shine-sweep 2.6s ease-in-out infinite,qb-name-shine-glow 2.6s ease-in-out infinite;
+  filter:drop-shadow(0 0 7px rgba(253,224,71,1)) drop-shadow(0 0 16px rgba(250,204,21,.95)) drop-shadow(0 0 32px rgba(245,158,11,.82)) drop-shadow(0 0 54px rgba(217,119,6,.55)) drop-shadow(0 1px 1px rgba(0,0,0,.55));
+  animation:qb-name-shine-sweep 1.9s ease-in-out infinite,qb-name-shine-glow 1.9s ease-in-out infinite;
 }
+/* blurred aura copy of the letters themselves, behind the name */
+.qb-name-fx-gold::before{
+  content:attr(data-text);position:absolute;left:.1em;top:0;z-index:-1;pointer-events:none;
+  color:#facc15;-webkit-text-fill-color:#facc15;
+  filter:blur(9px) saturate(1.7);opacity:.95;
+  animation:qb-name-halo-pulse 1.9s ease-in-out infinite;
+}
+/* white-hot sweep riding over the letters */
 .qb-name-fx-gold::after{
-  content:attr(data-text);position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(100deg,transparent 38%,rgba(255,255,255,.72) 50%,transparent 62%);
-  background-size:240% 100%;background-position:110% 50%;
+  content:attr(data-text);position:absolute;left:.1em;top:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 43%,#ffffff 50%,rgba(255,255,255,.55) 57%,transparent 70%);
+  background-size:260% 100%;background-position:115% 50%;
   -webkit-background-clip:text;background-clip:text;
   color:transparent;-webkit-text-fill-color:transparent;
-  animation:qb-name-shine-sweep 2.6s ease-in-out infinite;
+  animation:qb-name-shine-sweep 1.9s ease-in-out infinite;
 }
-@keyframes qb-name-shine-sweep{0%{background-position:110% 50%}55%,100%{background-position:-110% 50%}}
+@keyframes qb-name-shine-sweep{0%{background-position:115% 50%}60%,100%{background-position:-115% 50%}}
 @keyframes qb-name-shine-glow{
-  0%,100%{filter:drop-shadow(0 0 4px rgba(255,210,31,.65)) drop-shadow(0 0 11px rgba(245,158,11,.42)) drop-shadow(0 1px 1px rgba(0,0,0,.45))}
-  50%{filter:drop-shadow(0 0 8px rgba(255,225,90,1)) drop-shadow(0 0 20px rgba(245,158,11,.75)) drop-shadow(0 1px 1px rgba(0,0,0,.45))}}
+  0%,100%{filter:drop-shadow(0 0 6px rgba(253,224,71,.95)) drop-shadow(0 0 14px rgba(250,204,21,.85)) drop-shadow(0 0 28px rgba(245,158,11,.7)) drop-shadow(0 0 46px rgba(217,119,6,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.55))}
+  50%{filter:drop-shadow(0 0 10px rgba(255,255,220,1)) drop-shadow(0 0 22px rgba(253,224,71,1)) drop-shadow(0 0 42px rgba(250,204,21,.95)) drop-shadow(0 0 72px rgba(245,158,11,.75)) drop-shadow(0 1px 1px rgba(0,0,0,.55))}}
+@keyframes qb-name-halo-pulse{
+  0%,100%{opacity:.7;filter:blur(7px) saturate(1.5)}
+  50%{opacity:1;filter:blur(13px) saturate(1.9)}}
+/* profile head: the full blast — bigger, dark-edged, huge aura so it
+   pops even over a bright cover photo */
+#pHeadName .qb-name-fx-gold,.x-identity .qb-name-fx-gold{
+  letter-spacing:.02em;font-size:1.22em;-webkit-text-stroke:.5px rgba(69,26,3,.95)}
+#pHeadName .qb-name-fx-gold::before,.x-identity .qb-name-fx-gold::before{
+  filter:blur(14px) saturate(2)}
 .qb-name-fx-color{
   background:linear-gradient(100deg,var(--name-fx,#f5c542) 20%,#ffffff 50%,var(--name-fx,#f5c542) 80%);
   background-size:240% 100%;background-position:110% 50%;
@@ -5263,7 +5283,7 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 .qb-name-fx-lightning::before{content:"⚡ ";font-size:.82em;text-shadow:0 0 10px #facc15}
 @keyframes qb-name-lightning-pulse{0%,100%{text-shadow:0 0 5px #fde047,0 0 14px #facc15,0 0 26px rgba(250,204,21,.55)}
   50%{text-shadow:0 0 8px #fef9c3,0 0 22px #facc15,0 0 36px rgba(250,204,21,.9)}}
-@media(prefers-reduced-motion:reduce){.qb-name-fx-gold,.qb-name-fx-gold::after,.qb-name-fx-color,.qb-name-fx-lightning{animation:none}}
+@media(prefers-reduced-motion:reduce){.qb-name-fx-gold,.qb-name-fx-gold::before,.qb-name-fx-gold::after,.qb-name-fx-color,.qb-name-fx-lightning{animation:none}}
 /* il: تم الحفظ toast + settings cover editor */
 .qg-saved-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));
   transform:translate(-50%,18px) scale(.96);z-index:12000;display:flex;align-items:center;gap:9px;
@@ -5834,3 +5854,36 @@ body.qb-has-fixed-back .ig-story-head{padding-right:70px!important}
   -webkit-tap-highlight-color:transparent}
 .ig-story-back svg{width:22px;height:22px}
 .ig-story-back:active{transform:scale(.94)}
+
+/* ===== im: natural cover height (Seif: cover was huge/disgusting) =====
+   X/Instagram-like banner band only: the clear cover image sits behind
+   the photo and the name, then fades into the page background. It no
+   longer stretches behind bio/meta/followers eating half the screen. */
+.x-profile .if-head .if-head-bg{height:222px!important;bottom:auto!important}
+.x-profile .if-head .if-head-bg-img{filter:none!important;transform:none!important;
+  object-fit:cover!important;object-position:center!important}
+.x-profile .if-head .if-head-bg::after{
+  background:linear-gradient(180deg,rgba(4,7,16,.22) 0%,transparent 34%,rgba(11,21,36,.28) 74%,#0b1524 100%)!important}
+.x-profile .if-head .if-avatar-row{padding:48px 18px 0!important}
+.x-profile .if-head .exact-avatar-ring.if-avatar-ring,
+.x-profile .if-head .profile-avatar-overlap.if-avatar-overlap,
+.x-profile .if-head .exact-avatar-inner,
+.x-profile .if-head .avatar-lg{width:96px!important;height:96px!important}
+.if-head-side{gap:9px!important}
+.if-cover-change{min-height:42px!important;padding:8px 16px!important;font-size:15px!important}
+.if-pill{min-height:44px!important;padding:9px 10px!important;font-size:15.5px!important}
+.x-profile .if-head .if-identity{padding:10px 18px 0!important}
+@media(min-width:601px){
+  .x-profile .if-head .if-head-bg{height:248px!important}
+  .x-profile .if-head .exact-avatar-ring.if-avatar-ring,
+  .x-profile .if-head .profile-avatar-overlap.if-avatar-overlap,
+  .x-profile .if-head .exact-avatar-inner,
+  .x-profile .if-head .avatar-lg{width:112px!important;height:112px!important}
+}
+@media(max-width:360px){
+  .x-profile .if-head .if-head-bg{height:208px!important}
+  .x-profile .if-head .exact-avatar-ring.if-avatar-ring,
+  .x-profile .if-head .profile-avatar-overlap.if-avatar-overlap,
+  .x-profile .if-head .exact-avatar-inner,
+  .x-profile .if-head .avatar-lg{width:88px!important;height:88px!important}
+}
