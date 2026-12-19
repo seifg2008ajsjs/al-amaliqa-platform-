@@ -5227,68 +5227,35 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 
 /* ic: owner glowing name + whole conversation row tap */
 .qb-name-fx{position:relative;display:inline-block;font-weight:900;color:var(--name-fx,#f5c542)}
-/* in: Seif's ORIGINAL 2026-12-16 owner-name light, restored exactly
-   (same palette + same qb-owner-name-light sweep), then amplified
-   far beyond the original 5px/13px glow: white-hot core, giant
-   blurred gold aura copy behind the letters, huge pulsing halo.
-   Dark amber stroke keeps every letter readable over any cover. */
+/* io: Seif said the amplified glow is ugly/over. This is his ORIGINAL
+   2026-12-16 owner-name light EXACTLY as it was (backup-before-x-dark-
+   20261216/styles.css, "Owner glowing name + crown badge chooser"):
+   same gradient, same 5px/13px drop-shadow, same 2.8s sweep.
+   No halo copy, no white-hot sweep, no profile enlargement. */
 .qb-name-fx-gold{
-  isolation:isolate;padding:0 .14em;margin:0 -.14em;letter-spacing:.014em;
-  color:#ffe45e;
-  -webkit-text-stroke:.45px rgba(69,26,3,.95);
-  background:linear-gradient(100deg,#fff7ad 0%,#ffd21f 34%,#ffffff 46%,#fff3a3 52%,#f59e0b 76%,#ffe45e 100%);
+  color:#ffe45e!important;
+  background:linear-gradient(100deg,#fff7ad 0%,#ffd21f 34%,#fff3a3 52%,#f59e0b 76%,#ffe45e 100%);
   background-size:220% 100%;
   -webkit-background-clip:text;background-clip:text;
   -webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 6px rgba(255,255,255,1)) drop-shadow(0 0 14px rgba(255,193,7,.95)) drop-shadow(0 0 30px rgba(255,193,7,.9)) drop-shadow(0 0 58px rgba(245,158,11,.75)) drop-shadow(0 0 105px rgba(245,158,11,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.6));
-  animation:qb-owner-name-light 2.8s ease-in-out infinite,qb-name-shine-glow 1.6s ease-in-out infinite;
-}
-@keyframes qb-owner-name-light{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
-/* giant blurred aura copy of the letters themselves, behind the name */
-.qb-name-fx-gold::before{
-  content:attr(data-text);position:absolute;left:.14em;top:0;z-index:-1;pointer-events:none;
-  color:#ffd21f;-webkit-text-fill-color:#ffd21f;
-  text-shadow:0 0 22px rgba(255,255,255,.95),0 0 52px rgba(255,193,7,.95),0 0 100px rgba(245,158,11,.8);
-  transform:scale(1.1,1.5);transform-origin:center;
-  filter:blur(13px) saturate(2.1) brightness(1.4);opacity:1;
-  animation:qb-name-halo-pulse 1.6s ease-in-out infinite;
-}
-/* white-hot sweep riding over the letters */
-.qb-name-fx-gold::after{
-  content:attr(data-text);position:absolute;left:.14em;top:0;pointer-events:none;
-  background:linear-gradient(100deg,transparent 26%,rgba(255,255,255,.8) 42%,#ffffff 50%,rgba(255,255,255,.8) 58%,transparent 74%);
-  background-size:220% 100%;
-  -webkit-background-clip:text;background-clip:text;
-  color:transparent;-webkit-text-fill-color:transparent;
-  filter:brightness(1.7) drop-shadow(0 0 9px rgba(255,255,255,.95));
+  filter:drop-shadow(0 0 5px rgba(255,193,7,.72)) drop-shadow(0 0 13px rgba(245,158,11,.38));
   animation:qb-owner-name-light 2.8s ease-in-out infinite;
 }
-@keyframes qb-name-shine-glow{
-  0%,100%{filter:drop-shadow(0 0 6px rgba(255,255,255,.98)) drop-shadow(0 0 14px rgba(255,193,7,.92)) drop-shadow(0 0 30px rgba(255,193,7,.85)) drop-shadow(0 0 58px rgba(245,158,11,.68)) drop-shadow(0 0 105px rgba(245,158,11,.4)) drop-shadow(0 1px 1px rgba(0,0,0,.6))}
-  50%{filter:drop-shadow(0 0 10px rgba(255,255,255,1)) drop-shadow(0 0 24px rgba(255,247,173,1)) drop-shadow(0 0 48px rgba(255,193,7,.98)) drop-shadow(0 0 88px rgba(245,158,11,.85)) drop-shadow(0 0 150px rgba(245,158,11,.55)) drop-shadow(0 1px 1px rgba(0,0,0,.6))}}
-@keyframes qb-name-halo-pulse{
-  0%,100%{opacity:.92;filter:blur(11px) saturate(1.9) brightness(1.3);transform:scale(1.06,1.42)}
-  50%{opacity:1;filter:blur(19px) saturate(2.5) brightness(1.65);transform:scale(1.16,1.68)}}
-/* profile head: the full blast — bigger, dark-edged, huge aura so it
-   pops even over a bright cover photo */
-#pHeadName .qb-name-fx-gold,.x-identity .qb-name-fx-gold{
-  letter-spacing:.02em;font-size:1.34em;-webkit-text-stroke:.6px rgba(69,26,3,.98)}
-#pHeadName .qb-name-fx-gold::before,.x-identity .qb-name-fx-gold::before{
-  filter:blur(20px) saturate(2.5) brightness(1.55)}
+@keyframes qb-owner-name-light{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 .qb-name-fx-color{
   background:linear-gradient(100deg,var(--name-fx,#f5c542) 20%,#ffffff 50%,var(--name-fx,#f5c542) 80%);
   background-size:240% 100%;background-position:110% 50%;
   -webkit-background-clip:text;background-clip:text;
   color:transparent;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 8px rgba(255,255,255,.9)) drop-shadow(0 0 22px color-mix(in srgb,var(--name-fx,#f5c542) 95%,transparent)) drop-shadow(0 0 55px color-mix(in srgb,var(--name-fx,#f5c542) 75%,transparent)) drop-shadow(0 0 110px color-mix(in srgb,var(--name-fx,#f5c542) 45%,transparent));
+  filter:drop-shadow(0 0 5px color-mix(in srgb,var(--name-fx,#f5c542) 72%,transparent)) drop-shadow(0 0 13px color-mix(in srgb,var(--name-fx,#f5c542) 38%,transparent));
   animation:qb-name-shine-sweep 2.6s ease-in-out infinite;
 }
-.qb-name-fx-lightning{color:#fef9c3;text-shadow:0 0 8px #fff,0 0 20px #fde047,0 0 42px #facc15,0 0 85px rgba(245,158,11,.8);
-  animation:qb-name-lightning-pulse 1.8s ease-in-out infinite}
-.qb-name-fx-lightning::before{content:"⚡ ";font-size:.82em;text-shadow:0 0 10px #facc15}
-@keyframes qb-name-lightning-pulse{0%,100%{text-shadow:0 0 8px #fff,0 0 20px #fde047,0 0 42px #facc15,0 0 85px rgba(245,158,11,.75)}
-  50%{text-shadow:0 0 12px #fff,0 0 32px #fef9c3,0 0 64px #fde047,0 0 125px rgba(245,158,11,.95)}}
-@media(prefers-reduced-motion:reduce){.qb-name-fx-gold,.qb-name-fx-gold::before,.qb-name-fx-gold::after,.qb-name-fx-color,.qb-name-fx-lightning{animation:none}}
+.qb-name-fx-lightning{color:#fef9c3;text-shadow:0 0 5px rgba(255,193,7,.72),0 0 13px rgba(245,158,11,.38);
+  animation:qb-name-lightning-pulse 2.8s ease-in-out infinite}
+.qb-name-fx-lightning::before{content:"⚡ ";font-size:.82em;text-shadow:0 0 5px rgba(255,193,7,.72)}
+@keyframes qb-name-lightning-pulse{0%,100%{text-shadow:0 0 5px rgba(255,193,7,.72),0 0 13px rgba(245,158,11,.38)}
+  50%{text-shadow:0 0 7px rgba(255,193,7,.85),0 0 16px rgba(245,158,11,.5)}}
+@media(prefers-reduced-motion:reduce){.qb-name-fx-gold,.qb-name-fx-color,.qb-name-fx-lightning{animation:none}}
 /* il: تم الحفظ toast + settings cover editor */
 .qg-saved-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));
   transform:translate(-50%,18px) scale(.96);z-index:12000;display:flex;align-items:center;gap:9px;
@@ -5897,3 +5864,51 @@ body.qb-has-fixed-back .ig-story-head{padding-right:70px!important}
 img[src*="/api/cookie/avatar"]{object-fit:cover!important;object-position:center!important}
 
 .profile-main-actions{flex-wrap:wrap}.profile-main-actions .qx-cta-btn{height:auto;min-height:44px;padding:10px 14px;line-height:1.35;white-space:normal}
+
+/* io: pending image editor in Cookie chat (wait, caption, draw, send) */
+.io-img-editor{position:fixed;inset:0;z-index:13000;background:rgba(2,6,16,.96);
+  display:flex;flex-direction:column;padding:14px;gap:10px;color:#fff}
+.io-img-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.io-img-head b{font-size:18px}
+.io-img-close{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.3);
+  background:rgba(255,255,255,.08);color:#fff;font-size:20px;cursor:pointer}
+.io-img-stage{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+.io-img-stage canvas{max-width:100%;max-height:100%;border-radius:16px;touch-action:none;
+  background:#0b1524;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.io-img-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.io-img-tools button{min-height:40px;padding:8px 14px;border-radius:999px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-weight:800}
+.io-img-tools button.on{background:#1d9bf0;border-color:#1d9bf0}
+.io-img-tools input[type=color]{width:44px;height:40px;border:0;background:none;padding:0;cursor:pointer}
+.io-img-tools input[type=text]{flex:1;min-width:140px;min-height:42px;border-radius:12px;
+  border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;padding:8px 12px;font:inherit}
+.io-img-caption{width:100%;min-height:48px;max-height:110px;resize:vertical;border-radius:16px;
+  border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;
+  padding:12px;font:inherit;font-size:16px;box-sizing:border-box}
+.io-img-send{min-height:52px;border:0;border-radius:16px;background:#1d9bf0;color:#fff;
+  font:inherit;font-size:18px;font-weight:900;cursor:pointer}
+.io-img-send:disabled{opacity:.6}
+.io-img-hint{text-align:center;color:#cbd5e1;font-size:13px;font-weight:700}
+
+/* ===== ip: challenges in the bottom bar (7 items, nothing removed) =====
+   Order right-to-left: الرئيسية، المنشورات، اختبر، التحديات، الأبطال،
+   المحادثات، ملفي. Slightly smaller icon/label + tighter capsule padding
+   so all seven fit a 412px phone without crowding or wrapping. */
+nav.bottom{padding:0 8px calc(10px + env(safe-area-inset-bottom))!important}
+nav.bottom .nav-inner{grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  padding:6px 5px!important;gap:1px!important}
+body:has(.xm-list) nav.bottom .nav-inner{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+nav.bottom button{font-size:10.5px!important;gap:2px!important;padding:6px 0!important;
+  white-space:nowrap!important;min-width:0!important}
+nav.bottom button::before{width:23px!important;height:23px!important}
+nav.bottom button[data-nav="home"]{order:1}
+nav.bottom button[data-nav="posts"]{order:2}
+nav.bottom button[data-nav="quiz"]{order:3}
+nav.bottom button[data-nav="duel"]{order:4;--xm-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3v4l9.5 9.5M5 3H3v2M19 3v4l-9.5 9.5M19 3h2v2'/%3E%3Cpath d='m12.5 15.5 3 3M11.5 15.5l-3 3'/%3E%3Cpath d='m14 20 2.5-2.5M10 20l-2.5-2.5'/%3E%3C/svg%3E")}
+nav.bottom button[data-nav="leaderboard"]{order:5}
+nav.bottom button[data-nav="chat"]{order:6}
+nav.bottom button[data-nav="profile"]{order:7}
+@media(max-width:360px){
+  nav.bottom button{font-size:9.5px!important}
+  nav.bottom button::before{width:21px!important;height:21px!important}
+}
