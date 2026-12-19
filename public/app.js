@@ -1171,8 +1171,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219in-name-glow-eye';
-const EXPECTED_VERSION = 'quizgiant-20261219ip-challenges-bottom-nav';
+const ASSET_V = '20261219iq-games-icon';
+const EXPECTED_VERSION = 'quizgiant-20261219iq-games-icon';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1580,7 +1580,8 @@ const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', che
   notebook:'mistakes', scroll:'summaries', tent:'camp', calc:'calculator', moon:'beads',
   bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
-  ? '<img class="ic3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + ICON3D[n] + '.webp">'
+  ? '<img class="ic3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + ICON3D[n] + '.webp' +
+    (ICON3D[n] === 'gamepad' ? '?v=' + ASSET_V : '') + '">'
   : icon(n);
 const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
 
@@ -1613,7 +1614,7 @@ const EMOJI_ICON = {
 const emojiIconHTML = (spec) => {
   if (!spec) return '';
   if (spec.startsWith('dot-')) return '<span class="status-dot ' + spec.slice(4) + '" aria-hidden="true"></span>';
-  if (spec.startsWith('3d:')) return '<img class="ic-inline3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + spec.slice(3) + '.webp">';
+  if (spec.startsWith('3d:')) return '<img class="ic-inline3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + spec.slice(3) + '.webp' + (spec === '3d:gamepad' ? '?v=' + ASSET_V : '') + '">';
   return '<span class="ic-inline">' + icon(spec) + '</span>';
 };
 const EMOJI_RE = /(?:[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{203C}\u{2049}\u{3030}\u{303D}\u{3297}\u{3299}](?:\uFE0F|\u{1F3FB}|\u{1F3FC}|\u{1F3FD}|\u{1F3FE}|\u{1F3FF})?(?:\u200D[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}](?:\uFE0F)?)*)/gu;
