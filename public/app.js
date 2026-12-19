@@ -306,7 +306,8 @@ function qgVerificationForBadge(target,type){
   if(type==='none')return null;
   return {type:type==='crown'?'gold':type,badgeType:type,label:'حساب موثق',
     official:target!=='owner',owner:target==='owner',
-    abqarino:target==='abqarino',announcements:target==='announcements'};
+    abqarino:target==='abqarino',announcements:target==='announcements',
+    cookie:target==='cookie'};
 }
 function qgApplyBadgeChange(target,type,verification){
   const ver=verification===undefined?qgVerificationForBadge(target,type):verification;
@@ -317,6 +318,8 @@ function qgApplyBadgeChange(target,type,verification){
     try{store.set('teacherProfile',teacherProfileCache)}catch{}
     if(window.__panelConfig&&window.__panelConfig.aiTeacher)
       window.__panelConfig.aiTeacher.verification=ver;
+  }else if(target==='cookie'){
+    window.__cookieBadgeType=type;
   }else if(target==='announcements'){
     window.__announcementsBadgeType=type;
   }else if(target==='owner'){
@@ -324,7 +327,9 @@ function qgApplyBadgeChange(target,type,verification){
   }
   try{__apiCache.clear()}catch{}
   try{Object.keys(__tabCache).forEach(k=>delete __tabCache[k])}catch{}
-  const person=target==='abqarino'
+  const person=target==='cookie'
+    ? {name:'كوكي',isCookie:true,pubId:'cookie',verification:ver}
+    : target==='abqarino'
     ? {name:teacherProfile().name,isAbqarino:true,pubId:'abqarino',verification:ver}
     : target==='announcements'
       ? {name:'إعلانات QuizGiant',isAnnouncements:true,verification:ver}
@@ -343,6 +348,9 @@ function qgApplyBadgeChange(target,type,verification){
   });
   document.querySelectorAll('[data-announcements-badge-open]').forEach(el=>{
     if(target==='announcements')el.dataset.announcementsBadgeOpen=type;
+  });
+  document.querySelectorAll('[data-cookie-badge-open]').forEach(el=>{
+    if(target==='cookie')el.dataset.cookieBadgeOpen=type;
   });
 }
 
@@ -421,12 +429,84 @@ async function openAbqarinoInbox() {
   });
 }
 
+
+async function openCookieControl() {
+  let cur = {};
+  try { cur = (await api('/api/cookie/control')).profile || {}; } catch (e) { return qgAlert(e.message); }
+  const ov = document.createElement('div'); ov.className = 'qg-dialog-ov';
+  ov.innerHTML = '<div class="qg-dialog qg-abq-dialog" role="dialog" aria-label="تحكم كوكي">' +
+    '<h3>تحكم كوكي — تحكمك انت بس</h3>' +
+    '<label class="f">كوكي شغالة؟<select class="in" id="ckEnabled">' +
+    '<option value="1"' + (cur.enabled ? ' selected' : '') + '>شغالة</option>' +
+    '<option value="0"' + (!cur.enabled ? ' selected' : '') + '>واقفة</option></select></label>' +
+    '<p class="muted">كوكي خاصة بيك انت بس يا سيف، ما بتردش على حد غيرك.</p>' +
+    '<label class="f">الاسم<input class="in" id="ckName" maxlength="60" value="' + esc(cur.name || 'كوكي') + '"></label>' +
+    '<label class="f">البايو<textarea class="in" id="ckBio" rows="3" maxlength="300">' + esc(cur.bio || '') + '</textarea></label>' +
+    '<label class="f">اللقب<input class="in" id="ckTitle" maxlength="80" value="' + esc(cur.title || '') + '"></label>' +
+    '<label class="f">الصورة<input type="file" class="in" id="ckPhoto" accept="image/*"></label>' +
+    '<label class="f">العلامة<select class="in" id="ckBadge">' +
+    [['crown','التاج'],['facebook','Facebook'],['x','X أزرق'],['instagram','Instagram'],
+    ['threads','Threads'],['tiktok','TikTok'],['youtube','YouTube'],['telegram','Telegram'],
+    ['snapchat','Snapchat'],['whatsapp','WhatsApp'],['linkedin','LinkedIn'],['twitch','Twitch'],
+    ['black','سودا'],['gold','صفرا'],['none','من غير علامة']].map(([v, l]) => '<option value="' + v + '"' +
+      (cur.badgeType === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+    '<p class="muted">ردت ' + fmt(cur.replies || 0) + ' مرة لحد دلوقتي.</p>' +
+    '<div id="ckErr"></div><div class="row">' +
+    '<button class="btn" id="ckSave" type="button">حفظ كوكي</button>' +
+    '<button class="btn ghost" id="ckClose" type="button">إلغاء</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#ckClose').onclick = () => ov.remove();
+  ov.querySelector('#ckSave').onclick = async () => {
+    const btn = ov.querySelector('#ckSave'); btn.disabled = true;
+    try {
+      const ckBody = {
+        enabled: ov.querySelector('#ckEnabled').value === '1',
+        name: ov.querySelector('#ckName').value,
+        bio: ov.querySelector('#ckBio').value,
+        title: ov.querySelector('#ckTitle').value,
+        badgeType: ov.querySelector('#ckBadge').value };
+      const ckPf = ov.querySelector('#ckPhoto').files[0];
+      if (ckPf) ckBody.avatar = await ifCompressPostImage(ckPf);
+      await post('/api/cookie/control', ckBody);
+      ov.remove();
+      qgSavedToast('تم الحفظ');
+      go('pubprofile','cookie');
+    } catch (e) { btn.disabled = false;
+      ov.querySelector('#ckErr').innerHTML = errBox(e); }
+  };
+}
+async function openCookieInbox() {
+  let d;
+  try { d = await api('/api/cookie/inbox'); } catch (e) { return qgAlert(e.message); }
+  const ov = document.createElement('div'); ov.className = 'qg-dialog-ov';
+  const convs = d.conversations || [];
+  ov.innerHTML = '<div class="qg-dialog qg-abq-dialog" role="dialog" aria-label="حساب كوكي">' +
+    '<h3>حساب كوكي — محادثاتها</h3>' +
+    '<p class="muted">' + fmt(d.totalStudents || 0) + ' طالب · ' + fmt(d.totalMessages || 0) + ' رسالة</p>' +
+    (convs.length ? convs.map((c, i) =>
+      '<div class="panel qg-abq-conv"><button type="button" class="qg-abq-head" data-ck-conv="' + i + '">' +
+      avatarHTML(c.photo, c.name, 'avatar-sm') + '<b>' + esc(c.name || 'طالب') + '</b>' +
+      '<span class="muted">' + fmt(c.messages.length) + ' رسالة</span></button>' +
+      '<div class="qg-abq-msgs" hidden>' + c.messages.map(m =>
+        '<p><small class="muted">' + (m.mine ? 'كوكي' : esc(c.name || 'طالب')) + ' · ' +
+        esc(new Date(m.at).toLocaleString('ar-EG')) + '</small><br>' + esc(m.text) + '</p>').join('') +
+      '</div></div>').join('')
+      : '<p class="muted center">لسه مفيش محادثات مع كوكي.</p>') +
+    '<div class="row"><button class="btn ghost" id="ckInboxClose" type="button">قفل</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#ckInboxClose').onclick = () => ov.remove();
+  ov.querySelectorAll('[data-ck-conv]').forEach(b => b.onclick = () => {
+    const box = b.parentElement.querySelector('.qg-abq-msgs');
+    if (box) box.hidden = !box.hidden;
+  });
+}
+
 function openOwnerBadgeChooser(currentType, target) {
-  target = ['abqarino','announcements'].includes(target) ? target : 'owner';
+  target = ['abqarino','announcements','cookie'].includes(target) ? target : 'owner';
   if (!window.__qbOwnerSelf) return;
   closeOwnerBadgeChooser();
   const cur = QG_OWNER_BADGE_TYPES.includes(qgBadgeType(currentType)) ? qgBadgeType(currentType) :
-    target !== 'owner' ? 'x' :
+    target === 'cookie' ? 'instagram' : target !== 'owner' ? 'x' :
     (QG_OWNER_BADGE_TYPES.includes(qgBadgeType(window.__qbOwnerBadgeType)) ? qgBadgeType(window.__qbOwnerBadgeType) : 'crown');
   const opts = [
     ['crown','التاج','علامة مؤسس QuizGiant'],
@@ -449,7 +529,7 @@ function openOwnerBadgeChooser(currentType, target) {
   wrap.className = 'owner-badge-chooser-backdrop';
   wrap.innerHTML = '<section class="owner-badge-chooser" role="dialog" aria-modal="true" aria-label="اختيار علامة التوثيق">' +
     '<button type="button" class="owner-badge-chooser-close" data-owner-badge-close aria-label="اقفل">×</button>' +
-     '<h3>' + (target === 'abqarino' ? 'علامة توثيق عبقرينو' : target === 'announcements' ? 'علامة توثيق إعلانات QuizGiant' : 'علامة التوثيق بتاعتك') + '</h3><p>' + (target === 'abqarino' ? 'اختار العلامة اللي تظهر جنب اسم عبقرينو في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : target === 'announcements' ? 'اختار العلامة اللي تظهر جنب إعلانات QuizGiant في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : 'اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.') + '</p>' +
+     '<h3>' + (target === 'cookie' ? 'علامة توثيق كوكي' : target === 'abqarino' ? 'علامة توثيق عبقرينو' : target === 'announcements' ? 'علامة توثيق إعلانات QuizGiant' : 'علامة التوثيق بتاعتك') + '</h3><p>' + (target === 'abqarino' ? 'اختار العلامة اللي تظهر جنب اسم عبقرينو في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : target === 'announcements' ? 'اختار العلامة اللي تظهر جنب إعلانات QuizGiant في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : 'اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.') + '</p>' +
     '<div class="owner-badge-chooser-options">' +
     opts.map(([type,name,sub]) => '<button type="button" data-owner-badge-pick="' + type + '" class="' + (cur === type ? 'on' : '') + '">' +
       (type === 'crown' ? ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true)
@@ -467,15 +547,15 @@ function openOwnerBadgeChooser(currentType, target) {
     qgApplyBadgeChange(target, type);
     closeOwnerBadgeChooser();
     try {
-      const d = await post(target === 'abqarino' ? '/api/owner/abqarino-badge' : target === 'announcements' ? '/api/owner/announcements-badge' : '/api/owner/badge', { type });
-      const savedType = target === 'abqarino' ? (d.abqarinoBadgeType || type)
+      const d = await post(target === 'cookie' ? '/api/owner/cookie-badge' : target === 'abqarino' ? '/api/owner/abqarino-badge' : target === 'announcements' ? '/api/owner/announcements-badge' : '/api/owner/badge', { type });
+      const savedType = target === 'cookie' ? (d.cookieBadgeType || type) : target === 'abqarino' ? (d.abqarinoBadgeType || type)
         : target === 'announcements' ? (d.announcementsBadgeType || type)
         : (d.ownerBadgeType || type);
       qgApplyBadgeChange(target, savedType, d.verification===undefined?undefined:d.verification);
       let box = document.querySelector('.verification-detail-box');
       if (!box) { box = document.createElement('div'); box.className = 'verification-detail-box'; document.body.appendChild(box); }
       const names = {crown:'التاج',facebook:'Facebook',x:'X أزرق',instagram:'Instagram',threads:'Threads',tiktok:'TikTok',youtube:'YouTube',telegram:'Telegram',snapchat:'Snapchat',whatsapp:'WhatsApp',linkedin:'LinkedIn',twitch:'Twitch',black:'السودا',gold:'الصفرا'};
-      box.textContent = target === 'abqarino' ? (type === 'none' ? 'اتشالت علامة عبقرينو.' : 'بقت علامة عبقرينو ' + names[type] + '.') : target === 'announcements' ? (type === 'none' ? 'اتشالت علامة الإعلانات.' : 'بقت علامة الإعلانات ' + names[type] + '.') : (type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.');
+      box.textContent = target === 'cookie' ? (type === 'none' ? 'اتشالت علامة كوكي.' : 'بقت علامة كوكي ' + names[type] + '.') : target === 'abqarino' ? (type === 'none' ? 'اتشالت علامة عبقرينو.' : 'بقت علامة عبقرينو ' + names[type] + '.') : target === 'announcements' ? (type === 'none' ? 'اتشالت علامة الإعلانات.' : 'بقت علامة الإعلانات ' + names[type] + '.') : (type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.');
       box.classList.add('show');
       clearTimeout(box._hideTimer);
       box._hideTimer = setTimeout(() => box.classList.remove('show'), 4200);
@@ -490,6 +570,11 @@ document.addEventListener('click', e => {
   if (annB && window.__qbOwnerSelf) {
     e.preventDefault(); e.stopPropagation();
     openOwnerBadgeChooser(annB.dataset.announcementsBadgeOpen, 'announcements'); return;
+  }
+  const ck = e.target.closest && e.target.closest('[data-cookie-badge-open]');
+  if (ck && window.__qbOwnerSelf) {
+    e.preventDefault(); e.stopPropagation();
+    openOwnerBadgeChooser(ck.dataset.cookieBadgeOpen, 'cookie'); return;
   }
   const abq = e.target.closest && e.target.closest('[data-abqarino-badge-open]');
   if (abq && window.__qbOwnerSelf) {
@@ -555,6 +640,7 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
         '" role="button" tabindex="0" aria-label="غيّر علامة التوثيق" title="دوس على العلامة عشان تغيّرها">' + badge + '</span>';
   }
   const isAbq = !!(person && (person.isAbqarino || person.pubId === 'abqarino'));
+  const isCookie = !!(person && (person.isCookie || person.pubId === 'cookie'));
   const isAnn = !!(person && person.isAnnouncements);
   if ((isAbq || isAnn) && person.verification && qgBadgeType(person.verification.badgeType) === 'crown')
     badge = ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true);
@@ -568,7 +654,12 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
     badge = '<span class="owner-badge-button" data-abqarino-badge-open="' + esc(bt) +
       '" role="button" tabindex="0" aria-label="غيّر علامة عبقرينو" title="دوس عشان تغيّر علامة عبقرينو">' + badge + '</span>';
   }
-  const badgePerson = isAbq ? 'abqarino' : isAnn ? 'announcements' : owner ? 'owner' : '';
+  if (isCookie && window.__qbOwnerSelf && badge) {
+    const bt = (person.verification && (person.verification.badgeType || person.verification.type)) || 'instagram';
+    badge = '<span class="owner-badge-button" data-cookie-badge-open="' + esc(bt) +
+      '" role="button" tabindex="0" aria-label="غيّر علامة كوكي" title="دوس عشان تغيّر علامة كوكي">' + badge + '</span>';
+  }
+  const badgePerson = isCookie ? 'cookie' : isAbq ? 'abqarino' : isAnn ? 'announcements' : owner ? 'owner' : '';
   if (!badge) return badgePerson
     ? '<span class="verified-name' + (owner ? ' verified-name-owner' : '') +
       (fxType ? ' verified-name-fx-' + fxType : '') + '" data-badge-person="' + badgePerson +
@@ -1080,8 +1171,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219im-name-glow-strong';
-const EXPECTED_VERSION = 'quizgiant-20261219im-name-glow-strong';
+const ASSET_V = '20261219in-name-glow-eye';
+const EXPECTED_VERSION = 'quizgiant-20261219in-name-glow-eye';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -4057,6 +4148,7 @@ function safePhoto(p) {
   return (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ||
     /^https:\/\/t\.me\//.test(p) ||
     /^\/api\/(avatar|cover|tg-avatar)\/p[\w-]+(\?v=\d+)?$/.test(p) ||
+    /^\/api\/cookie\/avatar(\?v=[\w-]+)?$/.test(p) ||
     /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(p)) ? p : '';
 }
 /* durable on-device backup of the student's own uploaded photo/cover.
@@ -10518,8 +10610,11 @@ async function viewPublicProfile(pubId) {
       xProfileMetaHTML(prof, { own: false, hideSubtitle: true }) +
       presenceLineHTML(prof) +
       '<div class="row profile-main-actions">' +
-      '<button class="qx-cta-btn" id="ppChallengeTop" type="button">اتحداني</button>' +
-      '<button class="qx-cta-btn" id="ppGift" type="button">' + (prof.isAbqarino ? 'كلمني' : 'إهداء نقاط') + '</button>' +
+      (prof.isCookie ? '' : '<button class="qx-cta-btn" id="ppChallengeTop" type="button">اتحداني</button>') +
+      '<button class="qx-cta-btn" id="ppGift" type="button">' + ((prof.isAbqarino || prof.isCookie) ? 'كلمني' : 'إهداء نقاط') + '</button>' +
+      (prof.isCookie && window.__qbOwnerSelf ? '<button class="qx-cta-btn" id="ppCookieBadge" type="button">علامة كوكي</button>' +
+        '<button class="qx-cta-btn" id="ppCookieEdit" type="button">تحكم كوكي</button>' +
+        '<button class="qx-cta-btn" id="ppCookieInbox" type="button">محادثات كوكي</button>' : '') +
       (prof.isAbqarino && window.__qbOwnerSelf ? '<button class="qx-cta-btn" id="ppAbqBadge" type="button">علامة عبقرينو</button>' +
         '<button class="qx-cta-btn" id="ppAbqEdit" type="button">تعديل عبقرينو</button>' +
         '<button class="qx-cta-btn" id="ppAbqInbox" type="button">دخول حساب عبقرينو</button>' : '') + '</div>' +
@@ -10571,7 +10666,7 @@ async function viewPublicProfile(pubId) {
       '<section data-profile-tab="achievements" hidden>' + achievementsHTML(prof.achievements) + '</section>' +
       '<section data-profile-tab="rating" hidden>' + ratingHTML(prof.rating) + '</section>' +
       '<div class="panel"><div id="ppErr"></div><div class="row pub-actions">' +
-      (prof.isAbqarino ? '<button class="btn cyan small" id="ppChat">كلمني</button>'
+      ((prof.isAbqarino || prof.isCookie) ? '<button class="btn cyan small" id="ppChat">كلمني</button>'
       : prof.isFriend
         ? '<button class="btn ghost small" id="ppFriend">صديقك ✓ — إزالة</button>'
         : '<button class="btn cyan small" id="ppFriend">إضافة صديق</button>') +
@@ -10584,7 +10679,7 @@ async function viewPublicProfile(pubId) {
         : '<p class="muted" style="margin-top:8px">' + (prof.blockedByMe
             ? 'انت حاظر الطالب ده — فك الحظر عشان تقدر تبعتله.'
             : 'الرسائل بين الأصدقاء بس، أو لو الطالب مفعّل «استقبال الرسائل» من ملفه. ضيفه صديق عشان تكلمه.') + '</p>') +
-      (prof.isAbqarino ? '' :
+      ((prof.isAbqarino || prof.isCookie) ? '' :
       '<div class="row" style="margin-top:10px">' +
       '<button class="btn ghost small" id="ppBlock">' + (prof.blockedByMe ? 'فك الحظر' : 'حظر') + '</button>' +
       '<button class="btn ghost small" id="ppReport">إبلاغ عن الطالب</button></div>') +
@@ -10615,8 +10710,16 @@ async function viewPublicProfile(pubId) {
     const abqBadgeBtn = $('#ppAbqBadge');
     if (abqBadgeBtn) abqBadgeBtn.onclick = () => openOwnerBadgeChooser(
       (prof.verification && (prof.verification.badgeType || prof.verification.type)) || 'none', 'abqarino');
+    const ckEditBtn = $('#ppCookieEdit');
+    if (ckEditBtn) ckEditBtn.onclick = () => openCookieControl();
+    const ckInboxBtn = $('#ppCookieInbox');
+    if (ckInboxBtn) ckInboxBtn.onclick = () => openCookieInbox();
+    const ckBadgeBtn = $('#ppCookieBadge');
+    if (ckBadgeBtn) ckBadgeBtn.onclick = () => openOwnerBadgeChooser(
+      (prof.verification && (prof.verification.badgeType || prof.verification.type)) || 'none', 'cookie');
     const giftBtn = $('#ppGift');
-    if (giftBtn && prof.isAbqarino) giftBtn.onclick = () => go('teacher');
+    if (giftBtn && prof.isCookie) giftBtn.onclick = () => go('chat', 'cookie');
+    else if (giftBtn && prof.isAbqarino) giftBtn.onclick = () => go('teacher');
     else if (giftBtn) giftBtn.onclick = async () => {
       const raw = await qgPrompt('تهدي كام نقطة؟ من ١ ل١٠٠، وهتتخصم من رصيدك.', '10');
       if (raw === null) return;
