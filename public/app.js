@@ -955,7 +955,7 @@ async function shrinkImageDataUrl(file, maxSide, maxLen) {
     c.height = Math.max(1, Math.round(img.naturalHeight * scale));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     let q = 0.82, out = c.toDataURL('image/jpeg', q);
-    while (out.length > maxLen && q > 0.45) { q -= 0.09; out = c.toDataURL('image/jpeg', q); }
+    while (out.length > maxLen && q > 0.4) { q -= 0.09; out = c.toDataURL('image/jpeg', q); }
     return out;
   } finally { URL.revokeObjectURL(url); }
 }
@@ -1137,8 +1137,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219jd-games-hour-story-clean';
-const EXPECTED_VERSION = 'quizgiant-20261219jd-games-hour-story-clean';
+const ASSET_V = '20261219je-ready-first-side-menu';
+const EXPECTED_VERSION = 'quizgiant-20261219je-ready-first-side-menu';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1365,8 +1365,8 @@ document.addEventListener('visibilitychange', () => {
 const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', essay: 'المقالي', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
 const __apiInflight = new Map();
 const __apiCache = new Map();
-const __apiTtl = (path) => /^\/api\/(subjects|health)/.test(path) ? 60000
-  : /^\/api\/(social\/posts|social\/stories|chat$|leaderboard|profile\?|certificates\/mine)/.test(path) ? 30000 : 0;
+const __apiTtl = (path) => /^\/api\/(subjects|health|books|summaries|models)/.test(path) ? 60000
+  : /^\/api\/(social\/posts|social\/stories|chat$|leaderboard|profile\?|certificates\/mine|notifications|social\/suggested|ai-teacher\/status)/.test(path) ? 30000 : 0;
 async function api(path, opts) {
   opts = opts || {};
   const __method = String(opts.method || 'GET').toUpperCase();
@@ -1447,7 +1447,7 @@ const loading = (t) => {
     main.innerHTML = '<div class="hs-skeleton id-skeleton" aria-label="بيفتح">' +
       '<div class="hs-sk-head"><span class="hs-sk-circle"></span><span class="hs-sk-lines"><i></i><i></i></span></div>' +
       '<div class="hs-sk-card short"></div><div class="hs-sk-card short"></div></div>';
-  }, 450);
+  }, 700);
 };
 const errBox = (e) => '<div class="err">' + esc(e && e.message || e) + '</div>';
 let subjectsCache = null, healthCache = null;
@@ -1799,7 +1799,7 @@ async function sectionIsLocked(section) {
    Tapping the same tab again forces a fresh load. ===== */
 const __tabCache = {};
 let __tabKey = null;
-const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1 };
+const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1, models:1, mistakes:1, notifications:1, friends:1, calc:1, schedule:1, guide:1, invite:1, countdown:1, azkar:1, certificates:1, customexams:1 };
 function __snapshotTab() {
   if (!__tabKey || !main.firstChild || main.querySelector('.spin')) return;
   const frag = document.createDocumentFragment();
@@ -1814,7 +1814,8 @@ function __prefetchMainTabs() {
     try { ensureSocialSession().catch(() => {}); } catch {}
     ['/api/social/posts?mode=all','/api/social/stories','/api/chat','/api/leaderboard',
      '/api/profile?id=' + encodeURIComponent(myId()),'/api/certificates/mine','/api/health',
-     '/api/notifications','/api/social/suggested','/api/ai-teacher/status']
+     '/api/notifications','/api/social/suggested','/api/ai-teacher/status',
+     '/api/subjects','/api/books?meta=1','/api/summaries','/api/models']
       .forEach(p => { api(p).catch(() => {}); });
   };
   run();
@@ -6403,10 +6404,13 @@ async function chRoom(code, initialRoom) {
     main.innerHTML = head('غرفة التحدي', chSettingsSummary(room)) + chVsHead(room) +
       (window.__chNotifyMsg ? '<div class="panel"><div class="okbox">' +
         esc(window.__chNotifyMsg) + '</div></div>' : '') +
-      '<div class="panel">' +
+      '<div class="panel ch-room-panel">' +
+      (room.players.length >= 2
+        ? '<button class="btn ch-ready-top' + (meP && meP.ready ? ' is-ready' : '') + '" id="chReady">' +
+          (meP && meP.ready ? 'إلغاء الجاهزية' : room.vsAbqarino ? 'ابدأ التحدي' : 'أنا جاهز') + '</button>' : '') +
       '<div class="kv"><span>حالة الغرفة</span><b>' +
         (room.vsAbqarino ? 'عبقرينو جاهز — دوس «ابدأ التحدي»'
-          : room.status === 'ready' ? 'الطرفين موجودين — دوسوا «أنا جاهز»' : 'مستنيين المنافس') + '</b></div>' +
+          : room.status === 'ready' ? 'الطرفين موجودين — كل واحد يدوس «أنا جاهز»' : 'مستنيين المنافس يدخل') + '</b></div>' +
       (room.vsAbqarino ? '' :
       '<div class="kv"><span>الدعوة تنتهي خلال</span><b id="chExpiry">' + fmt(room.expiresInSec) + ' ثانية</b></div>' +
       '<label class="f">رابط الدعوة (من البوت)</label>' +
@@ -6417,8 +6421,6 @@ async function chRoom(code, initialRoom) {
         '" target="_blank" rel="noopener">مشاركة عبر تيليجرام</a>' +
       '<button class="btn ghost small" id="chCopyCode">نسخ الكود: ' + esc(code) + '</button></div>') +
       '<div id="chErr"></div>' +
-      (room.players.length >= 2
-        ? '<button class="btn" id="chReady">' + (meP && meP.ready ? 'إلغاء الجاهزية' : room.vsAbqarino ? 'ابدأ التحدي' : 'أنا جاهز — ابدأ') + '</button>' : '') +
       (isHost ? '<button class="btn cyan" id="chEdit">' + (editing ? 'إخفاء تعديل الإعدادات' : 'تعديل الإعدادات') + '</button>' : '') +
       '<div id="chEditSlot"></div>' +
       '<button class="btn ghost" id="chCancel">' + (isHost ? 'إلغاء التحدي' : 'خروج من الغرفة') + '</button>' +
@@ -8714,13 +8716,13 @@ function ifCompressPostImage(file) {
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
-      for (const size of [1280, 1024, 800, 640]) {
+      for (const size of [1280, 1024, 800, 640, 480]) {
         const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        for (const q of [0.85, 0.72, 0.58]) {
+        for (const q of [0.85, 0.72, 0.58, 0.45]) {
           let out = canvas.toDataURL('image/webp', q);
           if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', q);
           if (out.length <= 850000) return resolve(out);
@@ -8942,7 +8944,7 @@ function openPostComposer(state, redraw, preset) {
     return input;
   };
   const imageFile = ov.querySelector('#ifCompImageFile');
-  imageFile.onchange = () => { const fs = imageFile.files; imageFile.value = ''; setMediaList(fs); };
+  imageFile.onchange = () => { const fs = [...(imageFile.files || [])]; imageFile.value = ''; setMediaList(fs); };
   const videoFile = fileWire('#ifCompVideoFile', 'video');
   const cameraFile = fileWire('#ifCompCameraFile', 'image');
   const gifFile = fileWire('#ifCompGifFile', 'image');
@@ -16761,14 +16763,22 @@ VIEWS.teacher = viewTeacher;
 
       '<div class="qb-drawer-follow"><span><b>' + fmt(following) + '</b> متابعة</span>' +
       '<span><b>' + fmt(followers) + '</b> متابِعون</span></div><hr>' +
-      [['profile','user','الملف الشخصي',''],['quiz','list','اختبر نفسك',''],
-       ['teacher','rocket','عبقرينو',''],['duel','users','التحديات',''],
-       ['models','bookmark','النماذج الاسترشادية',''],['mistakes','bookmark','بنك أخطائي',''],
-       ['exams','list','امتحاناتي',''],['books','list','الكتب',''],
-       ['summaries','list','الملخصات',''],['pomodoro','phone','بومودورو',''],
-       ['leaderboard','badge','لوحة الشرف',''],['chat','mail','المحادثات',''],
-       ['notifications','bell','الإشعارات',''],['friends','users','أصدقائي',''],
-       ['settings','gear','الإعدادات','']]
+      [['home','list','الرئيسية',''],['quiz','list','اختبر نفسك',''],
+       ['duel','users','التحديات',''],['pomodoro','phone','بومودورو',''],
+       ['teacher','rocket','عبقرينو',''],['posts','mail','المنشورات',''],
+       ['chat','mail','المحادثات',''],['leaderboard','badge','الأبطال',''],
+       ['games','rocket','الألعاب',''],['books','list','الكتب',''],
+       ['summaries','list','الملخصات',''],['models','bookmark','النماذج الاسترشادية',''],
+       ['past','list','امتحانات السنين اللي فاتت',''],['lamm','list','لمّ المتراكم',''],
+       ['essay','list','المقالي',''],['religion','bookmark','الدين',''],
+       ['quranmem','bookmark','حفظ القرآن',''],['azkar','bookmark','الأذكار',''],
+       ['quran','bookmark','المصحف',''],['countdown','bell','العد التنازلي',''],
+       ['mistakes','bookmark','بنك أخطائي',''],['customexams','list','امتحاناتي',''],
+       ['certificates','badge','شهاداتي',''],['online','users','المتصلون الآن',''],
+       ['friends','users','أصدقائي',''],['notifications','bell','الإشعارات',''],
+       ['calc','list','الآلة الحاسبة',''],['schedule','list','جدول المذاكرة',''],
+       ['invite','users','ادعُ صحابك',''],['guide','help','الدليل',''],
+       ['profile','user','الملف الشخصي',''],['settings','gear','الإعدادات','']]
       .map(x => '<button type="button" class="qb-drawer-link" data-drawer-go="' + x[0] + '">' + svg(x[1]) + x[2] + x[3] + '</button>').join('') +
       '<hr><div class="qb-drawer-foot">QuizGiant | تالتة ثانوي 2027 — عام وأزهر</div>';
     drawer.querySelectorAll('[data-drawer-go]').forEach(b => b.onclick = () => { closeDrawer(); go(b.dataset.drawerGo); });
@@ -16782,6 +16792,14 @@ VIEWS.teacher = viewTeacher;
     } catch {}
   };
   overlay.onclick = closeDrawer;
+  if (!document.getElementById('qbSideTab')) {
+    const tab = document.createElement('button');
+    tab.id = 'qbSideTab'; tab.type = 'button';
+    tab.setAttribute('aria-label', 'فتح القائمة الجانبية');
+    tab.innerHTML = '<span aria-hidden="true">☰</span><small>القائمة</small>';
+    tab.onclick = openDrawer;
+    document.body.appendChild(tab);
+  }
   const top = document.querySelector('header.top');
   if (top && !document.getElementById('qbDrawerBtn')) {
     const btn = document.createElement('button');
