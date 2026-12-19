@@ -1,10 +1,12 @@
 'use strict';
-/* ix: long-press on any image/video/link must never surface a raw URL
-   (Seif 2026-12-19). Capture-phase contextmenu block on media/links,
-   draggable=false on all media (incl. dynamically added), no drag ghost.
-   Zoom, image reply, editor and authorised book/APK downloads untouched:
-   clicks still bubble normally, only the callout/menu is suppressed. */
-(function hideLinkLongPress(){
+/* iz: Telegram WebView ignores JS contextmenu suppression and shows the
+   raw image URL on long-press (Seif 2026-12-19). Radical fix: no raw
+   <img src>/<video src> ever reaches the DOM. Templates emit
+   data-qg-src; this shield strips it immediately, fetches the bytes and
+   only ever assigns a blob: URL. Images are pointer-events:none in CSS
+   so the native hit-test never lands on an image at all. If bytes cannot
+   be fetched, the image is removed rather than left leaking a URL. */
+(function qgMediaShield(){
   const SEL='img,video,a[href],canvas,picture,source';
   document.addEventListener('contextmenu',e=>{
     if(e.target.closest&&e.target.closest('input,textarea,[contenteditable="true"]'))return;
@@ -13,15 +15,95 @@
   document.addEventListener('dragstart',e=>{
     if(e.target.closest&&e.target.closest('img,video,a[href]'))e.preventDefault();
   },true);
-  const fix=root=>{
-    (root.querySelectorAll?root.querySelectorAll('img,video'):[]).forEach(el=>{
-      el.draggable=false;el.setAttribute('draggable','false');
-    });
+  const originals=new WeakMap();
+  window.__qgOriginalSrc=el=>originals.get(el)||'';
+  const cache=new Map();
+  let active=0;const queue=[];
+  const pump=()=>{while(active<6&&queue.length){const job=queue.shift();active++;
+    job().catch(()=>{}).finally(()=>{active--;pump()})}};
+  const enqueue=fn=>new Promise((res,rej)=>{queue.push(()=>fn().then(res,rej));pump()});
+  async function fetchBlob(url){
+    let lastErr=null;
+    for(const mode of ['cors','no-cors']){
+      try{
+        const r=await fetch(url,{mode,credentials:'same-origin',cache:'force-cache'});
+        if(r.type!=='opaque'&&!r.ok)throw new Error('http '+r.status);
+        const b=await r.blob();
+        if(b&&b.size>0)return URL.createObjectURL(b);
+        throw new Error('empty');
+      }catch(err){lastErr=err}
+    }
+    throw lastErr||new Error('fetch failed');
+  }
+  function blobFor(url){
+    if(url.startsWith('blob:'))return Promise.resolve(url);
+    let p=cache.get(url);
+    if(!p){
+      if(cache.size>400)cache.delete(cache.keys().next().value);
+      p=enqueue(()=>fetchBlob(url));
+      cache.set(url,p);
+      p.catch(()=>{if(cache.get(url)===p)cache.delete(url)});
+    }
+    return p;
+  }
+  const lazyIO=('IntersectionObserver' in window)?new IntersectionObserver(es=>{
+    for(const e of es)if(e.isIntersecting){lazyIO.unobserve(e.target);load(e.target)}
+  },{rootMargin:'600px'}):null;
+  async function load(el){
+    const url=originals.get(el);
+    if(!url||el.dataset.qgShield==='done'||el.dataset.qgShield==='loading')return;
+    el.dataset.qgShield='loading';
+    try{
+      const blob=await blobFor(url);
+      if(!el.isConnected&&el.dataset.qgShield!=='loading')return;
+      el.src=blob;
+      el.dataset.qgShield='done';
+      if(el.tagName==='VIDEO'&&el.autoplay)el.play&&el.play().catch(()=>{});
+    }catch{
+      /* Seif: remove any image that would leak a link, literally. */
+      el.dataset.qgShield='failed';
+      if(el.classList&&el.classList.contains('profile-cover-img')&&window.__coverFallback){
+        try{window.__coverFallback(el);return}catch{}
+      }
+      el.remove();
+    }
+  }
+  function protect(el){
+    if(!el||(el.tagName!=='IMG'&&el.tagName!=='VIDEO'))return;
+    el.draggable=false;el.setAttribute('draggable','false');
+    const raw=el.getAttribute('data-qg-src')||el.getAttribute('src')||'';
+    const poster=el.getAttribute('data-qg-poster')||el.getAttribute('poster')||'';
+    el.removeAttribute('data-qg-src');el.removeAttribute('data-qg-poster');
+    el.removeAttribute('srcset');el.removeAttribute('sizes');
+    if(poster&&!poster.startsWith('blob:')){
+      el.removeAttribute('poster');
+      blobFor(poster).then(b=>{if(el.isConnected)el.poster=b}).catch(()=>{});
+    }
+    if(!raw||raw.startsWith('blob:'))return;
+    if(originals.get(el)===raw&&el.dataset.qgShield)return;
+    originals.set(el,raw);
+    el.removeAttribute('src');
+    el.dataset.qgShield='pending';
+    if(raw.includes('-ir.webp'))el.classList.add('qg-ir-icon');
+    if(raw.includes('/api/cookie/avatar'))el.classList.add('qg-cookie-avatar');
+    if(el.loading==='lazy'&&lazyIO){lazyIO.observe(el)}
+    else load(el);
+  }
+  const scan=root=>{
+    if(!root||root.nodeType!==1&&root!==document)return;
+    if(root.matches&&root.matches('img,video'))protect(root);
+    if(root.querySelectorAll)root.querySelectorAll('img,video').forEach(protect);
+    if(root.querySelectorAll)root.querySelectorAll('source').forEach(s=>{
+      s.removeAttribute('src');s.removeAttribute('srcset')});
   };
-  fix(document);
-  new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)
-    if(n.nodeType===1){if(n.matches&&n.matches('img,video')){n.draggable=false;n.setAttribute('draggable','false')}fix(n)}})
-    .observe(document.documentElement,{childList:true,subtree:true});
+  scan(document);
+  new MutationObserver(ms=>{
+    for(const m of ms){
+      if(m.type==='attributes'){protect(m.target);continue}
+      for(const n of m.addedNodes)if(n.nodeType===1)scan(n);
+    }
+  }).observe(document.documentElement,{childList:true,subtree:true,
+    attributes:true,attributeFilter:['src','srcset','poster','data-qg-src','data-qg-poster']});
 })();
 /* QuizGiant frontend — Arabic RTL SPA. Lazy: nothing heavy loads until its section opens. */
 const $ = (s, el) => (el || document).querySelector(s);
@@ -236,7 +318,7 @@ function xProfileMetaHTML(prof, opts) {
 /* if: social profile head — blurred cover/photo backdrop + points line */
 function ifHeadBgHTML(cover, photo) {
   const src = safePhoto(cover) || safePhoto(photo);
-  return src ? '<img class="if-head-bg-img" alt="" aria-hidden="true" src="' + esc(src) + '" onerror="this.remove()">'
+  return src ? '<img class="if-head-bg-img" alt="" aria-hidden="true" data-qg-src="' + esc(src) + '" onerror="this.remove()">'
     : '<div class="if-head-bg-empty" aria-hidden="true"></div>';
 }
 function ifPointsLineHTML(points, level, title) {
@@ -734,7 +816,7 @@ function wireStories(prof, own, redraw) {
       const authorPub = (st.author && st.author.pubId) || prof.pubId || '';
       box.innerHTML = '<div class="ig-story-card ih-story-card' + (st.image ? ' has-img' : '') + (st.mine ? ' mine' : '') + '" dir="ltr">' +
         '<div class="ih-story-stage">' +
-        (st.image ? '<img class="ii-story-blur" alt="" aria-hidden="true" src="' + esc(st.image) + '"><img class="ig-story-img ii-story-img" alt="" src="' + esc(st.image) + '">' : '<div class="ig-story-bg"></div>') +
+        (st.image ? '<img class="ii-story-blur" alt="" aria-hidden="true" data-qg-src="' + esc(st.image) + '"><img class="ig-story-img ii-story-img" alt="" data-qg-src="' + esc(st.image) + '">' : '<div class="ig-story-bg"></div>') +
         '<div class="ig-story-shade"></div>' +
         '<div class="ig-story-progress">' + prof.stories.map((x,j) =>
           '<span class="ig-seg"><i class="' + (j < i ? 'done' : j === i ? 'run' : '') + '"></i></span>').join('') + '</div>' +
@@ -888,7 +970,7 @@ function openStoryComposer(onDone) {
     el.textContent = msg; el.hidden = false; setTimeout(() => { el.hidden = true; }, 2200); };
   const editor = () => {
     box.innerHTML = '<div class="ih-editor">' +
-      (image ? '<img class="ii-editor-blur" alt="" aria-hidden="true" src="' + esc(image) + '"><img class="ih-editor-img ii-editor-img" alt="" src="' + esc(image) + '">' : '<div class="ih-editor-bg"></div>') +
+      (image ? '<img class="ii-editor-blur" alt="" aria-hidden="true" data-qg-src="' + esc(image) + '"><img class="ih-editor-img ii-editor-img" alt="" data-qg-src="' + esc(image) + '">' : '<div class="ih-editor-bg"></div>') +
       '<div class="ih-editor-shade"></div>' +
       '<button type="button" class="ih-editor-back" data-ih-back aria-label="رجوع">←</button>' +
       '<label class="ih-caption"><span>Add a caption</span><input type="text" data-ih-caption maxlength="180" value="' + esc(caption) + '" placeholder=""></label>' +
@@ -921,7 +1003,7 @@ function openStoryComposer(onDone) {
     } catch {}
     if (me.photo) recents.unshift(me.photo);
     recents = [...new Set(recents)].slice(0, 18);
-    const tiles = recents.map((src, i) => '<button type="button" class="ih-recent" data-ih-recent="' + i + '"><img alt="" src="' + esc(src) + '"></button>').join('');
+    const tiles = recents.map((src, i) => '<button type="button" class="ih-recent" data-ih-recent="' + i + '"><img alt="" data-qg-src="' + esc(src) + '"></button>').join('');
     box.innerHTML = '<div class="ih-add">' +
       '<div class="ih-add-head"><button type="button" data-ih-close aria-label="إغلاق">×</button><b>Add to story</b><span></span></div>' +
       '<div class="ih-recents-head"><button type="button" data-ih-recents>Recents <span>⌄</span></button></div>' +
@@ -1057,11 +1139,11 @@ function qgAutoGrow(el) {
 function profileVideoHTML(prof, cls) {
   const v = prof && /^data:video\/(mp4|webm);base64,/.test(String(prof.profileVideo || ''))
     ? prof.profileVideo : '';
-  return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
+  return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219iy-qissa-added';
-const EXPECTED_VERSION = 'quizgiant-20261219iy-qissa-added';
+const ASSET_V = '20261219iz-telegram-img-shield';
+const EXPECTED_VERSION = 'quizgiant-20261219iz-telegram-img-shield';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1077,7 +1159,7 @@ function teacherProfile() {
       : p.verification === null ? null
       : { type:'x', badgeType:'x', label:'حساب موثق', official:true, abqarino:true } };
 }
-const announcementsAvatarHTML = (cls) => '<span class="avatar ' + (cls || 'avatar-md') + ' announcements-avatar"><img alt="إعلانات QuizGiant" src="/announcements.png?v=' + ASSET_V + '"></span>';
+const announcementsAvatarHTML = (cls) => '<span class="avatar ' + (cls || 'avatar-md') + ' announcements-avatar"><img alt="إعلانات QuizGiant" data-qg-src="/announcements.png?v=' + ASSET_V + '"></span>';
 function setTeacherProfile(p) {
   if (!p || typeof p !== 'object') return;
   teacherProfileCache = { name: String(p.name || 'عبقرينو').slice(0, 60),
@@ -1469,7 +1551,7 @@ const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', che
   notebook:'mistakes', scroll:'summaries', tent:'camp', calc:'calculator', moon:'beads',
   bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
-  ? '<img class="ic3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + ICON3D[n] + '.webp' +
+  ? '<img class="ic3d" alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/' + ICON3D[n] + '.webp' +
     (ICON3D[n] === 'gamepad' ? '?v=' + ASSET_V : '') + '">'
   : icon(n);
 const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
@@ -1503,7 +1585,7 @@ const EMOJI_ICON = {
 const emojiIconHTML = (spec) => {
   if (!spec) return '';
   if (spec.startsWith('dot-')) return '<span class="status-dot ' + spec.slice(4) + '" aria-hidden="true"></span>';
-  if (spec.startsWith('3d:')) return '<img class="ic-inline3d" alt="" loading="lazy" decoding="async" src="/icons3d/' + spec.slice(3) + '.webp' + (spec === '3d:gamepad' ? '?v=' + ASSET_V : '') + '">';
+  if (spec.startsWith('3d:')) return '<img class="ic-inline3d" alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/' + spec.slice(3) + '.webp' + (spec === '3d:gamepad' ? '?v=' + ASSET_V : '') + '">';
   return '<span class="ic-inline">' + icon(spec) + '</span>';
 };
 const EMOJI_RE = /(?:[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{203C}\u{2049}\u{3030}\u{303D}\u{3297}\u{3299}](?:\uFE0F|\u{1F3FB}|\u{1F3FC}|\u{1F3FD}|\u{1F3FE}|\u{1F3FF})?(?:\u200D[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}](?:\uFE0F)?)*)/gu;
@@ -1685,7 +1767,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-ai-teacher-1">' +
+    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=20261215-ai-teacher-1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -1992,7 +2074,7 @@ async function viewHome() {
   main.innerHTML = examBanner +
     '<section class="hero">' +
       '<div class="hero-top"><span class="hero-track">' + icon3d('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
-      '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QuizGiant" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
+      '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QuizGiant" data-qg-src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
       '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">QuizGiant</span>؟</h2>' +
       '<p class="hero-brand"><span dir="ltr">QuizGiant</span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
       '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">٨٠٬٠٩٠</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
@@ -2190,9 +2272,23 @@ function openImageZoom(src, alt) {
   img.onload = apply; apply();
 }
 document.addEventListener('click', (e) => {
-  const im = e.target.closest && e.target.closest(
+  /* iz: images are pointer-events:none (Telegram long-press shield), so
+     find the zoomable image under the tap by geometry instead. */
+  let im = e.target.closest && e.target.closest(
     'img.qfig, img.ce-qimage, .viewer .stage img, .adhkar-stage img, img.cert-img');
-  if (im && im.src) { e.preventDefault(); openImageZoom(im.currentSrc || im.src, im.alt); }
+  if (!im && e.clientX != null) {
+    for (const cand of document.querySelectorAll(
+      'img.qfig, img.ce-qimage, .viewer .stage img, .adhkar-stage img, img.cert-img')) {
+      const r = cand.getBoundingClientRect();
+      if (r.width && e.clientX >= r.left && e.clientX <= r.right &&
+          e.clientY >= r.top && e.clientY <= r.bottom) { im = cand; break; }
+    }
+  }
+  if (im && im.src) {
+    e.preventDefault();
+    if (im.onclick && e.target !== im) { try { im.onclick(e); } catch {} }
+    openImageZoom(im.currentSrc || im.src, im.alt);
+  }
 });
 function reviewCard(q, mine, opts) {
   if (opts && opts.roundNumbers) q = quizDisplay(q);
@@ -2208,7 +2304,7 @@ function reviewCard(q, mine, opts) {
   const opp = opts.opponent;
   return '<div class="panel review review-' + state + '">' +
     '<div class="qhead"><span>' + esc(opts.label || '') + '</span>' + verdict + '</div>' +
-    '<div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" src="' + q.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
+    '<div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" data-qg-src="' + q.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
     (q.o || []).map((o, oi) => {
       const isRight = oi === correct, isMine = oi === mine;
       const tags = (isMine && isRight ? '<span class="opt-tag good">إجابتك ✓ صح</span>'
@@ -2333,7 +2429,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
           '<button type="button" class="exact-calc-btn" data-calc-open aria-label="الآلة الحاسبة">' + icon('calc') + '</button></div>' +
         (expired[i] ? '<div class="verdict bad">انتهى وقت السؤال ده</div>' : '') +
         '<div class="qtext exact-qtext">' + esc(q.q) + '</div>' +
-        (q.figure ? '<div class="exact-figure"><img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال"></div>' +
+        (q.figure ? '<div class="exact-figure"><img class="qfig" id="qFig" data-qg-src="' + q.figure + '" alt="رسمة السؤال"></div>' +
           '<small class="exact-figure-hint">دوس على الرسمة عشان تكبرها</small>' : '') +
       '</div>' +
       '<div class="exact-options">' +
@@ -2413,7 +2509,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       '<h3 style="margin:14px 0 10px">المراجعة الكاملة</h3>' +
       questions.map((q, qi) => reviewCard(q, answers[qi],
         { label: 'سؤال ' + (qi + 1), expired: expired[qi], roundNumbers })).join('') +
-      ((essays && essays.length) ? '<h3 style="margin:14px 0 10px">الأسئلة المقالية وحلولها</h3>' + essays.map(es => '<div class="panel review"><div class="qhead"><span>سؤال مقالي ' + esc(es.n) + '</span></div><div class="qtext">' + esc(es.question) + '</div>' + (es.figure ? '<img class="qfig" src="' + es.figure + '" alt="رسمة السؤال" loading="lazy">' : '') + explHTML(es.solution) + '</div>').join('') : '') +
+      ((essays && essays.length) ? '<h3 style="margin:14px 0 10px">الأسئلة المقالية وحلولها</h3>' + essays.map(es => '<div class="panel review"><div class="qhead"><span>سؤال مقالي ' + esc(es.n) + '</span></div><div class="qtext">' + esc(es.question) + '</div>' + (es.figure ? '<img class="qfig" data-qg-src="' + es.figure + '" alt="رسمة السؤال" loading="lazy">' : '') + explHTML(es.solution) + '</div>').join('') : '') +
       (backView ? '<button class="btn" data-go="' + backView + '">' + esc(backLabel || 'رجوع') + '</button>' : '') +
       '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div></div>' + exactDock('quiz');
     window.scrollTo(0, 0);
@@ -2662,7 +2758,7 @@ function duelPlay(code, duel) {
       (expired[i] ? '<span class="verdict bad">⏰ انتهى وقت السؤال ده</span>' : '') +
       '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
       '<div class="progress"><i style="width:' + Math.round((i + 1) / questions.length * 100) + '%"></i></div>' +
-      '<div class="panel exam-qcard"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
+      '<div class="panel exam-qcard"><div class="qtext">' + esc(q.q) + '</div>' + (q.figure ? '<img class="qfig" id="qFig" data-qg-src="' + q.figure + '" alt="رسمة السؤال">' : '') +
       q.o.map((o, oi) => '<button class="opt exam-opt' + (answers[i] === oi ? ' sel' : '') + '" data-opt="' + oi + '"' +
         (expired[i] ? ' disabled' : '') + '><b class="opt-letter">' + ['أ','ب','ج','د','هـ','و'][oi] + '</b><span>' + esc(o) + '</span></button>').join('') +
       '<div class="ce-dots exam-dots">' + questions.map((x, di) =>
@@ -2757,7 +2853,7 @@ function summaryViewer(pages, start) {
       '<button id="vPrev">السابق</button><button id="vNext">التالي</button>' +
       '<button id="vZoomOut">−</button><button id="vZoomIn">+</button>' +
       '<button id="vClose">✕ إغلاق</button></div>' +
-      '<div class="stage"><img alt="' + esc(p.title || 'ملخص') + '" src="' + esc(p.img || '') + '" style="width:' + zoom + '%"></div>';
+      '<div class="stage"><img alt="' + esc(p.title || 'ملخص') + '" data-qg-src="' + esc(p.img || '') + '" style="width:' + zoom + '%"></div>';
     $('#vClose', el).onclick = () => el.remove();
     $('#vPrev', el).onclick = () => { if (i > 0) { i--; draw(); } };
     $('#vNext', el).onclick = () => { if (i < pages.length - 1) { i++; draw(); } };
@@ -3058,7 +3154,7 @@ function viewMistakes() {
         return '<div class="panel review">' +
           '<div class="qhead"><span>' + esc(m.subject || '') + '</span><span class="verdict none">حل بنفسك</span></div>' +
           '<div class="qtext">' + esc(m.q) + '</div>' +
-          (m.figure ? '<img class="qfig" src="' + m.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
+          (m.figure ? '<img class="qfig" data-qg-src="' + m.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
           (m.o || []).map((o, oi) =>
             '<button type="button" class="opt" data-mistake-pick="' + idx + ':' + oi + '" style="display:block;width:100%;text-align:right;cursor:pointer' +
             (picked[idx] === oi ? ';outline:2px solid var(--accent,#7c5cff);outline-offset:-2px' : '') + '">' +
@@ -3303,12 +3399,12 @@ function viewAppLogin() {
   main.innerHTML =
     '<section class="app-login-screen" aria-label="تسجيل الدخول">' +
       '<div class="app-login-logo" id="appLoginLogo">' +
-        (window.__logoURI ? '<img alt="QuizGiant" src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') +
+        (window.__logoURI ? '<img alt="QuizGiant" data-qg-src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') +
       '</div>' +
       '<h2 class="app-login-title">أهلاً بيك في QuizGiant</h2>' +
       '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
       '<div class="app-login-trust">' +
-        '<img class="app-login-trust-icon" alt="" src="/icons3d/shield.webp?v=20261215-login-trust-1">' +
+        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=20261215-login-trust-1">' +
         '<div><b>دخول آمن — من غير باسورد خالص</b>' +
         '<p>مش هنطلب منك باسورد تيليجرام ولا كود تيليجرام أبداً. الكود اللي هنا 6 أرقام بيوصلك من البوت الرسمي بس ' +
         '<a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener" dir="ltr">@QuestionBank_1bot</a>، ' +
@@ -3469,9 +3565,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' +
     '<div><b>اختبارات ثابتة كل واحد 20 سؤال</b><span>كل درس ومستوى متقسمين اختبار 1 و2 و3...، والتصحيح والشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" src="/icons3d/target.webp?v=20261215-ai-teacher-1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=20261215-ai-teacher-1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="chips quiz-modes" id="quizModeChips">' +
     '<button type="button" class="chip on" data-quiz-mode="packs">اختبارات ثابتة 20</button>' +
@@ -3494,7 +3590,7 @@ async function viewQuiz2() {
     '<div id="fixedPacksSlot"></div>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz" hidden>' +
-    '<img class="ic-inline3d" alt="" src="/icons3d/bolt.webp?v=20261215-ai-teacher-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=20261215-ai-teacher-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -3591,7 +3687,7 @@ az_quran:'rehal', az_tafseer:'rehal', az_hadith:'bookshelf', az_tawheed:'beads',
       az_mawareeth:'geometry', az_nahw:'quill', az_sarf:'quill', az_balagha:'quill', az_adab:'quill',
       az_glimpse:'target' };
     $('#subjChips').innerHTML = list.map((s,i) => '<button class="quiz-subj' + (i===0?' on':'') + '" data-subj="' + s.code + '">' +
-      '<img class="quiz-subj-ic" alt="" loading="lazy" src="/icons3d/' + (SUBJ3D[s.code] || 'clipboard') + '.webp">' +
+      '<img class="quiz-subj-ic" alt="" loading="lazy" data-qg-src="/icons3d/' + (SUBJ3D[s.code] || 'clipboard') + '.webp">' +
       '<b>' + esc(s.name) + '</b><span>' + fmt(s.count) + ' سؤال</span></button>').join('');
     fillLessons();
   }
@@ -3772,7 +3868,7 @@ async function viewPomodoro2() {
       '<stop offset="1" stop-color="#EC4899"/></linearGradient></defs>' +
       '<circle class="pomo-ring-bg" cx="110" cy="110" r="96"/>' +
       '<circle class="pomo-ring-fg" id="pomoRing" cx="110" cy="110" r="96"/></svg>' +
-      '<div class="pomo-ring-center"><img alt="" src="/icons3d/bolt.webp?v=' + ASSET_V + '">' +
+      '<div class="pomo-ring-center"><img alt="" data-qg-src="/icons3d/bolt.webp?v=' + ASSET_V + '">' +
       '<div class="pomo-time" id="pomoTime">25:00</div>' +
       '<p class="pomo-phase" id="pomoPhase">جلسة تركيز</p></div></div>' +
     '<div class="pomo-controls">' +
@@ -3787,7 +3883,7 @@ async function viewPomodoro2() {
       '<small id="pomoTodayText">' + (pomoToday.minutes
         ? 'ذاكرت ' + numW(pomoToday.minutes) + ' دقيقة النهاردة، فاضل جلسة وتكمل هدفك'
         : 'ابدأ أول جلسة تركيز النهاردة يا بطل') + '</small></div>' +
-    '<div class="exact-glass pomo-subject"><img alt="" id="pomoSubjectIcon" src="/icons3d/dna.webp?v=' + ASSET_V + '">' +
+    '<div class="exact-glass pomo-subject"><img alt="" id="pomoSubjectIcon" data-qg-src="/icons3d/dna.webp?v=' + ASSET_V + '">' +
       '<span><b>المادة الحالية: <span id="pomoSubjectName">مذاكرة عامة</span></b>' +
       '<small id="pomoSubjectSub">اختار مهمة الجلسة من تحت</small></span>' +
       '<button type="button" class="chip" id="pomoChangeSubject">غيّر</button></div>' +
@@ -4068,7 +4164,7 @@ const htAvatarSeen = (() => {
 })();
 let htAvatarSeenTimer = 0;
 function htRememberAvatar(url) {
-  if (!url || url.startsWith('data:') || htAvatarSeen.has(url)) return;
+  if (!url || url.startsWith('data:') || url.startsWith('blob:') || htAvatarSeen.has(url)) return;
   htAvatarSeen.add(url);
   while (htAvatarSeen.size > 300) htAvatarSeen.delete(htAvatarSeen.values().next().value);
   clearTimeout(htAvatarSeenTimer);
@@ -4076,7 +4172,7 @@ function htRememberAvatar(url) {
 }
 const htAvatarWarmed = new Set();
 function htWarmAvatar(url) {
-  if (!url || url.startsWith('data:') || htAvatarWarmed.has(url)) return;
+  if (!url || url.startsWith('data:') || url.startsWith('blob:') || htAvatarWarmed.has(url)) return;
   htAvatarWarmed.add(url);
   try {
     const abs = new URL(url, location.href).href;
@@ -4089,6 +4185,7 @@ function htWarmAvatar(url) {
 }
 window.__avatarFallback = function (img) { if (img) img.remove(); };
 window.__avatarLoaded = function (img) {
+  if (img && img.dataset && img.dataset.qgShield && img.dataset.qgShield !== 'done') return;
   if (!img || img.naturalWidth < 8 || img.naturalHeight < 8) { if (img) img.remove(); return; }
   img.classList.add('is-loaded');
   const url = img.getAttribute('src') || '';
@@ -4103,7 +4200,7 @@ document.addEventListener('error', e => {
 }, true);
 window.__avatarScan = function (root) {
   (root || document).querySelectorAll && (root || document).querySelectorAll('img.avatar-photo').forEach(img => {
-    if (img.complete) window.__avatarLoaded(img);
+    if (img.complete && img.getAttribute('src')) window.__avatarLoaded(img);
   });
 };
 new MutationObserver(records => {
@@ -4130,7 +4227,7 @@ function avatarHTML(photo, name, cls) {
   return '<span class="avatar qb-avatar-default ' + (cls || '') + '" aria-hidden="true" style="background:linear-gradient(135deg,' +
     g[0] + ',' + g[1] + ')">' +
      '<span class="avatar-initial" aria-hidden="true">' + initial + '</span>' +
-    (p ? '<img class="avatar-photo' + (known ? ' is-loaded avatar-known' : '') + '" alt="" loading="eager" decoding="async"' + priority + ' src="' + esc(p) + '" onload="window.__avatarLoaded(this)" onerror="window.__avatarFallback(this)">' : '') + '</span>';
+    (p ? '<img class="avatar-photo' + (known ? ' is-loaded avatar-known' : '') + '" alt="" loading="eager" decoding="async"' + priority + ' data-qg-src="' + esc(p) + '" onload="window.__avatarLoaded(this)" onerror="window.__avatarFallback(this)">' : '') + '</span>';
 }
 function presenceText(person) {
   if (!person) return '';
@@ -4720,7 +4817,7 @@ function viewAdmin3() {
       return;
     }
     gate.innerHTML = '<div class="panel center">' +
-      '<img class="result-3d" alt="" src="/icons3d/shield.webp?v=' + ASSET_V + '">' +
+      '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=' + ASSET_V + '">' +
       '<h3 class="admin-h" style="margin-top:12px">اللوحة مقفولة</h3>' +
       '<p class="sub">' + esc(gateError || 'الحساب ده مالوش صلاحية لوحة المطور.') + '</p>' +
       '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
@@ -6442,7 +6539,7 @@ async function chPlay(code) {
           '</b> <span id="chQTimerUnit">ثانية</span>') + '</span>' +
       '<button type="button" class="calc-btn" data-calc-open>' + icon('calc') + 'الآلة الحاسبة</button></div>' +
       '<div class="qtext">' + esc(q.q) + '</div>' +
-      (q.figure ? '<img class="qfig" id="chQFig" src="' + q.figure + '" alt="رسمة السؤال">' : '') +
+      (q.figure ? '<img class="qfig" id="chQFig" data-qg-src="' + q.figure + '" alt="رسمة السؤال">' : '') +
       (q.o || []).map((o, oi) => {
         let cls = 'opt', tag = '';
         if (reveal) {
@@ -6642,7 +6739,7 @@ async function chSpectate(code) {
     const liveHTML = liveQ ? '<div class="panel live-question"><div class="qhead"><span><span class="live-dot"></span> السؤال الحالي لايف — سؤال ' +
       fmt((room.qIndex || 0) + 1) + ' من ' + fmt(room.settings.count) + '</span></div>' +
       '<div class="qtext">' + esc(liveQ.q) + '</div>' +
-      (liveQ.figure ? '<img class="qfig" src="' + liveQ.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
+      (liveQ.figure ? '<img class="qfig" data-qg-src="' + liveQ.figure + '" alt="رسمة السؤال" loading="lazy">' : '') +
       (liveQ.o || []).map((o, oi) => {
         const pa = pickOf(a), pb = b ? pickOf(b) : {};
         const revealed = room.liveCorrectIndex !== null && room.liveCorrectIndex !== undefined;
@@ -7030,7 +7127,7 @@ function viewAzkar2() {
       '<button class="btn cyan small" id="azFull">ملء الشاشة</button></div>' +
       '<div class="adhkar-stage"><img id="azImg" alt="' +
       (tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء') +
-      '" src="/api/adhkar/' + tab + '?v=20261213f" style="width:' + zoom + '%"></div></div>';
+      '" data-qg-src="/api/adhkar/' + tab + '?v=20261213f" style="width:' + zoom + '%"></div></div>';
     main.querySelectorAll('[data-azkar]').forEach(b => b.onclick = () => {
       tab = b.dataset.azkar; zoom = 100; draw();
     });
@@ -8312,7 +8409,7 @@ function profileOldSectionsHTML(items) {
     '<div class="profile-old-head"><b>أقسام QuizGiant</b><span>التحديات والإنجازات والتحليلات</span></div>' +
     '<div class="profile-old-grid">' + items.map(item =>
       '<button type="button" class="profile-old-card" data-profile-jump="' + item[0] + '">' +
-      '<img alt="" src="/icons3d/' + item[2] + '.webp?v=' + ASSET_V + '">' +
+      '<img alt="" data-qg-src="/icons3d/' + item[2] + '.webp?v=' + ASSET_V + '">' +
       '<span><b>' + item[1] + '</b><small>' + item[3] + '</small></span></button>').join('') +
     '</div></nav>';
 }
@@ -8330,7 +8427,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" src="/icons3d/trophy.webp?v=20261215-ai-teacher-1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=20261215-ai-teacher-1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -8376,7 +8473,7 @@ const fmtCompact = (n) => {
 function ifMediaGridHTML(list) {
   if (!list || !list.length) return '';
   return '<div class="if-media-grid if-grid-' + Math.min(4, list.length) + '">' +
-    list.slice(0, 4).map(src => '<img alt="صورة المنشور" loading="lazy" src="' + src + '">').join('') + '</div>';
+    list.slice(0, 4).map(src => '<img alt="صورة المنشور" loading="lazy" data-qg-src="' + src + '">').join('') + '</div>';
 }
 function ifQuoteCardHTML(q) {
   if (!q) return '';
@@ -8396,10 +8493,10 @@ function postAttachmentHTML(post) {
   head += ifMediaGridHTML(post.mediaList);
   if (post.media && post.media.data) {
     head += post.media.type === 'video'
-      ? '<video class="if-post-media" controls playsinline preload="metadata" src="' + post.media.data + '"></video>'
+      ? '<video class="if-post-media" controls playsinline preload="metadata" data-qg-src="' + post.media.data + '"></video>'
       : post.media.type === 'audio'
         ? '<audio class="if-post-audio" controls src="' + post.media.data + '"></audio>'
-        : '<img class="if-post-media" alt="وسائط المنشور" loading="lazy" src="' + post.media.data + '">';
+        : '<img class="if-post-media" alt="وسائط المنشور" loading="lazy" data-qg-src="' + post.media.data + '">';
   }
   if (post.attachment && post.attachment.url)
     return '<div class="x-pdf-card"><span class="x-pdf-ic">' + xActIcon('pdf') + '</span>' +
@@ -8468,7 +8565,7 @@ function hsOpenPhotoViewer(src, name) {
   const ov = document.createElement('div');
   ov.className = 'hs-photo-viewer'; ov.id = 'hsPhotoViewer';
   ov.innerHTML = '<button type="button" class="hs-photo-close" aria-label="إغلاق">✕</button>' +
-    '<img alt="' + esc(name || 'صورة البروفايل') + '" src="' + esc(src) + '">' +
+    '<img alt="' + esc(name || 'صورة البروفايل') + '" data-qg-src="' + esc(src) + '">' +
     (name ? '<b>' + esc(name) + '</b>' : '');
   document.body.appendChild(ov);
   const close = () => ov.remove();
@@ -8760,10 +8857,10 @@ function openPostComposer(state, redraw, preset) {
     }
     if (!st.media) { box.innerHTML = ''; return; }
     const inner = st.media.type === 'video'
-      ? '<video class="if-comp-media-el" controls playsinline src="' + st.media.data + '"></video>'
+      ? '<video class="if-comp-media-el" controls playsinline data-qg-src="' + st.media.data + '"></video>'
       : st.media.type === 'audio'
         ? '<audio class="if-comp-audio" controls src="' + st.media.data + '"></audio>'
-        : '<img class="if-comp-media-el" alt="وسائط المنشور" src="' + st.media.data + '">';
+        : '<img class="if-comp-media-el" alt="وسائط المنشور" data-qg-src="' + st.media.data + '">';
     box.innerHTML = '<div class="if-comp-media">' + inner +
       '<button type="button" class="if-media-remove" id="ifMediaRemove" aria-label="شيل الوسائط">✕</button></div>';
     box.querySelector('#ifMediaRemove').onclick = () => { st.media = null; drawMedia(); sync(); };
@@ -8966,7 +9063,7 @@ function ifCommentHTML(post, c) {
     ' <span class="muted">' + esc(ifPostDate(c.at)) + '</span>' +
     hoQuoteHTML(c.replyTo, post.id) +
     (c.text ? '<p>' + esc(c.text) + '</p>' : '') +
-    (c.image ? '<img class="ho-comment-img" alt="صورة الرد" src="' + esc(c.image) + '">' : '') +
+    (c.image ? '<img class="ho-comment-img" alt="صورة الرد" data-qg-src="' + esc(c.image) + '">' : '') +
     (c.audio ? '<audio class="if-comment-audio" controls src="' + esc(c.audio) + '"></audio>' : '') +
     hoReactSummary(c.reactions, c.reactors) +
     '<span class="ho-comment-tools"><button type="button" class="ho-tool-btn" data-reply-to="' +
@@ -9180,7 +9277,7 @@ function postHTML(post, opts) {
        ' <span class="muted">' + esc(notifTime(c.at)) + '</span>' +
       hoQuoteHTML(c.replyTo, post.id) +
       (c.text ? '<p>' + esc(c.text) + '</p>' : '') +
-      (c.image ? '<img class="ho-comment-img" alt="صورة الرد" src="' + esc(c.image) + '">' : '') +
+      (c.image ? '<img class="ho-comment-img" alt="صورة الرد" data-qg-src="' + esc(c.image) + '">' : '') +
       (c.audio ? '<audio class="if-comment-audio" controls src="' + esc(c.audio) + '"></audio>' : '') +
       hoReactSummary(c.reactions, c.reactors) +
       '<span class="ho-comment-tools">' +
@@ -9385,7 +9482,7 @@ function wirePosts(root, state, redraw) {
       hoState[postId] = Object.assign({}, hoState[postId], { image: data });
       const prev = root.querySelector('[data-img-preview="' + CSS.escape(postId) + '"]');
       if (prev) { prev.hidden = false;
-        prev.innerHTML = '<img alt="الصورة المرسوم عليها" src="' + data + '">' +
+        prev.innerHTML = '<img alt="الصورة المرسوم عليها" data-qg-src="' + data + '">' +
           '<button type="button" data-img-remove="' + esc(postId) + '">شيل الصورة</button>';
         prev.querySelector('[data-img-remove]').onclick = () => {
           delete hoState[postId].image; prev.hidden = true; prev.innerHTML = ''; }; }
@@ -9572,7 +9669,7 @@ function wireProfileTabs(root) {
 
 /* ===== Exact mockup 45/47 shell (profile + analytics + quiz) ===== */
 const numW = (n) => Number(n || 0).toLocaleString('en-US');
-const exactIcon = (name) => '<img alt="" src="/icons3d/' + name + '.webp?v=' + ASSET_V + '">';
+const exactIcon = (name) => '<img alt="" data-qg-src="/icons3d/' + name + '.webp?v=' + ASSET_V + '">';
 function exactTop(title, sub) {
   return '<div class="exact-top"><button type="button" class="exact-mark" data-go="home" aria-label="الرئيسية">Q</button>' +
     '<div class="exact-top-title"><b class="' + sectionFontClass(title).trim() + '">' + esc(title) + '</b><small>' + esc(sub || '') + '</small></div>' +
@@ -9592,7 +9689,7 @@ function exactDock(active) {
   return '<nav class="exact-dock" aria-label="التنقل الرئيسي">' +
     [['home','الرئيسية'],['posts','المنشورات'],['quiz','اختبر'],['leaderboard','الأبطال'],['profile','ملفي']]
     .map(([k,label]) => '<button type="button" data-go="' + k + '"' + (active === k ? ' class="on"' : '') + '>' +
-      (k === 'quiz' ? '<img class="exact-dock-3d" alt="" src="/icons3d/quiz3d.webp?v=' + ASSET_V + '">'
+      (k === 'quiz' ? '<img class="exact-dock-3d" alt="" data-qg-src="/icons3d/quiz3d.webp?v=' + ASSET_V + '">'
         : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + svg[k] + '</svg>') +
       '<span>' + label + '</span></button>').join('') + '</nav>';
 }
@@ -9759,7 +9856,7 @@ async function viewProfile4() {
     ? Math.round(lammPlan.lessons.filter(l => l.status === 'done').length /
         lammPlan.lessons.length * 100) : null;
   const coverHTML = () => cover
-    ? '<img class="profile-cover-img" alt="صورة الغلاف" src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
+    ? '<img class="profile-cover-img" alt="صورة الغلاف" data-qg-src="' + esc(cover) + '" onerror="window.__coverFallback(this)">'
     : '<div class="profile-cover-empty"><b>QuizGiant</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
   let myCertificates = prof.certificates || [];
   const lv = prof.level && typeof prof.level === 'object' ? prof.level : { level: 1, progress: 0, nextAt: 100 };
@@ -10367,7 +10464,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-ai-teacher-1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=20261215-ai-teacher-1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -10880,7 +10977,7 @@ async function viewChat(peerPub) {
       '<section class="conversation-section qb-conv-pinned xm-pinned"><div class="conversation-panel">' +
       (showTeacher
         ? '<div class="conversation-row qb-conv-row xm-row xm-unread ic-chat-row" role="button" tabindex="0" data-go="teacher" aria-label="فتح محادثة عبقرينو">' +
-          pubWrap('abqarino', '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" src="' + esc(tp.avatarUrl) + '"></span>', 'conversation-avatar ig-conv-profile') +
+          pubWrap('abqarino', '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" data-qg-src="' + esc(tp.avatarUrl) + '"></span>', 'conversation-avatar ig-conv-profile') +
           '<span class="conversation-main">' +
           xPinHTML +
           '<span class="conversation-title">' + pubWrap('abqarino', '<b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b>', 'ig-conv-name') + '</span>' +
@@ -10956,7 +11053,7 @@ async function viewChat(peerPub) {
         '<button type="button" class="ig-note" data-story-group="' + gi + '"><span class="ig-ring' + (g.unseen ? '' : ' seen') + '">' +
         avatarHTML(g.author.photo, g.author.name, 'avatar-md') + '</span><b>' + esc(g.author.name) + '</b><small>' +
         esc(presenceText(g.author)) + '</small></button>').join('') +
-      '<button type="button" class="ig-note" data-pub-profile="abqarino"><span class="ig-ring"><img alt="" src="' + esc(teacherProfile().avatarUrl) + '"></span><b>' + esc(teacherProfile().name) + '</b><small>اسألني</small></button>' +
+      '<button type="button" class="ig-note" data-pub-profile="abqarino"><span class="ig-ring"><img alt="" data-qg-src="' + esc(teacherProfile().avatarUrl) + '"></span><b>' + esc(teacherProfile().name) + '</b><small>اسألني</small></button>' +
       (data.friends || []).slice(0, 12).map(f =>
         '<button type="button" class="ig-note" data-pub-profile="' + esc(f.pubId) + '"><span class="ig-ring' + (f.online ? '' : ' seen') + '">' +
         avatarHTML(f.photo, f.name, 'avatar-md') + '</span><b>' + esc(f.name) + '</b><small>' + esc(presenceText(f)) + '</small></button>').join('') +
@@ -11074,7 +11171,7 @@ async function chatThread(peerPub, seq) {
       if (!m.attachment) return '';
       const at = m.attachment;
       if (String(at.type || '').startsWith('image/'))
-        return '<img class="xchat-img" src="' + esc(at.data) + '" alt="' + esc(at.name || 'صورة') + '">';
+        return '<img class="xchat-img" data-qg-src="' + esc(at.data) + '" alt="' + esc(at.name || 'صورة') + '">';
       if (String(at.type || '').startsWith('audio/'))
         return '<span class="hs-voice"><audio controls preload="metadata" src="' + esc(at.data) + '"></audio>' +
           (at.duration ? '<small>' + Math.floor(at.duration/60) + ':' + String(at.duration%60).padStart(2,'0') + '</small>' : '') + '</span>';
@@ -11082,11 +11179,11 @@ async function chatThread(peerPub, seq) {
         const dur = Math.max(0, Math.round(+at.duration || 0));
         const durTxt = dur ? Math.floor(dur/60) + ':' + String(dur%60).padStart(2,'0') : '';
         return '<span class="ib-video" data-ib-video>' +
-          (at.poster ? '<img class="ib-video-poster" src="' + esc(at.poster) + '" alt="معاينة الفيديو">'
+          (at.poster ? '<img class="ib-video-poster" data-qg-src="' + esc(at.poster) + '" alt="معاينة الفيديو">'
             : '<span class="ib-video-poster ib-video-empty" aria-hidden="true"></span>') +
           '<video class="hs-video" controls playsinline preload="metadata"' +
-            (at.poster ? ' poster="' + esc(at.poster) + '"' : '') +
-            ' src="' + esc(at.data) + '"></video>' +
+            (at.poster ? ' data-qg-poster="' + esc(at.poster) + '"' : '') +
+            ' data-qg-src="' + esc(at.data) + '"></video>' +
           '<button type="button" class="ib-video-play" data-ib-video-play aria-label="شغّل الفيديو">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>' +
           (durTxt ? '<small class="ib-video-dur">' + durTxt + '</small>' : '') +
@@ -12104,7 +12201,7 @@ async function showCertificateModal(cert, opts) {
   overlay.className = 'cert-overlay';
   overlay.innerHTML = '<div class="cert-sheet">' +
     '<h3 class="admin-h">🏅 شهادة التكريم</h3>' +
-    '<img class="cert-img" alt="شهادة تكريم ' + esc(cert.name || '') + '" src="' + url + '">' +
+    '<img class="cert-img" alt="شهادة تكريم ' + esc(cert.name || '') + '" data-qg-src="' + url + '">' +
     '<div class="row" style="margin-top:12px">' +
     '<button class="btn cyan small" id="certDownload" type="button">تنزيل الصورة ⬇️</button>' +
     '<button class="btn small" id="certShare" type="button">مشاركة 📤</button>' +
@@ -12429,7 +12526,7 @@ function adminChannelHTML(d) {
           const b = tile.querySelector('b');
           if (b && b.textContent !== tp.name) b.textContent = tp.name;
           const img = tile.querySelector('.tile-ic img');
-          if (img && !img.src.endsWith(tp.avatarUrl)) {
+          if (img && !(window.__qgOriginalSrc && window.__qgOriginalSrc(img)).endsWith(tp.avatarUrl) && !img.src.endsWith(tp.avatarUrl)) {
             img.src = tp.avatarUrl;
             img.classList.add('teacher-tile-avatar');
           }
@@ -13404,7 +13501,7 @@ VIEWS.studio = viewStudio;
     : rows && rows.length
     ? '<div class="panel"><h3 class="admin-h">🏆 ترتيب الامتحان</h3><div class="panel-list">' +
       rows.map(r => '<div class="panel-item ce-rank"><b>' + fmt(r.rank) + '</b>' +
-        (r.photo ? '<img class="ce-avatar" src="' + esc(r.photo) + '" alt="">' : '<span class="ce-avatar ce-avatar-fallback">🎓</span>') +
+        (r.photo ? '<img class="ce-avatar" data-qg-src="' + esc(r.photo) + '" alt="">' : '<span class="ce-avatar ce-avatar-fallback">🎓</span>') +
         '<span class="ce-rank-name">' + esc(r.name) + '</span>' +
         '<b>' + fmt(r.pct) + '٪</b><span class="muted">' + fmt(r.score) + '/' + fmt(r.maxScore) +
         ' — ' + fmt(Math.floor(r.timeSec / 60)) + 'د ' + fmt(r.timeSec % 60) + 'ث</span></div>').join('') +
@@ -13484,7 +13581,7 @@ VIEWS.studio = viewStudio;
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" src="/icons3d/shield.webp?v=20261215-ai-teacher-1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=20261215-ai-teacher-1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -13586,7 +13683,7 @@ VIEWS.studio = viewStudio;
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
@@ -13594,7 +13691,7 @@ VIEWS.studio = viewStudio;
         '<div class="goalbar"><i id="ceProgress" style="width:' + Math.round(answered / questions.length * 100) + '%"></i></div>' +
         '<div class="panel">' +
         (q.passage ? '<div class="ce-passage">' + esc(q.passage) + '</div>' : '') +
-        (q.image ? '<img draggable="false" class="ce-qimage" src="' + esc(q.image) + '" alt="صورة السؤال">' : '') +
+        (q.image ? '<img draggable="false" class="ce-qimage" data-qg-src="' + esc(q.image) + '" alt="صورة السؤال">' : '') +
         '<h3 class="qm-question">' + esc(q.text) + '</h3>' +
         (q.type === 'essay'
           ? '<label class="f">إجابتك المقالية</label><textarea class="in" id="ceEssay" rows="6" ' +
@@ -13687,7 +13784,7 @@ VIEWS.studio = viewStudio;
         (r.type === 'essay' ? '' : r.ok ? 'qm-ok' : 'qm-bad') + '">' +
         (r.type === 'essay' ? 'مقالي' : r.ok ? 'صح ✓' : 'غلط ✗') + '</b></div>' +
         (r.passage ? '<div class="ce-passage">' + esc(r.passage) + '</div>' : '') +
-        (r.image ? '<img draggable="false" class="ce-qimage" src="' + esc(r.image) + '" alt="صورة السؤال">' : '') +
+        (r.image ? '<img draggable="false" class="ce-qimage" data-qg-src="' + esc(r.image) + '" alt="صورة السؤال">' : '') +
         '<h3 class="qm-question">' + esc(r.text) + '</h3>' +
         (r.type === 'essay'
           ? '<p><b>إجابتك:</b> ' + esc(r.essayAnswer || '—') + '</p>' +
@@ -14267,7 +14364,7 @@ function capturedHTML(state, side) {
     const missing = Math.max(0, init[k] - (count[enemy][k] || 0));
     diff += missing * val[k];
     for (let i = 0; i < missing; i++)
-      html += '<img alt="" src="/icons3d/chess-' + enemy + k.toLowerCase() + '.webp?v=' + ASSET_V + '">';
+      html += '<img alt="" data-qg-src="/icons3d/chess-' + enemy + k.toLowerCase() + '.webp?v=' + ASSET_V + '">';
   }
   const myLoss = ['Q','R','B','N','P'].reduce((a,k) =>
     a + Math.max(0, init[k] - (count[side][k] || 0)) * val[k], 0);
@@ -14330,7 +14427,7 @@ async function viewGames(arg) {
     main.innerHTML = '<div class="exact-screen games-screen">' +
       exactTop('الألعاب', 'مكافأة بعد مهام النهارده') +
       '<div class="exact-glass games-hero games-locked-hero">' +
-        '<img alt="" src="/icons3d/gamepad.webp?v=' + ASSET_V + '">' +
+        '<img alt="" data-qg-src="/icons3d/gamepad.webp?v=' + ASSET_V + '">' +
         '<div><b>الألعاب مقفولة دلوقتي</b><small>' +
         (access.claimedToday
           ? 'فتحت الألعاب النهارده ووقتها خلص — ارجع بكرة بعد مهام جديدة.'
@@ -14358,14 +14455,14 @@ async function viewGames(arg) {
     return;
   }
   const roomCard = (r, btn) => '<div class="exact-glass game-room-card">' +
-    '<img alt="" src="/icons3d/' + (r.game === 'xo' ? 'xo-ir' : 'chess-ir') + '.webp?v=' + ASSET_V + '">' +
+    '<img alt="" data-qg-src="/icons3d/' + (r.game === 'xo' ? 'xo-ir' : 'chess-ir') + '.webp?v=' + ASSET_V + '">' +
     '<span><b>' + GAME_LABEL[r.game] + '</b><small>' +
       r.players.map(p => esc(p.name) + (p.isMe ? ' (أنت)' : '')).join(' ضد ') +
       (r.game === 'chess' ? ' · ' + tcLabel(r.timeControl) : '') + (r.status === 'playing' ? ' · شغالة دلوقتي' : ' · مستنية لاعب') + '</small></span>' +
     '<button type="button" class="exact-btn grad small" data-game-open="' + r.code + '">' + btn + '</button></div>';
   main.innerHTML = '<div class="exact-screen games-screen">' +
     exactTop('الألعاب', 'اتحدى صاحبك أو عبقرينو') +
-    '<div class="exact-glass games-hero"><img alt="" src="/icons3d/gamepad.webp?v=' + ASSET_V + '">' +
+    '<div class="exact-glass games-hero"><img alt="" data-qg-src="/icons3d/gamepad.webp?v=' + ASSET_V + '">' +
       '<div><b>استراحة الأبطال</b><small>' + gameStatsLine(d.gameStats) + '</small></div></div>' +
     (access.unlockedUntil
       ? '<div class="games-countdown"><span>الألعاب مفتوحة — باقي</span>' +
@@ -14382,7 +14479,7 @@ async function viewGames(arg) {
      [['xo','xo-ir','إكس أوه','سريعة وحماسية — 3 على خط واحد وتكسب'],
      ['chess','chess-ir','الشطرنج','لعبة الملوك كاملة بالقوانين: تبييت وترقية وكش مات']]
     .map(([game, ic, name, desc]) =>
-      '<div class="exact-glass game-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
+      '<div class="exact-glass game-card"><img alt="" data-qg-src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
       '<b>' + name + '</b><small>' + desc + '</small><small>' +
       gameRemainingText(access, game) + '</small>' +
       '<button type="button" class="exact-btn grad" data-game-abqarino="' + game + '"' +
@@ -14407,7 +14504,7 @@ async function viewGames(arg) {
      ['religion','religion-ir','أسئلة دينية','قرآن وسيرة وفقه بشكل خفيف'],
      ['flags','flags','خمّن العلم','شوف العلم واختار الدولة الصح']]
     .map(([kind, ic, name, desc]) =>
-      '<div class="exact-glass game-card trivia-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
+      '<div class="exact-glass game-card trivia-card"><img alt="" data-qg-src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
       '<b>' + name + '</b><small>' + desc + '</small><small>' +
       gameRemainingText(access, kind) + '</small>' +
       '<button type="button" class="exact-btn grad" data-trivia="' + kind + '"' +
@@ -14415,7 +14512,7 @@ async function viewGames(arg) {
     '</div>' +
     '<div class="exact-section-head"><b>ألعاب سريعة جديدة</b><small>كلها جوه وقت الألعاب بعد المهام — من غير نقاط رهان</small></div>' +
     '<div class="games-grid trivia-grid">' + MINI_GAMES.map(([kind, ic, name, desc]) =>
-      '<div class="exact-glass game-card trivia-card"><img alt="" src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
+      '<div class="exact-glass game-card trivia-card"><img alt="" data-qg-src="/icons3d/' + ic + '.webp?v=' + ASSET_V + '">' +
       '<b>' + name + '</b><small>' + desc + '</small><small>' +
       gameRemainingText(access, kind) + '</small>' +
       '<button type="button" class="exact-btn grad" data-mini-game="' + kind + '"' +
@@ -14532,7 +14629,7 @@ function chessBoardHTML(state, mySide, selected, legalTargets, lastMove, interac
       (lastMove && (lastMove.from === i || lastMove.to === i) ? ' last' : '') +
       '" data-sq="' + i + '"' + (interactive ? '' : ' disabled') + '>' +
       (isTarget ? '<i class="chess-dot' + (p ? ' capture' : '') + '"></i>' : '') +
-      (p ? '<img class="chess-piece-img" alt="" src="/icons3d/chess-' +
+      (p ? '<img class="chess-piece-img" alt="" data-qg-src="/icons3d/chess-' +
         (p === p.toUpperCase() ? 'w' : 'b') + p.toLowerCase() + '.webp?v=' + ASSET_V + '">' : '') +
       (i % 8 === (mySide === 'b' ? 7 : 0) ? '<small class="chess-rank">' + (8 - Math.floor(i / 8)) + '</small>' : '') +
       (Math.floor(i / 8) === (mySide === 'b' ? 0 : 7) ? '<small class="chess-file">' + 'abcdefgh'[i % 8] + '</small>' : '') +
@@ -14600,7 +14697,7 @@ function gameRoom(code, room) {
       (promoPending ? '<div class="exact-glass game-promo"><b>ترقّي البيدق لإيه؟</b><div class="row">' +
         [['Q','وزير'],['R','رخ'],['B','فيل'],['N','حصان']].map(([k, n]) =>
           '<button type="button" class="exact-btn glass" data-promo="' + k + '">' +
-          '<img class="chess-promo-img" alt="" src="/icons3d/chess-' + meP.side + k.toLowerCase() +
+          '<img class="chess-promo-img" alt="" data-qg-src="/icons3d/chess-' + meP.side + k.toLowerCase() +
           '.webp?v=' + ASSET_V + '"> ' + n + '</button>').join('') + '</div></div>' : '') +
       (room.drawOfferBy && meP && room.drawOfferBy !== meP.pubId && room.status === 'playing'
         ? '<div class="exact-glass game-draw-offer"><b>خصمك عارض التعادل</b><div class="row">' +
@@ -14752,7 +14849,7 @@ function gameVsComputer(game, tcKey) {
       (promoPending ? '<div class="exact-glass game-promo"><b>ترقّي البيدق لإيه؟</b><div class="row">' +
         [['Q','وزير'],['R','رخ'],['B','فيل'],['N','حصان']].map(([k, n]) =>
           '<button type="button" class="exact-btn glass" data-promo="' + k + '">' +
-          '<img class="chess-promo-img" alt="" src="/icons3d/chess-w' + k.toLowerCase() +
+          '<img class="chess-promo-img" alt="" data-qg-src="/icons3d/chess-w' + k.toLowerCase() +
           '.webp?v=' + ASSET_V + '"> ' + n + '</button>').join('') +
         '</div></div>' : '') +
       '<div class="game-actions">' +
@@ -14951,7 +15048,7 @@ function gameTrivia(kind) {
       clearInterval(timer);
       main.innerHTML = '<div class="exact-screen games-screen">' +
         exactTop(titles[kind], 'خلصت اللعبة') +
-        '<div class="exact-glass trivia-result"><img alt="" src="/icons3d/' + icons[kind] + '.webp?v=' + ASSET_V + '">' +
+        '<div class="exact-glass trivia-result"><img alt="" data-qg-src="/icons3d/' + icons[kind] + '.webp?v=' + ASSET_V + '">' +
         '<b>' + numW(score) + ' من ' + numW(qs.length) + '</b><small>' +
         (score >= 8 ? 'مستوى بطل! معلوماتك قوية.' : score >= 5 ? 'كويس جدًا، كمّل وهتبقى أقوى.' : 'بداية حلوة، العب تاني وهتتحسن.') +
         '</small><button type="button" class="exact-btn grad" id="triviaAgain">العب تاني</button>' +
@@ -15537,7 +15634,7 @@ async function viewLeaderboardExact() {
         '<small>مساعد QuizGiant الذكي — جاهز يتحداك</small></span>', 'pub-row') +
       '<button type="button" class="qx-cta-btn" id="heroesAiChallenge">اتحداني</button></div>' +
       (rows.length
-        ? '<div class="lb-podium-wrap"><img class="lb-trophy" alt="" src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
+        ? '<div class="lb-podium-wrap"><img class="lb-trophy" alt="" data-qg-src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
           '<div class="lb-podium">' + podiumOrder.map(u => {
             const r = rankOf(u);
             const inner = (r === 1 ? '<span class="qx-crown" aria-hidden="true">' +
@@ -15576,7 +15673,7 @@ async function viewLeaderboardExact() {
         : '<div class="exact-glass center" style="padding:28px"><b>لسه مفيش أسماء هنا</b>' +
           '<p class="exact-muted">حل اختبار وكن أول اسم يظهر في الأبطال.</p>' +
           '<button class="exact-btn grad" data-go="quiz">ابدأ اختبار</button></div>') +
-      '<div class="exact-glass lb-cert-card"><img alt="" src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
+      '<div class="exact-glass lb-cert-card"><img alt="" data-qg-src="/icons3d/trophy.webp?v=' + ASSET_V + '">' +
         '<span><b>شهادة الأول بتنزل 12 بالليل</b>' +
         '<small>وبتتنشر في قناة التحديات</small></span></div>' +
       '<div id="honorsSlot"></div></div>' + exactDock('leaderboard');
@@ -15793,12 +15890,12 @@ async function viewTeacher() {
     const time = m.ts ? '<small class="teacher-time">' + timeLabel(m.ts) + '</small>' : '';
     if (m.role === 'user')
       return '<div class="teacher-row user"><div class="teacher-bubble user">' +
-        (m.thumb ? '<img class="teacher-msg-img" alt="صورة السؤال" src="' + m.thumb + '">' :
+        (m.thumb ? '<img class="teacher-msg-img" alt="صورة السؤال" data-qg-src="' + m.thumb + '">' :
           m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') +
         teacherReplyHTML(m.text, false) + time +
         (m.reaction ? '<span class="teacher-reaction" aria-label="رياكشن عبقرينو">' + m.reaction + '</span>' : '') +
         '</div></div>';
-    return '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '">' +
+    return '<div class="teacher-row model"><img class="teacher-mini" alt="" data-qg-src="' + esc(tp.avatarUrl) + '">' +
       '<div class="teacher-bubble model' + (m.error ? ' err' : '') + '">' +
       teacherReplyHTML(m.text, true) + time + acts + '</div></div>';
   }
@@ -15818,7 +15915,7 @@ async function viewTeacher() {
     main.innerHTML = '<div class="exact-screen teacher-screen teacher-expanded teacher-fullchat">' +
       '<header class="teacher-chat-head">' +
         '<button type="button" class="teacher-head-btn" id="teacherHome" aria-label="رجوع للرئيسية" title="رجوع">‹</button>' +
-        '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
+        '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="' + esc(tp.name) + '" data-qg-src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
         '<div class="teacher-head-text"><b>' + nameWithBadge(tp) + '</b><small><span id="teacherStatus">' + statusText + '</span>' +
         '<span class="teacher-limits" id="teacherLimits">' + remainingHTML() + '</span></small></div></div>' +
         '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
@@ -15835,12 +15932,12 @@ async function viewTeacher() {
       '</div>' +
       '<section class="teacher-chat" id="teacherChat" aria-live="polite">' +
         (list.length ? list.map(m => msgHTML(m, tp, m.id === lastModelId)).join('')
-          : '<div class="teacher-empty"><img alt="" src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? '💬 أهلاً بيك في ركن الفضفضة 🤍' : '🧮 أهلاً بيك في قسم حل مسائل الثانوية العامة 📚') + '</b><small>' + (mode === 'vent'
+          : '<div class="teacher-empty"><img alt="" data-qg-src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? '💬 أهلاً بيك في ركن الفضفضة 🤍' : '🧮 أهلاً بيك في قسم حل مسائل الثانوية العامة 📚') + '</b><small>' + (mode === 'vent'
               ? 'إزيك يا بطل؟ أنا هنا عشان أسمعك من غير أي أحكام. لو مخنوق من المذاكرة، حاسس بضغط، خايف من الامتحانات، أو بس عايز تحكي وتفضفض... اكتبلي أي حاجة حاسس بيها دلوقتي وأنا معاك 🫂'
               : 'ابعتلي أي مسألة أو سؤال كتابة أو صورة (فيزياء، كيمياء، رياضيات، أحياء، جيولوجيا، عربي، إنجليزي...) وهحلّهولك بالخطوات المنظمة + استبعاد الاختيارات الغلط + تريكة الامتحان بالعامية المصرية! 🔥') + '</small>' +
             '<small id="teacherRemainingLine">' + remainingLine() + '</small>' +
             (mode === 'vent' ? '' : '<div class="teacher-empty-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') + '</div>') +
-        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model' + (livePreview ? '' : ' teacher-typing') + '" id="teacherLive">' +
+        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" data-qg-src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model' + (livePreview ? '' : ' teacher-typing') + '" id="teacherLive">' +
           (livePreview ? teacherReplyHTML(livePreview, true) + ' ▌'
             : '<span></span><span></span><span></span><em>' + esc(liveStatus || (mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك' : '🧮 جاري قراءة المسألة وحلها...')) + '</em>') +
           '</div></div>' : '') +
@@ -15875,7 +15972,7 @@ async function viewTeacher() {
   function showPreview() {
     const box = $('#teacherPreview'); if (!box) return;
     box.innerHTML = pendingImage
-      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" src="' + pendingImage.preview + '"><span>' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
+      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" data-qg-src="' + pendingImage.preview + '"><span>' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
     const rm = $('#teacherRemoveImage');
     if (rm) rm.onclick = () => { pendingImage = null; showPreview(); };
   }
@@ -16753,7 +16850,7 @@ VIEWS.teacher = viewTeacher;
       '<input type="file" id="qbEditPhoto" accept="image/*" class="visually-hidden"></div>' +
       '<div class="qb-edit-cover"><div class="qb-edit-cover-preview" id="qbEditCoverPreview">' +
       (safePhoto(prof.cover)
-        ? '<img alt="صورة الغلاف" src="' + esc(safePhoto(prof.cover)) + '">'
+        ? '<img alt="صورة الغلاف" data-qg-src="' + esc(safePhoto(prof.cover)) + '">'
         : '<span>لسه مفيش غلاف</span>') + '</div>' +
       '<div class="qb-edit-cover-actions"><button type="button" class="btn ghost small" id="qbEditCoverBtn">تغيير الغلاف</button>' +
       (safePhoto(prof.cover) || prof.hasCover
@@ -16948,7 +17045,7 @@ VIEWS.teacher = viewTeacher;
       const slot = $('#qbEditCoverPreview');
       if (!slot) return;
       const src = coverClear ? '' : (newCover || safePhoto(prof.cover));
-      slot.innerHTML = src ? '<img alt="صورة الغلاف" src="' + esc(src) + '">'
+      slot.innerHTML = src ? '<img alt="صورة الغلاف" data-qg-src="' + esc(src) + '">'
         : '<span>لسه مفيش غلاف</span>';
     };
     if (coverBtn && coverIn) { coverBtn.onclick = () => coverIn.click();
