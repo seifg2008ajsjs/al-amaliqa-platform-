@@ -945,8 +945,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261219ii-fast-story-badge-dialog';
-const EXPECTED_VERSION = 'quizgiant-20261219ii-fast-story-badge-dialog';
+const ASSET_V = '20261219ij-question-studio';
+const EXPECTED_VERSION = 'quizgiant-20261219ij-question-studio';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1136,7 +1136,7 @@ async function lockPanelSession(reason) {
           'x-admin-session': token }), body: '{}' });
     } catch {}
   }
-  if (typeof current !== 'undefined' && current === 'admin') go('home');
+  if (typeof current !== 'undefined' && (current === 'admin' || current === 'studio')) go('home');
   if (reason && typeof toast === 'function') toast(reason);
 }
 function touchPanelSession() {
@@ -1626,6 +1626,7 @@ function __prefetchMainTabs() {
   else setTimeout(run, 250);
 }
 function __backgroundSync(view, arg) {
+  if (view === 'home' && window.__ensureStudioCard) window.__ensureStudioCard();
   try { if (typeof updatePointsPill === 'function') updatePointsPill(); } catch {}
   if (view === 'chat' && arg) {
     api('/api/chat/' + encodeURIComponent(arg)).then(d => {
@@ -1899,6 +1900,7 @@ async function viewHome() {
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
         '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
       '</div></section>').join('');
+  if (window.__qbOwnerSelf) main.insertAdjacentHTML('afterbegin', __studioCardHTML());
   updatePointsPill();
   wirePwaCard();
   const tickerX = $('#examTickerX');
@@ -3278,6 +3280,7 @@ window.__sessionTick = function (heartbeat) {
       if (d && d.me) { const wasOwner = window.__qbOwnerSelf;
         window.__qbOwnerSelf = !!(d.me.verification && d.me.verification.owner);
         window.__qbOwnerBadgeType = (d.me.verification && d.me.verification.badgeType) || 'none';
+        if (window.__ensureStudioCard) window.__ensureStudioCard();
         }
       if (d && d.me && d.me.name) { me.name = displayNameOrStudent(d.me.name); store.set('name', me.name);
         if (profileCache && profileCache.name !== me.name) {
@@ -4799,8 +4802,6 @@ function viewAdmin3() {
         'تنبيه: توقيع تليجرام غير موثق بعد — ضع BOT_TOKEN في أسرار الخادم للتحقق الكامل.') +
       (d.allowlist ? ' اللوحة مربوطة بحساب المالك + كلمة المرور.' :
         ' تنبيه: حساب المالك مش مربوط على السيرفر.') + '</p></div>' +
-      window.__botPanelMenuHTML(d) +
-      window.__botPanelHTML(d) +
       ((actorOwner() || actorCan('broadcast')) ? '<div class="panel" id="panel-maintenance"><h3 class="admin-h">التحكم والإشعارات</h3>' +
       (adminNotice ? '<div class="okbox">' + esc(adminNotice) + '</div>' : '') +
       '<div class="admin-control-grid">' +
@@ -4972,7 +4973,6 @@ function viewAdmin3() {
       ((actorOwner() || actorCan('chats') || actorCan('pub')) ? groupsHTML(groups) : '');
 
     countUp();
-    window.__wireBotPanel(d, { headers, load });
     wire();
     if (activeId === 'aSearch3') {
       const inp = $('#aSearch3');
@@ -12064,976 +12064,300 @@ function adminChannelHTML(d) {
 })();
 
 
-/* ---------- developer panel: bot-panel parity UI ----------
-   Menu order/labels mirror the bot's get_admin_panel_markup.
-   AI extraction/generation replaced by manual import (assistant
-   cancelled); legacy sync pull/push intentionally absent. */
-(function botPanel() {
-  const SUBJECT_OPTS = [['arabic','لغة عربية'],['eng','لغة إنجليزية'],['french','لغة فرنسية'],
-    ['german','لغة ألمانية'],['phys','فيزياء'],['chem','كيمياء'],['bio','أحياء'],
-['math_gen','رياضيات'],['hist','تاريخ'],['geo','جغرافيا'],
-    ['stat_lit','إحصاء'],['az_quran','قرآن كريم'],['az_tafseer','تفسير'],['az_hadith','حديث'],
-    ['az_tawheed','توحيد'],['az_fiqh_hanafi','فقه حنفي'],['az_fiqh_shafii','فقه شافعي'],
-    ['az_fiqh_maliki','فقه مالكي'],['az_mawareeth','مواريث'],['az_logic','منطق'],
-    ['az_nahw','نحو'],['az_sarf','صرف'],['az_balagha','بلاغة'],['az_adab','أدب ونصوص'],
-    ['az_glimpse','القصة Glimpse']];
-  const subjOptions = (all) => (all ? '<option value="ALL">🎲 كل المواد</option>' : '') +
-    SUBJECT_OPTS.map(([c, n]) => '<option value="' + c + '">' + n + ' (' + c + ')</option>').join('');
-  const can = (d, perm) => d.actor && (d.actor.owner || (d.actor.permissions || []).includes(perm));
-  const owner = (d) => !!(d.actor && d.actor.owner);
-  const menuBtn = (target, label, cls) =>
-    '<button type="button" class="bot-panel-btn ' + (cls || 'primary') +
-    '" data-panel-go="' + target + '">' + label + '</button>';
-  const note = (t) => '<div class="panel-note">' + t + '</div>';
-  const botNote = (d) => d.panel.botConnected ? ''
-    : note('⚠️ <b>يحتاج ربط البوت:</b> BOT_TOKEN مش متعين على سيرفر المنصة، فإجراءات الجروبات/القنوات والنشر عليها مش هتتنفذ لحد ما يتربط. إجراءات المنصة نفسها شغالة عادي.');
-
-  window.__botPanelMenuHTML = function (d) {
-    const st = d.panelStats || d.stats || {}, p = d.panel || {};
-    let h = '<div class="panel"><h3 class="admin-h">⚙️ لوحة تحكم المطور — QuizGiant</h3>' +
-      '<div class="kv"><span>📚 إجمالي الأسئلة (السلة: ' + fmt(st.trash) + ')</span><b>' + fmt(st.questions) + '</b></div>' +
-      '<div class="kv"><span>👥 إجمالي الطلاب</span><b>' + fmt(st.students) + '</b></div>' +
-      '<div class="kv"><span>💬 الجروبات المربوطة | 📢 القنوات المربوطة</span><b>' +
-        fmt(st.groups) + ' | ' + fmt(st.channels) + '</b></div>' +
-      '<div class="kv"><span>🛠️ وضع الصيانة</span><b>' + (st.maintenance ? 'مفعل 🔴' : 'متوقف 🟢') + '</b></div>' +
-      '<div class="kv"><span>دخولك</span><b>' + esc(d.actor ? d.actor.name : '') +
-        (owner(d) ? ' — كل الصلاحيات' : ' — صلاحيات محددة') + '</b></div>' +
-      botNote(d) + '<div class="bot-panel-menu" style="margin-top:12px">';
-    if (can(d, 'add') || can(d, 'del') || owner(d)) h += menuBtn('panel-quran-religion', '🕌 تحفيظ القرآن وأسئلة الدين (استيراد / قفل / إحصائيات)', 'success');
-    if (can(d, 'exams')) h += menuBtn('panel-custom-exams', '📝 امتحاناتي الخاصة (إنشاء / جدولة / نتائج)', 'success');
-    if (can(d, 'add')) h += menuBtn('panel-import', '📥 استيراد أسئلة يدوي (نص / JSON)', 'success');
-    if (can(d, 'add')) h += menuBtn('panel-add', '➕ إضافة سؤال يدوي لبنك الأسئلة');
-    if (can(d, 'del')) h += menuBtn('panel-delete', '🗑️ حذف سؤال أو مسح قسم كامل والسلة', 'danger');
-    if (can(d, 'pub')) h += menuBtn('panel-publish', '📣 نظام النشر والتوزيع التلقائي والمجدول');
-    if (can(d, 'broadcast')) h += menuBtn('panel-broadcast', '📢 الإذاعة والبث الشامل للطلاب والجروبات والقنوات');
-    if (can(d, 'chats')) h += menuBtn('panel-chats', '📡 إدارة الجروبات والقنوات (طرد / رفع أدمن / تنزيل أدمن / إخراج البوت)');
-    if (can(d, 'users')) h += menuBtn('panel-users', '👥 إدارة أعضاء البوت والحظر والباقات');
-    if (can(d, 'admins')) h += menuBtn('panel-admins', '🛡️ إدارة أدمنز البوت وصلاحياتهم التفصيلية');
-    if (can(d, 'buttons')) h += menuBtn('panel-buttons', '🎛️ إدارة أزرار البوت وإخفاؤها وتعديلها');
-    if (owner(d)) {
-      h += menuBtn('panel-qstyles', '🎨 شكل أسئلة الاختبار (12 شكل)', 'success');
-      h += menuBtn('panel-fsub', '🔒 إدارة الاشتراك الإجباري بالكامل');
-      h += '<div class="bot-panel-row">' +
-        menuBtn('panel-library', '📚 لوحة تحكم المكتبة', 'danger') +
-        menuBtn('panel-pomo', '⏱ لوحة تحكم البومودورو') + '</div>';
-      h += menuBtn('panel-summaries', '📑 لوحة تحكم الملخصات (يدوي)', 'success');
-      h += menuBtn('panel-ai-teacher', '🤖 شكل عبقرينو (الاسم والصورة)', 'success');
-      h += menuBtn('panel-ai-limits', '🚦 حدود عبقرينو (عام + لكل طالب)', 'success');
-      h += menuBtn('panel-maintenance', st.maintenance ? '🟢 إيقاف وضع الصيانة' : '🛠️ تفعيل وضع الصيانة', '');
-      h += menuBtn('panel-protection', (p.protection && p.protection.enabled !== false)
-        ? '🔒 حماية المحتوى (منع التحويل/الاسكرين): 🟢 مفعلة'
-        : '🔓 حماية المحتوى (منع التحويل/الاسكرين): 🔴 متوقفة', '');
-      h += menuBtn('panel-link', '🌐 ربط/تحديث رابط المنصة التفاعلية وحالة المزامنة', '');
-      h += menuBtn('panel-cleanup', '🧹 تنظيف الأسئلة المكررة من قاعدة البيانات', '');
-      h += menuBtn('panel-backup', '💾 تصدير نسخة احتياطية كاملة (qbank-backup.json)', '');
-    }
-    h += '<button type="button" class="bot-panel-btn" data-go="home">🏠 العودة للقائمة الرئيسية للطلاب</button>';
-    return h + '</div></div>';
-  };
-
-  window.__botPanelHTML = function (d) {
-    const p = d.panel || {};
-    let h = '';
-    if (can(d, 'add') || can(d, 'del') || owner(d)) {
-      h += '<div class="panel panel-sub" id="panel-quran-religion"><h3 class="admin-h">🕌 تحفيظ القرآن وأسئلة الدين</h3>' +
-        '<div id="bpQrBody"><p class="muted"><span class="spin"></span> بنحمّل…</p></div></div>';
-    }
-    if (can(d, 'exams')) {
-      h += '<div class="panel panel-sub" id="panel-custom-exams"><h3 class="admin-h">📝 امتحاناتي الخاصة</h3>' +
-        '<div id="bpCeBody"><p class="muted"><span class="spin"></span> بنحمّل…</p></div></div>';
-    }
-    if (can(d, 'add')) {
-      h += '<div class="panel panel-sub" id="panel-import"><h3 class="admin-h">📥 استيراد أسئلة يدوي</h3>' +
-        note('الاستيراد اليدوي هنا بيضيف الأسئلة لبنك المنصة على طول بعد التحقق ومنع المكرر.') +
-        '<label class="f">الصق الأسئلة — سطر لكل سؤال بالصيغة دي، أو JSON Array</label>' +
-        '<textarea class="in" id="bpImportText" rows="6" placeholder="phys | 1.1 | easy | نص السؤال | اختيار1 | اختيار2 | اختيار3 | اختيار4 | 2 | الشرح"></textarea>' +
-        '<button class="btn cyan small" id="bpImport" type="button">استيراد الأسئلة</button>' +
-        '<div id="bpImportMsg"></div></div>';
-      h += '<div class="panel panel-sub" id="panel-add"><h3 class="admin-h">➕ إضافة سؤال يدوي لبنك الأسئلة</h3>' +
-        '<div class="row"><div><label class="f">المادة</label><select class="in" id="bpAddSubject">' + subjOptions(false) + '</select></div>' +
-        '<div><label class="f">مسار الدرس</label><input class="in" id="bpAddPath" placeholder="1.1"></div>' +
-        '<div><label class="f">الصعوبة</label><select class="in" id="bpAddDiff">' +
-        '<option value="easy">سهل</option><option value="med">متوسط</option><option value="hard">صعب</option></select></div></div>' +
-        '<label class="f">نص السؤال</label><textarea class="in" id="bpAddQ" rows="3"></textarea>' +
-        [1, 2, 3, 4].map(i => '<label class="f">اختيار ' + i + '</label><input class="in" id="bpAddO' + i + '">').join('') +
-        '<label class="f">رقم الإجابة الصحيحة (1-4)</label><input class="in" id="bpAddCorrect" type="number" min="1" max="4" value="1">' +
-        '<label class="f">الشرح</label><textarea class="in" id="bpAddExpl" rows="3"></textarea>' +
-        '<button class="btn cyan small" id="bpAdd" type="button">إضافة السؤال</button><div id="bpAddMsg"></div></div>';
-    }
-    if (can(d, 'del')) {
-      h += '<div class="panel panel-sub" id="panel-delete"><h3 class="admin-h">🗑️ حذف سؤال أو مسح قسم كامل والسلة</h3>' +
-        note('الحذف بيروح سلة المحذوفات الأول مع نسخة احتياطية تلقائية قبل أي حذف، وتقدر تسترجع. الحذف النهائي من السلة بس.') +
-        '<div class="row"><div><label class="f">المادة</label><select class="in" id="bpDelSubject">' + subjOptions(false) + '</select></div>' +
-        '<div><label class="f">مسار الدرس (اختياري)</label><input class="in" id="bpDelPath" placeholder="1.1"></div>' +
-        '<div><label class="f">بحث بالنص أو ID</label><input class="in" id="bpDelSearch"></div></div>' +
-        '<div class="row"><button class="btn cyan small" id="bpDelBrowse" type="button">عرض الأسئلة</button>' +
-        '<button class="btn ghost small" id="bpTrashBrowse" type="button">🗑️ سلة المحذوفات (' + fmt(p.bank.trashCount) + ')</button>' +
-        '<button class="btn ghost small" id="bpDelSection" type="button">مسح القسم المحدد للسلة</button></div>' +
-        '<div id="bpDelList" class="panel-list"></div><div id="bpDelMsg"></div>' +
-        (owner(d) ? '<h4 class="admin-sub" style="margin-top:16px">🔥 مسح كل الأسئلة</h4>' +
-          '<p class="muted">بيخفي كل أسئلة البنك عن الطلاب مع نسخة احتياطية وإمكانية استرجاع الكل من السلة. اكتب «مسح الكل» للتأكيد.</p>' +
-          '<input class="in" id="bpWipeText" placeholder="مسح الكل">' +
-          '<div class="row"><button class="btn ghost small" id="bpWipeAll" type="button">🔥 مسح كل أسئلة المنصة</button>' +
-          (p.bank.hiddenAll ? '<button class="btn cyan small" id="bpRestoreAll" type="button">♻️ استرجاع كل الأسئلة</button>' : '') +
-          '</div>' : '') + '</div>';
-    }
-    if (can(d, 'pub')) {
-      const pub = p.publish, auto = pub.auto, reply = pub.explanationReply, vote = pub.vote;
-      h += '<div class="panel panel-sub" id="panel-publish"><h3 class="admin-h">📣 نظام النشر والتوزيع التلقائي والمجدول</h3>' +
-        botNote(d) +
-        '<h4 class="admin-sub">🚀 نشر Poll فوري (سؤال واحد الآن)</h4>' +
-        '<div class="row"><div><label class="f">المادة</label><select class="in" id="bpPubSubject">' + subjOptions(true) + '</select></div>' +
-        '<div><label class="f">مسار الدرس (اختياري)</label><input class="in" id="bpPubPath"></div>' +
-        '<div><label class="f">الصعوبة</label><select class="in" id="bpPubDiff">' +
-        '<option value="mix">🔀 مكس صعوبة</option><option value="easy">🟢 سهل</option>' +
-        '<option value="med">🟠 متوسط</option><option value="hard">🔴 صعب</option></select></div>' +
-        '<div><label class="f">عدد الأسئلة</label><input class="in" id="bpPubCount" type="number" min="1" max="20" value="1"></div>' +
-        '<div><label class="f">الوجهات</label><select class="in" id="bpPubMode">' +
-        '<option value="all">🌍 الكل</option><option value="groups">💬 الجروبات فقط</option>' +
-        '<option value="channels">📢 القنوات فقط</option></select></div></div>' +
-        '<button class="btn cyan small" id="bpPubNow" type="button">🚀 نشر الآن</button>' +
-        '<h4 class="admin-sub" style="margin-top:16px">🔁 نشر تلقائي متعدد للـ Polls بفاصل زمني مخصص</h4>' +
-        '<div class="switch-row"><span>' + (auto.enabled ? '▶️ النشر التلقائي شغال' : '⏹️ النشر التلقائي متوقف') +
-        '</span><input type="checkbox" id="bpAutoOn"' + (auto.enabled ? ' checked' : '') + '></div>' +
-        '<div class="row"><div><label class="f">الفاصل (دقيقة)</label><input class="in" id="bpAutoInterval" type="number" min="5" value="' + esc(auto.intervalMin) + '"></div>' +
-        '<div><label class="f">عدد الأسئلة كل مرة</label><input class="in" id="bpAutoCount" type="number" min="1" max="20" value="' + esc(auto.count) + '"></div>' +
-        '<div><label class="f">المادة</label><select class="in" id="bpAutoSubject">' + subjOptions(true) + '</select></div>' +
-        '<div><label class="f">الوجهات</label><select class="in" id="bpAutoTarget">' +
-        [['all','🌍 الكل'],['groups','💬 الجروبات'],['channels','📢 القنوات']]
-          .map(o => '<option value="' + o[0] + '"' + (auto.target === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
-        '</select></div></div>' +
-        '<h4 class="admin-sub" style="margin-top:16px">💬 ريبلاي التفسير بعد النشر</h4>' +
-        '<div class="switch-row"><span>' + (reply.enabled ? 'مفعل' : 'متوقف') +
-        '</span><input type="checkbox" id="bpReplyOn"' + (reply.enabled ? ' checked' : '') + '></div>' +
-        '<label class="f">التأخير (ثانية)</label><input class="in" id="bpReplyDelay" type="number" min="5" value="' + esc(reply.delaySec) + '">' +
-        '<h4 class="admin-sub" style="margin-top:16px">🗳️ تصويت الجروبات (مادة ← عدد ← تنزيل)</h4>' +
-        '<div class="row"><div><label class="f">مدة المواد (دقيقة)</label><input class="in" id="bpVoteM1" type="number" min="1" value="' + esc(vote.subjectMinutes) + '"></div>' +
-        '<div><label class="f">مدة الأسئلة (دقيقة)</label><input class="in" id="bpVoteM2" type="number" min="1" value="' + esc(vote.questionMinutes) + '"></div></div>' +
-        '<div class="row"><button class="btn cyan small" id="bpPubSettings" type="button">حفظ إعدادات النشر</button>' +
-        '<button class="btn ghost small" id="bpVoteStart" type="button">🗳️ بدء التصويت الآن</button>' +
-        '<button class="btn ghost small" id="bpPubResetHist" type="button">🔄 تصفير سجل الأسئلة المنشورة</button></div>' +
-        '<h4 class="admin-sub" style="margin-top:16px">🗓️ جدولة نشر بموعد محدد</h4>' +
-        '<div class="row"><div><label class="f">الميعاد</label><input class="in" id="bpSchedAt" type="datetime-local"></div>' +
-        '<div><label class="f">المادة</label><select class="in" id="bpSchedSubject">' + subjOptions(true) + '</select></div>' +
-        '<div><label class="f">عدد الأسئلة</label><input class="in" id="bpSchedCount" type="number" min="1" max="20" value="1"></div></div>' +
-        '<button class="btn cyan small" id="bpSchedAdd" type="button">🗓️ إضافة جدولة</button>' +
-        '<div class="panel-list">' + (pub.scheduled.length ? pub.scheduled.slice().reverse().map(sp =>
-          '<div class="panel-item"><b>جدولة #' + esc(sp.id) + '</b> — ' + esc(sp.subject) +
-          ' × ' + fmt(sp.count) + ' — ' + fmtDate(sp.runAt) + ' — الحالة: ' + esc(sp.status) +
-          (sp.status === 'pending' ? '<div class="row"><button class="btn ghost small" data-sched-cancel="' +
-            esc(sp.id) + '" type="button">❌ إلغاء الجدولة</button></div>' : '') + '</div>').join('')
-          : '<p class="muted">مفيش جدولة نشر لسه.</p>') + '</div>' +
-        '<div id="bpPubMsg"></div></div>';
-    }
-    if (can(d, 'broadcast')) {
-      h += '<div class="panel panel-sub" id="panel-broadcast"><h3 class="admin-h">📢 الإذاعة والبث الشامل للطلاب والجروبات والقنوات</h3>' +
-        botNote(d) +
-        '<label class="f">الوجهة</label><select class="in" id="bpBcMode">' +
-        '<option value="users">👤 إذاعة لطلاب البوت في الخاص فقط</option>' +
-        '<option value="groups">💬 إذاعة لجميع الجروبات المربوطة فقط</option>' +
-        '<option value="channels">📢 إذاعة لجميع القنوات المربوطة فقط</option>' +
-        '<option value="all">🌍 إذاعة شاملة للجميع (خاص + جروبات + قنوات)</option>' +
-        '<option value="single">🎯 إذاعة لجروب أو قناة محددة</option></select>' +
-        '<label class="f">الجروب/القناة المحددة</label><select class="in" id="bpBcTarget">' +
-        (p.chats.length ? p.chats.map(c => '<option value="' + esc(c.id) + '">' +
-          (c.type === 'channel' ? '📢 ' : '💬 ') + esc(c.title) + '</option>').join('')
-          : '<option value="">مفيش وجهات مربوطة</option>') + '</select>' +
-        '<label class="f">العنوان</label><input class="in" id="bpBcTitle" maxlength="160">' +
-        '<label class="f">النص</label><textarea class="in" id="bpBcBody" rows="3" maxlength="700"></textarea>' +
-        '<div class="switch-row"><span>إرسال على البوت للطلاب كمان</span><input type="checkbox" id="bpBcBot" checked></div>' +
-        '<button class="btn cyan small" id="bpBcSend" type="button">ابعت الإذاعة</button>' +
-        '<h4 class="admin-sub" style="margin-top:16px">🗑️ حذف بث سابق من كل الوجهات</h4>' +
-        '<div class="panel-list">' + ((d.broadcasts || []).length ? d.broadcasts.slice(0, 10).map(b =>
-          '<div class="panel-item"><b>' + esc(b.title) + '</b> — ' + fmtDate(b.at) +
-          '<div class="row"><button class="btn ghost small" data-bcast-del="' + esc(b.id) +
-          '" type="button">🗑️ حذف البث</button></div></div>').join('')
-          : '<p class="muted">مفيش بث مسجل.</p>') + '</div><div id="bpBcMsg"></div></div>';
-    }
-    if (can(d, 'chats')) {
-      h += '<div class="panel panel-sub" id="panel-chats"><h3 class="admin-h">📡 إدارة الجروبات والقنوات</h3>' +
-        botNote(d) +
-        note('اربط الجروب/القناة بآيديها أو يوزرها. الطرد ورفع/تنزيل الأدمن وإخراج البوت بيتنفذوا من تيليجرام نفسه لما البوت يكون مربوط وأدمن هناك.') +
-        '<div class="row"><div><label class="f">الاسم</label><input class="in" id="bpChatTitle"></div>' +
-        '<div><label class="f">الآيدي أو @اليوزر</label><input class="in" id="bpChatId" dir="ltr" placeholder="-100… أو @username"></div>' +
-        '<div><label class="f">النوع</label><select class="in" id="bpChatType">' +
-        '<option value="group">💬 جروب</option><option value="channel">📢 قناة</option></select></div>' +
-        '<div><label class="f">رابط الدعوة (اختياري)</label><input class="in" id="bpChatLink" dir="ltr"></div></div>' +
-        '<button class="btn cyan small" id="bpChatAdd" type="button">➕ ربط قناة أو جروب جديد</button>' +
-        '<div class="panel-list">' + (p.chats.length ? p.chats.map(c =>
-          '<div class="panel-item"><b>' + (c.type === 'channel' ? '📢 ' : '💬 ') + esc(c.title) +
-          '</b> <span class="muted" dir="ltr">' + esc(c.id) + '</span>' +
-          '<label class="f">آيدي العضو للإجراء</label><input class="in" data-chat-user="' + esc(c.id) + '" inputmode="numeric">' +
-          '<div class="row">' +
-          '<button class="btn ghost small" data-chat-op="kick" data-chat-id="' + esc(c.id) + '" type="button">🚫 طرد / حظر عضو</button>' +
-          '<button class="btn ghost small" data-chat-op="promote" data-chat-id="' + esc(c.id) + '" type="button">⬆️ رفع عضو إلى أدمن</button>' +
-          '<button class="btn ghost small" data-chat-op="demote" data-chat-id="' + esc(c.id) + '" type="button">⬇️ تنزيل أدمن</button>' +
-          '<button class="btn ghost small" data-chat-test="' + esc(c.id) + '" type="button">اختبار الربط</button>' +
-          '<button class="btn ghost small" data-chat-remove="' + esc(c.id) + '" type="button">إلغاء الربط</button>' +
-          '<button class="btn ghost small" data-chat-op="leave" data-chat-id="' + esc(c.id) + '" type="button">🚪 إخراج البوت نهائياً</button>' +
-          '</div></div>').join('') : '<p class="muted">مفيش جروبات أو قنوات مربوطة لسه.</p>') +
-        '</div><div id="bpChatMsg"></div></div>';
-    }
-    if (can(d, 'users')) {
-      h += '<div class="panel panel-sub"><h3 class="admin-h">👥 إدارة الأعضاء والحظر والباقات</h3>' +
-        '<p class="muted">قائمة الأعضاء والبحث والحظر تحت في «من دخل المنصة». من هنا تقدر تدي باقة أو تعدّل نقاط طالب بالآيدي.</p>' +
-        '<div class="row"><div><label class="f">آيدي الطالب</label><input class="in" id="bpPkgUser" dir="ltr"></div>' +
-        '<div><label class="f">اسم الباقة (فاضي = إلغاء)</label><input class="in" id="bpPkgName" placeholder="مميز"></div>' +
-        '<div><label class="f">المدة بالأيام (0 = بدون انتهاء)</label><input class="in" id="bpPkgDays" type="number" min="0" value="30"></div>' +
-        '<div><label class="f">تعديل نقاط (+/-)</label><input class="in" id="bpPkgPoints" type="number" value="0"></div></div>' +
-        '<button class="btn cyan small" id="bpPkgSave" type="button">حفظ الباقة / النقاط</button>' +
-        '<div id="bpPkgMsg"></div></div>';
-    }
-    if (can(d, 'admins')) {
-      const catalog = d.permissionsCatalog || {};
-      h += '<div class="panel panel-sub" id="panel-admins"><h3 class="admin-h">🛡️ إدارة أدمنز البوت وصلاحياتهم التفصيلية</h3>' +
-        note('الأدمن بيدخل اللوحة بحسابه على المنصة من غير PIN، والسيرفر بيمنع أي إجراء بره صلاحياته. المالك بس هو اللي له أقسام الشكل والاشتراك الإجباري والمكتبة والبومودورو والملخصات والصيانة والحماية والرابط والتنظيف والنسخ.') +
-        '<div class="row"><div><label class="f">آيدي الأدمن</label><input class="in" id="bpAdminId" dir="ltr"></div>' +
-        '<div><label class="f">الاسم</label><input class="in" id="bpAdminName"></div>' +
-        '<div><label class="f">اليوزر</label><input class="in" id="bpAdminUser" dir="ltr"></div></div>' +
-        Object.entries(catalog).map(([k, label]) =>
-          '<div class="switch-row"><span>' + label + '</span>' +
-          '<input type="checkbox" data-admin-perm="' + k + '"></div>').join('') +
-        '<div class="row"><button class="btn cyan small" id="bpAdminSave" type="button">⬆️ رفع / حفظ الأدمن وصلاحياته</button>' +
-        '<button class="btn ghost small" id="bpAdminAll" type="button">✅ منح جميع الصلاحيات دفعة واحدة</button></div>' +
-        '<div class="panel-list">' + (p.admins.length ? p.admins.map(a =>
-          '<div class="panel-item"><b>' + esc(a.name) + '</b>' +
-          (a.username ? ' <span class="muted" dir="ltr">@' + esc(a.username) + '</span>' : '') +
-          ' <span class="muted" dir="ltr">ID: ' + esc(a.id) + '</span><br>' +
-          '<span class="muted">' + (a.permissions.map(k => catalog[k] || k).join('، ') || 'لا توجد صلاحيات') + '</span>' +
-          '<div class="row"><button class="btn ghost small" data-admin-edit="' + esc(a.id) +
-          '" type="button">🔧 تعديل الصلاحيات</button>' +
-          '<button class="btn ghost small" data-admin-remove="' + esc(a.id) +
-          '" type="button">⬇️ تنزيل الأدمن نهائياً</button></div></div>').join('')
-          : '<p class="muted">مفيش أدمنز مفوضين لسه.</p>') +
-        '</div><div id="bpAdminMsg"></div></div>';
-    }
-    if (can(d, 'buttons')) {
-      const labels = p.buttons.labels || {}, hidden = p.buttons.hidden || {};
-      h += '<div class="panel panel-sub" id="panel-buttons"><h3 class="admin-h">🎛️ إدارة أزرار البوت وإخفاؤها وتعديلها</h3>' +
-        '<h4 class="admin-sub">🏠 التحكم في أزرار القائمة الرئيسية (تعديل الاسم / إظهار / إخفاء)</h4>' +
-        (p.mainButtons || []).map(([key, , label]) =>
-          '<div class="row" style="align-items:end"><div style="flex:2"><label class="f">' + esc(label) +
-          '</label><input class="in" data-btn-label="' + esc(key) + '" value="' + esc(labels[key] || '') +
-          '" placeholder="' + esc(label) + '"></div>' +
-          '<div class="switch-row" style="flex:1"><span>' + (hidden[key] ? '🙈 مخفي' : '👁️ ظاهر') +
-          '</span><input type="checkbox" data-btn-hidden="' + esc(key) + '"' + (hidden[key] ? ' checked' : '') +
-          '></div></div>').join('') +
-        '<h4 class="admin-sub" style="margin-top:16px">📚 التحكم في أزرار المواد الدراسية (تعديل الاسم / إظهار / إخفاء)</h4>' +
-        SUBJECT_OPTS.map(([code, name]) => {
-          const key = 'curr|' + code + '|';
-          return '<div class="row" style="align-items:end"><div style="flex:2"><label class="f">' + esc(name) +
-            '</label><input class="in" data-btn-label="' + key + '" value="' + esc(labels[key] || '') +
-            '" placeholder="' + esc(name) + '"></div>' +
-            '<div class="switch-row" style="flex:1"><span>' + (hidden[key] ? '🙈 مخفي' : '👁️ ظاهر') +
-            '</span><input type="checkbox" data-btn-hidden="' + key + '"' + (hidden[key] ? ' checked' : '') +
-            '></div></div>';
-        }).join('') +
-        '<button class="btn cyan small" id="bpButtonsSave" type="button">حفظ الأزرار</button>' +
-        '<h4 class="admin-sub" style="margin-top:16px">➕ إضافة زر جديد مخصص (رابط URL أو رسالة فرعية)</h4>' +
-        '<div class="row"><div><label class="f">اسم الزر</label><input class="in" id="bpCustomLabel"></div>' +
-        '<div><label class="f">النوع</label><select class="in" id="bpCustomType">' +
-        '<option value="url">رابط URL</option><option value="message">رسالة فرعية</option></select></div>' +
-        '<div><label class="f">الرابط / الرسالة</label><input class="in" id="bpCustomPayload"></div></div>' +
-        '<button class="btn cyan small" id="bpCustomAdd" type="button">➕ إضافة الزر المخصص</button>' +
-        '<div class="panel-list">' + (p.buttons.custom.length ? p.buttons.custom.map(b =>
-          '<div class="panel-item"><b>' + esc(b.label) + '</b> — ' + esc(b.type) +
-          '<div class="row"><button class="btn ghost small" data-custom-del="' + esc(b.key) +
-          '" type="button">🗑️ حذف: ' + esc(b.label) + '</button></div></div>').join('')
-          : '<p class="muted">مفيش أزرار مخصصة.</p>') +
-        '</div><div id="bpButtonsMsg"></div></div>';
-    }
-    if (owner(d)) {
-      h += '<div class="panel panel-sub" id="panel-qstyles"><h3 class="admin-h">🎨 شكل أسئلة الاختبار (12 شكل)</h3>' +
-        '<div class="chips">' + Object.entries(p.quizStyles || {}).map(([k, label]) =>
-          '<button type="button" class="chip' + (p.quizStyle === k ? ' on' : '') +
-          '" data-qstyle="' + k + '">' + (p.quizStyle === k ? '✅ ' : '') + label + '</button>').join('') +
-        '</div><div id="bpStyleMsg"></div></div>';
-      const f = p.fsub;
-      h += '<div class="panel panel-sub" id="panel-fsub"><h3 class="admin-h">🔒 إدارة الاشتراك الإجباري بالكامل</h3>' +
-        botNote(d) +
-        '<div class="switch-row"><span>' + (f.enabled ? 'الاشتراك الإجباري مفعل' : 'الاشتراك الإجباري متوقف') +
-        '</span><input type="checkbox" id="bpFsubOn"' + (f.enabled ? ' checked' : '') + '></div>' +
-        '<label class="f">🔢 العدد المطلوب (0 = الكل)</label><input class="in" id="bpFsubCount" type="number" min="0" value="' + esc(f.requiredCount) + '">' +
-        '<label class="f">📝 رسالة الاشتراك</label><textarea class="in" id="bpFsubMsg" rows="3">' + esc(f.message) + '</textarea>' +
-        '<label class="f">🔘 نص زر التحقق</label><input class="in" id="bpFsubVerify" value="' + esc(f.verifyLabel) + '">' +
-        '<h4 class="admin-sub" style="margin-top:14px">القنوات والجروبات</h4>' +
-        '<div id="bpFsubChats">' + f.chats.map((c, i) =>
-          '<div class="panel-item" data-fsub-row><div class="row">' +
-          '<div><label class="f">الاسم</label><input class="in" data-fsub-title value="' + esc(c.title) + '"></div>' +
-          '<div><label class="f">🆔 Chat ID / @يوزر</label><input class="in" data-fsub-id dir="ltr" value="' + esc(c.id) + '"></div>' +
-          '<div><label class="f">🔗 الرابط</label><input class="in" data-fsub-link dir="ltr" value="' + esc(c.link) + '"></div>' +
-          '<div><label class="f">✏️ اسم الزر</label><input class="in" data-fsub-btn value="' + esc(c.buttonLabel || '') + '"></div></div>' +
-          '<div class="row"><button class="btn ghost small" data-fsub-del="' + i + '" type="button">🗑️ حذف القناة/الجروب</button></div></div>').join('') +
-          '</div>' +
-        '<div class="row"><button class="btn ghost small" id="bpFsubAdd" type="button">➕ إضافة قناة أو جروب جديد</button>' +
-        '<button class="btn cyan small" id="bpFsubSave" type="button">حفظ الاشتراك الإجباري</button></div>' +
-        '<div id="bpFsubMsgBox"></div></div>';
-      h += '<div class="panel panel-sub" id="panel-library"><h3 class="admin-h">📚 لوحة تحكم المكتبة</h3>' +
-        '<div class="switch-row"><span>المكتبة مفتوحة للطلاب</span><input type="checkbox" id="bpLibOn"' +
-        (p.library.enabled !== false ? ' checked' : '') + '></div>' +
-        '<button class="btn cyan small" id="bpLibSave" type="button">حفظ المكتبة</button><div id="bpLibMsg"></div></div>';
-      h += '<div class="panel panel-sub" id="panel-pomo"><h3 class="admin-h">⏱ لوحة تحكم البومودورو</h3>' +
-        '<div class="switch-row"><span>البومودورو مفتوح للطلاب</span><input type="checkbox" id="bpPomoOn"' +
-        (p.pomodoro.enabled !== false ? ' checked' : '') + '></div>' +
-        '<div class="switch-row"><span>مجموعات البومودورو مفعلة</span><input type="checkbox" id="bpPomoGroups"' +
-        (p.pomodoro.groupsEnabled !== false ? ' checked' : '') + '></div>' +
-        '<div class="row"><div><label class="f">دقائق التركيز الافتراضية</label><input class="in" id="bpPomoFocus" type="number" min="1" value="' + esc(p.pomodoro.focusMinutes) + '"></div>' +
-        '<div><label class="f">دقائق الراحة الافتراضية</label><input class="in" id="bpPomoBreak" type="number" min="0" value="' + esc(p.pomodoro.breakMinutes) + '"></div></div>' +
-        '<button class="btn cyan small" id="bpPomoSave" type="button">حفظ البومودورو</button><div id="bpPomoMsg"></div></div>';
-      h += '<div class="panel panel-sub" id="panel-summaries"><h3 class="admin-h">📑 لوحة تحكم الملخصات (يدوي)</h3>' +
-        note('الملخصات يدوية بس. تقدر تقفل القسم أو تخفي مواد معينة.') +
-        '<div class="switch-row"><span>الملخصات مفتوحة للطلاب</span><input type="checkbox" id="bpSumOn"' +
-        (p.summaries.enabled !== false ? ' checked' : '') + '></div>' +
-        '<label class="f">مواد مخفية (أكواد مفصولة بفاصلة)</label>' +
-        '<input class="in" id="bpSumHidden" dir="ltr" value="' + esc((p.summaries.hiddenSubjects || []).join(',')) + '" placeholder="phys,chem">' +
-        '<button class="btn cyan small" id="bpSumSave" type="button">حفظ الملخصات</button><div id="bpSumMsg"></div></div>';
-      { /* Abqarino shape + limits (owner) */
-      const tp = p.aiTeacher || {};
-      h += '<div class="panel panel-sub" id="panel-ai-teacher"><h3 class="admin-h">🤖 شكل عبقرينو</h3>' +
-        '<div class="teacher-custom-preview"><img id="bpTeacherPreview" alt="" src="' +
-        esc(tp.avatarUrl || '/icons3d/teacher.webp') + '">' +
-        '<div><b id="bpTeacherPreviewName">' + esc(tp.name || 'عبقرينو') + '</b>' +
-        '<small>ده الاسم والصورة اللي الطلاب هيشوفوهم في الرئيسية وشاشة المدرس.</small></div></div>' +
-        '<label class="f">اسم المدرس</label>' +
-        '<input class="in" id="bpTeacherName" maxlength="60" value="' + esc(tp.customName || '') +
-        '" placeholder="عبقرينو">' +
-        '<label class="f">صورة المدرس</label>' +
-        '<input class="in" id="bpTeacherAvatar" type="file" accept="image/png,image/jpeg,image/webp">' +
-        '<div class="row"><button class="btn cyan small" id="bpTeacherSave" type="button">حفظ الاسم والصورة</button>' +
-        '<button class="btn ghost small" id="bpTeacherClearAvatar" type="button">شيل الصورة</button>' +
-        '<button class="btn ghost small" id="bpTeacherReset" type="button">رجّع الافتراضي</button></div>' +
-        '<div id="bpTeacherMsg"></div></div>';
-      const al = p.aiLimits || { mode: 'limited', textLimit: 20, imageLimit: 10, overrides: [] };
-      const aiModeLabel = { limited: 'محدود', unlimited: 'مفتوح للكل', off: 'مقفول للكل' };
-      const aiTypeLabel = { custom: 'حد مخصص', unlimited: 'مفتوح للطالب ده', blocked: 'محظور عنه المدرس' };
-      const trialOn = !p.aiTrial || p.aiTrial.enabled !== false;
-      h += '<div class="panel panel-sub" id="panel-ai-limits"><h3 class="admin-h">🚦 حدود عبقرينو</h3>' +
-        '<div class="kv"><span>اتصال عبقرينو</span><b>' +
-        (trialOn ? 'شغال للتجربة' : 'مقفول — رجعنا للقديم') + '</b></div>' +
-        '<button class="btn ' + (trialOn ? 'ghost' : 'cyan') + ' small" id="bpAiTrialToggle" type="button">' +
-        (trialOn ? 'رجّع الاتصال القديم' : 'شغّل الاتصال التجريبي') + '</button>' +
-        '<div id="bpAiTrialMsg"></div>' +
-        note('<b>إزاي بتتحسب؟</b> الإعداد الخاص للطالب بيكسب الحد العام، والحد المخصص بيفضل شغال حتى لو العام مفتوح للكل، والمحظور ممنوع حتى لو العام مفتوح. ' +
-          'القفل العام بيقفل المدرس عن الكل (حل وفضفضة) وبيكسب أي إعداد خاص، وانت مستثنى دايمًا عشان تجرّب وتفتح تاني. ' +
-          'الفضفضة مش بتستهلك عداد الكتابة/الصور، وتغيير الحدود مش بيصفّر استخدام النهارده.') +
-        '<div class="ai-limits-current">' +
-        '<div class="kv"><span>الوضع العام الحالي</span><b>' + esc(aiModeLabel[al.mode] || al.mode) + '</b></div>' +
-        '<div class="kv"><span>حد الكتابة اليومي العام</span><b>' + fmt(al.textLimit) + ' سؤال</b></div>' +
-        '<div class="kv"><span>حد الصور اليومي العام</span><b>' + fmt(al.imageLimit) + ' صورة</b></div>' +
-        '<div class="kv"><span>إعدادات خاصة لطلاب</span><b>' + fmt((al.overrides || []).length) + '</b></div></div>' +
-        '<h4 class="admin-sub" style="margin-top:16px">الوضع والحدود العامة</h4>' +
-        '<label class="f">وضع المدرس لكل الطلاب</label><select class="in" id="bpAiMode">' +
-        ['limited', 'unlimited', 'off'].map(m => '<option value="' + m + '"' +
-          (al.mode === m ? ' selected' : '') + '>' + aiModeLabel[m] + '</option>').join('') + '</select>' +
-        '<div class="row"><div><label class="f">حد أسئلة الكتابة في اليوم (0–10000)</label>' +
-        '<input class="in" id="bpAiTextLimit" type="number" min="0" max="10000" step="1" value="' + esc(al.textLimit) + '"></div>' +
-        '<div><label class="f">حد أسئلة الصور في اليوم (0–10000)</label>' +
-        '<input class="in" id="bpAiImageLimit" type="number" min="0" max="10000" step="1" value="' + esc(al.imageLimit) + '"></div></div>' +
-        '<button class="btn cyan small" id="bpAiGlobalSave" type="button">حفظ الوضع والحدود العامة</button>' +
-        '<div id="bpAiGlobalMsg"></div>' +
-        '<h4 class="admin-sub" style="margin-top:18px">إعداد خاص لطالب</h4>' +
-        '<label class="f">يوزر تيليجرام أو ID الطالب</label>' +
-        '<input class="in" id="bpAiTarget" dir="ltr" placeholder="@username أو 123456789">' +
-        '<label class="f">نوع الإعداد الخاص</label><select class="in" id="bpAiType">' +
-        ['custom', 'unlimited', 'blocked'].map(t => '<option value="' + t + '">' +
-          aiTypeLabel[t] + '</option>').join('') + '</select>' +
-        '<div class="row"><div><label class="f">حد الكتابة الخاص (للمخصص بس)</label>' +
-        '<input class="in" id="bpAiUserText" type="number" min="0" max="10000" step="1" value="20"></div>' +
-        '<div><label class="f">حد الصور الخاص (للمخصص بس)</label>' +
-        '<input class="in" id="bpAiUserImage" type="number" min="0" max="10000" step="1" value="10"></div></div>' +
-        '<p class="muted">لو الطالب لسه ما دخلش المنصة، اكتب اليوزر وهيتطبق الإعداد أول ما يدخل بيه. صفر يعني ممنوع من النوع ده النهارده.</p>' +
-        '<div class="row"><button class="btn cyan small" id="bpAiUserSave" type="button">حفظ الإعداد الخاص</button>' +
-        '<button class="btn ghost small" id="bpAiUserRemove" type="button">شيل الإعداد الخاص</button></div>' +
-        '<div id="bpAiUserMsg"></div>' +
-        '<h4 class="admin-sub" style="margin-top:18px">الإعدادات الخاصة الحالية</h4>' +
-        '<div class="panel-list">' + ((al.overrides || []).length
-          ? al.overrides.map(o => '<div class="panel-item"><b>' +
-            esc(o.name || 'طالب') + '</b>' +
-            (o.username ? ' <span dir="ltr">@' + esc(o.username) + '</span>' : '') +
-            (o.id ? ' — ID: <span dir="ltr">' + esc(o.id) + '</span>' : '') +
-            '<br><span class="ai-limit-badge">' + esc(aiTypeLabel[o.type] || o.type) + '</span>' +
-            (o.type === 'custom' ? ' كتابة ' + fmt(o.textLimit) + ' / صور ' + fmt(o.imageLimit) + ' في اليوم' : '') +
-            (!o.id ? '<br><span class="muted">لسه ما دخلش المنصة — هيتطبق أول ما يدخل باليوزر ده.</span>' : '') +
-            '<div class="row"><button class="btn ghost small" data-ai-limit-remove="' + esc(o.key) +
-            '" type="button">شيل الإعداد عن ' + esc(o.username ? '@' + o.username : (o.id || 'الطالب')) +
-            '</button></div></div>').join('')
-          : '<p class="muted">مفيش إعدادات خاصة لسه — كل الطلاب على الحد العام.</p>') +
-        '</div></div>';
-      }
-      h += '<div class="panel panel-sub" id="panel-protection"><h3 class="admin-h">🔒 حماية المحتوى (منع التحويل/الاسكرين)</h3>' +
-        '<div class="switch-row"><span>' + (p.protection.enabled !== false ? '🟢 مفعلة' : '🔴 متوقفة') +
-        '</span><input type="checkbox" id="bpProtOn"' + (p.protection.enabled !== false ? ' checked' : '') + '></div>' +
-        '<p class="muted">الحماية بتمنع النسخ والتحديد والكليك اليمين وبتظهر درع عند فقدان التركيز. منع الاسكرين شوت بالكامل مش ممكن في صفحة ويب.</p>' +
-        '<button class="btn cyan small" id="bpProtSave" type="button">حفظ الحماية</button><div id="bpProtMsg"></div></div>';
-      const sync = p.sync || {};
-      h += '<div class="panel panel-sub" id="panel-link"><h3 class="admin-h">🌐 ربط/تحديث رابط المنصة التفاعلية وحالة المزامنة</h3>' +
-        '<label class="f">رابط المنصة</label><input class="in" id="bpPlatformLink" dir="ltr" value="' + esc(p.platformLink.url) + '">' +
-        '<button class="btn cyan small" id="bpLinkSave" type="button">حفظ الرابط</button>' +
-        note('🔄 <b>المزامنة القديمة (سحب/رفع) مقفولة نهائياً</b> عشان كانت ممكن تصفّر بنك الأسئلة. البديل الآمن: النسخة الاحتياطية والاستيراد اليدوي من اللوحة دي.') +
-        '<div class="kv"><span>📡 اتصال البوت</span><b>' + (sync.botConnected ? 'مربوط ✓' : 'يحتاج ربط البوت (BOT_TOKEN)') + '</b></div>' +
-        '<div class="kv"><span>🏦 أسئلة المنصة</span><b>' + fmt(sync.bankTotal) + '</b></div>' +
-        '<div class="kv"><span>➕ مضافة من اللوحة / 🗑️ في السلة</span><b>' + fmt(sync.added) + ' / ' + fmt(sync.trash) + '</b></div>' +
-        '<div class="kv"><span>💾 آخر نسخة احتياطية</span><b>' + (sync.lastBackupAt ? fmtDate(sync.lastBackupAt) : 'لسه مفيش') + '</b></div>' +
-        '<div id="bpLinkMsg"></div></div>';
-      h += '<div class="panel panel-sub" id="panel-cleanup"><h3 class="admin-h">🧹 تنظيف الأسئلة المكررة من قاعدة البيانات</h3>' +
-        '<p class="muted">بيفحص التكرار الحرفي داخل نفس المادة والدرس، وينقل الزيادة للسلة مع نسخة احتياطية قبل التنفيذ — مش حذف نهائي.</p>' +
-        '<div class="row"><button class="btn ghost small" id="bpCleanupPreview" type="button">فحص المكرر</button>' +
-        '<button class="btn cyan small" id="bpCleanupRun" type="button">تنظيف المكرر للسلة</button></div>' +
-        '<div id="bpCleanupMsg"></div></div>';
-      h += '<div class="panel panel-sub" id="panel-backup"><h3 class="admin-h">💾 تصدير نسخة احتياطية كاملة</h3>' +
-        '<div class="row"><button class="btn cyan small" id="bpBackupDownload" type="button">💾 تنزيل qbank-backup.json</button>' +
-        '<button class="btn ghost small" id="bpBackupCreate" type="button">إنشاء نقطة استرجاع داخلية</button></div>' +
-        '<div class="panel-list">' + (p.backups.length ? p.backups.slice().reverse().map(b =>
-          '<div class="panel-item"><b>' + esc(b.id) + '</b> — ' + fmtDate(b.at) + ' — ' + esc(b.reason) +
-          ' — بنك: ' + fmt(b.bankTotal) +
-          '<div class="row"><button class="btn ghost small" data-backup-restore="' + esc(b.id) +
-          '" type="button">♻️ استرجاع النسخة دي</button></div></div>').join('')
-          : '<p class="muted">مفيش نقاط استرجاع داخلية لسه — بتتعمل تلقائياً قبل الحذف والتنظيف.</p>') +
-        '</div><div id="bpBackupMsg"></div></div>';
-      h += '<div class="panel panel-sub" id="panel-audit"><h3 class="admin-h">🧾 سجل تدقيق اللوحة</h3>' +
-        '<div class="panel-list">' + (p.audit.length ? p.audit.slice(0, 30).map(a =>
-          '<div class="panel-item"><b>' + esc(a.action) + '</b> — ' + esc(a.actorName) +
-          ' — ' + fmtDate(a.at) + (a.detail ? '<br><span class="muted">' + esc(a.detail) + '</span>' : '') +
-          '</div>').join('') : '<p class="muted">مفيش إجراءات مسجلة لسه.</p>') + '</div></div>';
+/* ---- ij: استوديو الأسئلة في الوش (مالك فقط) ---- */
+function __wireQuestionStudio(ctx) {
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const checked = (id) => { const el = document.getElementById(id); return !!(el && el.checked); };
+  const okMsg = (t) => '<div class="okbox">' + esc(t) + '</div>';
+  const root = document.getElementById('qsRoot');
+  if (!root) return;
+  const S = window.__qsState || (window.__qsState = {
+    meta: null, mode: 'generate', track: 'عام', subject: 'chem', scope: 'ALL',
+    difficulty: 'med', count: '20', customCount: '', focus: '', source: 'bank',
+    text: '', onlyIncomplete: true, image: '', preview: null, busy: false,
+    selected: null, trashRejected: false, msg: '' });
+  const modes = [['generate', '✨ توليد أسئلة'], ['audit', '🔎 فحص المنهج'],
+    ['explanation', '💡 توليد وتظبيط التفسير'], ['extract', '📥 استخراج وتدقيق']];
+  const diffs = [['easy', 'سهل'], ['med', 'متوسط'], ['hard', 'صعب'],
+    ['super', 'فائق'], ['mix', 'كوكتيل']];
+  const subjectOf = () => S.meta && S.meta.subjects.find(s => s.code === S.subject);
+  function scopeOptions() {
+    const subj = subjectOf();
+    if (!subj) return '<option value="ALL">المادة كلها</option>';
+    let h = '<option value="ALL"' + (S.scope === 'ALL' ? ' selected' : '') +
+      '>المادة كلها (' + fmt(subj.count) + ' سؤال)</option>';
+    for (const ch of subj.chapters) {
+      const prefixes = [...new Set(ch.lessons.map(l => String(l.path).split('.')[0]))];
+      h += '<optgroup label="' + esc(ch.name) + '">';
+      if (prefixes.length === 1 && ch.lessons.some(l => String(l.path).includes('.')))
+        h += '<option value="' + esc(prefixes[0]) + '"' +
+          (S.scope === prefixes[0] ? ' selected' : '') + '>القسم كله: ' + esc(ch.name) + '</option>';
+      for (const l of ch.lessons)
+        h += '<option value="' + esc(l.path) + '"' +
+          (S.scope === String(l.path) ? ' selected' : '') + '>' +
+          esc(l.path) + ' — ' + esc(l.name) + '</option>';
+      h += '</optgroup>';
     }
     return h;
-  };
-
-  window.__wireBotPanel = function (d, ctx) {
-    const msg = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
-    const okMsg = (t) => '<div class="okbox">' + esc(t) + '</div>';
-    const act = async (body, msgId, successText) => {
+  }
+  function previewHTML() {
+    const p = S.preview;
+    if (!p) return '';
+    const sel = S.selected || p.ready.map((_, i) => i);
+    let h = '<div class="qs-preview"><h4 class="admin-sub">المعاينة قبل الحفظ — ' +
+      esc(p.meta.subjectName) + ' · ' + esc(p.meta.scope) + '</h4>' +
+      '<p class="muted">' + esc(p.meta.note || '') + '</p>' +
+      '<div class="qs-counts"><span class="qs-ok">جاهز: ' + fmt(p.readyCount) + '</span>' +
+      '<span class="qs-bad">مستبعد: ' + fmt(p.rejectedCount) + '</span>' +
+      '<span>البنك قبل الاعتماد: ' + fmt(p.meta.bankTotalBefore) + '</span></div>';
+    h += p.ready.slice(0, 50).map((q, i) =>
+      '<label class="qs-q"><input type="checkbox" data-qs-sel="' + i + '"' +
+      (sel.includes(i) ? ' checked' : '') + '><span><b>' + fmt(i + 1) + '. ' +
+      esc(q.question) + '</b><br><span class="muted">' +
+      esc(q.lessonName || q.path) + ' · ' + esc(q.difficulty) + ' · ' +
+      (q.action === 'update' ? 'تعديل سؤال موجود' : 'سؤال جديد') +
+      (q.auditStatus ? ' · فحص: ' + esc(q.auditStatus) : '') + '</span><br>' +
+      q.options.map((o, oi) => '<span class="' +
+        (oi === q.correctIndex ? 'qs-correct' : 'muted') + '">' +
+        'ABCD'[oi] + ') ' + esc(o) + '</span>').join(' · ') +
+      '<br><span class="muted">التفسير: ' + esc(q.explanation) + '</span>' +
+      (q.oldExplanation && q.oldExplanation !== q.explanation
+        ? '<br><span class="muted">التفسير القديم: ' + esc(q.oldExplanation) + '</span>' : '') +
+      (q.auditReason ? '<br><span class="muted">سبب الفحص: ' + esc(q.auditReason) + '</span>' : '') +
+      '</span></label>').join('');
+    if (p.ready.length > 50)
+      h += '<p class="muted">معروض أول 50 عينة، والاعتماد يشمل كل المختار (' +
+        fmt(p.ready.length) + ').</p>';
+    if (p.rejected.length)
+      h += '<h4 class="admin-sub">المستبعد وأسبابه</h4>' + p.rejected.slice(0, 50).map(r =>
+        '<div class="kv" style="align-items:flex-start"><span>' + esc(r.question) +
+        '<br><span class="muted">' + esc(r.reason) + '</span></span></div>').join('');
+    h += '<label class="switch-row"><span>انقل المستبعد اللي من البنك للسلة عند الاعتماد</span>' +
+      '<input type="checkbox" id="qsTrashRejected"' + (S.trashRejected ? ' checked' : '') + '></label>' +
+      '<div class="row"><button class="btn cyan small" id="qsApply" type="button">اعتماد وحفظ المختار</button>' +
+      '<button class="btn ghost small" id="qsDiscard" type="button">إلغاء المعاينة من غير حفظ</button></div></div>';
+    return h;
+  }
+  function draw() {
+    if (!S.meta) {
+      root.innerHTML = '<p class="muted"><span class="spin"></span> بنحمّل الاستوديو…</p>';
+      return;
+    }
+    const subj = subjectOf();
+    root.innerHTML =
+      '<div class="chips qs-modes">' + modes.map(([k, label]) =>
+        '<button type="button" class="chip' + (S.mode === k ? ' on' : '') +
+        '" data-qs-mode="' + k + '">' + label + '</button>').join('') + '</div>' +
+      '<div class="row"><div><label class="f">المسار</label><select class="in" id="qsTrack">' +
+      ['عام', 'أزهر'].map(t => '<option' + (S.track === t ? ' selected' : '') + '>' + t + '</option>').join('') +
+      '</select></div><div><label class="f">المادة</label><select class="in" id="qsSubject">' +
+      S.meta.subjects.filter(s => s.track === S.track).map(s =>
+        '<option value="' + s.code + '"' + (S.subject === s.code ? ' selected' : '') + '>' +
+        esc(s.name) + ' (' + fmt(s.count) + ')</option>').join('') + '</select></div></div>' +
+      '<label class="f">الدرس / القسم / المادة كلها</label><select class="in" id="qsScope">' +
+      scopeOptions() + '</select>' +
+      '<div class="row"><div><label class="f">المستوى</label><select class="in" id="qsDiff">' +
+      diffs.map(([k, label]) => '<option value="' + k + '"' +
+        (S.difficulty === k ? ' selected' : '') + '>' + label + '</option>').join('') +
+      '</select></div><div><label class="f">العدد</label><select class="in" id="qsCount">' +
+      [5, 10, 20, 50, 100].map(n => '<option value="' + n + '"' +
+        (S.count === String(n) ? ' selected' : '') + '>' + n + '</option>').join('') +
+      '<option value="custom"' + (S.count === 'custom' ? ' selected' : '') + '>مخصص لحد 500</option>' +
+      '</select></div>' +
+      (S.count === 'custom'
+        ? '<div><label class="f">عدد مخصص</label><input class="in" id="qsCustomCount" type="number" min="1" max="500" value="' + esc(S.customCount) + '"></div>'
+        : '') + '</div>' +
+      (S.mode === 'generate'
+        ? '<label class="f">تركيز إضافي (اختياري)</label><input class="in" id="qsFocus" maxlength="300" placeholder="مثال: ركز على مسائل التحويلات" value="' + esc(S.focus) + '">' +
+          '<p class="muted">التوليد بيمر توليد ثم فحص منهج ثم تظبيط تفسير، وبعدها معاينة قبل الحفظ.</p>'
+        : '') +
+      ((S.mode === 'audit' || S.mode === 'explanation')
+        ? '<label class="f">مصدر الأسئلة</label><select class="in" id="qsSource">' +
+          '<option value="bank"' + (S.source === 'bank' ? ' selected' : '') + '>من بنك المنصة</option>' +
+          '<option value="paste"' + (S.source === 'paste' ? ' selected' : '') + '>نص ملصق</option></select>' +
+          (S.mode === 'explanation'
+            ? '<label class="switch-row"><span>التفسير الناقص بس</span><input type="checkbox" id="qsOnlyIncomplete"' +
+              (S.onlyIncomplete ? ' checked' : '') + '></label>' : '')
+        : '') +
+      (S.mode === 'extract' || ((S.mode === 'audit' || S.mode === 'explanation') && S.source === 'paste')
+        ? '<label class="f">' + (S.mode === 'extract' ? 'نص الأسئلة للاستخراج' : 'الأسئلة الملصقة — JSON أو سطر بصيغة: سؤال | اختيار1 | اختيار2 | اختيار3 | اختيار4 | رقم الصح | التفسير') +
+          '</label><textarea class="in" id="qsText" rows="6" placeholder="الصق هنا…">' + esc(S.text) + '</textarea>'
+        : '') +
+      (S.mode === 'extract'
+        ? '<label class="f">أو صورة أسئلة</label><input class="in" id="qsImage" type="file" accept="image/png,image/jpeg,image/webp">' +
+          (S.image ? '<p class="muted">الصورة جاهزة للاستخراج ✓</p>' : '')
+        : '') +
+      '<button class="btn cyan" id="qsRun" type="button"' + (S.busy ? ' disabled' : '') + '>' +
+      (S.busy ? 'شغال… التوليد والفحص بياخدوا وقت' : 'تشغيل وعرض المعاينة') + '</button>' +
+      '<div id="qsMsg">' + (S.msg || '') + '</div>' + previewHTML();
+    wireStudio();
+  }
+  function readForm() {
+    S.track = val('qsTrack') || S.track;
+    S.subject = val('qsSubject') || S.subject;
+    S.scope = val('qsScope') || 'ALL';
+    S.difficulty = val('qsDiff') || S.difficulty;
+    S.count = val('qsCount') || S.count;
+    S.customCount = val('qsCustomCount');
+    S.focus = val('qsFocus');
+    S.source = val('qsSource') || S.source;
+    S.text = val('qsText');
+    const oi = document.getElementById('qsOnlyIncomplete');
+    if (oi) S.onlyIncomplete = oi.checked;
+  }
+  function wireStudio() {
+    root.querySelectorAll('[data-qs-mode]').forEach(b => b.onclick = () => {
+      readForm(); S.mode = b.dataset.qsMode; S.preview = null; S.msg = ''; draw();
+    });
+    const trackEl = document.getElementById('qsTrack');
+    if (trackEl) trackEl.onchange = () => {
+      readForm();
+      const first = S.meta.subjects.find(s => s.track === S.track);
+      if (first && (!subjectOf() || subjectOf().track !== S.track)) {
+        S.subject = first.code; S.scope = 'ALL';
+      }
+      draw();
+    };
+    const subjEl = document.getElementById('qsSubject');
+    if (subjEl) subjEl.onchange = () => { readForm(); S.scope = 'ALL'; draw(); };
+    const countEl = document.getElementById('qsCount');
+    if (countEl) countEl.onchange = () => { readForm(); draw(); };
+    const sourceEl = document.getElementById('qsSource');
+    if (sourceEl) sourceEl.onchange = () => { readForm(); draw(); };
+    const imgEl = document.getElementById('qsImage');
+    if (imgEl) imgEl.onchange = async () => {
+      const f = imgEl.files && imgEl.files[0];
+      if (!f) return;
       try {
-        const r = await post('/api/admin/panel', body, ctx.headers());
-        if (msgId) msg(msgId, okMsg(successText || 'اتنفذ ✓'));
-        await ctx.load(true);
-        return r;
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type))
+          throw new Error('اختار صورة PNG أو JPG أو WebP');
+        S.image = await compressPhoto(f);
+        readForm(); draw();
+      } catch (e) { S.msg = errBox(e); draw(); }
+    };
+    root.querySelectorAll('[data-qs-sel]').forEach(cb => cb.onchange = () => {
+      const all = S.preview ? S.preview.ready.map((_, i) => i) : [];
+      const cur = new Set(S.selected || all);
+      const i = +cb.dataset.qsSel;
+      if (cb.checked) cur.add(i); else cur.delete(i);
+      S.selected = [...cur].sort((a, b) => a - b);
+    });
+    on('qsRun', async () => {
+      readForm();
+      const count = S.count === 'custom'
+        ? Math.max(1, Math.min(500, parseInt(S.customCount, 10) || 0)) : +S.count;
+      if (!count) { S.msg = errBox('اكتب عدد مخصص من 1 لحد 500'); draw(); return; }
+      S.busy = true; S.preview = null; S.selected = null; S.msg = ''; draw();
+      try {
+        const r = await post('/api/admin/question-studio/run', {
+          mode: S.mode, track: S.track, subject: S.subject, scope: S.scope,
+          difficulty: S.difficulty, count,
+          options: { focus: S.focus, source: S.source, text: S.text,
+            onlyIncomplete: S.onlyIncomplete, image: S.image || undefined } },
+          ctx.headers());
+        S.preview = r;
+        S.selected = r.ready.map((_, i) => i);
+        S.msg = okMsg('المعاينة جاهزة: ' + fmt(r.readyCount) + ' جاهز و' +
+          fmt(r.rejectedCount) + ' مستبعد. لسه ما اتحفظش حاجة.');
       } catch (e) {
-        if (msgId) msg(msgId, errBox(e));
-        return null;
-      }
-    };
-    main.querySelectorAll('[data-panel-go]').forEach(b => b.onclick = () => {
-      const el = document.getElementById(b.dataset.panelGo);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        S.msg = errBox(e);
+      } finally { S.busy = false; draw(); }
     });
-    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
-    const val = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
-    const checked = (id) => { const el = document.getElementById(id); return !!(el && el.checked); };
-    /* ---- smart teacher identity (owner only) ---- */
-    (() => {
-      const nameEl = document.getElementById('bpTeacherName');
-      if (!nameEl) return;
-      let pendingAvatar = '', clearAvatar = false;
-      const preview = document.getElementById('bpTeacherPreview');
-      const previewName = document.getElementById('bpTeacherPreviewName');
-      nameEl.oninput = () => { if (previewName)
-        previewName.textContent = nameEl.value.trim() || 'عبقرينو'; };
-      const fileEl = document.getElementById('bpTeacherAvatar');
-      if (fileEl) fileEl.onchange = async () => {
-        const f = fileEl.files && fileEl.files[0];
-        if (!f) return;
-        try {
-          if (!['image/png','image/jpeg','image/webp'].includes(f.type))
-            throw new Error('اختار صورة PNG أو JPG أو WebP');
-          pendingAvatar = await compressPhoto(f); clearAvatar = false;
-          if (preview) preview.src = pendingAvatar;
-        } catch (e) { msg('bpTeacherMsg', errBox(e)); }
-        fileEl.value = '';
-      };
-      on('bpTeacherClearAvatar', () => {
-        pendingAvatar = ''; clearAvatar = true;
-        if (preview) preview.src = '/icons3d/teacher.webp?v=' + ASSET_V;
-        msg('bpTeacherMsg', okMsg('الصورة هتتشال لما تدوس حفظ'));
-      });
-      on('bpTeacherSave', async () => {
-        const r = await act({ action: 'ai-teacher-profile-save',
-          name: nameEl.value.trim(),
-          avatar: pendingAvatar || undefined, avatarClear: clearAvatar },
-          'bpTeacherMsg', 'اتحفظ شكل المدرس ✓');
-        if (r && r.aiTeacher) setTeacherProfile(r.aiTeacher);
-      });
-      on('bpTeacherReset', async () => {
-        if (!(await qgConfirm('ترجع اسم وصورة المدرس للافتراضي؟'))) return;
-        const r = await act({ action: 'ai-teacher-profile-save', reset: true },
-          'bpTeacherMsg', 'رجع الافتراضي ✓');
-        if (r && r.aiTeacher) setTeacherProfile(r.aiTeacher);
-      });
-    })();
-    /* ---- AI limits (owner only) ---- */
-    (() => {
-      const modeEl = document.getElementById('bpAiMode');
-      if (!modeEl) return;
-      on('bpAiTrialToggle', async () => {
-        const btn = document.getElementById('bpAiTrialToggle');
-        const turnOn = btn && /شغّل/.test(btn.textContent);
-        await act({ action: 'ai-trial-toggle', enabled: !!turnOn },
-          'bpAiTrialMsg', turnOn ? 'الاتصال التجريبي اشتغل ✓' : 'رجعنا للاتصال القديم ✓');
-        setTimeout(() => location.reload(), 600);
-      });
-      const intOk = (v) => /^\d{1,5}$/.test(String(v).trim()) &&
-        Number(v) >= 0 && Number(v) <= 10000;
-      on('bpAiGlobalSave', async () => {
-        const mode = modeEl.value;
-        const textLimit = val('bpAiTextLimit'), imageLimit = val('bpAiImageLimit');
-        if (!intOk(textLimit) || !intOk(imageLimit))
-          return msg('bpAiGlobalMsg', errBox('الحدود لازم أرقام صحيحة من 0 لحد 10000'));
-        if (mode === 'off' && !(await qgConfirm('تقفل عبقرينو عن كل الطلاب؟ انت بس هتقدر تستخدمه لحد ما تفتحه تاني من هنا.'))) return;
-        await act({ action: 'ai-limits-global-save', mode,
-          textLimit: Number(textLimit), imageLimit: Number(imageLimit),
-          confirm: mode === 'off' }, 'bpAiGlobalMsg', 'اتحفظت حدود المدرس العامة ✓');
-      });
-      const typeEl = document.getElementById('bpAiType');
-      const syncCustom = () => {
-        const dis = !typeEl || typeEl.value !== 'custom';
-        ['bpAiUserText', 'bpAiUserImage'].forEach(id => {
-          const el = document.getElementById(id); if (el) el.disabled = dis;
-        });
-      };
-      if (typeEl) typeEl.onchange = syncCustom;
-      syncCustom();
-      on('bpAiUserSave', async () => {
-        const target = val('bpAiTarget').trim();
-        const type = typeEl ? typeEl.value : 'custom';
-        if (!target)
-          return msg('bpAiUserMsg', errBox('اكتب يوزر الطالب أو الـ ID الأول'));
-        const body = { action: 'ai-limits-user-save', target, type };
-        if (type === 'custom') {
-          if (!intOk(val('bpAiUserText')) || !intOk(val('bpAiUserImage')))
-            return msg('bpAiUserMsg', errBox('الحد المخصص لازم أرقام صحيحة من 0 لحد 10000'));
-          body.textLimit = Number(val('bpAiUserText'));
-          body.imageLimit = Number(val('bpAiUserImage'));
-        }
-        await act(body, 'bpAiUserMsg', 'اتحفظ الإعداد الخاص ✓');
-      });
-      on('bpAiUserRemove', async () => {
-        const target = val('bpAiTarget').trim();
-        if (!target)
-          return msg('bpAiUserMsg', errBox('اكتب يوزر الطالب أو الـ ID الأول'));
-        if (!(await qgConfirm('تشيل الإعداد الخاص عن ' + target + ' ويرجع للحد العام؟'))) return;
-        await act({ action: 'ai-limits-user-remove', target },
-          'bpAiUserMsg', 'اتشال الإعداد الخاص ✓');
-      });
-      main.querySelectorAll('[data-ai-limit-remove]').forEach(b => b.onclick = async () => {
-        if (!(await qgConfirm('تشيل الإعداد الخاص ده ويرجع الطالب للحد العام؟'))) return;
-        await act({ action: 'ai-limits-user-remove', key: b.dataset.aiLimitRemove },
-          'bpAiUserMsg', 'اتشال الإعداد الخاص ✓');
-      });
-    })();
-    /* ---- quran memorization + religion questions admin ---- */
-    (async () => {
-      const bodyEl = document.getElementById('bpQrBody');
-      if (!bodyEl) return;
-      const qrAct = async (body) => post('/api/admin/quran-religion', body, ctx.headers());
-      let qr = null;
-      const qrMsg = (html) => { const el = document.getElementById('bpQrMsg'); if (el) el.innerHTML = html; };
-      const questionForm = (q) => {
-        q = q || { system: 'عام', subject: '', unit: '', lesson: '', surah: 0,
-          difficulty: 'med', question: '', options: ['', '', '', ''], correct: 0, explanation: '' };
-        return '<div class="row"><div><label class="f">النظام</label><select class="in" id="bpQrSystem">' +
-          ['عام', 'أزهر', 'الكل'].map(x => '<option value="' + x + '"' +
-            (q.system === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
-          '<div><label class="f">المادة</label><input class="in" id="bpQrSubject" value="' + esc(q.subject) + '"></div>' +
-          '<div><label class="f">الوحدة</label><input class="in" id="bpQrUnit" value="' + esc(q.unit) + '"></div></div>' +
-          '<div class="row"><div><label class="f">الدرس</label><input class="in" id="bpQrLesson" value="' + esc(q.lesson) + '"></div>' +
-          '<div><label class="f">رقم السورة (0 = بدون)</label><input class="in" type="number" min="0" max="114" id="bpQrSurah" value="' + (q.surah || 0) + '"></div>' +
-          '<div><label class="f">المستوى</label><select class="in" id="bpQrDiff">' +
-          [['easy', 'سهل'], ['med', 'متوسط'], ['hard', 'صعب']].map(([v, l]) =>
-            '<option value="' + v + '"' + (q.difficulty === v ? ' selected' : '') + '>' + l + '</option>').join('') +
-          '</select></div></div>' +
-          '<label class="f">نص السؤال</label><textarea class="in" id="bpQrQ" rows="3">' + esc(q.question) + '</textarea>' +
-          [1, 2, 3, 4].map(i => '<label class="f">اختيار ' + i + '</label><input class="in" id="bpQrO' + i +
-            '" value="' + esc(q.options[i - 1] || '') + '">').join('') +
-          '<label class="f">رقم الإجابة الصحيحة (1-4) — زي ملفك بالظبط</label>' +
-          '<input class="in" type="number" min="1" max="4" id="bpQrCorrect" value="' + ((q.correct || 0) + 1) + '">' +
-          '<label class="f">الشرح</label><textarea class="in" id="bpQrExpl" rows="2">' + esc(q.explanation || '') + '</textarea>';
-      };
-      const readForm = () => ({ system: val('bpQrSystem'), subject: val('bpQrSubject'),
-        unit: val('bpQrUnit'), lesson: val('bpQrLesson'), surah: parseInt(val('bpQrSurah'), 10) || 0,
-        difficulty: val('bpQrDiff'), question: val('bpQrQ'),
-        options: [1, 2, 3, 4].map(i => val('bpQrO' + i)),
-        correct: parseInt(val('bpQrCorrect'), 10) - 1, explanation: val('bpQrExpl') });
-      async function loadQr() {
-        try {
-          qr = await api('/api/admin/quran-religion', { headers: ctx.headers() });
-          drawQr();
-        } catch (e) { bodyEl.innerHTML = errBox(e); }
-      }
-      function drawQr(editing) {
-        const c = qr.counts, locks = qr.sectionLocks || {};
-        bodyEl.innerHTML =
-          '<div class="kv"><span>أسئلة الدين</span><b>' + fmt(c.total) + ' (السلة ' + fmt(c.trash) + ')</b></div>' +
-          '<div class="kv"><span>عام / أزهر / الكل</span><b>' + fmt(c.bySystem['عام'] || 0) + ' / ' +
-          fmt(c.bySystem['أزهر'] || 0) + ' / ' + fmt(c.bySystem['الكل'] || 0) + '</b></div>' +
-          Object.entries(c.bySubject).map(([k, v]) =>
-            '<div class="kv"><span>' + esc(k) + '</span><b>' + fmt(v) + '</b></div>').join('') +
-          '<div class="kv"><span>طلاب عندهم خطط حفظ / خطط</span><b>' +
-          fmt(qr.stats.studentsWithPlans) + ' / ' + fmt(qr.stats.plans) + '</b></div>' +
-          '<div class="kv"><span>محاولات أسئلة الدين</span><b>' + fmt(qr.stats.religionAttempts) + '</b></div>' +
-          '<div class="switch-row"><span>قفل تحفيظ القرآن على الطلاب</span>' +
-          '<input type="checkbox" id="bpQrMemLock"' + (locks.quranmem && locks.quranmem.locked ? ' checked' : '') + '></div>' +
-          '<div class="switch-row"><span>قفل أسئلة الدين على الطلاب</span>' +
-          '<input type="checkbox" id="bpQrRelLock"' + (locks.religion && locks.religion.locked ? ' checked' : '') + '></div>' +
-          '<div class="switch-row"><span>القسم مميز (جاهز للاشتراكات — من غير دفع دلوقتي)</span>' +
-          '<input type="checkbox" id="bpQrPremium"' + (qr.settings.premium ? ' checked' : '') + '></div>' +
-          '<button class="btn cyan small" id="bpQrSettings" type="button">حفظ القفل والمميز</button>' +
-          '<h4 class="admin-sub" style="margin-top:16px">📥 استيراد أسئلة دين من ملف</h4>' +
-          '<p class="muted">الصق JSON أو سطر لكل سؤال: النظام | المادة | الوحدة | الدرس | السورة | الصعوبة | السؤال | اختيار1 | اختيار2 | اختيار3 | اختيار4 | رقم الصح (1-4) | الشرح. ' +
-          'المعاينة الأول، ومفيش نشر من غير تأكيدك، والإجابات بتفضل زي الملف بالظبط.</p>' +
-          '<textarea class="in" id="bpQrImport" rows="6" placeholder="عام | تربية دينية | وحدة | درس | لقمان | سهل | نص السؤال | أ | ب | ج | د | 1 | الشرح"></textarea>' +
-          '<div class="row"><button class="btn cyan small" id="bpQrPreview" type="button">معاينة الاستيراد</button>' +
-          '<button class="btn gold small" id="bpQrImportBtn" type="button">تأكيد ونشر</button>' +
-          '<button class="btn ghost small" id="bpQrExport" type="button">تصدير JSON</button></div>' +
-          '<div id="bpQrPreviewBox"></div>' +
-          '<h4 class="admin-sub" style="margin-top:16px">' +
-          (editing ? '✏️ تعديل سؤال دين' : '➕ إضافة سؤال دين يدوي') + '</h4>' +
-          questionForm(editing) +
-          '<button class="btn cyan small" id="bpQrSaveQ" type="button">' +
-          (editing ? 'حفظ التعديل' : 'إضافة السؤال') + '</button>' +
-          (editing ? '<button class="btn ghost small" id="bpQrCancelEdit" type="button">إلغاء التعديل</button>' : '') +
-          '<h4 class="admin-sub" style="margin-top:16px">آخر الأسئلة (' + fmt(qr.questions.length) + ' معروض)</h4>' +
-          '<div class="panel-list">' + (qr.questions.length ? qr.questions.map(q =>
-            '<div class="panel-item"><b>' + esc(q.system) + ' — ' + esc(q.subject) + '</b>' +
-            (q.lesson ? ' — ' + esc(q.lesson) : '') + '<br>' + esc(q.question) +
-            '<div class="row"><button class="btn ghost small" data-qr-edit="' + esc(q.id) + '" type="button">تعديل</button>' +
-            '<button class="btn ghost small" data-qr-del="' + esc(q.id) + '" type="button">حذف للسلة</button></div></div>').join('')
-            : '<p class="muted">مفيش أسئلة دين لسه — استورد ملفاتك من فوق.</p>') + '</div>' +
-          '<h4 class="admin-sub" style="margin-top:16px">🗑️ سلة أسئلة الدين (' + fmt(qr.trash.length) + ')</h4>' +
-          '<div class="panel-list">' + (qr.trash.length ? qr.trash.map(q =>
-            '<div class="panel-item">' + esc(q.question) +
-            '<div class="row"><button class="btn cyan small" data-qr-restore="' + esc(q.id) + '" type="button">استرجاع</button>' +
-            '<button class="btn ghost small" data-qr-purge="' + esc(q.id) + '" type="button">حذف نهائي</button></div></div>').join('')
-            : '<p class="muted">السلة فاضية.</p>') + '</div>' +
-          '<div id="bpQrMsg"></div>';
-        const refresh = async (text) => { await loadQr(); qrMsg(okMsg(text)); };
-        on('bpQrSettings', async () => {
-          try {
-            await qrAct({ action: 'settings', premium: checked('bpQrPremium'),
-              quranmemLocked: checked('bpQrMemLock'), religionLocked: checked('bpQrRelLock') });
-            sectionAccessCache = null;
-            await refresh('اتحفظت إعدادات التحفيظ وأسئلة الدين ✓');
-          } catch (e) { qrMsg(errBox(e)); }
-        });
-        on('bpQrPreview', async () => {
-          try {
-            const r = await qrAct({ action: 'religion-import-preview', text: val('bpQrImport') });
-            document.getElementById('bpQrPreviewBox').innerHTML =
-              '<div class="okbox">جاهز للنشر: ' + fmt(r.valid) + ' سؤال — مكرر: ' +
-              fmt(r.duplicates) + ' — أخطاء: ' + fmt(r.errors.length) + '</div>' +
-              (r.errors.length ? '<div class="err">' + r.errors.slice(0, 10)
-                .map(e => '#' + e.index + ' ' + esc(e.error)).join('<br>') + '</div>' : '') +
-              (r.sample.length ? '<div class="panel-list">' + r.sample.map(q =>
-                '<div class="panel-item"><b>' + esc(q.system) + ' — ' + esc(q.subject) +
-                '</b><br>' + esc(q.question) + '<br><span class="muted">الصح: ' +
-                esc(q.options[q.correct]) + '</span></div>').join('') + '</div>' : '');
-          } catch (e) { qrMsg(errBox(e)); }
-        });
-        on('bpQrImportBtn', async () => {
-          if (!(await qgConfirm('تنشر أسئلة الدين اللي عاينتها؟'))) return;
-          try {
-            const r = await qrAct({ action: 'religion-import', confirm: true, text: val('bpQrImport') });
-            await refresh('اتنشر ' + fmt(r.added) + ' سؤال دين ✓ (مكرر اتساب: ' + fmt(r.duplicates) + ')');
-          } catch (e) { qrMsg(errBox(e)); }
-        });
-        on('bpQrExport', async () => {
-          try {
-            const r = await fetch('/api/admin/quran-religion/export.json', { headers: ctx.headers() });
-            if (!r.ok) throw new Error('تعذر التصدير');
-            const blob = await r.blob();
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'qbank-religion-questions.json'; a.click();
-            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-          } catch (e) { qrMsg(errBox(e)); }
-        });
-        on('bpQrSaveQ', async () => {
-          try {
-            await qrAct(editing
-              ? { action: 'religion-edit', id: editing.id, question: readForm() }
-              : { action: 'religion-add', question: readForm() });
-            await refresh(editing ? 'اتعدل السؤال ✓' : 'اتضاف سؤال الدين ✓');
-          } catch (e) { qrMsg(errBox(e)); }
-        });
-        on('bpQrCancelEdit', () => drawQr());
-        bodyEl.querySelectorAll('[data-qr-edit]').forEach(b => b.onclick = () => {
-          drawQr(qr.questions.find(q => q.id === b.dataset.qrEdit));
-          bodyEl.scrollIntoView({ behavior: 'smooth' });
-        });
-        bodyEl.querySelectorAll('[data-qr-del]').forEach(b => b.onclick = async () => {
-          if (!(await qgConfirm('تنقل سؤال الدين ده للسلة؟'))) return;
-          try { await qrAct({ action: 'religion-delete', id: b.dataset.qrDel }); await refresh('اتنقل للسلة ✓'); }
-          catch (e) { qrMsg(errBox(e)); }
-        });
-        bodyEl.querySelectorAll('[data-qr-restore]').forEach(b => b.onclick = async () => {
-          try { await qrAct({ action: 'religion-restore', id: b.dataset.qrRestore }); await refresh('استرجع السؤال ✓'); }
-          catch (e) { qrMsg(errBox(e)); }
-        });
-        bodyEl.querySelectorAll('[data-qr-purge]').forEach(b => b.onclick = async () => {
-          if (!(await qgConfirm('حذف نهائي؟ مش هيترجع.'))) return;
-          try { await qrAct({ action: 'religion-purge', id: b.dataset.qrPurge, confirm: true }); await refresh('اتحذف نهائياً ✓'); }
-          catch (e) { qrMsg(errBox(e)); }
-        });
-      }
-      loadQr();
-    })();
-
-    on('bpImport', async () => {
-      const r = await act({ action: 'question-import', text: val('bpImportText') }, 'bpImportMsg');
-      if (r) msg('bpImportMsg', okMsg('اتضاف ' + fmt(r.added) + ' سؤال' +
-        (r.errors && r.errors.length ? ' — واترفض ' + fmt(r.errors.length) + ': ' +
-          r.errors.slice(0, 5).map(e => '#' + e.index + ' ' + e.error).join('؛ ') : '')));
+    on('qsDiscard', () => {
+      S.preview = null; S.selected = null;
+      S.msg = okMsg('اتلغت المعاينة وما اتحفظش حاجة.');
+      draw();
     });
-    on('bpAdd', () => act({ action: 'question-add', question: {
-      subject: val('bpAddSubject'), path: val('bpAddPath'), difficulty: val('bpAddDiff'),
-      question: val('bpAddQ'), options: [1, 2, 3, 4].map(i => val('bpAddO' + i)),
-      correct: parseInt(val('bpAddCorrect'), 10) - 1, explanation: val('bpAddExpl') } },
-      'bpAddMsg', 'اتضاف السؤال لبنك المنصة ✓'));
-    let delPage = 1, trashPage = 1;
-    const browse = async () => {
+    on('qsApply', async () => {
+      if (!S.preview) return;
+      const trashEl = document.getElementById('qsTrashRejected');
+      S.trashRejected = !!(trashEl && trashEl.checked);
+      const selected = S.selected || S.preview.ready.map((_, i) => i);
+      if (!selected.length) { S.msg = errBox('اختار سؤال واحد على الأقل'); draw(); return; }
+      if (!(await qgConfirm('تعتمد وتحفظ ' + selected.length +
+        ' سؤال مختار؟ دي أول لحظة الحفظ الفعلي.'))) return;
       try {
-        const qs = new URLSearchParams({ subject: val('bpDelSubject'), path: val('bpDelPath'),
-          q: val('bpDelSearch'), page: delPage });
-        const r = await api('/api/admin/panel/questions?' + qs, { headers: ctx.headers() });
-        msg('bpDelList', '<p class="muted">الكل: ' + fmt(r.total) + ' — صفحة ' + fmt(r.page) + '/' + fmt(r.pages) + '</p>' +
-          r.questions.map(q => '<div class="panel-item"><b dir="ltr">' + esc(q.key) + '</b> — ' +
-            esc(q.lessonName || q.path) + '<br>' + esc(q.question) +
-            '<div class="row"><button class="btn ghost small" data-q-del="' + esc(q.key) +
-            '" type="button">🗑️ حذف للسلة</button></div></div>').join('') +
-          '<div class="row"><button class="btn ghost small" id="bpDelPrev" type="button">⬅️ السابق</button>' +
-          '<button class="btn ghost small" id="bpDelNext" type="button">التالي ➡️</button></div>');
-        main.querySelectorAll('[data-q-del]').forEach(b => b.onclick = async () => {
-          if (!(await qgConfirm('تنقل السؤال ده لسلة المحذوفات؟'))) return;
-          await act({ action: 'question-delete', key: b.dataset.qDel, confirm: true },
-            'bpDelMsg', 'اتنقل للسلة ✓');
-        });
-        on('bpDelPrev', () => { if (delPage > 1) { delPage--; browse(); } });
-        on('bpDelNext', () => { delPage++; browse(); });
-      } catch (e) { msg('bpDelMsg', errBox(e)); }
-    };
-    const browseTrash = async () => {
-      try {
-        const r = await api('/api/admin/panel/trash?page=' + trashPage, { headers: ctx.headers() });
-        msg('bpDelList', '<p class="muted">في السلة: ' + fmt(r.total) + ' — صفحة ' + fmt(r.page) + '/' + fmt(r.pages) + '</p>' +
-          r.trash.map(t => '<div class="panel-item"><b dir="ltr">' + esc(t.key) + '</b> — ' +
-            esc(t.subjectName) + '<br>' + esc(t.question.q) +
-            '<div class="row"><button class="btn cyan small" data-trash-restore="' + esc(t.key) +
-            '" type="button">♻️ استرجاع</button>' +
-            '<button class="btn ghost small" data-trash-purge="' + esc(t.key) +
-            '" type="button">🔥 حذف نهائي</button></div></div>').join('') +
-          '<div class="row"><button class="btn cyan small" id="bpTrashRestoreAll" type="button">♻️ استرجاع الكل</button>' +
-          '<button class="btn ghost small" id="bpTrashEmpty" type="button">🔥 تفريغ السلة نهائياً</button>' +
-          '<button class="btn ghost small" id="bpTrashPrev" type="button">⬅️ السابق</button>' +
-          '<button class="btn ghost small" id="bpTrashNext" type="button">التالي ➡️</button></div>');
-        main.querySelectorAll('[data-trash-restore]').forEach(b => b.onclick = () =>
-          act({ action: 'trash-restore', key: b.dataset.trashRestore }, 'bpDelMsg', 'استرجع ✓'));
-        main.querySelectorAll('[data-trash-purge]').forEach(b => b.onclick = async () => {
-          if (!(await qgConfirm('حذف نهائي من غير رجعة؟'))) return;
-          await act({ action: 'trash-purge', key: b.dataset.trashPurge, confirm: true },
-            'bpDelMsg', 'اتحذف نهائياً');
-        });
-        on('bpTrashRestoreAll', () => act({ action: 'trash-restore-all', confirm: true },
-          'bpDelMsg', 'استرجع الكل ✓'));
-        on('bpTrashEmpty', async () => {
-          if (!(await qgConfirm('تفريغ السلة نهائياً (لا رجعة)؟'))) return;
-          await act({ action: 'trash-empty', confirm: true }, 'bpDelMsg', 'اتفرغت السلة');
-        });
-        on('bpTrashPrev', () => { if (trashPage > 1) { trashPage--; browseTrash(); } });
-        on('bpTrashNext', () => { trashPage++; browseTrash(); });
-      } catch (e) { msg('bpDelMsg', errBox(e)); }
-    };
-    on('bpDelBrowse', () => { delPage = 1; browse(); });
-    on('bpTrashBrowse', () => { trashPage = 1; browseTrash(); });
-    on('bpDelSection', async () => {
-      if (!(await qgConfirm('تنقل كل أسئلة القسم المحدد لسلة المحذوفات؟'))) return;
-      const r = await act({ action: 'question-delete-section', subject: val('bpDelSubject'),
-        path: val('bpDelPath'), confirm: true }, 'bpDelMsg');
-      if (r) msg('bpDelMsg', okMsg('اتنقل ' + fmt(r.moved) + ' سؤال للسلة ✓'));
+        const r = await post('/api/admin/question-studio/apply', {
+          previewId: S.preview.previewId, selected, confirm: true,
+          trashRejected: S.trashRejected }, ctx.headers());
+        S.preview = null; S.selected = null;
+        S.msg = okMsg('اتحفظ ✓ جديد: ' + fmt(r.added) + ' · اتعدل: ' + fmt(r.updated) +
+          ' · للسلة: ' + fmt(r.trashed) + ' · البنك دلوقتي: ' + fmt(r.bankTotal));
+        draw();
+        if (ctx.load) setTimeout(() => ctx.load(true), 800);
+      } catch (e) { S.msg = errBox(e); draw(); }
     });
-    on('bpWipeAll', async () => {
-      if (!(await qgConfirm('مسح كل أسئلة المنصة عن الطلاب؟ تقدر تسترجع الكل بعدها.'))) return;
-      await act({ action: 'bank-hide-all', confirm: true, confirmText: val('bpWipeText') },
-        'bpDelMsg', 'اتخفت كل الأسئلة — الاسترجاع من السلة');
-    });
-    on('bpRestoreAll', () => act({ action: 'bank-restore-all', confirm: true },
-      'bpDelMsg', 'رجعت كل الأسئلة ✓'));
+  }
+  draw();
+  if (!S.meta) {
+    api('/api/admin/question-studio/meta', { headers: ctx.headers() })
+      .then(r => { S.meta = r; draw(); })
+      .catch(e => { root.innerHTML = errBox(e); });
+  }
+}
 
-    on('bpPubNow', async () => {
-      const r = await act({ action: 'publish-now', subject: val('bpPubSubject'),
-        path: val('bpPubPath'), difficulty: val('bpPubDiff'),
-        count: parseInt(val('bpPubCount'), 10) || 1, mode: val('bpPubMode') }, 'bpPubMsg');
-      if (r) msg('bpPubMsg', okMsg('اتنشر ' + fmt((r.sent || []).length) + ' Poll' +
-        ((r.failed || []).length ? ' — وفشل ' + fmt(r.failed.length) : '')));
-    });
-    const pubSettings = (extra) => act({ action: 'publish-settings',
-      auto: { enabled: checked('bpAutoOn'), intervalMin: parseInt(val('bpAutoInterval'), 10) || 60,
-        count: parseInt(val('bpAutoCount'), 10) || 1, subject: val('bpAutoSubject'),
-        target: val('bpAutoTarget'), targetIds: [] },
-      explanationReply: { enabled: checked('bpReplyOn'),
-        delaySec: parseInt(val('bpReplyDelay'), 10) || 60 },
-      vote: { subjectMinutes: parseInt(val('bpVoteM1'), 10) || 5,
-        questionMinutes: parseInt(val('bpVoteM2'), 10) || 5, targetIds: [] },
-      ...(extra || {}) }, 'bpPubMsg', 'اتحفظت إعدادات النشر ✓');
-    on('bpPubSettings', () => pubSettings());
-    on('bpPubResetHist', () => pubSettings({ resetHistory: true }));
-    on('bpVoteStart', async () => { await pubSettings(); await act(
-      { action: 'publish-vote-start' }, 'bpPubMsg', 'اتبدأ التصويت ✓'); });
-    on('bpSchedAdd', () => act({ action: 'publish-schedule',
-      runAt: val('bpSchedAt') ? new Date(val('bpSchedAt')).toISOString() : '',
-      subject: val('bpSchedSubject'), count: parseInt(val('bpSchedCount'), 10) || 1,
-      mode: 'all' }, 'bpPubMsg', 'اتضافت الجدولة ✓'));
-    main.querySelectorAll('[data-sched-cancel]').forEach(b => b.onclick = () =>
-      act({ action: 'publish-schedule-cancel', id: b.dataset.schedCancel },
-        'bpPubMsg', 'اتلغت الجدولة'));
-
-    on('bpBcSend', async () => {
-      const r = await act({ action: 'broadcast-mode', mode: val('bpBcMode'),
-        targetId: val('bpBcTarget'), title: val('bpBcTitle'), body: val('bpBcBody'),
-        bot: checked('bpBcBot') }, 'bpBcMsg');
-      if (r) msg('bpBcMsg', okMsg('اتنفذت الإذاعة ✓'));
-    });
-    main.querySelectorAll('[data-bcast-del]').forEach(b => b.onclick = async () => {
-      if (!(await qgConfirm('تحذف البث ده من كل الوجهات؟'))) return;
-      await act({ action: 'broadcast-delete', id: b.dataset.bcastDel, confirm: true },
-        'bpBcMsg', 'اتحذف البث');
-    });
-
-    on('bpChatAdd', () => act({ action: 'chat-add', title: val('bpChatTitle'),
-      id: val('bpChatId'), type: val('bpChatType'), link: val('bpChatLink') },
-      'bpChatMsg', 'اتربطت الوجهة ✓'));
-    main.querySelectorAll('[data-chat-remove]').forEach(b => b.onclick = async () => {
-      if (!(await qgConfirm('تلغي ربط الوجهة دي من اللوحة؟'))) return;
-      await act({ action: 'chat-remove', id: b.dataset.chatRemove, confirm: true },
-        'bpChatMsg', 'اتلغى الربط');
-    });
-    main.querySelectorAll('[data-chat-test]').forEach(b => b.onclick = async () => {
-      const r = await act({ action: 'chat-test', chatId: b.dataset.chatTest }, 'bpChatMsg');
-      if (r && r.chat) msg('bpChatMsg', okMsg('الربط شغال: ' + r.chat.title + ' (' + r.chat.type + ')'));
-    });
-    main.querySelectorAll('[data-chat-op]').forEach(b => b.onclick = async () => {
-      const op = b.dataset.chatOp, chatId = b.dataset.chatId;
-      const userInput = main.querySelector('[data-chat-user="' + CSS.escape(chatId) + '"]');
-      if (!(await qgConfirm('تنفذ الإجراء ده في تيليجرام فعلاً؟'))) return;
-      await act({ action: 'chat-moderate', op, chatId,
-        userId: userInput ? userInput.value : '', confirm: true },
-        'bpChatMsg', 'اتنفذ في تيليجرام ✓');
-    });
-
-    on('bpPkgSave', () => act({ action: 'user-package', id: val('bpPkgUser'),
-      packageName: val('bpPkgName'), days: parseInt(val('bpPkgDays'), 10) || 0,
-      pointsDelta: parseInt(val('bpPkgPoints'), 10) || 0 },
-      'bpPkgMsg', 'اتحفظت الباقة / النقاط ✓'));
-
-    const adminPerms = () => [...main.querySelectorAll('[data-admin-perm]')]
-      .filter(x => x.checked).map(x => x.dataset.adminPerm);
-    on('bpAdminAll', () => main.querySelectorAll('[data-admin-perm]')
-      .forEach(x => { x.checked = true; }));
-    on('bpAdminSave', () => act({ action: 'admin-upsert', id: val('bpAdminId'),
-      name: val('bpAdminName'), username: val('bpAdminUser'), permissions: adminPerms() },
-      'bpAdminMsg', 'اتحفظ الأدمن وصلاحياته ✓'));
-    main.querySelectorAll('[data-admin-edit]').forEach(b => b.onclick = () => {
-      const a = (d.panel.admins || []).find(x => x.id === b.dataset.adminEdit);
-      if (!a) return;
-      document.getElementById('bpAdminId').value = a.id;
-      document.getElementById('bpAdminName').value = a.name;
-      document.getElementById('bpAdminUser').value = a.username || '';
-      main.querySelectorAll('[data-admin-perm]').forEach(x => {
-        x.checked = a.permissions.includes(x.dataset.adminPerm); });
-      document.getElementById('panel-admins').scrollIntoView({ behavior: 'smooth' });
-    });
-    main.querySelectorAll('[data-admin-remove]').forEach(b => b.onclick = async () => {
-      if (!(await qgConfirm('تنزّل الأدمن ده نهائياً؟'))) return;
-      await act({ action: 'admin-remove', id: b.dataset.adminRemove, confirm: true },
-        'bpAdminMsg', 'اتنزّل الأدمن');
-    });
-
-    on('bpButtonsSave', () => {
-      const labels = {}, hidden = {};
-      main.querySelectorAll('[data-btn-label]').forEach(x => {
-        if (x.value.trim()) labels[x.dataset.btnLabel] = x.value.trim(); });
-      main.querySelectorAll('[data-btn-hidden]').forEach(x => {
-        if (x.checked) hidden[x.dataset.btnHidden] = true; });
-      return act({ action: 'buttons-save', labels, hidden },
-        'bpButtonsMsg', 'اتحفظت الأزرار ✓');
-    });
-    on('bpCustomAdd', () => act({ action: 'button-custom-add',
-      label: val('bpCustomLabel'), type: val('bpCustomType'), payload: val('bpCustomPayload') },
-      'bpButtonsMsg', 'اتضاف الزر المخصص ✓'));
-    main.querySelectorAll('[data-custom-del]').forEach(b => b.onclick = async () => {
-      if (!(await qgConfirm('تحذف الزر المخصص ده؟'))) return;
-      await act({ action: 'button-custom-delete', key: b.dataset.customDel, confirm: true },
-        'bpButtonsMsg', 'اتحذف الزر');
-    });
-
-    main.querySelectorAll('[data-qstyle]').forEach(b => b.onclick = () =>
-      act({ action: 'quiz-style', style: b.dataset.qstyle }, 'bpStyleMsg', 'اتغير شكل الأسئلة ✓'));
-    on('bpFsubAdd', () => {
-      const box = document.getElementById('bpFsubChats');
-      const div = document.createElement('div');
-      div.className = 'panel-item'; div.setAttribute('data-fsub-row', '');
-      div.innerHTML = '<div class="row">' +
-        '<div><label class="f">الاسم</label><input class="in" data-fsub-title></div>' +
-        '<div><label class="f">🆔 Chat ID / @يوزر</label><input class="in" data-fsub-id dir="ltr"></div>' +
-        '<div><label class="f">🔗 الرابط</label><input class="in" data-fsub-link dir="ltr"></div>' +
-        '<div><label class="f">✏️ اسم الزر</label><input class="in" data-fsub-btn></div></div>';
-      box.appendChild(div);
-    });
-    main.querySelectorAll('[data-fsub-del]').forEach(b => b.onclick = () => {
-      const row = b.closest('[data-fsub-row]'); if (row) row.remove();
-    });
-    on('bpFsubSave', () => {
-      const chats = [...main.querySelectorAll('[data-fsub-row]')].map(row => ({
-        title: row.querySelector('[data-fsub-title]').value,
-        id: row.querySelector('[data-fsub-id]').value,
-        link: row.querySelector('[data-fsub-link]').value,
-        buttonLabel: row.querySelector('[data-fsub-btn]').value }));
-      return act({ action: 'fsub-save', enabled: checked('bpFsubOn'),
-        requiredCount: parseInt(val('bpFsubCount'), 10) || 0,
-        message: val('bpFsubMsg'), verifyLabel: val('bpFsubVerify'), chats },
-        'bpFsubMsgBox', 'اتحفظ الاشتراك الإجباري ✓');
-    });
-    on('bpLibSave', () => act({ action: 'library-save', enabled: checked('bpLibOn'),
-      telegramEnabled: false }, 'bpLibMsg', 'اتحفظت المكتبة ✓'));
-    on('bpPomoSave', () => act({ action: 'pomodoro-save', enabled: checked('bpPomoOn'),
-      groupsEnabled: checked('bpPomoGroups'),
-      focusMinutes: parseInt(val('bpPomoFocus'), 10) || 25,
-      breakMinutes: parseInt(val('bpPomoBreak'), 10) || 5 }, 'bpPomoMsg', 'اتحفظ البومودورو ✓'));
-    on('bpSumSave', () => act({ action: 'summaries-save', enabled: checked('bpSumOn'),
-      hiddenSubjects: val('bpSumHidden').split(',').map(x => x.trim()).filter(Boolean) },
-      'bpSumMsg', 'اتحفظت الملخصات ✓'));
-    on('bpProtSave', () => act({ action: 'protection-toggle', enabled: checked('bpProtOn') },
-      'bpProtMsg', 'اتحفظت الحماية ✓'));
-    on('bpLinkSave', () => act({ action: 'platform-link', url: val('bpPlatformLink') },
-      'bpLinkMsg', 'اتحفظ رابط المنصة ✓'));
-    on('bpCleanupPreview', async () => {
-      const r = await act({ action: 'cleanup-duplicates', preview: true }, 'bpCleanupMsg');
-      if (r) msg('bpCleanupMsg', okMsg('المكرر الحرفي: ' + fmt(r.duplicates) + ' سؤال'));
-    });
-    on('bpCleanupRun', async () => {
-      if (!(await qgConfirm('تنقل الأسئلة المكررة للسلة؟'))) return;
-      const r = await act({ action: 'cleanup-duplicates', confirm: true }, 'bpCleanupMsg');
-      if (r) msg('bpCleanupMsg', okMsg('اتنقل ' + fmt(r.moved) + ' سؤال مكرر للسلة ✓'));
-    });
-    on('bpBackupCreate', () => act({ action: 'backup-create' },
-      'bpBackupMsg', 'اتعملت نقطة استرجاع ✓'));
-    on('bpBackupDownload', async () => {
-      try {
-        const r = await fetch('/api/admin/panel/backup.json', { headers: ctx.headers() });
-        if (!r.ok) throw new Error('تعذر تنزيل النسخة');
-        const blob = await r.blob();
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = 'qbank-backup.json'; a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        msg('bpBackupMsg', okMsg('نزلت النسخة الاحتياطية ✓'));
-      } catch (e) { msg('bpBackupMsg', errBox(e)); }
-    });
-    main.querySelectorAll('[data-backup-restore]').forEach(b => b.onclick = async () => {
-      if (!(await qgConfirm('تسترجع النسخة دي؟ هيتعمل نسخة من الحالة الحالية الأول.'))) return;
-      await act({ action: 'backup-restore', id: b.dataset.backupRestore, confirm: true },
-        'bpBackupMsg', 'استرجعت النسخة ✓');
-    });
+function __studioCardHTML() {
+  return '<section class="panel" id="qsHomeCard" style="border:2px solid var(--gold,#f5c542);text-align:center">' +
+    '<h3 class="admin-h" style="font-size:22px">🧪 استوديو الأسئلة</h3>' +
+    '<p class="muted">توليد · فحص منهج · تظبيط تفسير · استخراج وتدقيق — ليك بس يا سيف</p>' +
+    '<button type="button" class="btn gold pill" data-go="studio" style="width:100%">افتح الاستوديو</button></section>';
+}
+function __ensureStudioCard() {
+  if (!window.__qbOwnerSelf) {
+    const stale = document.getElementById('qsHomeCard');
+    if (stale) stale.remove();
+    return;
+  }
+  if (current !== 'home') return;
+  if (document.getElementById('qsHomeCard')) return;
+  main.insertAdjacentHTML('afterbegin', __studioCardHTML());
+}
+window.__ensureStudioCard = __ensureStudioCard;
+async function viewStudio() {
+  if (!window.__qbOwnerSelf) {
+    main.innerHTML = head('استوديو الأسئلة') +
+      '<div class="panel center"><p class="sub">القسم ده للمالك بس.</p>' +
+      '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div></div>';
+    return;
+  }
+  const drawStudio = () => {
+    main.innerHTML = head('🧪 استوديو الأسئلة', 'توليد وفحص منهج وتظبيط تفسير واستخراج وتدقيق — معاينة الأول، ومفيش حفظ غير لما تعتمد بنفسك') +
+      '<div class="panel" id="panel-question-studio"><div id="qsRoot">' +
+      '<p class="muted"><span class="spin"></span> بنحمّل الاستوديو…</p></div></div>' +
+      '<button class="btn ghost" data-go="home">رجوع للرئيسية</button></div>';
+    __wireQuestionStudio({ headers: () => adminFetchHeaders(), load: null });
   };
-})();
-
+  if (panelIsOwner()) { drawStudio(); return; }
+  main.innerHTML = head('🧪 استوديو الأسئلة') +
+    '<div class="panel"><label class="f">كلمة مرور المطور</label>' +
+    '<input class="in" id="qsPin" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="كلمة المرور">' +
+    '<button class="btn gold" id="qsUnlock" type="button">افتح الاستوديو</button>' +
+    '<div id="qsPinMsg" style="margin-top:10px"></div>' +
+    '<p class="muted" style="margin-top:10px">الاستوديو ليك بس، ومش بيفتح غير من حسابك وكلمة المرور.</p></div></div>';
+  const pinEl = document.getElementById('qsPin');
+  const submit = async () => {
+    const pin = pinEl.value; pinEl.value = '';
+    const msgEl = document.getElementById('qsPinMsg');
+    try {
+      if (!store.get('sessionToken', '') && window.__sessionTick)
+        await window.__sessionTick(false);
+      const d = await post('/api/admin/session', { pin: pin || '' });
+      panelSessionToken = d.token;
+      panelSessionExpiresAt = +d.expiresAt || (Date.now() + 15 * 60000);
+      panelSessionActor = d.actor || null;
+      panelGestureArmed = false;
+      clearTimeout(panelGestureTimer); panelGestureTimer = null;
+      armPanelSessionTimers();
+      if (!panelIsOwner()) throw new Error('الاستوديو للمالك بس');
+      drawStudio();
+    } catch (e) { if (msgEl) msgEl.innerHTML = errBox(e); }
+  };
+  document.getElementById('qsUnlock').onclick = submit;
+  pinEl.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  setTimeout(() => { try { pinEl.focus(); } catch {} }, 50);
+}
+VIEWS.studio = viewStudio;
 /* ================= تحفيظ القرآن + أسئلة الدين (no AI) =================
    Tracking only: plans, daily portions, 1/3/7-day reviews, typed
    recitation graded server-side against the bundled Uthmani text,
