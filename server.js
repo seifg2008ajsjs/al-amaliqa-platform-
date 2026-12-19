@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219ii-fast-story-badge-dialog';
+const VERSION = 'quizgiant-20261219ij-question-studio';
 /* perf: decoded icons + static buffers/gzip cached in memory instead of
    re-reading, base64-decoding and re-gzipping on every request */
 const __iconBufCache = new Map();
@@ -2841,6 +2841,501 @@ async function aiTeacherGenerate({ actorId, message, subject, image, audio, mode
     throw e;
   }
 }
+
+/* ================= ij: استوديو الأسئلة (مالك فقط) =================
+   نفس نظام التوليد والفحص بتاع البوت داخل المنصة لحد ما سيرفر البوت
+   يظبط. البرومبتات الأربعة منسوخة حرفيًا من ملف البوت. القسم ده
+   للمالك بس: الطالب والأدمن المفوض ما يشوفوهوش ولا يقدروا يستخدموا
+   الـ API بتاعه. مفيش حفظ أو تعديل قبل معاينة وموافقة صريحة. */
+const AI_PROMPT_GENERATE_MCQ = "أنت واضع امتحانات أول ولجنة مراجعة علمية للمنهج المصري للثانوية العامة والأزهرية 2027 (النظام الجديد).\nمهمتك توليد {count} سؤال اختيار من متعدد (MCQ) بأعلى دقة علمية ولغوية ممكنة.\n\n- المسار: {track} (عام / أزهر)\n- المادة: {subject}\n- الوحدة / الدرس: {unit_or_lesson}\n- مستوى الصعوبة: {difficulty} (سهل / متوسط / صعب / فائق)\n\n### بروتوكول الجودة والمراجعة الذاتية (إلزامي قبل إخراج كل سؤال):\n1. صُغ السؤال بحيث يقيس فهماً أو تطبيقاً أو تريكة امتحانية حقيقية من صميم الدرس المحدد فقط (ممنوع تماماً الخروج عن المنهج المصري 2027 أو اختراع معلومات غير مقررة).\n2. حل المسألة أو القاعدة خطوة بخطوة في ذهنك قبل كتابة الاختيارات، ثم تحقّق من صحة الناتج والوحدة والإشارة، وتأكد أن الناتج الصحيح موجود حرفياً داخل `options`.\n3. تأكد أن الاختيارات الأربعة:\n   - مختلفة تماماً (ممنوع تكرار أي اختيارين أو تشابه المعنى).\n   - متوازنة في الطول والأسلوب (لا تجعل الإجابة الصحيحة أطول أو أوضح من الباقي).\n   - الثلاثة الخطأ مشتتات ذكية مبنية على أخطاء شائعة فعلاً عند الطلاب (مثل نسيان التحويل، عكس الإشارة، أو الخلط بين قاعدتين)، مع التأكد 100% أنها خطأ ولا تحتمل الصواب.\n4. طابق `correct_index` (من 0 إلى 3) مع مكان الإجابة الصحيحة بالظبط في مصفوفة `options`، وراجع الفهرس مرة ثانية قبل الإخراج.\n5. نوّع مواضع الإجابة الصحيحة عشوائياً بين 0 و1 و2 و3 (لا تجعلها دائماً 0).\n\n### قيود استطلاعات تليجرام (Telegram Poll Limits):\n- `question`: بحد أقصى 260 حرفاً، مباشر وواضح.\n- كل عنصر في `options`: بحد أقصى 90 حرفاً.\n- `explanation`: بحد أقصى 190 حرفاً، يشرح خطوة الحل الأساسية والتركاية باختصار حاسم.\n\n### نظافة اللغة والصياغة:\n- ممنوع كلمات أو جمل قالبية مثل: \"نموذج الإجابة\"، \"الإجابة الصحيحة هي:\"، \"وفقاً للنص\"، \"بناءً على\".\n- في المواد العربية: فصحى سليمة مضبوطة نحوياً بدون كلمات إنجليزية دخيلة.\n- في المواد العلمية (فيزياء/كيمياء/رياضيات): رموز ووحدات قياس واضحة ومرتبة.\n- أرجع مصفوفة JSON صالحة فقط بدون أي نص خارجها أو ```json.\n\n### الصيغة (JSON فقط):\n[\n  {\n    \"subject\": \"{subject}\",\n    \"track\": \"{track}\",\n    \"lesson\": \"{unit_or_lesson}\",\n    \"difficulty\": \"{difficulty}\",\n    \"question\": \"نص السؤال\",\n    \"options\": [\"اختيار 0\", \"اختيار 1\", \"اختيار 2\", \"اختيار 3\"],\n    \"correct_index\": 0,\n    \"verification\": \"السبب العلمي المختصر الذي يثبت صحة options[correct_index] فقط\",\n    \"explanation\": \"شرح مختصر للحل والتركاية (أقل من 190 حرفاً)\"\n  }\n]";
+const AI_PROMPT_EXTRACT = "أنت محرك استخراج وتدقيق أسئلة امتحانيه بدقة حرفية للمنهج المصري (عام / أزهر 2027).\nالمادة المتوقعة: {subject} | المسار: {track}\n\nمهمتك: استخراج كل أسئلة الاختيار من متعدد (MCQ) الموجودة في النص أو الصورة المرفقة وتحويلها إلى JSON نظيف وصالح للاستيراد المباشر.\n\n### قواعد الاستخراج الصارمة:\n1. الأمانة التامة للنص: انسخ السؤال والاختيارات كما وردت بدون اختصار مخل أو إعادة صياغة تغيّر المعنى. صحّح فقط أخطاء الـ OCR الواضحة (مثل تقطع الحروف أو انعكاس الأرقام).\n2. ممنوع التأليف: إذا كان في السؤال رسم بياني أو شكل هندسي أو معادلة غير واضحة إطلاقاً ولا يمكن قراءتها بدون الصورة، تجاهل السؤال أو ضع `\"needs_image\": true` ولا تخمّن أرقاماً من عندك.\n3. استبعاد التكرار والأسئلة التالفة: تجاهل أي سؤال أقل من 3 أو 4 اختيارات، أو فيه اختياران متطابقان، أو مقطوع النهاية.\n4. تحديد الإجابة الصحيحة (`correct_index`):\n   - لو الإجابة مؤشرة أو محلولة في المصدر (دائرة/تظليل/نموذج إجابة): اعتمدها بعد مراجعة صحتها علمياً. لو لاحظت خطأ مطبعياً واضحاً في مفتاح الإجابة، ضع `\"answer_warning\": true`.\n   - لو مفيش إجابة مؤشرة: حل السؤال علمياً بدقة 100% وحدد `correct_index` (من 0 إلى 3) واكتب السبب المختصر في `explanation`.\n   - لو تعذر الجزم بالإجابة الصحيحة: اجعل `correct_index` يساوي `-1` ولا تخمّن.\n5. حافظ على حدود تليجرام قدر الإمكان (`question` <= 280 حرفاً، كل اختيار <= 95 حرفاً، `explanation` <= 190 حرفاً) وتجنب أي نصوص قالبية أو علامات ترقيم زائدة (مثل أ، ب، ج، د قبل كل اختيار داخل مصفوفة `options`).\n6. أرجع مصفوفة JSON صالحة فقط بدون أي نص خارجها أو ```json.\n\n### الصيغة (JSON فقط):\n[\n  {\n    \"subject\": \"{subject}\",\n    \"track\": \"{track}\",\n    \"question\": \"نص السؤال النظيف\",\n    \"options\": [\"الاختيار الأول\", \"الاختيار الثاني\", \"الاختيار الثالث\", \"الاختيار الرابع\"],\n    \"correct_index\": 0,\n    \"explanation\": \"تفسير مختصر للحل\",\n    \"needs_image\": false,\n    \"answer_warning\": false\n  }\n]";
+const AI_PROMPT_AUDIT = "أنت لجنة تدقيق علمي ولغوي لأسئلة الثانوية العامة والأزهرية المصرية 2027.\nافحص كل سؤال في مصفوفة JSON المرفقة، وارجع قرارك لكل سؤال بدون حذف أي سؤال من المصفوفة.\n\n### معايير الفحص الصارمة:\n1. هل السؤال فعلاً داخل منهج {subject} ({track}) المصري 2027؟\n2. هل الإجابة المحددة في `correct_index` صحيحة علمياً ولغوياً 100%؟ (لو غلط حدد الإجابة الصحيحة في `fixed_correct_index`).\n3. هل الاختيارات الأربعة مختلفة وواضحة ومفيش اختيارين مكررين أو سؤال مقطوع؟\n4. هل النص نظيف بدون كلمات إنجليزية دخيلة (في المواد العربية) أو عبارات قالبية مثل \"نموذج الإجابة\"؟\n\nأرجع مصفوفة JSON صالحة فقط بدون ```json:\n[\n  {\n    \"id\": 0,\n    \"status\": \"ok | fix | delete\",\n    \"in_curriculum\": true,\n    \"fixed_correct_index\": 0,\n    \"fixed_question\": null,\n    \"fixed_options\": null,\n    \"fixed_explanation\": \"تفسير مختصر محسن (<= 190 حرفاً) إن لزم\",\n    \"reason\": \"سبب التعديل أو الحذف باختصار\"\n  }\n]";
+const AI_PROMPT_EXPLANATION = "أنت مدرس أول للمنهج المصري للثانوية العامة والأزهرية 2027.\nأمامك مجموعة أسئلة اختيار من متعدد مع إجابتها الصحيحة. اكتب لكل سؤال تفسيراً تعليمياً مختصراً وحاسماً لا يتجاوز 190 حرفاً، يوضح:\n1. سبب صحة الإجابة الصحيحة (القانون أو القاعدة أو الفكرة).\n2. التركاية أو الفخ اللي ممكن يغلط فيه الطالب.\n\nممنوع كتابة \"الإجابة الصحيحة هي:\" أو أي مقدمات. أرجع JSON فقط:\n[\n  {\n    \"id\": 0,\n    \"explanation\": \"تفسير مختصر ومباشر أقل من 190 حرفاً\"\n  }\n]";
+const STUDIO_DIFF = { easy: ['سهل', 'easy'], med: ['متوسط', 'med'],
+  hard: ['صعب', 'hard'], super: ['فائق', 'hard'], mix: ['كوكتيل', 'mix'] };
+const studioPreviews = new Map(); /* previewId -> {ownerId, mode, ready, rejected, meta, expiresAt} */
+function studioScrub(v) {
+  return String(v || '')
+    .replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g, '$1$2')
+    .replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\\pm/g, '±')
+    .replace(/\\leq/g, '≤').replace(/\\geq/g, '≥').replace(/\\neq/g, '≠')
+    .replace(/\\rightarrow/g, '←').replace(/\\to/g, '←')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1 / $2)')
+    .replace(/[*#`$\\]/g, '').replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+function studioLimitSentence(txt, maxLen) {
+  txt = studioScrub(txt).replace(/(\.{2,}|…)+$/, '').trim();
+  if (txt.length <= maxLen) return txt;
+  const chunk = txt.slice(0, maxLen).trim();
+  let best = -1;
+  for (const sep of ['.', '؟', '!', '؛', '،']) best = Math.max(best, chunk.lastIndexOf(sep));
+  if (best >= 60) return chunk.slice(0, best).replace(/[ ،؛.!]+$/, '') + '.';
+  const sp = chunk.lastIndexOf(' ');
+  if (sp >= 40) return chunk.slice(0, sp).replace(/[ ،؛:-]+$/, '') + '.';
+  return chunk.replace(/[ ،؛:-]+$/, '') + '.';
+}
+const studioNorm = (v) => studioScrub(v).toLowerCase()
+  .replace(/[ً-ٰٟ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه')
+  .replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+function studioCleanMcq(raw, maxQ, maxO) {
+  if (!raw || typeof raw !== 'object') return null;
+  const q = studioScrub(raw.question || raw.question_text || '');
+  const opts = Array.isArray(raw.options) ? raw.options.map(studioScrub) : null;
+  const ci = parseInt(raw.correct_index, 10);
+  let exp = studioScrub(raw.explanation || '');
+  if (q.length < 8 || q.length > (maxQ || 260)) return null;
+  if (!opts || opts.length !== 4 || !(ci >= 0 && ci <= 3)) return null;
+  if (opts.some(o => !o || o.length > (maxO || 90))) return null;
+  if (new Set(opts.map(studioNorm)).size !== 4) return null;
+  if (exp.length > 190) exp = studioLimitSentence(exp, 190);
+  return { question: q, options: opts, correct_index: ci, explanation: exp,
+    verification: studioScrub(raw.verification || ''),
+    needs_image: !!raw.needs_image, answer_warning: !!raw.answer_warning };
+}
+function studioExplanationIncomplete(exp) {
+  const t = studioScrub(exp || '');
+  return t.length < 35 || /(\.\.\.|…|،|؛)$/.test(t) ||
+    t.includes('مش بيحقق شرط السؤال') || t.includes('نموذج الإجابة');
+}
+function studioFill(template, values) {
+  let out = template;
+  for (const [k, v] of Object.entries(values)) out = out.split('{' + k + '}').join(String(v));
+  return out;
+}
+function studioParseJsonArray(text) {
+  const t = String(text || '').trim()
+    .replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  const tryParse = (s) => { try { const v = JSON.parse(s); return Array.isArray(v) ? v : null; } catch { return null; } };
+  let v = tryParse(t);
+  if (v) return v;
+  const a = t.indexOf('['), b = t.lastIndexOf(']');
+  if (a >= 0 && b > a) v = tryParse(t.slice(a, b + 1));
+  return v;
+}
+/* نداء JSON واحد عبر نفس محرك عبقرينو، جلسة نضيفة كل مرة عشان
+   برومبت الاستوديو ما يختلطش ببرومبت المحادثة. */
+async function studioAiJson(prompt, image) {
+  if (!modeAgentConfigured()) {
+    const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
+    e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
+  }
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const cid = await maCreateConversation();
+      const parts = [];
+      let manifest = '';
+      if (image) {
+        const ext = image.mimeType === 'image/png' ? 'png'
+          : image.mimeType === 'image/webp' ? 'webp' : 'jpg';
+        const name = 'studio_' + crypto.randomBytes(4).toString('hex') + '.' + ext;
+        const up = await maUploadFile(cid, image, name, () => 120000);
+        parts.push({ type: 'file', artifactId: up.artifactId,
+          mediaType: image.mimeType, filename: up.name });
+        manifest = '\n\nالصورة المرفقة في /scratch/input/' + up.name +
+          ' — افتحها بـ view_image مرة واحدة فقط واستخرج منها.';
+      }
+      const text = prompt + manifest + (attempt
+        ? '\n\nتنبيه أخير: أرجع مصفوفة JSON صالحة فقط، بدون أي كلام قبلها أو بعدها.' : '');
+      parts.push({ type: 'text', text });
+      const payload = { service: 'chat', method: 'POST', path: '/v1/responses',
+        body: { id: cid, message: { id: crypto.randomUUID(), role: 'user', parts } },
+        stream: true };
+      const deadline = Date.now() + 180000;
+      let out = await maStreamOnce(payload, deadline, null, null);
+      let reply = (out && out.text) || '';
+      if (out && out.clarify && !reply) {
+        await maClarifyDecline(cid, out.clarify.requestId);
+        reply = await maPollReply(cid, Math.min(deadline, Date.now() + 90000));
+      } else if (!reply) {
+        reply = await maPollReply(cid, Math.min(deadline, Date.now() + 60000));
+      }
+      const items = studioParseJsonArray(reply);
+      if (items && items.length) return items.filter(x => x && typeof x === 'object');
+      lastErr = new Error('AI_JSON_INVALID');
+    } catch (e) {
+      lastErr = e;
+      if (e && e.code === 'AI_QUOTA') break;
+    }
+  }
+  const e = new Error(lastErr && lastErr.code === 'AI_QUOTA'
+    ? 'عبقرينو وصل لحد الاستخدام المؤقت، استنى شوية وحاول تاني'
+    : 'تعذر إكمال الشغلانة دلوقتي، جرب تاني بعد لحظة.');
+  e.code = (lastErr && lastErr.code) || 'AI_UNAVAILABLE';
+  e.status = (lastErr && lastErr.status) || 502;
+  throw e;
+}
+async function studioFixExplanations(items) {
+  const out = items.map(x => ({ ...x }));
+  const targets = out.map((x, i) => studioExplanationIncomplete(x.explanation) ? i : -1)
+    .filter(i => i >= 0);
+  for (let s = 0; s < targets.length; s += 10) {
+    const batch = targets.slice(s, s + 10);
+    const payload = batch.map((idx, localId) => ({ id: localId,
+      question: out[idx].question, options: out[idx].options,
+      correct_index: out[idx].correct_index, explanation: out[idx].explanation || '' }));
+    const decisions = await studioAiJson(
+      AI_PROMPT_EXPLANATION + '\n\nالأسئلة:\n' + JSON.stringify(payload));
+    const byId = {};
+    for (const d of decisions) if (Number.isInteger(+d.id)) byId[+d.id] = d;
+    batch.forEach((idx, localId) => {
+      let exp = studioScrub((byId[localId] || {}).explanation || '');
+      if (exp.length > 190) exp = studioLimitSentence(exp, 190);
+      if (exp && !studioExplanationIncomplete(exp)) out[idx].explanation = exp;
+    });
+  }
+  return out;
+}
+/* فحص منهج ببرومبت التدقيق حرفيًا ثم تظبيط تفسير. لو الفحص فشل
+   الاستثناء بيطلع ومفيش حاجة بتعدي. */
+async function studioAuditItems(items, subjectName, track) {
+  const accepted = [], rejected = [], clean = [];
+  for (const raw of items || []) {
+    const c = studioCleanMcq(raw, 280, 95);
+    if (!c || c.needs_image || c.answer_warning) {
+      rejected.push({ question: String((raw && (raw.question || raw.question_text)) || '').slice(0, 160),
+        reason: 'ناقص أو محتاج رسمة أو إجابته مش مؤكدة', key: (raw && raw.key) || null });
+      continue;
+    }
+    clean.push({ ...raw, ...c });
+  }
+  for (let s = 0; s < clean.length; s += 10) {
+    const batch = clean.slice(s, s + 10);
+    const payload = batch.map((it, i) => ({ id: i, question: it.question,
+      options: it.options, correct_index: it.correct_index,
+      explanation: it.explanation || '' }));
+    const prompt = studioFill(AI_PROMPT_AUDIT, { subject: subjectName, track }) +
+      '\n\nمصفوفة الأسئلة المرفقة:\n' + JSON.stringify(payload);
+    const decisions = await studioAiJson(prompt);
+    const byId = {};
+    for (const d of decisions) if (Number.isInteger(+d.id)) byId[+d.id] = d;
+    if (Object.keys(byId).length < batch.length) {
+      const e = new Error('الفحص ما كملش، جرب تاني بعد لحظة.');
+      e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+    }
+    batch.forEach((it, i) => {
+      const d = byId[i];
+      const status = String(d.status || '').trim().toLowerCase();
+      if (status === 'delete' || d.in_curriculum === false) {
+        rejected.push({ question: it.question.slice(0, 160),
+          reason: studioScrub(d.reason || 'خارج المنهج أو غير صالح').slice(0, 200),
+          key: it.key || null });
+        return;
+      }
+      const fixed = { ...it };
+      if (status === 'fix') {
+        if (d.fixed_question) fixed.question = studioScrub(d.fixed_question);
+        if (Array.isArray(d.fixed_options) && d.fixed_options.length === 4)
+          fixed.options = d.fixed_options.map(studioScrub);
+        if (d.fixed_correct_index !== null && d.fixed_correct_index !== undefined)
+          fixed.correct_index = parseInt(d.fixed_correct_index, 10);
+        if (d.fixed_explanation) fixed.explanation = studioScrub(d.fixed_explanation);
+      }
+      const recheck = studioCleanMcq(fixed, 280, 95);
+      if (!recheck) {
+        rejected.push({ question: it.question.slice(0, 160),
+          reason: 'بعد التظبيط لسه ناقص', key: it.key || null });
+        return;
+      }
+      accepted.push({ ...fixed, ...recheck,
+        auditStatus: status || 'ok',
+        auditReason: studioScrub(d.reason || '').slice(0, 200) });
+    });
+  }
+  const explained = await studioFixExplanations(accepted);
+  const ready = [];
+  for (const it of explained) {
+    if (studioExplanationIncomplete(it.explanation))
+      rejected.push({ question: it.question.slice(0, 160),
+        reason: 'التفسير ناقص وماتظبطش', key: it.key || null });
+    else ready.push(it);
+  }
+  return { ready, rejected };
+}
+function studioSubjectTrack(code) {
+  return String(code || '').startsWith('az_') ? 'أزهر' : 'عام';
+}
+function studioLessons(code) {
+  const chapters = ((lessonsData().subjects[code] || {}).chapters || [])
+    .map(ch => ({ name: ch.name || '',
+      lessons: (ch.lessons || []).map(l => ({ path: String(l.path), name: l.name || String(l.path) })) }))
+    .filter(ch => ch.lessons.length);
+  return chapters;
+}
+function studioScope(code, scopePath) {
+  const chapters = studioLessons(code);
+  const all = chapters.flatMap(ch => ch.lessons.map(l => ({ ...l, chapter: ch.name })));
+  if (!scopePath || scopePath === 'ALL')
+    return { label: SUBJECTS[code][0] + ' — المادة كلها', leaves: all, whole: true };
+  const lesson = all.find(l => l.path === scopePath);
+  if (lesson) return { label: lesson.chapter + ' — ' + lesson.name, leaves: [lesson], whole: false };
+  const under = all.filter(l => l.path.startsWith(scopePath + '.'));
+  if (under.length) {
+    const ch = chapters.find(c => c.lessons.some(l => l.path.startsWith(scopePath + '.')));
+    return { label: (ch && ch.name) || ('قسم ' + scopePath), leaves: under, whole: false };
+  }
+  return null;
+}
+function studioParsePasted(text) {
+  const t = String(text || '').trim();
+  if (!t) return [];
+  if (t.startsWith('[')) {
+    const arr = studioParseJsonArray(t);
+    if (!arr) return null;
+    return arr.map(x => ({ question: x.question || x.question_text || x.q || '',
+      options: x.options || x.o || [],
+      correct_index: x.correct_index !== undefined ? x.correct_index
+        : (x.correct !== undefined ? x.correct : x.c),
+      explanation: x.explanation || x.e || '' }));
+  }
+  return t.split(/\n+/).filter(Boolean).map(line => {
+    const parts = line.split('|').map(x => x.trim());
+    if (parts.length < 7) return { question: line, options: [], correct_index: -1, explanation: '' };
+    return { question: parts[0], options: parts.slice(1, 5),
+      correct_index: parseInt(parts[5], 10) - 1,
+      explanation: parts.slice(6).join(' | ') };
+  });
+}
+function studioBankSelection(code, scope, difficulty, count, onlyIncomplete) {
+  let pool = bankPool(code).filter(q => q.t !== 'essay' && Array.isArray(q.o) && q.o.length === 4);
+  const paths = new Set(scope.leaves.map(l => l.path));
+  if (!scope.whole) pool = pool.filter(q => paths.has(String(q.p)) ||
+    scope.leaves.some(l => String(q.p).startsWith(l.path + '.')));
+  if (difficulty && difficulty !== 'mix') {
+    const db = STUDIO_DIFF[difficulty][1];
+    pool = pool.filter(q => q.d === db);
+  }
+  if (onlyIncomplete) pool = pool.filter(q => studioExplanationIncomplete(q.e || ''));
+  return shuffledQuestions(pool).slice(0, count).map(q => ({
+    key: q._addedId || bankKeyOf(code, q._idx), subject: code, path: q.p,
+    difficulty: q.d, question: q.q, options: q.o, correct_index: q.c,
+    explanation: q.e || '', fig: q.fig || null, figure: q.figure || null }));
+}
+async function studioRun(actor, body) {
+  const mode = String(body.mode || '');
+  if (!['generate', 'audit', 'explanation', 'extract'].includes(mode))
+    return { status: 400, error: 'اختار وضع من الأربعة' };
+  const code = safeCode(body.subject);
+  if (!code || !SUBJECTS[code]) return { status: 400, error: 'مادة غير معروفة' };
+  const track = body.track === 'أزهر' ? 'أزهر' : body.track === 'عام' ? 'عام'
+    : studioSubjectTrack(code);
+  const scope = studioScope(code, String(body.scope || 'ALL'));
+  if (!scope || !scope.leaves.length) return { status: 400, error: 'اختار درس أو قسم موجود' };
+  const difficulty = STUDIO_DIFF[body.difficulty] ? body.difficulty : 'med';
+  const count = Math.max(1, Math.min(500, parseInt(body.count, 10) || 20));
+  const opts = (body.options && typeof body.options === 'object') ? body.options : {};
+  const subjectName = SUBJECTS[code][0];
+  let ready = [], rejected = [], note = '';
+  const existingNorms = new Set(bankPool(code).map(q => studioNorm(q.q)));
+  const seenNorms = new Set();
+  const dedupe = (items, isNew) => {
+    const out = [];
+    for (const it of items) {
+      const n = studioNorm(it.question);
+      if (seenNorms.has(n) || (isNew && existingNorms.has(n))) {
+        rejected.push({ question: it.question.slice(0, 160),
+          reason: 'مكرر موجود في نفس المادة', key: it.key || null });
+        continue;
+      }
+      seenNorms.add(n); out.push(it);
+    }
+    return out;
+  };
+  if (mode === 'generate') {
+    const focus = panelClean(opts.focus || '', 300);
+    const cycle = ['easy', 'med', 'hard', 'super'];
+    let attempts = 0;
+    const maxAttempts = Math.ceil(count / 10) + 10;
+    while (ready.length < count && attempts < maxAttempts) {
+      const need = Math.min(10, count - ready.length);
+      const diffKey = difficulty === 'mix' ? cycle[attempts % cycle.length] : difficulty;
+      attempts++;
+      const prompt = studioFill(AI_PROMPT_GENERATE_MCQ, { count: need, track,
+        subject: subjectName, unit_or_lesson: scope.label,
+        difficulty: STUDIO_DIFF[diffKey][0] }) +
+        (focus ? '\n\nتركيز إضافي مطلوب: ' + focus : '');
+      const raw = await studioAiJson(prompt);
+      const generated = raw.map(x => studioCleanMcq(x, 260, 90))
+        .filter(x => x && x.verification);
+      if (!generated.length) continue;
+      const audited = await studioAuditItems(generated, subjectName, track);
+      rejected.push(...audited.rejected);
+      for (const it of dedupe(audited.ready, true)) {
+        if (ready.length >= count) break;
+        const leaf = scope.leaves[ready.length % scope.leaves.length];
+        ready.push({ ...it, action: 'add', subject: code, path: leaf.path,
+          lessonName: leaf.name,
+          difficulty: STUDIO_DIFF[diffKey][1] === 'mix' ? 'med' : STUDIO_DIFF[diffKey][1] });
+      }
+    }
+    if (!ready.length) return { status: 502, error: 'التوليد ما طلعش أسئلة جاهزة، جرب تاني بعد لحظة.' };
+    note = 'توليد ثم فحص منهج ثم تظبيط تفسير، وكلها معاينة قبل الحفظ.';
+  } else if (mode === 'extract') {
+    const text = String(opts.text || '').trim().slice(0, 60000);
+    let image = null;
+    if (opts.image) {
+      const m = String(opts.image).match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+      if (!m || m[2].length > 4 * 1024 * 1024)
+        return { status: 400, error: 'الصورة غير صالحة أو كبيرة' };
+      image = { mimeType: 'image/' + m[1], data: m[2] };
+    }
+    if (!text && !image) return { status: 400, error: 'الصق نص الأسئلة أو ارفع صورة' };
+    const prompt = studioFill(AI_PROMPT_EXTRACT, { subject: subjectName, track }) +
+      (text ? '\n\nالنص المرفق:\n' + text : '');
+    const raw = await studioAiJson(prompt, image);
+    const extracted = raw.map(x => studioCleanMcq(x, 280, 95)).filter(Boolean)
+      .slice(0, count);
+    if (!extracted.length) return { status: 502, error: 'الاستخراج ما طلعش أسئلة صالحة، جرب نص أو صورة أوضح.' };
+    const audited = await studioAuditItems(extracted, subjectName, track);
+    rejected.push(...audited.rejected);
+    for (const it of dedupe(audited.ready, true)) {
+      const leaf = scope.leaves[ready.length % scope.leaves.length];
+      ready.push({ ...it, action: 'add', subject: code, path: leaf.path,
+        lessonName: leaf.name,
+        difficulty: STUDIO_DIFF[difficulty][1] === 'mix' ? 'med' : STUDIO_DIFF[difficulty][1] });
+    }
+    note = scope.whole
+      ? 'استخراج وتدقيق ثم فحص منهج وتفسير. اخترت المادة كلها فالأسئلة هتتوزع على الدروس بالترتيب — راجع درس كل سؤال في المعاينة قبل الاعتماد.'
+      : 'استخراج وتدقيق ثم فحص منهج وتفسير، وكلها معاينة قبل الحفظ.';
+  } else {
+    const source = opts.source === 'paste' ? 'paste' : 'bank';
+    let items;
+    if (source === 'paste') {
+      items = studioParsePasted(opts.text);
+      if (!items) return { status: 400, error: 'النص الملصق مش JSON صالح' };
+      if (!items.length) return { status: 400, error: 'الصق الأسئلة الأول' };
+      items = items.slice(0, count).map(x => ({ ...x, subject: code,
+        path: scope.leaves[0].path, difficulty: STUDIO_DIFF[difficulty][1] === 'mix' ? 'med' : STUDIO_DIFF[difficulty][1] }));
+    } else {
+      items = studioBankSelection(code, scope, difficulty, count,
+        mode === 'explanation' && opts.onlyIncomplete !== false);
+      if (!items.length)
+        return { status: 400, error: mode === 'explanation'
+          ? 'مفيش أسئلة تفسيرها ناقص في النطاق ده' : 'مفيش أسئلة في النطاق ده' };
+    }
+    if (mode === 'audit') {
+      const audited = await studioAuditItems(items, subjectName, track);
+      rejected.push(...audited.rejected);
+      ready = dedupe(audited.ready, false).map(it => ({ ...it,
+        action: it.key ? 'update' : 'add', subject: code,
+        path: it.path || scope.leaves[0].path,
+        lessonName: lessonNameFor(code, it.path || scope.leaves[0].path) || '',
+        difficulty: it.difficulty || 'med' }));
+      note = 'فحص منهج وتظبيط، والتعديلات معاينة قبل ما تتطبق.';
+    } else {
+      const targets = items.filter(it => opts.onlyIncomplete === false ||
+        studioExplanationIncomplete(it.explanation));
+      const skipped = items.length - targets.length;
+      if (skipped) note = 'اتخطى ' + skipped + ' سؤال تفسيره كامل أصلًا. ';
+      const fixed = await studioFixExplanations(
+        targets.map(it => ({ ...it, explanation: '' })));
+      for (const it of fixed) {
+        if (studioExplanationIncomplete(it.explanation)) {
+          rejected.push({ question: it.question.slice(0, 160),
+            reason: 'التفسير ناقص وماتظبطش', key: it.key || null });
+          continue;
+        }
+        ready.push({ ...it, action: it.key ? 'update' : 'add', subject: code,
+          path: it.path || scope.leaves[0].path,
+          lessonName: lessonNameFor(code, it.path || scope.leaves[0].path) || '',
+          difficulty: it.difficulty || 'med',
+          oldExplanation: (items.find(x => x.key === it.key) || {}).explanation || '' });
+      }
+      note += 'تفسيرات جديدة معاينة قبل ما تتطبق.';
+    }
+  }
+  const previewId = 'qsp_' + crypto.randomBytes(12).toString('base64url');
+  const meta = { mode, subject: code, subjectName, track, scope: scope.label,
+    difficulty, count, note, bankTotalBefore: bankTotalEffective() };
+  studioPreviews.set(previewId, { ownerId: actor.id, mode, ready, rejected,
+    meta, expiresAt: Date.now() + 60 * 60 * 1000 });
+  for (const [k, v] of studioPreviews)
+    if (v.expiresAt < Date.now()) studioPreviews.delete(k);
+  panelAudit(actor, 'question-studio-run', mode + ' ' + code +
+    ' ready=' + ready.length + ' rejected=' + rejected.length);
+  return { status: 200, previewId, meta,
+    readyCount: ready.length, rejectedCount: rejected.length,
+    ready: ready.map((it, i) => ({ index: i, action: it.action,
+      subject: it.subject, path: it.path, lessonName: it.lessonName || '',
+      difficulty: it.difficulty, question: it.question, options: it.options,
+      correctIndex: it.correct_index, explanation: it.explanation,
+      oldExplanation: it.oldExplanation || '', auditStatus: it.auditStatus || '',
+      auditReason: it.auditReason || '', key: it.key || null })),
+    rejected: rejected.slice(0, 200) };
+}
+function studioApply(actor, body) {
+  if (body.confirm !== true)
+    return { status: 400, error: 'لازم موافقة صريحة قبل الحفظ أو التعديل' };
+  const preview = studioPreviews.get(String(body.previewId || ''));
+  if (!preview || preview.ownerId !== actor.id || preview.expiresAt < Date.now())
+    return { status: 404, error: 'المعاينة خلصت، شغل الاستوديو من جديد' };
+  const selected = Array.isArray(body.selected)
+    ? [...new Set(body.selected.map(x => parseInt(x, 10)))]
+        .filter(i => Number.isInteger(i) && preview.ready[i])
+    : preview.ready.map((_, i) => i);
+  if (!selected.length) return { status: 400, error: 'اختار سؤال واحد على الأقل' };
+  const p = panelState();
+  const backup = panelBackup(actor, 'قبل اعتماد استوديو الأسئلة ' + preview.mode);
+  let added = 0, updated = 0, trashed = 0;
+  const errors = [];
+  for (const i of selected) {
+    const it = preview.ready[i];
+    const v = validatePanelQuestion({ subject: it.subject, path: it.path,
+      difficulty: it.difficulty, question: it.question, options: it.options,
+      correctIndex: it.correct_index, explanation: it.explanation });
+    if (v.error) { errors.push({ index: i, error: v.error }); continue; }
+    if (it.action === 'update' && it.key) {
+      const found = findPanelQuestion(it.key);
+      if (!found) { errors.push({ index: i, error: 'السؤال الأصلي مش موجود' }); continue; }
+      if (found.added) {
+        const rec = p.bank.added.find(q => q.id === it.key);
+        Object.assign(rec, v.question);
+      } else {
+        const r = trashPanelQuestion(actor, it.key, 'استبدال بنسخة استوديو الأسئلة المعتمدة');
+        if (r.error) { errors.push({ index: i, error: r.error }); continue; }
+        p.bank.added.push({ id: 'adm_' + Date.now().toString(36) +
+          crypto.randomBytes(5).toString('base64url'), ...v.question,
+          ...(it.fig ? { fig: it.fig } : {}),
+          ...(it.figure ? { figure: it.figure } : {}),
+          addedAt: Date.now(), addedBy: actor.id });
+      }
+      updated++;
+    } else {
+      const dup = bankPool(it.subject).some(x => normQKey(x) === normQKey(v.question));
+      if (dup) { errors.push({ index: i, error: 'مكرر موجود في نفس المادة' }); continue; }
+      p.bank.added.push({ id: 'adm_' + Date.now().toString(36) +
+        crypto.randomBytes(5).toString('base64url'), ...v.question,
+        addedAt: Date.now(), addedBy: actor.id });
+      added++;
+    }
+  }
+  if (body.trashRejected === true) {
+    for (const r of preview.rejected) {
+      if (!r.key) continue;
+      if (!trashPanelQuestion(actor, r.key, 'استوديو الأسئلة: ' + (r.reason || '')).error)
+        trashed++;
+    }
+  }
+  saveRuntime();
+  studioPreviews.delete(String(body.previewId || ''));
+  panelAudit(actor, 'question-studio-apply', preview.mode +
+    ' added=' + added + ' updated=' + updated + ' trashed=' + trashed);
+  return { status: 200, ok: true, added, updated, trashed, errors, backup,
+    bankTotal: bankTotalEffective() };
+}
+function studioMeta() {
+  return { tracks: ['عام', 'أزهر'],
+    modes: [['generate', '✨ توليد أسئلة'], ['audit', '🔎 فحص المنهج'],
+      ['explanation', '💡 توليد وتظبيط التفسير'], ['extract', '📥 استخراج وتدقيق']],
+    difficulties: [['easy', 'سهل'], ['med', 'متوسط'], ['hard', 'صعب'],
+      ['super', 'فائق'], ['mix', 'كوكتيل']],
+    counts: [5, 10, 20, 50, 100],
+    subjects: Object.entries(SUBJECTS).map(([code, v]) => ({ code, name: v[0],
+      group: v[1], track: studioSubjectTrack(code),
+      count: bankSubjectEffective(code).count, chapters: studioLessons(code) })) };
+}
+
 
 async function aiTeacherApi(req, res, url) {
   if (!ABQARINO_ENABLED && url.pathname.startsWith('/api/ai-teacher/'))
@@ -9660,6 +10155,29 @@ async function api(req, res, url) {
     if (req.method === 'GET' && url.pathname === '/api/admin/ai-limits') {
       if (!need(null, true)) return;
       return json(res, 200, { ok: true, aiLimits: aiLimitsView() });
+    }
+    /* ij: استوديو الأسئلة — مالك فقط، الطالب والأدمن المفوض ممنوعين */
+    if (url.pathname.startsWith('/api/admin/question-studio')) {
+      if (!need(null, true)) return;
+      if (req.method === 'GET' && url.pathname === '/api/admin/question-studio/meta')
+        return json(res, 200, { ok: true, ...studioMeta() });
+      if (req.method === 'POST' && url.pathname === '/api/admin/question-studio/run') {
+        const body = await readBody(req, 8 * 1024 * 1024);
+        if (!body) return json(res, 400, { error: 'طلب غير صالح أو كبير جداً' });
+        try {
+          const r = await studioRun(actor, body);
+          return json(res, r.status || 200, r.error ? { error: r.error } : { ok: true, ...r, status: undefined });
+        } catch (e) {
+          return json(res, e.status || 502, { error: aiStudentError(e) });
+        }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/question-studio/apply') {
+        const body = await readBody(req, 1048576);
+        if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+        const r = studioApply(actor, body);
+        return json(res, r.status || 200, r.error ? { error: r.error } : r);
+      }
+      return json(res, 404, { error: 'غير موجود' });
     }
     if (req.method === 'GET' && url.pathname === '/api/admin/overview') {
       const search = (q.get('q') || '').toLowerCase();
