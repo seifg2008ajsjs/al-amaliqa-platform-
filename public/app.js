@@ -1137,8 +1137,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219je-ready-first-side-menu';
-const EXPECTED_VERSION = 'quizgiant-20261219je-ready-first-side-menu';
+const ASSET_V = '20261220jf-aseer-kotob';
+const EXPECTED_VERSION = 'quizgiant-20261220jf-aseer-kotob';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1538,7 +1538,7 @@ const ICONS = {
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
 };
 /* Approved aurora design (mockups 43-47): vivid 3D icons, light WebP */
-const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', chess:'chess', models:'exam', past:'clipboard', duel:'swords',
+const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', chess:'chess', models:'exam', past:'clipboard', duel:'swords', aseer:'aseer',
   customexams:'customexams', mistakes:'mistakes', leaderboard:'trophy', lamm:'steps',
   summaries:'summaries', books:'bookshelf', pomodoro:'pomodoro', camp:'camp', schedule:'schedule',
   calculator:'calculator', azkar:'beads', quranlisten:'quranlisten', quranmem:'rehal', religion:'religion',
@@ -1547,7 +1547,7 @@ const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', che
   bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
   ? '<img class="ic3d" alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/' + ICON3D[n] + '.webp' +
-    (ICON3D[n] === 'gamepad' ? '?v=' + ASSET_V : '') + '">'
+    (['gamepad','aseer','swords'].includes(ICON3D[n]) ? '?v=' + ASSET_V : '') + '">'
   : icon(n);
 const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
 
@@ -1667,6 +1667,7 @@ const GROUPS = [
     ['lamm','lamm','لمّ المتراكم','علّم على الدروس المتراكمة وهنعملك خطة يومية لحد ما تخلّصها','#ff8fb2','lamm'],
     ['summaries','summaries','الملخصات','٣١٣ ملخص بريميوم لكل المواد + أصلية Eng. Saif','#34d3be','summaries'],
     ['books','books','مكتبة الكتب','٣٠٬٧٩٧ كتاب ومذكرة ومراجعة — بحث وتحميل','#5cc8ff','books'],
+    ['aseer','aseer','عصير الكتب','أسئلة الكتب مرتبة بالمواد والفروع والدروس — قريبًا','#ff9f43',''],
     ['pomodoro','pomodoro','البومودورو','تركيز وراحة ومهام ونقاط','#9a8cff',''],
     ['countdown','camp','معسكر المذاكرة','خطة يومية وعدّاد الامتحان','#3ddc84','days'],
     ['schedule','schedule','جدول المذاكرة','دروس أسبوعية ومهام بتاريخ','#6bd5e0',''],
@@ -1799,7 +1800,7 @@ async function sectionIsLocked(section) {
    Tapping the same tab again forces a fresh load. ===== */
 const __tabCache = {};
 let __tabKey = null;
-const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1, models:1, mistakes:1, notifications:1, friends:1, calc:1, schedule:1, guide:1, invite:1, countdown:1, azkar:1, certificates:1, customexams:1 };
+const __CACHEABLE = { aseer:1, home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1, models:1, mistakes:1, notifications:1, friends:1, calc:1, schedule:1, guide:1, invite:1, countdown:1, azkar:1, certificates:1, customexams:1 };
 function __snapshotTab() {
   if (!__tabKey || !main.firstChild || main.querySelector('.spin')) return;
   const frag = document.createDocumentFragment();
@@ -1845,7 +1846,7 @@ function go(view, arg) {
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
+  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz', aseer:'home' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
   if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
@@ -3231,6 +3232,7 @@ function viewGuide() {
     ['امتحانات السنوات السابقة', 'امتحانات حقيقية مرتبة بالسنة والدور، وبالدرس أو بالباب زي النماذج.'],
     ['المقالي', 'قسم الأسئلة المقالية في كل المواد، بيفتح من الإدارة أو بصلاحية خاصة لطالب معين.'],
     ['لمّ المتراكم', 'اختار المادة وعلّم على الدروس المتراكمة وعدد الأيام، وهنقسمها خطة يومية: ملخص وأسئلة، والدرس يخلص لو جبت فوق 80٪.'],
+    ['عصير الكتب', 'أسئلة الكتب مرتبة بالمواد والفروع والدروس. القسم جاهز والأسئلة هتتضاف قريبًا.'],
     ['الآلة الحاسبة', 'زر الآلة الحاسبة موجود مع كل سؤال في الاختبارات والنماذج والتحدي، وبيفتح فوق السؤال من غير ما إجابتك أو وقتك يضيعوا.'],
     ['القرآن والأذكار', 'ابحث عن قارئ وسورة وشغّل التلاوة، والمشغل بيكمل معاك وانت بتحل. والأذكار صور صباح ومساء مع زوم.'],
     ['أصدقائي', 'كل طالب ليه كود ورابط أصدقاء شخصي من قسم «أصدقائي» — ضيف صاحبك بيه واتحداه مباشرة، وهيوصله بانر قبول جوه المنصة (وإشعار على البوت لو مفعّل). اللي بيظهر لصحابك اسمك وصورتك بس.'],
@@ -15591,6 +15593,35 @@ async function viewPosts() {
 }
 VIEWS.posts = viewPosts;
 
+/* ===== jf: عصير الكتب — بنية المواد/الفروع/الدروس جاهزة، الأسئلة
+   محفوظة عند سيف وهتتضاف بأمره؛ مفيش أسئلة من البنك هنا دلوقتي. ===== */
+const ASEER_STRUCTURE = [
+  { subject: 'اللغة العربية', branches: [
+    { name: 'النحو', units: ['الوحدة الأولى: النطق والإملاء','الوحدة الثانية: الأبنية والمشتقات','الوحدة الثالثة: النواسخ','الوحدة الرابعة: في إعراب الاسم','الوحدة الخامسة: في إعراب الفعل','الوحدة السادسة: الأدوات','الوحدة السابعة: الممنوع من الصرف','الوحدة الثامنة: المكملات النحوية'] },
+    { name: 'الأدب والنصوص', units: ['المدرسة الكلاسيكية','الاتجاه الوجداني','مدرسة الديوان','مدرسة أبولو','مدرسة المهجر','المدرسة الواقعية','فن المقال','فن الرواية','فن المسرحية','فن القصة القصيرة'] },
+    { name: 'البلاغة', units: ['البلاغة الشعرية','البلاغة النثرية','الموازنات الأدبية'] },
+  ]},
+  { subject: 'الكيمياء', branches: [
+    { name: 'أبواب الكيمياء', units: ['الباب الأول: العناصر الانتقالية','الباب الثاني: التحليل الكيميائي','الباب الثالث: الاتزان الكيميائي','الباب الرابع: الكيمياء الكهربية','الباب الخامس: الكيمياء العضوية'] },
+  ]},
+];
+function viewAseer() {
+  main.innerHTML = head('عصير الكتب', 'أسئلة الكتب مرتبة بالمواد والفروع والدروس.') +
+    '<div class="panel center aseer-soon"><h3 style="margin:4px 0 8px">قريبًا</h3>' +
+    '<p class="sub">القسم جاهز بمواده وفروعه ودروسه، والأسئلة هتتضاف هنا قريبًا. لحد ما تتضاف، تقدر تحل من «اختبر نفسك» عادي.</p>' +
+    '<button class="btn cyan" data-go="quiz">روح اختبر نفسك</button></div>' +
+    ASEER_STRUCTURE.map(sub =>
+      '<h3 class="aseer-subject">' + esc(sub.subject) + '</h3>' +
+      sub.branches.map(br =>
+        '<div class="panel aseer-branch"><div class="aseer-branch-head"><b>' + esc(br.name) + '</b>' +
+        '<span class="aseer-badge">قريبًا</span></div>' +
+        br.units.map(u => '<div class="kv aseer-unit"><span>' + esc(u) + '</span><b>قريبًا</b></div>').join('') +
+        '</div>').join('')
+    ).join('') + '</div>';
+}
+VIEWS.aseer = viewAseer;
+
+
 /* ================= heroes / leaderboard (X-style) ================= */
 async function viewLeaderboardExact() {
   document.body.classList.add('exact45');
@@ -16768,7 +16799,7 @@ VIEWS.teacher = viewTeacher;
        ['teacher','rocket','عبقرينو',''],['posts','mail','المنشورات',''],
        ['chat','mail','المحادثات',''],['leaderboard','badge','الأبطال',''],
        ['games','rocket','الألعاب',''],['books','list','الكتب',''],
-       ['summaries','list','الملخصات',''],['models','bookmark','النماذج الاسترشادية',''],
+       ['summaries','list','الملخصات',''],['aseer','list','عصير الكتب',''],['models','bookmark','النماذج الاسترشادية',''],
        ['past','list','امتحانات السنين اللي فاتت',''],['lamm','list','لمّ المتراكم',''],
        ['essay','list','المقالي',''],['religion','bookmark','الدين',''],
        ['quranmem','bookmark','حفظ القرآن',''],['azkar','bookmark','الأذكار',''],
