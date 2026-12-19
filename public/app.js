@@ -1,4 +1,28 @@
 'use strict';
+/* ix: long-press on any image/video/link must never surface a raw URL
+   (Seif 2026-12-19). Capture-phase contextmenu block on media/links,
+   draggable=false on all media (incl. dynamically added), no drag ghost.
+   Zoom, image reply, editor and authorised book/APK downloads untouched:
+   clicks still bubble normally, only the callout/menu is suppressed. */
+(function hideLinkLongPress(){
+  const SEL='img,video,a[href],canvas,picture,source';
+  document.addEventListener('contextmenu',e=>{
+    if(e.target.closest&&e.target.closest('input,textarea,[contenteditable="true"]'))return;
+    if(e.target.closest&&e.target.closest(SEL))e.preventDefault();
+  },true);
+  document.addEventListener('dragstart',e=>{
+    if(e.target.closest&&e.target.closest('img,video,a[href]'))e.preventDefault();
+  },true);
+  const fix=root=>{
+    (root.querySelectorAll?root.querySelectorAll('img,video'):[]).forEach(el=>{
+      el.draggable=false;el.setAttribute('draggable','false');
+    });
+  };
+  fix(document);
+  new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)
+    if(n.nodeType===1){if(n.matches&&n.matches('img,video')){n.draggable=false;n.setAttribute('draggable','false')}fix(n)}})
+    .observe(document.documentElement,{childList:true,subtree:true});
+})();
 /* QuizGiant frontend — Arabic RTL SPA. Lazy: nothing heavy loads until its section opens. */
 const $ = (s, el) => (el || document).querySelector(s);
 const main = $('#main');
@@ -1036,8 +1060,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219iw-nahw-import';
-const EXPECTED_VERSION = 'quizgiant-20261219iw-nahw-import';
+const ASSET_V = '20261219ix-hide-link-longpress';
+const EXPECTED_VERSION = 'quizgiant-20261219ix-hide-link-longpress';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
