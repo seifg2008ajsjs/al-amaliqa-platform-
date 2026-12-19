@@ -1172,7 +1172,7 @@ function profileVideoHTML(prof, cls) {
     '" autoplay muted loop playsinline></video>' : '';
 }
 const ASSET_V = '20261219in-name-glow-eye';
-const EXPECTED_VERSION = 'quizgiant-20261219in-name-glow-eye';
+const EXPECTED_VERSION = 'quizgiant-20261219ip-challenges-bottom-nav';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1876,7 +1876,7 @@ function go(view, arg) {
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz', duel:'quiz', games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
+  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
   if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
@@ -11323,8 +11323,8 @@ async function chatThread(peerPub, seq) {
       if (sendBtn) sendBtn.addEventListener('pointerdown', e => {
         if (input.value.trim()) e.preventDefault();
       });
-      const send = async (attachment) => {
-        const text = input.value.trim();
+      const send = async (attachment, textOverride) => {
+        const text = textOverride !== undefined ? String(textOverride).trim() : input.value.trim();
         if (!text && !attachment) return;
         sendBtn.disabled = true;
         try {
@@ -11545,10 +11545,112 @@ async function chatThread(peerPub, seq) {
           });
           return { name: file.name, type: inferred, data, ...meta };
         };
+
+        /* io: in Cookie chat an image WAITS. Seif can write a caption,
+           draw/write on the image, and only his send tap sends it. */
+        const openPendingImageEditor = (file) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+            const W = Math.max(1, Math.round(img.naturalWidth * scale));
+            const H = Math.max(1, Math.round(img.naturalHeight * scale));
+            const ov = document.createElement('div');
+            ov.className = 'io-img-editor'; ov.setAttribute('role', 'dialog');
+            ov.setAttribute('aria-label', 'تجهيز الصورة قبل الإرسال');
+            ov.innerHTML =
+              '<div class="io-img-head"><b>الصورة مستنية، لسه ما اتبعتتش</b>' +
+              '<button type="button" class="io-img-close" id="ioImgClose" aria-label="إلغاء">✕</button></div>' +
+              '<div class="io-img-stage"><canvas id="ioImgCanvas" width="' + W + '" height="' + H + '"></canvas></div>' +
+              '<div class="io-img-tools">' +
+              '<button type="button" id="ioImgPen" class="on">قلم</button>' +
+              '<input type="color" id="ioImgColor" value="#ff2d55" aria-label="لون القلم">' +
+              '<button type="button" id="ioImgUndo">تراجع</button>' +
+              '<button type="button" id="ioImgClear">مسح الرسم</button>' +
+              '<input type="text" id="ioImgText" maxlength="80" placeholder="اكتب على الصورة…">' +
+              '<button type="button" id="ioImgStamp">حط الكلام</button></div>' +
+              '<div class="io-img-hint">ارسم بصوبعك على الصورة، أو اكتب كلام ودوس «حط الكلام» وبعدين دوس على مكانه في الصورة</div>' +
+              '<textarea class="io-img-caption" id="ioImgCaption" maxlength="1000" placeholder="اكتب كابشن مع الصورة…">' +
+              esc(input.value || '') + '</textarea>' +
+              '<button type="button" class="io-img-send" id="ioImgSend">ابعت الصورة لكوكي</button>';
+            document.body.appendChild(ov);
+            const canvas = ov.querySelector('#ioImgCanvas');
+            const ctx = canvas.getContext('2d');
+            const base = document.createElement('canvas'); base.width = W; base.height = H;
+            base.getContext('2d').drawImage(img, 0, 0, W, H);
+            URL.revokeObjectURL(url);
+            const history = [];
+            const snapshot = () => { history.push(canvas.toDataURL('image/png'));
+              if (history.length > 20) history.shift(); };
+            const redrawBase = () => ctx.drawImage(base, 0, 0);
+            redrawBase();
+            let mode = 'pen', drawing = false, last = null;
+            const penBtn = ov.querySelector('#ioImgPen');
+            const stampBtn = ov.querySelector('#ioImgStamp');
+            const setMode = m => { mode = m;
+              penBtn.classList.toggle('on', m === 'pen');
+              stampBtn.classList.toggle('on', m === 'text'); };
+            penBtn.onclick = () => setMode('pen');
+            stampBtn.onclick = () => setMode('text');
+            const pos = ev => { const r = canvas.getBoundingClientRect();
+              return { x: (ev.clientX - r.left) * W / r.width,
+                       y: (ev.clientY - r.top) * H / r.height }; };
+            canvas.addEventListener('pointerdown', ev => {
+              ev.preventDefault(); canvas.setPointerCapture(ev.pointerId);
+              const p = pos(ev);
+              if (mode === 'text') {
+                const txt = ov.querySelector('#ioImgText').value.trim();
+                if (!txt) { ov.querySelector('#ioImgText').focus(); return; }
+                snapshot();
+                ctx.font = '900 ' + Math.max(22, Math.round(W / 16)) + 'px system-ui, sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.lineWidth = Math.max(3, W / 220); ctx.strokeStyle = 'rgba(0,0,0,.75)';
+                ctx.strokeText(txt, p.x, p.y);
+                ctx.fillStyle = ov.querySelector('#ioImgColor').value;
+                ctx.fillText(txt, p.x, p.y);
+                return;
+              }
+              snapshot(); drawing = true; last = p;
+              ctx.strokeStyle = ov.querySelector('#ioImgColor').value;
+              ctx.lineWidth = Math.max(3, W / 160); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + .1, p.y + .1); ctx.stroke();
+            });
+            canvas.addEventListener('pointermove', ev => {
+              if (!drawing || mode !== 'pen') return;
+              const p = pos(ev);
+              ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+              last = p;
+            });
+            ['pointerup','pointercancel'].forEach(e2 =>
+              canvas.addEventListener(e2, () => { drawing = false; }));
+            ov.querySelector('#ioImgUndo').onclick = () => {
+              const prev = history.pop(); if (!prev) return;
+              const im = new Image(); im.onload = () => { ctx.clearRect(0, 0, W, H);
+                ctx.drawImage(im, 0, 0, W, H); }; im.src = prev;
+            };
+            ov.querySelector('#ioImgClear').onclick = () => { snapshot(); redrawBase(); };
+            ov.querySelector('#ioImgClose').onclick = () => ov.remove();
+            ov.querySelector('#ioImgSend').onclick = async ev => {
+              const btn = ev.currentTarget; btn.disabled = true;
+              let data = canvas.toDataURL('image/jpeg', 0.85);
+              if (data.length > 850000) data = canvas.toDataURL('image/jpeg', 0.65);
+              if (data.length > 850000) data = canvas.toDataURL('image/jpeg', 0.45);
+              const caption = ov.querySelector('#ioImgCaption').value;
+              ov.remove();
+              await send({ name: file.name || 'صورة.jpg', type: 'image/jpeg', data }, caption);
+              input.value = ''; syncCompose();
+            };
+          };
+          img.onerror = () => { URL.revokeObjectURL(url);
+            err(new Error('معرفناش نفتح الصورة — جرّب صورة تانية.')); };
+          img.src = url;
+        };
         fileInput.addEventListener('change', async () => {
           const file = fileInput.files && fileInput.files[0];
           fileInput.value = '';
           if (!file) return;
+          if (peerPub === 'cookie' && (file.type || '').startsWith('image/') &&
+              file.type !== 'image/gif') { openPendingImageEditor(file); return; }
           const isVid = (file.type || '').startsWith('video/') ||
             /\.(mp4|webm|ogv|mov|m4v)$/i.test(file.name);
           if (isVid) info('بيتجهّز الفيديو وبيتبعت…');
