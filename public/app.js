@@ -701,7 +701,6 @@ function wireStories(prof, own, redraw) {
     const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000));
       return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.round(m/60) + 'h' : Math.round(m/1440) + 'd'; };
     const QUICK = ['❤️','👍','😂','🤣','😮','😢','😭','😡','😍','🥰','😘','😗','😚','🤩','😎','🥳','🤔','😊','😁','😄','😃','😀','🙂','😉','😌','😋','😜','😝','🤪','😏','🙄','😴','🤤','😷','🤒','🥵','🥶','😱','😳','🥺','😤','🤗','🫡','👏','🙏','💪','🔥','⭐','💯','🎉','🎊','👌','✌️','🤞','🫶'];
-    const MORE = [];
     const draw = () => {
       clearTimeout(timer);
       const st = (prof.stories || [])[i]; if (!st) { close(); return; }
@@ -736,35 +735,10 @@ function wireStories(prof, own, redraw) {
         '</div>' +
         (!st.mine ? '<div class="ig-story-reacts ia-story-reacts" data-keep-emoji hidden>' +
           QUICK.map(e => '<button type="button" data-story-react="' + e + '" class="' + (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') +
-          '</div>' +
-          '<div class="ig-story-more" data-keep-emoji hidden>' +
-          MORE.map(e => '<button type="button" data-story-react="' + e + '" class="' + (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') + '</div>' : '') +
+          '</div>' : '') +
         '<div class="ig-story-sheet" data-story-sheet hidden></div>' +
         '<div class="ig-story-toast" data-story-toast hidden></div>' +
         '</div>';
-      { const pvBtn = $('#qbProfileVideoBtn'), pvFile = $('#qbProfileVideo'),
-        pvClear = $('#qbProfileVideoClear'), pvMsg = $('#qbProfileVideoMsg');
-      if (pvBtn && pvFile) {
-        pvBtn.onclick = () => pvFile.click();
-        pvFile.onchange = async () => {
-          const f = pvFile.files && pvFile.files[0]; pvFile.value = '';
-          if (!f) return;
-          if (f.size > 3 * 1024 * 1024) { pvMsg.innerHTML = errBox('الفيديو أكبر من 3 ميجا'); return; }
-          pvBtn.disabled = true;
-          try {
-            const data = await new Promise((res, rej) => { const r = new FileReader();
-              r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
-            await post('/api/profile', { profileVideo: data });
-            pvMsg.innerHTML = '<div class="okbox">اتحفظ فيديو البروفايل ✓ افتح بروفايلك شوفه</div>';
-          } catch (e) { pvMsg.innerHTML = errBox(e); }
-          pvBtn.disabled = false;
-        };
-      }
-      if (pvClear) pvClear.onclick = async () => {
-        try { await post('/api/profile', { profileVideo: '' });
-          pvMsg.innerHTML = '<div class="okbox">اتشال فيديو البروفايل ✓</div>'; }
-        catch (e) { pvMsg.innerHTML = errBox(e); } };
-    }
     const toast = (msg) => { const el = box.querySelector('[data-story-toast]');
         el.textContent = msg; el.hidden = false; setTimeout(() => { el.hidden = true; }, 2200); };
       const next = () => { i++; if (i >= prof.stories.length) close(); else draw(); };
@@ -807,7 +781,7 @@ function wireStories(prof, own, redraw) {
       };
       const share = box.querySelector('[data-story-share]');
       if (share) share.onclick = async () => {
-        const text = 'استوري ' + displayNameOrStudent(prof.name) + ' على QuizGiant';
+        const text = 'استوري ' + displayNameOrStudent(prof.name) + ' على QuizGiant\nhttps://t.me/QuestionBank_1bot/Quiz';
         try { if (navigator.share) await navigator.share({ title: 'QuizGiant', text });
           else { await navigator.clipboard.writeText(text); toast('اتنسخ نص المشاركة'); } }
         catch {}
@@ -819,8 +793,6 @@ function wireStories(prof, own, redraw) {
           toast(d.myReaction ? 'بعت رياكت ' + d.myReaction : 'شلت الرياكت');
         } catch { toast('معرفناش نبعت الرياكت'); }
       });
-      const moreBtn = box.querySelector('[data-story-react-more]');
-      if (moreBtn) moreBtn.onclick = () => { const m = box.querySelector('.ig-story-more'); m.hidden = !m.hidden; };
       const reply = box.querySelector('[data-story-reply]');
       const sendBtn = box.querySelector('[data-story-send]');
       if (reply && sendBtn) {
@@ -1064,8 +1036,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219it-easy-ministry-generation';
-const EXPECTED_VERSION = 'quizgiant-20261219it-easy-ministry-generation';
+const ASSET_V = '20261219iu-hide-server-link';
+const EXPECTED_VERSION = 'quizgiant-20261219iu-hide-server-link';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1736,6 +1708,7 @@ function __snapshotTab() {
 }
 function __prefetchMainTabs() {
   if (needsAppLogin()) return;
+  try { if (window.qbPrefs && window.qbPrefs().dataSaver) return; } catch {}
   const run = () => {
     try { ensureSocialSession().catch(() => {}); } catch {}
     ['/api/social/posts?mode=all','/api/social/stories','/api/chat','/api/leaderboard',
@@ -8689,7 +8662,8 @@ function openPostComposer(state, redraw, preset) {
     : st.replyPolicy === 'none' ? 'الردود مقفولة' : 'يمكن لأي شخص الرد';
   ov.innerHTML =
     '<div class="if-comp-top"><button type="button" class="if-comp-cancel" id="ifCompCancel">إلغاء</button>' +
-    '<button type="button" class="if-comp-publish" id="ifCompPublish" disabled>نشر</button></div>' +
+    '<button type="button" class="if-comp-publish" id="ifCompPublish" disabled>' +
+    (st.editId ? 'حفظ' : 'نشر') + '</button></div>' +
     '<div class="if-comp-head"><div class="if-comp-who"><b>' + esc(me.name || 'طالب') + '</b>' +
     '<textarea id="ifCompText" maxlength="500" rows="4" placeholder="بم تفكر؟"></textarea></div>' +
     avatarHTML(me.photo || '', me.name || 'طالب', 'avatar-md') + '</div>' +
@@ -8699,7 +8673,8 @@ function openPostComposer(state, redraw, preset) {
     '<div id="ifCompExtra"></div>' +
     '<div id="ifCompErr"></div>' +
     '<div class="if-comp-spacer"></div>' +
-    '<div class="if-comp-tools">' +
+    (st.editId ? '<p class="muted center">التعديل للنص والموضوع والردود بس — الصور والاختيارات زي ما هي.</p>' : '') +
+    '<div class="if-comp-tools"' + (st.editId ? ' hidden' : '') + '>' +
       '<button type="button" data-if-tool="image" aria-label="صورة">' + ifIcon('image') + '</button>' +
       '<button type="button" data-if-tool="video" aria-label="فيديو">' + ifIcon('video') + '</button>' +
       '<button type="button" data-if-tool="camera" aria-label="كاميرا">' + ifIcon('camera') + '</button>' +
@@ -8729,8 +8704,17 @@ function openPostComposer(state, redraw, preset) {
   };
   const valid = () => {
     collect();
-    if (st.kind === 'quiz' || st.kind === 'poll')
-      return st.text.trim() && st.options.filter(o => o.trim()).length >= 2;
+    if (st.editId) return !!(st.text.trim() || st.media ||
+      (st.mediaList || []).length || st.quote || st.kind !== 'text');
+    if (st.kind === 'quiz' || st.kind === 'poll') {
+      if (!st.text.trim() || st.options.filter(o => o.trim()).length < 2) return false;
+      if (st.kind === 'quiz') {
+        const c = Number(st.correct);
+        return Number.isInteger(c) && c >= 1 && c <= 4 &&
+          !!(st.options[c - 1] || '').trim();
+      }
+      return true;
+    }
     return !!(st.text.trim() || st.media || (st.mediaList || []).length || st.quote);
   };
   const drawChips = () => {
@@ -8783,18 +8767,31 @@ function openPostComposer(state, redraw, preset) {
     ov.querySelector('#ifCompPublish').disabled = !valid();
     drawChips();
   };
+  const draftMediaSize = () => JSON.stringify(
+    { m: st.media, l: st.mediaList, q: st.quote }).length;
   const close = (saveDraft) => {
     collect();
-    if (saveDraft && (st.text.trim() || st.topic || st.kind !== 'text')) {
+    if (saveDraft && !st.editId && (st.text.trim() || st.topic || st.kind !== 'text' ||
+        st.media || (st.mediaList || []).length || st.quote)) {
+      const keepMedia = draftMediaSize() <= 1500000;
       const list = ifDrafts();
       list.unshift({ id: 'd' + Date.now().toString(36), at: Date.now(), text: st.text,
         topic: st.topic, kind: st.kind, options: st.options, correct: st.correct,
-        temporary: st.temporary, replyPolicy: st.replyPolicy });
+        temporary: st.temporary, replyPolicy: st.replyPolicy,
+        media: keepMedia ? st.media : null,
+        mediaList: keepMedia ? st.mediaList : [],
+        quote: keepMedia ? st.quote : null });
       ifSaveDrafts(list);
     }
     ov.remove();
   };
-  ov.querySelector('#ifCompCancel').onclick = () => close(true);
+  ov.querySelector('#ifCompCancel').onclick = async () => {
+    collect();
+    if (!st.editId && (st.media || (st.mediaList || []).length || st.quote) &&
+        draftMediaSize() > 1500000 &&
+        !(await qgConfirm('الوسائط كبيرة ومش هتتحفظ في المسودة. تقفل برضه؟'))) return;
+    close(true);
+  };
   textEl.addEventListener('input', sync);
   const setMediaList = async (files) => {
     try {
@@ -8907,14 +8904,25 @@ function openPostComposer(state, redraw, preset) {
     const btn = e.currentTarget;
     btn.disabled = true;
     try {
+      if (st.editId) {
+        const d = await post('/api/social/posts/' + encodeURIComponent(st.editId) + '/edit',
+          { text: st.text.trim(), topic: st.topic, replyPolicy: st.replyPolicy });
+        const i = state.posts.findIndex(x => x.id === d.post.id);
+        if (i >= 0) state.posts[i] = d.post;
+        close(false);
+        if (redraw) redraw();
+        return;
+      }
       const payload = { text: st.text.trim(), topic: st.topic, temporary: st.temporary,
         replyPolicy: st.replyPolicy, media: st.media || undefined,
         mediaList: st.mediaList && st.mediaList.length ? st.mediaList : undefined,
         quoteId: st.quote ? st.quote.id : undefined };
       if (st.kind === 'quiz' || st.kind === 'poll') {
+        const kept = st.options.map((o, i) => ({ o: o.trim(), i })).filter(x => x.o);
         payload.poll = { kind: st.kind,
-          options: st.options.map(o => o.trim()).filter(Boolean),
-          correct: st.kind === 'quiz' && st.correct ? Number(st.correct) - 1 : null };
+          options: kept.map(x => x.o),
+          correct: st.kind === 'quiz'
+            ? kept.findIndex(x => x.i === Number(st.correct) - 1) : null };
       }
       const d = await post('/api/social/posts', payload);
       state.posts.unshift(d.post);
@@ -8938,7 +8946,15 @@ function ifCommentHTML(post, c) {
     (c.audio ? '<audio class="if-comment-audio" controls src="' + esc(c.audio) + '"></audio>' : '') +
     hoReactSummary(c.reactions, c.reactors) +
     '<span class="ho-comment-tools"><button type="button" class="ho-tool-btn" data-reply-to="' +
-      esc(post.id) + '|' + esc(c.id) + '|' + esc(c.author.name) + '">رد</button></span>' +
+      esc(post.id) + '|' + esc(c.id) + '|' + esc(c.author.name) + '">رد</button>' +
+      '<button type="button" class="ho-tool-btn" data-react-all="comment|' +
+      esc(post.id) + '|' + esc(c.id) + '">رياكت</button>' +
+      (c.mine
+        ? '<button type="button" class="ho-tool-btn danger" data-comment-delete="' +
+          esc(post.id) + '|' + esc(c.id) + '">حذف</button>'
+        : '<button type="button" class="ho-tool-btn" data-comment-report="' +
+          esc(post.id) + '|' + esc(c.id) + '">إبلاغ</button>') +
+      '</span>' +
     '</span></div>';
 }
 function openPostDetail(postObj, state, redrawFeed) {
@@ -8950,6 +8966,7 @@ function openPostDetail(postObj, state, redrawFeed) {
   ov.setAttribute('aria-label', 'المنشور والتعليقات');
   document.body.appendChild(ov);
   const current = () => state.posts.find(p => p.id === postObj.id) || postObj;
+  let pendingImage = '', pendingAudio = '', pendingReplyTo = '', pendingReplyName = '';
   const sorted = (p) => {
     const list = (p.comments || []).slice();
     if (tab === 'new') return list.sort((a, b) => b.at - a.at);
@@ -8975,6 +8992,9 @@ function openPostDetail(postObj, state, redrawFeed) {
         : '<p class="muted center if-no-comments">' +
           (tab === 'following' ? 'لسه مفيش تعليقات من اللي بتابعهم.' : 'لسه مفيش تعليقات — كن أول واحد يرد.') + '</p>') +
       '</div></div>' +
+      (pendingReplyTo ? '<div class="ho-reply-chip if-detail-reply-chip"><span>بترد على ' +
+        esc(pendingReplyName || 'طالب') + '</span>' +
+        '<button type="button" id="ifReplyCancel">إلغاء</button></div>' : '') +
       '<div class="if-reply-bar">' +
         '<button type="button" class="if-reply-voice" id="ifReplyVoice" aria-label="فويس">' + ifIcon('mic') + '</button>' +
         '<div class="if-reply-pillbar">' + avatarHTML(me.photo || '', me.name || 'طالب', 'avatar-sm') +
@@ -8991,7 +9011,19 @@ function openPostDetail(postObj, state, redrawFeed) {
     ov.querySelectorAll('[data-if-ctab]').forEach(b => b.onclick = () => { tab = b.dataset.ifCtab; draw(); });
     wirePosts(ov, state, () => { if (redrawFeed) redrawFeed(); draw(); });
     const err = (e) => { ov.querySelector('#ifDetailErr').innerHTML = errBox(e); };
-    let pendingImage = '', pendingAudio = '';
+    ov.querySelectorAll('[data-reply-to]').forEach(b => b.onclick = () => {
+      const parts = b.dataset.replyTo.split('|');
+      pendingReplyTo = parts[1] || ''; pendingReplyName = parts[2] || '';
+      draw();
+      const input = ov.querySelector('#ifReplyInput');
+      if (input) input.focus();
+    });
+    const replyCancel = ov.querySelector('#ifReplyCancel');
+    if (replyCancel) replyCancel.onclick = () => {
+      pendingReplyTo = ''; pendingReplyName = ''; draw();
+      const input = ov.querySelector('#ifReplyInput');
+      if (input) input.focus();
+    };
     const send = async () => {
       const input = ov.querySelector('#ifReplyInput');
       const text = input.value.trim();
@@ -9000,7 +9032,9 @@ function openPostDetail(postObj, state, redrawFeed) {
       btn.disabled = true;
       try {
         const d = await post('/api/social/posts/' + encodeURIComponent(p.id) + '/comments',
-          { text, image: pendingImage || undefined, audio: pendingAudio || undefined });
+          { text, image: pendingImage || undefined, audio: pendingAudio || undefined,
+            replyToId: pendingReplyTo || undefined });
+        pendingImage = ''; pendingAudio = ''; pendingReplyTo = ''; pendingReplyName = '';
         const i = state.posts.findIndex(x => x.id === d.post.id);
         if (i >= 0) state.posts[i] = d.post;
         if (redrawFeed) redrawFeed();
@@ -9079,12 +9113,19 @@ function postHTML(post, opts) {
   return '<article class="panel post-card x-post' + (openPost ? ' if-x-open' : '') + '" data-post-card="' + esc(post.id) + '">' +
     '<div class="post-head"><span class="post-avatar-wrap">' +
       pubWrap(post.author.pubId, avatarHTML(post.author.photo, post.author.name, 'avatar-md'), 'post-avatar-link') +
-      (post.mine ? '' : '<button type="button" class="post-follow-plus" data-follow-plus="' +
-        esc(post.author.pubId) + '" aria-label="متابعة">+</button>') + '</span>' +
+      (post.mine ? '' : '<button type="button" class="post-follow-plus' +
+        (post.authorFollowing ? ' on' : '') + '" data-follow-plus="' +
+        esc(post.author.pubId) + '" aria-label="' +
+        (post.authorFollowing ? 'بتتابعه' : 'متابعة') + '">' +
+        (post.authorFollowing ? '✓' : '+') + '</button>') + '</span>' +
       pubWrap(post.author.pubId,
        '<span class="player-info"><b>' + nameWithBadge(post.author) + '</b>' +
-      '<span class="muted">' + esc(ifPostDate(post.at)) + (post.hidden ? ' • مخفي بالإشراف' : '') + '</span></span>', 'pub-row') +
-    (post.mine ? '<button type="button" class="post-dots" data-post-delete="' + esc(post.id) + '" aria-label="حذف المنشور">…</button>'
+      '<span class="muted">' + esc(ifPostDate(post.at)) +
+      (post.editedAt ? ' • اتعدل' : '') + (post.hidden ? ' • مخفي بالإشراف' : '') +
+      (post.repostedBy ? ' • ' + (post.repostedBy.mine ? 'أعدت نشرها' :
+        'أعاد نشرها ' + esc(post.repostedBy.name)) : '') +
+      '</span></span>', 'pub-row') +
+    (post.mine ? '<button type="button" class="post-dots" data-post-menu="' + esc(post.id) + '" aria-label="خيارات المنشور">…</button>'
       : '<button type="button" class="post-dots" data-post-report="' + esc(post.id) + '" aria-label="إبلاغ عن المنشور">…</button>') +
     '</div><p class="post-text">' + esc(post.text) + '</p>' + postAttachmentHTML(post) +
     (openPost ? ifPostMetaLine(post) : '') +
@@ -9105,7 +9146,9 @@ function postHTML(post, opts) {
       '</div>') +
     hoReactSummary(post.reactions, post.reactors) +
     '<div class="ho-post-tools"><button type="button" class="ho-tool-btn" data-reply-to="' +
-      esc(post.id) + '|' + esc(post.id) + '|' + esc(post.author.name) + '">رد على المنشور</button></div>' +
+      esc(post.id) + '|' + esc(post.id) + '|' + esc(post.author.name) + '">رد على المنشور</button>' +
+      '<button type="button" class="ho-tool-btn" data-react-all="post|' +
+      esc(post.id) + '|">رياكت</button></div>' +
     '<div class="post-comments">' + (post.comments || []).map(c =>
       '<div class="post-comment" data-comment-card="' + esc(c.id) + '">' + pubWrap(c.author.pubId,
         avatarHTML(c.author.photo, c.author.name, 'avatar-sm'), 'conversation-avatar') +
@@ -9119,6 +9162,13 @@ function postHTML(post, opts) {
       '<span class="ho-comment-tools">' +
       '<button type="button" class="ho-tool-btn" data-reply-to="' + esc(post.id) + '|' +
         esc(c.id) + '|' + esc(c.author.name) + '">رد</button>' +
+      '<button type="button" class="ho-tool-btn" data-react-all="comment|' +
+        esc(post.id) + '|' + esc(c.id) + '">رياكت</button>' +
+      (c.mine
+        ? '<button type="button" class="ho-tool-btn danger" data-comment-delete="' +
+          esc(post.id) + '|' + esc(c.id) + '">حذف</button>'
+        : '<button type="button" class="ho-tool-btn" data-comment-report="' +
+          esc(post.id) + '|' + esc(c.id) + '">إبلاغ</button>') +
       '</span>' +
       '</span></div>').join('') + '</div>' +
     '<div class="ho-reply-chip" data-reply-chip="' + esc(post.id) + '" hidden></div>' +
@@ -9353,6 +9403,33 @@ function wirePosts(root, state, redraw) {
       { text, image: st.image || undefined, replyToId: st.replyToId || undefined });
       delete hoState[postId]; replacePost(d.post); } catch (e) { b.disabled = false; err(e); }
   });
+  root.querySelectorAll('[data-post-menu]').forEach(b => b.onclick = () => {
+    const p = state.posts.find(x => x.id === b.dataset.postMenu);
+    if (!p) return;
+    openBottomSheet('خيارات المنشور',
+      '<div class="if-extra-list">' +
+      '<button type="button" class="if-extra-row" data-if-post-edit><span class="if-extra-copy">' +
+      '<b>تعديل المنشور</b><small>النص والموضوع ومين يقدر يرد</small></span></button>' +
+      '<button type="button" class="if-extra-row" data-if-post-del><span class="if-extra-copy">' +
+      '<b>حذف المنشور</b><small>هيتشال من عند الكل</small></span></button></div>',
+      el => {
+        el.querySelector('[data-if-post-edit]').onclick = () => {
+          closeBottomSheet();
+          openPostComposer(state, redraw, { editId: p.id, text: p.text || '',
+            topic: p.topic || '', replyPolicy: p.replyPolicy || 'anyone',
+            kind: p.poll ? (p.poll.correct !== null && p.poll.correct !== undefined ? 'quiz' : 'poll') : 'text',
+            media: p.media || null, mediaList: p.mediaList || [],
+            quote: p.quote || null });
+        };
+        el.querySelector('[data-if-post-del]').onclick = async () => {
+          closeBottomSheet();
+          if (!(await qgConfirm('تحذف المنشور ده؟'))) return;
+          try { await post('/api/social/posts/' + encodeURIComponent(p.id) + '/delete', {});
+            state.posts = state.posts.filter(x => x.id !== p.id);
+            if (redraw) redraw(); } catch (e) { err(e); }
+        };
+      });
+  });
   root.querySelectorAll('[data-post-delete]').forEach(b => b.onclick = async () => {
     if (!(await qgConfirm('تحذف المنشور ده؟'))) return;
     try { await post('/api/social/posts/' + encodeURIComponent(b.dataset.postDelete) + '/delete', {});
@@ -9411,7 +9488,39 @@ function profileSpecSectionsHTML(prof, own) {
     (questions.length ? questions.map(postHTML).join('') : empty('لسه مفيش أسئلة منشورة هنا — انشر سؤال باختيارات من تبويب المنشورات.')) + '</section>' +
     '<section data-profile-tab="likes" hidden>' +
     ((prof.likedPosts && prof.likedPosts.length) ? prof.likedPosts.map(postHTML).join('')
-      : empty('لسه مفيش إعجابات — دوس قلب على أي منشور وهيظهر هنا.')) + '</section>';
+      : empty('لسه مفيش إعجابات — دوس قلب على أي منشور وهيظهر هنا.')) + '</section>' +
+    (own ? '<section data-profile-tab="saved" hidden>' +
+      ((prof.savedPosts && prof.savedPosts.length) ? prof.savedPosts.map(postHTML).join('')
+        : empty('لسه مفيش منشورات محفوظة — دوس علامة الحفظ على أي منشور وهيظهر هنا ليك انت بس.')) +
+      '</section>' : '');
+}
+function wireProfilePostSections(root, prof) {
+  if (!root || !prof) return;
+  const empty = t => '<div class="panel center"><p class="muted">' + t + '</p></div>';
+  const sections = [
+    ['likes', 'likedPosts', 'لسه مفيش إعجابات — دوس قلب على أي منشور وهيظهر هنا.'],
+    ['saved', 'savedPosts', 'لسه مفيش منشورات محفوظة — دوس علامة الحفظ على أي منشور وهيظهر هنا ليك انت بس.'],
+    ['questions', 'questionsPosts', 'لسه مفيش أسئلة منشورة هنا — انشر سؤال باختيارات من تبويب المنشورات.'],
+    ['files', 'filesPosts', 'لسه مفيش ملخصات أو ملفات منشورة هنا.']
+  ];
+  prof.questionsPosts = (prof.posts || []).filter(x => x.poll);
+  prof.filesPosts = (prof.posts || []).filter(x => x.attachment);
+  for (const [tab, key, emptyText] of sections) {
+    const sec = root.querySelector('[data-profile-tab="' + tab + '"]');
+    if (!sec) continue;
+    const state = { posts: prof[key] || [] };
+    const redraw = () => {
+      prof[key] = state.posts;
+      sec.innerHTML = (state.posts.length ? state.posts.map(postHTML).join('')
+        : empty(emptyText)) + (tab === 'files'
+        ? '<div class="panel x-files-links"><b>من مكتبة QuizGiant</b><div class="row">' +
+          '<button type="button" class="btn cyan small" data-go="summaries">الملخصات</button>' +
+          '<button type="button" class="btn ghost small" data-go="books">الكتب والمذكرات</button></div></div>'
+        : '');
+      wirePosts(sec, state, redraw);
+    };
+    wirePosts(sec, state, redraw);
+  }
 }
 function wireProfileTabs(root) {
   if (!root) return;
@@ -9674,7 +9783,7 @@ async function viewProfile4() {
       ['results','النتائج','exam', fmt(exams) + ' اختبار · متوسط ' + avg],
       ['rating','التقييم','shield', (prof.rating && prof.rating.score !== null && prof.rating.score !== undefined ? fmt(prof.rating.score) + ' من ٥' : 'من نتائجك الحقيقية')]
     ]) + hmProfileVsHTML(prof, prof) +
-    profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['highlights','المميزة'],['media','الوسائط'],['likes','الإعجابات'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم'],['analytics','تحليلاتي وشهاداتي'],['achievements','الإنجازات'],['certificates','الشهادات'],['files','الملخصات والملفات'],['questions','الأسئلة']]) +
+    profileTabsHTML('posts', [['posts','المنشورات'],['replies','الردود'],['highlights','المميزة'],['media','الوسائط'],['likes','الإعجابات'],['saved','المحفوظة'],['challenges','التحديات'],['results','النتائج'],['rating','التقييم'],['analytics','تحليلاتي وشهاداتي'],['achievements','الإنجازات'],['certificates','الشهادات'],['files','الملخصات والملفات'],['questions','الأسئلة']]) +
     '<section data-profile-tab="posts">' + postsHTML(prof.posts || [], true) + '</section>' +
     '<section data-profile-tab="analytics" hidden>' +
     (ownerProf ? ownerFounderHTML(prof, {wins:cs.wins, points}, true) : '') +
@@ -9760,6 +9869,7 @@ async function viewProfile4() {
   { const sec = main.querySelector('[data-profile-tab="posts"]');
     const redrawPosts = () => { if (!sec) return; sec.innerHTML = postsHTML(prof.posts || [], true); wirePosts(sec, prof, redrawPosts); };
     if (sec) wirePosts(sec, prof, redrawPosts); }
+  wireProfilePostSections(main, prof);
   main.querySelectorAll('[data-mission-claim]').forEach(btn => btn.onclick = async () => {
     btn.disabled = true;
     try {
@@ -10584,6 +10694,7 @@ async function viewPublicProfile(pubId) {
     { const sec = main.querySelector('[data-profile-tab="posts"]');
       const redrawPosts = () => { if (!sec) return; sec.innerHTML = postsHTML(prof.posts || [], false); wirePosts(sec, prof, redrawPosts); };
       if (sec) wirePosts(sec, prof, redrawPosts); }
+    wireProfilePostSections(main, prof);
     $('#ppBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom); };
     const err = (e) => { const el = $('#ppErr') || $('#ppTopErr'); if (el) el.innerHTML = errBox(e); };
     const followBtn = $('#ppFollow');
@@ -15280,6 +15391,16 @@ async function viewPosts() {
       api('/api/social/posts?mode=' + mode),
       api('/api/social/stories').catch(() => ({ groups: [] }))]);
     state = { posts: d.posts || [] };
+    try {
+      if (window.qbPrefs && window.qbPrefs().personalOrder) {
+        const score = p => (p.likes || 0) * 3 + (p.comments || []).length * 2 +
+          (p.reposts || 0) * 2 + Object.values(p.reactions || {})
+            .reduce((a, b) => a + (+b || 0), 0) +
+          (p.authorFollowing ? 5 : 0) + (p.mine ? 2 : 0);
+        state.posts = state.posts.slice().sort((a, b) =>
+          (score(b) - score(a)) || (b.at - a.at));
+      }
+    } catch {}
     if (d.me) mePerson = d.me;
     storyGroups = sd.groups || [];
   };
@@ -16662,11 +16783,9 @@ VIEWS.teacher = viewTeacher;
       /* platform + privacy */
       '<section class="qb-set-sec" data-set-search="ترتيب مخصص الأخبار فيد لك الخصوصية">' +
       toggleRow('personalOrder','list','ترتيب مخصص لك','الفيد يرتّب المنشورات حسب ذوقك — أو الأحدث أولاً',prefs.personalOrder) +
-      toggleRow('newsInFeed','rocket','الأخبار في فيد «لك»','إظهار منشورات الحسابات الإخبارية داخل الفيد الرئيسي',prefs.newsInFeed) +
       '<div class="qb-set-sub">الخصوصية</div>' +
       privRow('followers','lock','من يمكنه رؤية متابعيني') +
       privRow('following','lock','من يمكنه رؤية من أتابعهم') +
-      privRow('mention','mail','من يمكنه الإشارة إليك') +
       privRow('message','mail','من يمكنه مراسلتي') +
       privRow('challengeChat','mail','شات التحدي') +
       privRow('call','phone','من يمكنه الاتصال بي') +
@@ -17009,6 +17128,29 @@ VIEWS.teacher = viewTeacher;
       catch (e) { $('#qbAccountMsg').innerHTML = errBox(e); delBtn.disabled = false; } };
     const ob = $('#qbSettingsOnboarding');
     if (ob) ob.onclick = () => { if (window.__openOnboarding) window.__openOnboarding(true); };
+    { const pvBtn = $('#qbProfileVideoBtn'), pvFile = $('#qbProfileVideo'),
+        pvClear = $('#qbProfileVideoClear'), pvMsg = $('#qbProfileVideoMsg');
+      if (pvBtn && pvFile) {
+        pvBtn.onclick = () => pvFile.click();
+        pvFile.onchange = async () => {
+          const f = pvFile.files && pvFile.files[0]; pvFile.value = '';
+          if (!f) return;
+          if (f.size > 3 * 1024 * 1024) { pvMsg.innerHTML = errBox('الفيديو أكبر من 3 ميجا'); return; }
+          pvBtn.disabled = true;
+          try {
+            const data = await new Promise((res, rej) => { const r = new FileReader();
+              r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+            await post('/api/profile', { profileVideo: data });
+            pvMsg.innerHTML = '<div class="okbox">اتحفظ فيديو البروفايل ✓ افتح بروفايلك شوفه</div>';
+          } catch (e) { pvMsg.innerHTML = errBox(e); }
+          pvBtn.disabled = false;
+        };
+      }
+      if (pvClear) pvClear.onclick = async () => {
+        try { await post('/api/profile', { profileVideo: '' });
+          pvMsg.innerHTML = '<div class="okbox">اتشال فيديو البروفايل ✓</div>'; }
+        catch (e) { pvMsg.innerHTML = errBox(e); } };
+    }
     const search = $('#qbSettingsSearch');
     if (search) search.oninput = () => { const q = search.value.trim();
       main.querySelectorAll('.qb-set-sec').forEach(sec =>
