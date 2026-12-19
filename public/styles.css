@@ -2341,16 +2341,12 @@ html[data-theme="light"] .verified-label-gold,html[data-theme="light"] .verified
 
 
 /* Owner glowing name + crown badge chooser (2026-12-16) */
-.verified-name-owner .verified-name-text{
+/* il: the gold shine only when Seif chose it — none stays plain white,
+   color/lightning keep their own look. */
+.verified-name-owner.verified-name-fx-gold .verified-name-text{
   color:#ffe45e!important;
-  background:linear-gradient(100deg,#fff7ad 0%,#ffd21f 34%,#fff3a3 52%,#f59e0b 76%,#ffe45e 100%);
-  background-size:220% 100%;
-  -webkit-background-clip:text;background-clip:text;
-  -webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 5px rgba(255,193,7,.72)) drop-shadow(0 0 13px rgba(245,158,11,.38));
-  animation:qb-owner-name-light 2.8s ease-in-out infinite;
 }
-@keyframes qb-owner-name-light{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@media(prefers-reduced-motion:reduce){.verified-name-owner .verified-name-text{animation:none}}
 .owner-crown-button{appearance:none;border:0;background:transparent;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .owner-crown-button:focus-visible{outline:2px solid #ffd21f;outline-offset:2px;border-radius:8px}
 .owner-crown-founder{width:52px;height:46px;min-width:52px;min-height:46px}
@@ -5230,10 +5226,59 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 .ib-video [hidden]{display:none!important}
 
 /* ic: owner glowing name + whole conversation row tap */
-.qb-name-fx{font-weight:900;color:var(--name-fx,#f5c542);text-shadow:0 0 6px color-mix(in srgb,var(--name-fx,#f5c542) 85%,transparent),0 0 16px color-mix(in srgb,var(--name-fx,#f5c542) 55%,transparent)}
-.qb-name-fx-gold{background:linear-gradient(180deg,#fff7ad,#ffd21f 45%,#f59e0b 75%,#b45309);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 7px rgba(245,197,66,.75))}
-.qb-name-fx-lightning{color:#facc15;text-shadow:0 0 5px #fde047,0 0 14px #facc15,0 0 26px rgba(250,204,21,.65)}
-.qb-name-fx-lightning::after{content:" ⚡";font-size:.82em;text-shadow:0 0 10px #facc15}
+.qb-name-fx{position:relative;display:inline-block;font-weight:900;color:var(--name-fx,#f5c542)}
+/* il: Seif's name literally shines — a bright sweep travels across the
+   letters while a warm gold halo breathes around them. The base gradient
+   stays dark enough at the edges to keep every letter readable. */
+.qb-name-fx-gold{
+  background:linear-gradient(100deg,#b45309 0%,#f59e0b 18%,#ffd21f 34%,#fff0a3 50%,#ffd21f 66%,#f59e0b 84%,#b45309 100%);
+  background-size:240% 100%;background-position:110% 50%;
+  -webkit-background-clip:text;background-clip:text;
+  color:transparent;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 5px rgba(255,210,31,.85)) drop-shadow(0 0 14px rgba(245,158,11,.55)) drop-shadow(0 1px 1px rgba(0,0,0,.45));
+  animation:qb-name-shine-sweep 2.6s ease-in-out infinite,qb-name-shine-glow 2.6s ease-in-out infinite;
+}
+.qb-name-fx-gold::after{
+  content:attr(data-text);position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 38%,rgba(255,255,255,.72) 50%,transparent 62%);
+  background-size:240% 100%;background-position:110% 50%;
+  -webkit-background-clip:text;background-clip:text;
+  color:transparent;-webkit-text-fill-color:transparent;
+  animation:qb-name-shine-sweep 2.6s ease-in-out infinite;
+}
+@keyframes qb-name-shine-sweep{0%{background-position:110% 50%}55%,100%{background-position:-110% 50%}}
+@keyframes qb-name-shine-glow{
+  0%,100%{filter:drop-shadow(0 0 4px rgba(255,210,31,.65)) drop-shadow(0 0 11px rgba(245,158,11,.42)) drop-shadow(0 1px 1px rgba(0,0,0,.45))}
+  50%{filter:drop-shadow(0 0 8px rgba(255,225,90,1)) drop-shadow(0 0 20px rgba(245,158,11,.75)) drop-shadow(0 1px 1px rgba(0,0,0,.45))}}
+.qb-name-fx-color{
+  background:linear-gradient(100deg,var(--name-fx,#f5c542) 20%,#ffffff 50%,var(--name-fx,#f5c542) 80%);
+  background-size:240% 100%;background-position:110% 50%;
+  -webkit-background-clip:text;background-clip:text;
+  color:transparent;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 6px color-mix(in srgb,var(--name-fx,#f5c542) 80%,transparent));
+  animation:qb-name-shine-sweep 2.6s ease-in-out infinite;
+}
+.qb-name-fx-lightning{color:#facc15;text-shadow:0 0 5px #fde047,0 0 14px #facc15,0 0 26px rgba(250,204,21,.65);
+  animation:qb-name-lightning-pulse 1.8s ease-in-out infinite}
+.qb-name-fx-lightning::before{content:"⚡ ";font-size:.82em;text-shadow:0 0 10px #facc15}
+@keyframes qb-name-lightning-pulse{0%,100%{text-shadow:0 0 5px #fde047,0 0 14px #facc15,0 0 26px rgba(250,204,21,.55)}
+  50%{text-shadow:0 0 8px #fef9c3,0 0 22px #facc15,0 0 36px rgba(250,204,21,.9)}}
+@media(prefers-reduced-motion:reduce){.qb-name-fx-gold,.qb-name-fx-gold::after,.qb-name-fx-color,.qb-name-fx-lightning{animation:none}}
+/* il: تم الحفظ toast + settings cover editor */
+.qg-saved-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));
+  transform:translate(-50%,18px) scale(.96);z-index:12000;display:flex;align-items:center;gap:9px;
+  padding:12px 20px;border-radius:999px;color:#fff;background:linear-gradient(135deg,#16a34a,#15803d);
+  border:1px solid rgba(255,255,255,.35);box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 24px rgba(34,197,94,.45);
+  font-size:17px;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease}
+.qg-saved-toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.qg-saved-check{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;
+  background:#fff;color:#15803d;font-weight:900}
+.qb-edit-cover{margin:12px 0}
+.qb-edit-cover-preview{height:118px;border-radius:18px;overflow:hidden;display:grid;place-items:center;
+  background:linear-gradient(135deg,#172554,#111827);color:#bfdbfe;font-weight:800;
+  border:1px solid rgba(148,163,184,.3)}
+.qb-edit-cover-preview img{width:100%;height:100%;object-fit:cover;display:block}
+.qb-edit-cover-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
 .qb-name-fx-settings{margin:12px 0;padding:14px;border:1px solid rgba(245,197,66,.35);border-radius:16px;background:rgba(245,197,66,.06)}
 .qb-name-fx-settings>span{font-weight:900}
 .qb-name-fx-preview{font-size:28px;margin:10px 0}
@@ -5758,3 +5803,34 @@ html[data-data-saver="1"] *{animation-duration:.01ms!important;transition-durati
 .if-reply-pillbar textarea{flex:1 1 100%;order:-1;width:100%}
 .if-reply-pillbar textarea{border-radius:18px!important;padding:9px 12px;
   background:rgba(255,255,255,.04)}
+
+
+/* il: one clear back arrow on every screen, exactly one step back.
+   It floats above story/post/composer layers too; in-page duplicate
+   back buttons hide while it is on so there is never a second arrow. */
+#qbFixedBack{z-index:12500!important;width:46px!important;height:46px!important;
+  background:rgba(13,22,34,.88)!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.35)!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.45)!important;backdrop-filter:blur(8px)}
+#qbFixedBack svg{width:24px!important;height:24px!important}
+body:has(.x-profile-exact) #qbFixedBack,
+body:has(.xm-list) #qbFixedBack,body:has(.xm-chat) #qbFixedBack,
+body:has(.if-composer) #qbFixedBack,body:has(.if-post-detail) #qbFixedBack{
+  display:flex!important}
+body.qb-has-fixed-back .x-cover-tools [data-back-step],
+body.qb-has-fixed-back #ppBack,
+body.qb-has-fixed-back #chatBack,
+body.qb-has-fixed-back .if-detail-back,
+body.qb-has-fixed-back .ig-story-back{display:none!important}
+body.qb-has-fixed-back .x-cover-tools{justify-content:flex-end!important}
+body.qb-has-fixed-back .xm-head{padding-inline-start:70px!important}
+body.qb-has-fixed-back .xchat-head{padding-inline-start:70px!important}
+body.qb-has-fixed-back .if-detail-top{padding-inline-start:74px!important}
+body.qb-has-fixed-back .if-comp-top{padding-inline-start:70px!important}
+body.qb-has-fixed-back .qb-settings-head{padding-inline-start:58px!important}
+body.qb-has-fixed-back .ig-story-head{padding-right:70px!important}
+.ig-story-back{flex:none;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.4);
+  background:rgba(2,6,23,.55);color:#fff;display:grid;place-items:center;cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+.ig-story-back svg{width:22px;height:22px}
+.ig-story-back:active{transform:scale(.94)}
