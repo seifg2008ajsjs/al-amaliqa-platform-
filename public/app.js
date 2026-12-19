@@ -5,6 +5,48 @@ const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('ar-EG');
 
+/* ii: every alert/confirm/prompt is an internal QuizGiant dialog.
+   Native browser dialogs expose the hosting URL in their title bar. */
+function qgDialog({message='',input=false,value='',confirmText='تمام',cancelText='إلغاء',showCancel=false}={}) {
+  return new Promise(resolve => {
+    document.querySelectorAll('.qg-dialog-backdrop').forEach(el => el.remove());
+    const wrap=document.createElement('div');
+    wrap.className='qg-dialog-backdrop';
+    wrap.innerHTML='<section class="qg-dialog" role="dialog" aria-modal="true" aria-label="QuizGiant">' +
+      '<div class="qg-dialog-brand"><span>Q</span><b>QuizGiant</b></div>' +
+      '<p class="qg-dialog-msg"></p>' +
+      (input?'<input class="qg-dialog-input" type="text">':'') +
+      '<div class="qg-dialog-actions">' +
+      (showCancel?'<button type="button" class="qg-dialog-cancel"></button>':'') +
+      '<button type="button" class="qg-dialog-ok"></button></div></section>';
+    wrap.querySelector('.qg-dialog-msg').textContent=String(message||'');
+    wrap.querySelector('.qg-dialog-ok').textContent=confirmText;
+    const cancel=wrap.querySelector('.qg-dialog-cancel');
+    if(cancel)cancel.textContent=cancelText;
+    const field=wrap.querySelector('.qg-dialog-input');
+    if(field)field.value=value==null?'':String(value);
+    document.body.appendChild(wrap);
+    let done=false;
+    const close=result=>{if(done)return;done=true;document.removeEventListener('keydown',onKey,true);wrap.remove();resolve(result)};
+    const ok=()=>close(input?(field?field.value:''):true);
+    const no=()=>close(input?null:false);
+    const onKey=e=>{
+      if(e.key==='Escape'){e.preventDefault();showCancel||input?no():ok()}
+      else if(e.key==='Enter'&&(!field||document.activeElement===field)){e.preventDefault();ok()}
+    };
+    document.addEventListener('keydown',onKey,true);
+    wrap.querySelector('.qg-dialog-ok').onclick=ok;
+    if(cancel)cancel.onclick=no;
+    wrap.addEventListener('click',e=>{if(e.target===wrap)(showCancel||input?no:ok)()});
+    setTimeout(()=>{try{(field||wrap.querySelector('.qg-dialog-ok')).focus({preventScroll:true});
+      if(field)field.select()}catch{}},0);
+  });
+}
+const qgAlert=message=>qgDialog({message:String(message==null?'':message),confirmText:'تمام'});
+const qgConfirm=message=>qgDialog({message:String(message==null?'':message),confirmText:'أيوه، كمّل',cancelText:'لأ، ارجع',showCancel:true});
+const qgPrompt=(message,value='')=>qgDialog({message:String(message==null?'':message),input:true,value,confirmText:'تمام',cancelText:'إلغاء',showCancel:true});
+
+
 /* Verification seals copied literally from Seif's approved preview
    (workspace/work/quizgiant-verification-badges-20261218/make_badges.py):
    same scallop formula, lobes, depth, sharpness, colors, gloss and check. */
@@ -239,6 +281,50 @@ document.addEventListener('click', e => {
   clearTimeout(box._hideTimer);
   box._hideTimer = setTimeout(() => box.classList.remove('show'), 5200);
 });
+
+function qgVerificationForBadge(target,type){
+  if(type==='none')return null;
+  return {type:type==='crown'?'gold':type,badgeType:type,label:'حساب موثق',
+    official:target!=='owner',owner:target==='owner',
+    abqarino:target==='abqarino',announcements:target==='announcements'};
+}
+function qgApplyBadgeChange(target,type,verification){
+  const ver=verification===undefined?qgVerificationForBadge(target,type):verification;
+  if(target==='abqarino'){
+    window.__abqarinoBadgeType=type;
+    const cur=teacherProfileCache||{};
+    teacherProfileCache=Object.assign({},cur,{verification:ver});
+    try{store.set('teacherProfile',teacherProfileCache)}catch{}
+    if(window.__panelConfig&&window.__panelConfig.aiTeacher)
+      window.__panelConfig.aiTeacher.verification=ver;
+  }else if(target==='announcements'){
+    window.__announcementsBadgeType=type;
+  }else if(target==='owner'){
+    window.__qbOwnerBadgeType=type;
+  }
+  try{__apiCache.clear()}catch{}
+  try{Object.keys(__tabCache).forEach(k=>delete __tabCache[k])}catch{}
+  const person=target==='abqarino'
+    ? {name:teacherProfile().name,isAbqarino:true,pubId:'abqarino',verification:ver}
+    : target==='announcements'
+      ? {name:'إعلانات QuizGiant',isAnnouncements:true,verification:ver}
+      : {name:me.name,verification:Object.assign({},ver||{},{owner:true,badgeType:type})};
+  document.querySelectorAll('[data-badge-person="'+target+'"]').forEach(el=>{
+    const nameEl=el.querySelector('.verified-name-text');
+    const name=nameEl?nameEl.textContent.trim():person.name;
+    const tmp=document.createElement('span');
+    tmp.innerHTML=nameBadgeHTML(name,Object.assign({},person,{name}));
+    const next=tmp.firstElementChild;
+    if(next)el.replaceWith(next);
+  });
+  document.querySelectorAll('[data-abqarino-badge-open]').forEach(el=>{
+    if(target==='abqarino')el.dataset.abqarinoBadgeOpen=type;
+  });
+  document.querySelectorAll('[data-announcements-badge-open]').forEach(el=>{
+    if(target==='announcements')el.dataset.announcementsBadgeOpen=type;
+  });
+}
+
 function closeOwnerBadgeChooser() {
   const old = document.querySelector('.owner-badge-chooser-backdrop');
   if (old) old.remove();
@@ -285,13 +371,15 @@ function openOwnerBadgeChooser(currentType, target) {
     if (!btn || btn.disabled) return;
     const type = btn.dataset.ownerBadgePick;
     if (type === cur) { closeOwnerBadgeChooser(); return; }
-    wrap.querySelectorAll('button').forEach(b => { b.disabled = true; });
-    const msg = wrap.querySelector('.owner-badge-chooser-msg');
-    msg.textContent = 'بنحفظ اختيارك…';
+    const previousType = cur;
+    qgApplyBadgeChange(target, type);
+    closeOwnerBadgeChooser();
     try {
       const d = await post(target === 'abqarino' ? '/api/owner/abqarino-badge' : target === 'announcements' ? '/api/owner/announcements-badge' : '/api/owner/badge', { type });
-      if (target === 'owner') window.__qbOwnerBadgeType = d.ownerBadgeType || type;
-      closeOwnerBadgeChooser();
+      const savedType = target === 'abqarino' ? (d.abqarinoBadgeType || type)
+        : target === 'announcements' ? (d.announcementsBadgeType || type)
+        : (d.ownerBadgeType || type);
+      qgApplyBadgeChange(target, savedType, d.verification===undefined?undefined:d.verification);
       let box = document.querySelector('.verification-detail-box');
       if (!box) { box = document.createElement('div'); box.className = 'verification-detail-box'; document.body.appendChild(box); }
       const names = {crown:'التاج',facebook:'Facebook',x:'X أزرق',instagram:'Instagram',threads:'Threads',tiktok:'TikTok',youtube:'YouTube',telegram:'Telegram',snapchat:'Snapchat',whatsapp:'WhatsApp',linkedin:'LinkedIn',twitch:'Twitch',black:'السودا',gold:'الصفرا'};
@@ -299,10 +387,9 @@ function openOwnerBadgeChooser(currentType, target) {
       box.classList.add('show');
       clearTimeout(box._hideTimer);
       box._hideTimer = setTimeout(() => box.classList.remove('show'), 4200);
-      if (typeof go === 'function') go(typeof current !== 'undefined' ? current : 'profile');
     } catch (err) {
-      wrap.querySelectorAll('button').forEach(b => { b.disabled = false; });
-      msg.textContent = err.message || 'معرفناش نحفظ الاختيار، حاول تاني.';
+      qgApplyBadgeChange(target, previousType);
+      qgAlert((err && err.message) || 'معرفناش نحفظ الاختيار، حاول تاني.');
     }
   });
 }
@@ -388,11 +475,15 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
     badge = '<span class="owner-badge-button" data-abqarino-badge-open="' + esc(bt) +
       '" role="button" tabindex="0" aria-label="غيّر علامة عبقرينو" title="دوس عشان تغيّر علامة عبقرينو">' + badge + '</span>';
   }
-  if (!badge) return text + (suffix || '');
+  const badgePerson = isAbq ? 'abqarino' : isAnn ? 'announcements' : owner ? 'owner' : '';
+  if (!badge) return badgePerson
+    ? '<span class="verified-name" data-badge-person="' + badgePerson + '"><span class="verified-name-text">' + text + '</span></span>' + (suffix || '')
+    : text + (suffix || '');
   const rawName = displayNameOrStudent(name);
   const firstStrong = (rawName.match(/[A-Za-z\u0600-\u06FF]/) || [''])[0];
   const ltr = /[A-Za-z]/.test(firstStrong) && !/[\u0600-\u06FF]/.test(rawName);
-  return '<span class="verified-name' + (owner ? ' verified-name-owner' : '') +
+  return '<span class="verified-name' + (owner ? ' verified-name-owner' : '') + '"' +
+    (badgePerson ? ' data-badge-person="' + badgePerson + '"' : '') +
     (ltr ? ' verified-name-ltr' : '') + '">' +
     '<span class="verified-name-text">' + text + '</span>' + badge + '</span>' + (suffix || '');
 };
@@ -433,7 +524,7 @@ function wireStories(prof, own, redraw) {
       const authorPub = (st.author && st.author.pubId) || prof.pubId || '';
       box.innerHTML = '<div class="ig-story-card ih-story-card' + (st.image ? ' has-img' : '') + (st.mine ? ' mine' : '') + '" dir="ltr">' +
         '<div class="ih-story-stage">' +
-        (st.image ? '<img class="ig-story-img" alt="" src="' + esc(st.image) + '">' : '<div class="ig-story-bg"></div>') +
+        (st.image ? '<img class="ii-story-blur" alt="" aria-hidden="true" src="' + esc(st.image) + '"><img class="ig-story-img ii-story-img" alt="" src="' + esc(st.image) + '">' : '<div class="ig-story-bg"></div>') +
         '<div class="ig-story-shade"></div>' +
         '<div class="ig-story-progress">' + prof.stories.map((x,j) =>
           '<span class="ig-seg"><i class="' + (j < i ? 'done' : j === i ? 'run' : '') + '"></i></span>').join('') + '</div>' +
@@ -595,7 +686,11 @@ function openStoryComposer(onDone) {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = image; });
     const c = document.createElement('canvas'); c.width = 900; c.height = 1600;
     const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 900, 1600);
-    const s = Math.max(900 / img.naturalWidth, 1600 / img.naturalHeight);
+    const coverS = Math.max(900 / img.naturalWidth, 1600 / img.naturalHeight);
+    x.save(); x.filter = 'blur(42px) brightness(.72) saturate(1.15)';
+    x.drawImage(img, (900 - img.naturalWidth * coverS) / 2, (1600 - img.naturalHeight * coverS) / 2, img.naturalWidth * coverS, img.naturalHeight * coverS);
+    x.restore();
+    const s = Math.min(900 / img.naturalWidth, 1600 / img.naturalHeight);
     x.filter = filter || 'none';
     x.drawImage(img, (900 - img.naturalWidth * s) / 2, (1600 - img.naturalHeight * s) / 2, img.naturalWidth * s, img.naturalHeight * s);
     x.filter = 'none'; x.textAlign = 'center';
@@ -630,7 +725,7 @@ function openStoryComposer(onDone) {
   };
   const editor = () => {
     box.innerHTML = '<div class="ih-editor">' +
-      (image ? '<img class="ih-editor-img" alt="" src="' + esc(image) + '" style="filter:' + esc(filter || 'none') + '">' : '<div class="ih-editor-bg"></div>') +
+      (image ? '<img class="ii-editor-blur" alt="" aria-hidden="true" src="' + esc(image) + '"><img class="ih-editor-img ii-editor-img" alt="" src="' + esc(image) + '" style="filter:' + esc(filter || 'none') + '">' : '<div class="ih-editor-bg"></div>') +
       '<div class="ih-editor-shade"></div>' +
       '<button type="button" class="ih-editor-back" data-ih-back aria-label="رجوع">←</button>' +
       '<div class="ih-editor-tools">' +
@@ -850,8 +945,8 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261219ih-story-instagram-exact';
-const EXPECTED_VERSION = 'quizgiant-20261219ih-story-instagram-exact';
+const ASSET_V = '20261219ii-fast-story-badge-dialog';
+const EXPECTED_VERSION = 'quizgiant-20261219ii-fast-story-badge-dialog';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -862,7 +957,8 @@ function teacherProfile() {
       ? p.avatarUrl : '/icons3d/teacher.webp?v=' + ASSET_V,
     hasCustomAvatar: !!p.hasCustomAvatar, updatedAt: +p.updatedAt || 0,
     pubId: 'abqarino', isAbqarino: true,
-    verification: (p.verification && typeof p.verification === 'object') ? p.verification
+    verification: window.__abqarinoBadgeType!==undefined ? qgVerificationForBadge('abqarino',window.__abqarinoBadgeType)
+      : (p.verification && typeof p.verification === 'object') ? p.verification
       : p.verification === null ? null
       : { type:'x', badgeType:'x', label:'حساب موثق', official:true, abqarino:true } };
 }
@@ -1078,7 +1174,7 @@ const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', pa
 const __apiInflight = new Map();
 const __apiCache = new Map();
 const __apiTtl = (path) => /^\/api\/(subjects|health)/.test(path) ? 60000
-  : /^\/api\/(social\/posts|chat$|leaderboard)/.test(path) ? 12000 : 0;
+  : /^\/api\/(social\/posts|social\/stories|chat$|leaderboard|profile\?|certificates\/mine)/.test(path) ? 30000 : 0;
 async function api(path, opts) {
   opts = opts || {};
   const __method = String(opts.method || 'GET').toUpperCase();
@@ -1086,6 +1182,17 @@ async function api(path, opts) {
   if (__method === 'GET' && !opts.body) {
     const ttl = __apiTtl(path), cached = ttl && __apiCache.get(path);
     if (cached && Date.now() - cached.at < ttl) return cached.data;
+    if (cached && Date.now() - cached.at < 5 * 60 * 1000) {
+      if (!__apiInflight.has(path)) {
+        const refresh = apiOnce(path, opts).then(data => {
+          __apiCache.set(path, { at: Date.now(), data }); return data;
+        }).catch(() => cached.data).finally(() => {
+          if (__apiInflight.get(path) === refresh) __apiInflight.delete(path);
+        });
+        __apiInflight.set(path, refresh);
+      }
+      return cached.data;
+    }
     const hit = __apiInflight.get(path);
     if (hit) return hit;
     const promise = apiOnce(path, opts).then(data => {
@@ -1304,6 +1411,10 @@ function swapEmojiInText(node) {
 }
 function swapEmoji(root) {
   if (!root || root.nodeType !== 1) return;
+  const rootText = root.textContent || '';
+  EMOJI_RE.lastIndex = 0;
+  if (!EMOJI_RE.test(rootText)) { EMOJI_RE.lastIndex = 0; return; }
+  EMOJI_RE.lastIndex = 0;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.parentElement && n.parentElement.closest('textarea,script,style'))
       ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
@@ -1503,8 +1614,18 @@ function __snapshotTab() {
   __tabCache[__tabKey] = { frag, scroll: window.scrollY || 0,
     exact: document.body.classList.contains('exact45'), at: Date.now() };
 }
+function __prefetchMainTabs() {
+  if (needsAppLogin()) return;
+  const run = () => {
+    try { ensureSocialSession().catch(() => {}); } catch {}
+    ['/api/social/posts?mode=all','/api/social/stories','/api/chat','/api/leaderboard',
+     '/api/profile?id=' + encodeURIComponent(myId()),'/api/certificates/mine','/api/health']
+      .forEach(p => { api(p).catch(() => {}); });
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 1200 });
+  else setTimeout(run, 250);
+}
 function __backgroundSync(view, arg) {
-  try { if (window.__sessionTick) window.__sessionTick(true); } catch {}
   try { if (typeof updatePointsPill === 'function') updatePointsPill(); } catch {}
   if (view === 'chat' && arg) {
     api('/api/chat/' + encodeURIComponent(arg)).then(d => {
@@ -1556,7 +1677,10 @@ function go(view, arg) {
     main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="home">رجوع للرئيسية</button>';
   });
 }
-document.querySelectorAll('#bottomNav button').forEach(b => b.addEventListener('click', () => go(b.dataset.nav)));
+document.querySelectorAll('#bottomNav button').forEach(b => {
+  b.addEventListener('pointerdown', () => __prefetchMainTabs(), { passive: true });
+  b.addEventListener('click', () => go(b.dataset.nav));
+});
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 /* Developer entry for the owner: triple-tap the QuizGiant logo or name
    (long-pressing the logo still works too). This only opens the PIN
@@ -2151,9 +2275,9 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
     if (sp) sp.onclick = () => { const p = passageFor(i);
       $('#passageSlot').innerHTML = '<div class="passage"><h4>' + esc(p.title || 'القطعة') + '</h4>' + esc(p.text) + '</div>'; };
   }
-  function confirmFinish() {
+  async function confirmFinish() {
     const missing = answers.filter(a => a === null).length;
-    if (missing && !confirm('لسه فيه ' + missing + ' سؤال من غير إجابة. تنهي وتصحح دلوقتي؟')) return;
+    if (missing && !(await qgConfirm('لسه فيه ' + missing + ' سؤال من غير إجابة. تنهي وتصحح دلوقتي؟'))) return;
     if (timed) locked.fill(true);
     finish();
   }
@@ -2352,7 +2476,7 @@ function duelRoom(code, duel, isCreator) {
           : '<button class="btn ghost" id="playDuel">العب دلوقتي وصاحبك يلحقك</button>') +
       '</div>';
     const copy = (txt, btn) => { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject())
-      .then(() => { btn.textContent = 'اتنسخ'; }).catch(() => { prompt('انسخ:', txt); }); };
+      .then(() => { btn.textContent = 'اتنسخ'; }).catch(() => { qgPrompt('انسخ:', txt); }); };
     $('#copyLink').onclick = (e) => copy(link, e.target);
     $('#copyCode').onclick = (e) => copy(code, e.target);
     const play = $('#playDuel');
@@ -2832,7 +2956,7 @@ function viewMistakes() {
     if (sm) sm.onclick = () => { mode = 'solve'; draw(); };
     if (rm) rm.onclick = () => { mode = 'review'; draw(); };
     const c = $('#clearMistakes');
-    if (c) c.onclick = () => { if (confirm('تمسح كل أخطاءك المسجلة؟')) { recordMistakesRemoved(list); store.set('mistakes', []); viewMistakes(); } };
+    if (c) c.onclick = async () => { if ((await qgConfirm('تمسح كل أخطاءك المسجلة؟'))) { recordMistakesRemoved(list); store.set('mistakes', []); viewMistakes(); } };
     main.querySelectorAll('[data-mistake-pick]').forEach(b => b.onclick = () => {
       const [idx, oi] = b.dataset.mistakePick.split(':').map(Number);
       picked[idx] = oi; draw();
@@ -2884,7 +3008,7 @@ function viewInvite() {
     '<a class="btn ghost" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://t.me/share/url?url=' +
     encodeURIComponent(link) + '&text=' + encodeURIComponent('منصة QuizGiant لتالتة ثانوي 2027 — بنك أسئلة وملخصات وكتب، جرّبها!') + '">مشاركة على تليجرام</a></div></div>';
   $('#copyInvite').onclick = (e) => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
-    .then(() => { e.target.textContent = 'اتنسخ'; }).catch(() => prompt('انسخ الرابط:', link)); };
+    .then(() => { e.target.textContent = 'اتنسخ'; }).catch(() => qgPrompt('انسخ الرابط:', link)); };
 }
 function viewGuide() {
   const rows = [
@@ -2962,6 +3086,7 @@ window.go = go;
     else if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
     else if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
     else go('home');
+    setTimeout(__prefetchMainTabs, 350);
   }, 0);
 })();
 
@@ -3135,8 +3260,13 @@ function wirePwaCard() {
 if (!me.appLogin) me.username = '';
 try { const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user; if (u) me.username = u.username || ''; } catch {}
 if (!me.id) { me.anon = store.get('anon', ''); if (!me.anon) { me.anon = 'anon-' + Math.random().toString(36).slice(2, 12); store.set('anon', me.anon); } }
+let __sessionTickAt = 0, __sessionTickPromise = null;
 window.__sessionTick = function (heartbeat) {
-  return post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
+  const now = Date.now();
+  if (heartbeat && __sessionTickPromise && now - __sessionTickAt < 15000)
+    return __sessionTickPromise;
+  __sessionTickAt = now;
+  __sessionTickPromise = post('/api/session', { tg_id: me.id, anon_id: me.anon || '', name: me.name,
     username: me.username, initData: (tg && tg.initData) || '', heartbeat: !!heartbeat })
     .then(d => {
       if (d && d.banned) showBanned();
@@ -3161,6 +3291,7 @@ window.__sessionTick = function (heartbeat) {
       if (window.__onSessionData) window.__onSessionData(d);
       return d;
     }).catch(() => null);
+  return __sessionTickPromise;
 };
 window.__sessionTick(false);
 setInterval(() => { if (!document.hidden) window.__sessionTick(true); }, 30000);
@@ -4382,7 +4513,7 @@ function viewAdmin3() {
       if (lockBtn) lockBtn.onclick = () => lockPanelSession('اتقفلت لوحة المطور');
       const revokeBtn = $('#aRevokeAll');
       if (revokeBtn) revokeBtn.onclick = async () => {
-        if (!confirm('تلغي كل جلسات لوحة المطور على كل الأجهزة؟ هتحتاج تدخل من جديد.')) return;
+        if (!(await qgConfirm('تلغي كل جلسات لوحة المطور على كل الأجهزة؟ هتحتاج تدخل من جديد.'))) return;
         revokeBtn.disabled = true;
         try {
           await post('/api/admin/session/revoke-all', {}, headers());
@@ -4951,7 +5082,7 @@ function viewAdmin3() {
       if (!target) return;
       const action = verifyType === 'none' ? 'تسحب التوثيق من ' :
         'توثق حساب ' + (verifyType === 'gold' ? 'ذهبي ' : 'أزرق ');
-      if (!confirm(action + (target.name || 'الطالب') + '؟')) return;
+      if (!(await qgConfirm(action + (target.name || 'الطالب') + '؟'))) return;
       vSave.disabled = true;
       try { await saveVerification(target.id, verifyType);
         adminNotice = verifyType === 'none' ? 'اتسحب التوثيق فوراً.' : 'اتحفظ التوثيق وظهر جنب الاسم.';
@@ -4959,7 +5090,7 @@ function viewAdmin3() {
       } catch (e) { vSave.disabled = false; $('#aErr').innerHTML = errBox(e); }
     };
     main.querySelectorAll('[data-verify-revoke]').forEach(b => b.onclick = async () => {
-      if (!confirm('تسحب التوثيق من الحساب ده فوراً؟')) return;
+      if (!(await qgConfirm('تسحب التوثيق من الحساب ده فوراً؟'))) return;
       b.disabled = true;
       try { await saveVerification(b.dataset.verifyRevoke, 'none');
         adminNotice = 'اتسحب التوثيق فوراً.'; await load(false);
@@ -4968,39 +5099,41 @@ function viewAdmin3() {
     main.querySelectorAll('[data-owner-badge]').forEach(b => b.onclick = async () => {
       const type = b.dataset.ownerBadge;
       if ((data.ownerBadgeType || 'crown') === type) return;
-      if (!confirm(type === 'none' ? 'تشيل العلامة خالص وتخلي اسمك الأبيض بس؟' :
-        'تخلي علامتك ' + (type === 'crown' ? 'التاج' : type === 'gold' ? 'صفرا' : 'زرقا') + '؟')) return;
-      b.disabled = true;
+      if (!(await qgConfirm(type === 'none' ? 'تشيل العلامة خالص وتخلي اسمك الأبيض بس؟' :
+        'تخلي علامتك ' + (type === 'crown' ? 'التاج' : type === 'gold' ? 'صفرا' : 'زرقا') + '؟'))) return;
+      const prev=data.ownerBadgeType||'crown'; data.ownerBadgeType=type; qgApplyBadgeChange('owner',type); draw();
       try { await saveVerification(data.actor.id, type);
         adminNotice = type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + (type === 'crown' ? 'التاج' : type === 'gold' ? 'صفرا' : 'زرقا') + '.';
-        await load(false);
-      } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
+        draw();
+      } catch (e) { data.ownerBadgeType=prev; qgApplyBadgeChange('owner',prev); draw(); $('#aErr').innerHTML = errBox(e); }
     });
     main.querySelectorAll('[data-abqarino-badge]').forEach(b => b.onclick = async () => {
       const type = b.dataset.abqarinoBadge;
       if ((data.abqarinoBadgeType || 'x') === type) return;
-      if (!confirm(type === 'none' ? 'تشيل علامة عبقرينو خالص؟' : 'تخلي علامة عبقرينو ' + type + '؟')) return;
-      b.disabled = true;
-      try { await post('/api/owner/abqarino-badge', { type }, headers());
+      if (!(await qgConfirm(type === 'none' ? 'تشيل علامة عبقرينو خالص؟' : 'تخلي علامة عبقرينو ' + type + '؟'))) return;
+      const prev=data.abqarinoBadgeType||'x'; data.abqarinoBadgeType=type; qgApplyBadgeChange('abqarino',type); draw();
+      try { const d=await post('/api/owner/abqarino-badge', { type }, headers());
+        qgApplyBadgeChange('abqarino',d.abqarinoBadgeType||type,d.verification);
         adminNotice = type === 'none' ? 'اتشالت علامة عبقرينو.' : 'اتحفظت علامة عبقرينو.';
-        await load(false);
-      } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
+        draw();
+      } catch (e) { data.abqarinoBadgeType=prev; qgApplyBadgeChange('abqarino',prev); draw(); $('#aErr').innerHTML = errBox(e); }
     });
     main.querySelectorAll('[data-announcements-badge]').forEach(b => b.onclick = async () => {
       const type = b.dataset.announcementsBadge;
       if ((data.announcementsBadgeType || 'x') === type) return;
-      if (!confirm(type === 'none' ? 'تشيل علامة الإعلانات خالص؟' : 'تخلي علامة الإعلانات ' + type + '؟')) return;
-      b.disabled = true;
-      try { await post('/api/owner/announcements-badge', { type }, headers());
+      if (!(await qgConfirm(type === 'none' ? 'تشيل علامة الإعلانات خالص؟' : 'تخلي علامة الإعلانات ' + type + '؟'))) return;
+      const prev=data.announcementsBadgeType||'x'; data.announcementsBadgeType=type; qgApplyBadgeChange('announcements',type); draw();
+      try { const d=await post('/api/owner/announcements-badge', { type }, headers());
+        qgApplyBadgeChange('announcements',d.announcementsBadgeType||type,d.verification);
         adminNotice = type === 'none' ? 'اتشالت علامة الإعلانات.' : 'اتحفظت علامة الإعلانات.';
-        await load(false);
-      } catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
+        draw();
+      } catch (e) { data.announcementsBadgeType=prev; qgApplyBadgeChange('announcements',prev); draw(); $('#aErr').innerHTML = errBox(e); }
     });
     main.querySelectorAll('[data-section-lock]').forEach(el => el.onchange = async () => {
       const section = el.dataset.sectionLock, locked = el.checked;
       const bc = $('#aSectionBroadcast');
-      if (!confirm((locked ? 'تقفل قسم ' : 'تفتح قسم ') + SECTION_LOCK_NAMES[section] +
-          (locked ? ' على كل الطلاب؟' : ' لكل الطلاب؟'))) { el.checked = !locked; return; }
+      if (!(await qgConfirm((locked ? 'تقفل قسم ' : 'تفتح قسم ') + SECTION_LOCK_NAMES[section] +
+          (locked ? ' على كل الطلاب؟' : ' لكل الطلاب؟')))) { el.checked = !locked; return; }
       el.disabled = true;
       try {
         const d = await post('/api/admin/section-locks',
@@ -5033,8 +5166,8 @@ function viewAdmin3() {
       const section = el.dataset.sectionGrant, granted = el.checked;
       const target = (data.users || []).find(u => String(u.id) === String(grantUserId));
       if (!target) { el.checked = !granted; return; }
-      if (!confirm((granted ? 'تفتح قسم ' : 'تقفل قسم ') + SECTION_LOCK_NAMES[section] +
-          ' على ' + (target.name || 'الطالب') + ' بس؟')) { el.checked = !granted; return; }
+      if (!(await qgConfirm((granted ? 'تفتح قسم ' : 'تقفل قسم ') + SECTION_LOCK_NAMES[section] +
+          ' على ' + (target.name || 'الطالب') + ' بس؟'))) { el.checked = !granted; return; }
       el.disabled = true;
       try {
         await sendGrant(target.id, section, granted);
@@ -5046,7 +5179,7 @@ function viewAdmin3() {
     });
     main.querySelectorAll('[data-grant-revoke]').forEach(b => b.onclick = async () => {
       const [id, section] = b.dataset.grantRevoke.split('|');
-      if (!confirm('تلغي صلاحية ' + SECTION_LOCK_NAMES[section] + ' فوراً؟')) return;
+      if (!(await qgConfirm('تلغي صلاحية ' + SECTION_LOCK_NAMES[section] + ' فوراً؟'))) return;
       b.disabled = true;
       try {
         await sendGrant(id, section, false);
@@ -5063,7 +5196,7 @@ function viewAdmin3() {
     const maintSave = $('#aMaintSave');
     if (maintSave) maintSave.onclick = async () => {
       syncMaintDraft();
-      if (maintDraft.enabled && !confirm('تشغّل وضع الصيانة؟ الطلاب هيشوفوا شاشة الصيانة ومش هيقدروا يستخدموا المنصة لحد ما تقفله.')) return;
+      if (maintDraft.enabled && !(await qgConfirm('تشغّل وضع الصيانة؟ الطلاب هيشوفوا شاشة الصيانة ومش هيقدروا يستخدموا المنصة لحد ما تقفله.'))) return;
       maintSave.disabled = true;
       try {
         const d = await post('/api/admin/maintenance', maintDraft, headers());
@@ -5081,7 +5214,7 @@ function viewAdmin3() {
     if (bcSend) bcSend.onclick = async () => {
       bcTitle = bcT.value.trim(); bcBody = bcB.value.trim(); bcBot = bcBotEl.checked;
       if (!bcTitle) { $('#aErr').innerHTML = errBox('اكتب عنوان الإشعار الأول'); return; }
-      if (!confirm('تبعت البث ده لكل الطلاب' + (bcBot ? ' جوه المنصة وعلى البوت؟' : ' جوه المنصة بس؟'))) return;
+      if (!(await qgConfirm('تبعت البث ده لكل الطلاب' + (bcBot ? ' جوه المنصة وعلى البوت؟' : ' جوه المنصة بس؟')))) return;
       bcSend.disabled = true; bcSend.textContent = 'بيتبعت…';
       try {
         const d = await post('/api/admin/broadcast', { title: bcTitle, body: bcBody, bot: bcBot }, headers());
@@ -5100,7 +5233,7 @@ function viewAdmin3() {
     const cSend = $('#aContentSend');
     if (cSend) cSend.onclick = async () => {
       contentKind = cKind.value; contentTitle = cT.value.trim(); contentBody = cB.value.trim(); contentBot = cBotEl.checked;
-      if (!confirm('تعلن عن المحتوى الجديد لكل الطلاب؟')) return;
+      if (!(await qgConfirm('تعلن عن المحتوى الجديد لكل الطلاب؟'))) return;
       cSend.disabled = true; cSend.textContent = 'بيتبعت…';
       try {
         const d = await post('/api/admin/announce-content',
@@ -5128,7 +5261,7 @@ function viewAdmin3() {
     };
     const chHonors = $('#aChHonorsPost');
     if (chHonors) chHonors.onclick = async () => {
-      if (!confirm('تنشر «تكريم اليوم» في قناة التحديات دلوقتي؟')) return;
+      if (!(await qgConfirm('تنشر «تكريم اليوم» في قناة التحديات دلوقتي؟'))) return;
       chHonors.disabled = true;
       try {
         const d2 = await post('/api/admin/honors-post', {}, headers());
@@ -5152,7 +5285,7 @@ function viewAdmin3() {
       catch (e) { b.disabled = false; $('#aErr').innerHTML = errBox(e); }
     });
     main.querySelectorAll('[data-post-mod]').forEach(b => b.onclick = async () => {
-      if (b.dataset.postMod === 'delete' && !confirm('تحذف المحتوى المُبلّغ عنه نهائياً؟')) return;
+      if (b.dataset.postMod === 'delete' && !(await qgConfirm('تحذف المحتوى المُبلّغ عنه نهائياً؟'))) return;
       b.disabled = true;
       try { await post('/api/admin/social-moderation',
         { id: b.dataset.reportId, action: b.dataset.postMod }, headers()); await load(false); }
@@ -5194,7 +5327,7 @@ function viewAdmin3() {
       if (det) det.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     main.querySelectorAll('[data-chcancel]').forEach(b => b.onclick = async () => {
-      if (!confirm('تلغي غرفة التحدي ' + b.dataset.chcancel + '؟')) return;
+      if (!(await qgConfirm('تلغي غرفة التحدي ' + b.dataset.chcancel + '؟'))) return;
       try { await post('/api/admin/challenge-cancel', { code: b.dataset.chcancel }, headers()); await load(false); }
       catch (e) { $('#aErr').innerHTML = errBox(e); }
     });
@@ -5210,7 +5343,7 @@ function viewAdmin3() {
       } catch (e) { $('#aErr').innerHTML = errBox(e); }
     };
     if (del) del.onclick = async () => {
-      if (!confirm('تحذف سجل الطالب ده من اللوحة؟')) return;
+      if (!(await qgConfirm('تحذف سجل الطالب ده من اللوحة؟'))) return;
       try {
         await post('/api/admin/delete-user', { id: selectedId }, headers());
         selectedId = null;
@@ -5779,7 +5912,7 @@ function wireChResumeCard() {
       await ensureChallengeSession();
       const d = await chJoin(b.dataset.chResume);
       go('duel'); chRoom(b.dataset.chResume, d.room);
-    } catch (e) { b.disabled = false; if (!e.cancelled) alert(e.message); }
+    } catch (e) { b.disabled = false; if (!e.cancelled) qgAlert(e.message); }
   });
 }
 async function chOnline() {
@@ -5838,7 +5971,7 @@ async function chOnline() {
     main.querySelectorAll('[data-joinopen]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { const r = await chJoin(b.dataset.joinopen); chRoom(b.dataset.joinopen, r.room); }
-      catch (e) { alert(e.message); draw().catch(()=>{}); }
+      catch (e) { qgAlert(e.message); draw().catch(()=>{}); }
     });
     main.querySelectorAll('[data-myroom]').forEach(b => b.onclick = () => chRoom(b.dataset.myroom));
   };
@@ -5884,7 +6017,7 @@ function wireChChat(code, redraw) {
   const act = async (action, btn) => {
     if (btn) btn.disabled = true;
     try { const d = await post('/api/challenge/' + code + '/chat', { action }); redraw(d.room); }
-    catch (e) { if (btn) btn.disabled = false; alert(e.message); }
+    catch (e) { if (btn) btn.disabled = false; qgAlert(e.message); }
   };
   const req = $('#chChatRequest'); if (req) req.onclick = () => act('request', req);
   const acc = $('#chChatAccept'); if (acc) acc.onclick = () => act('accept', acc);
@@ -5895,7 +6028,7 @@ function wireChChat(code, redraw) {
     const text = input && input.value.trim(); if (!text) return;
     send.disabled = true;
     try { const d = await post('/api/challenge/' + code + '/chat', { text }); redraw(d.room); }
-    catch (e) { send.disabled = false; alert(e.message); }
+    catch (e) { send.disabled = false; qgAlert(e.message); }
   };
   if (send) send.onclick = doSend;
   if (input) input.onkeydown = (e) => { if (e.key === 'Enter') doSend(); };
@@ -6242,7 +6375,7 @@ async function chPlay(code) {
       poll();
     };
     $('#chForfeit').onclick = async () => {
-      if (!confirm('تنسحب؟ الطرف التاني هيكسب المباراة.')) return;
+      if (!(await qgConfirm('تنسحب؟ الطرف التاني هيكسب المباراة.'))) return;
       clearActiveTest(guardToken);
       try { room = (await post('/api/challenge/' + code + '/cancel', {})).room; } catch {}
       if (room) chResult(code, room); else viewChallengeTab('history');
@@ -6320,7 +6453,7 @@ function chResult(code, room) {
   $('#chRematch').onclick = async (e) => {
     e.target.disabled = true;
     try { const d = await post('/api/challenge/rematch', { code }); chRoom(d.code, d.room); }
-    catch (err) { e.target.disabled = false; alert(err.message); }
+    catch (err) { e.target.disabled = false; qgAlert(err.message); }
   };
   $('#chNew').onclick = () => viewChallengeTab('create');
   $('#chHist').onclick = () => viewChallengeTab('history');
@@ -6423,7 +6556,7 @@ async function chHistory() {
   main.querySelectorAll('[data-rematch]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { const r = await chCreateOrRematch('/api/challenge/rematch', { code: b.dataset.rematch }, 'إلغاء التحدي الحالي والعب تاني'); chRoom(r.code, r.room); }
-    catch (e) { b.disabled = false; alert(e.message); }
+    catch (e) { b.disabled = false; qgAlert(e.message); }
   });
 }
 /* pending invite banner (any screen, via 30s heartbeat) */
@@ -6452,7 +6585,7 @@ window.__onPendingInvite = function (invite) {
       await ensureChallengeSession();
       const d = await chJoin(invite.code);
       go('duel'); chRoom(invite.code, d.room);
-    } catch (e) { if (!e.cancelled) alert(e.message); }
+    } catch (e) { if (!e.cancelled) qgAlert(e.message); }
   };
   banner.querySelector('#inviteDecline').onclick = async () => {
     handledInvites.add(invite.code); banner.remove();
@@ -6486,10 +6619,10 @@ window.__onActiveChallenge = function (ac) {
       const d = await chJoin(ac.code);
       banner.remove();
       go('duel'); chRoom(ac.code, d.room);
-    } catch (err) { e.target.disabled = false; if (!err.cancelled) alert(err.message); }
+    } catch (err) { e.target.disabled = false; if (!err.cancelled) qgAlert(err.message); }
   };
   banner.querySelector('#chResumeForfeit').onclick = async () => {
-    if (!confirm('تنسحب من التحدي؟ الطرف التاني هيكسب المباراة.')) return;
+    if (!(await qgConfirm('تنسحب من التحدي؟ الطرف التاني هيكسب المباراة.'))) return;
     try { await ensureChallengeSession(); await post('/api/challenge/' + ac.code + '/cancel', {}); } catch {}
     banner.remove();
     if (window.__sessionTick) window.__sessionTick(true);
@@ -7571,8 +7704,8 @@ function lammDashboard(data, st, plan) {
   };
   $('#lammEdit').onclick = () => lammWizard(data, st, plan);
   $('#lammNew').onclick = () => lammWizard(data, st, null);
-  $('#lammDelete').onclick = () => {
-    if (!confirm('تحذف خطة ' + plan.subjectName + ' كلها بتقدمها؟')) return;
+  $('#lammDelete').onclick = async () => {
+    if (!(await qgConfirm('تحذف خطة ' + plan.subjectName + ' كلها بتقدمها؟'))) return;
     delete st.plans[plan.subject];
     st.active = Object.keys(st.plans)[0] || '';
     saveLamm(st);
@@ -8210,7 +8343,7 @@ document.addEventListener('click', e => {
             if (card) { const tmp = document.createElement('div');
               tmp.innerHTML = postHTML(d.post); card.replaceWith(tmp.firstElementChild); }
           }
-        } catch (err) { alert(err.message || 'معرفناش نعمل الرياكت'); }
+        } catch (err) { qgAlert(err.message || 'معرفناش نعمل الرياكت'); }
       });
     }, 500);
   }, true);
@@ -8841,7 +8974,7 @@ function postsHTML(posts, own) {
 function wirePosts(root, state, redraw) {
   if (!root) return;
   const err = (e) => { const el = root.querySelector('#postErr') || root.querySelector('#ppErr');
-    if (el) el.innerHTML = errBox(e); else alert(e.message || e); };
+    if (el) el.innerHTML = errBox(e); else qgAlert(e.message || e); };
   const replacePost = (post) => {
     const i = state.posts.findIndex(p => p.id === post.id);
     if (i >= 0) state.posts[i] = post;
@@ -8858,7 +8991,7 @@ function wirePosts(root, state, redraw) {
     const text = (p && p.text ? p.text + '\n' : '') + 'https://t.me/QuestionBank_1bot/Quiz';
     try {
       if (navigator.share) await navigator.share({ title: 'QuizGiant', text });
-      else if (navigator.clipboard) { await navigator.clipboard.writeText(text); alert('اتنسخ رابط المنشور ✓'); }
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(text); qgAlert('اتنسخ رابط المنشور ✓'); }
     } catch {}
   });
   if (!root.__ifDetailWired && !root.classList.contains('if-post-detail')) {
@@ -9051,23 +9184,23 @@ function wirePosts(root, state, redraw) {
       delete hoState[postId]; replacePost(d.post); } catch (e) { b.disabled = false; err(e); }
   });
   root.querySelectorAll('[data-post-delete]').forEach(b => b.onclick = async () => {
-    if (!confirm('تحذف المنشور ده؟')) return;
+    if (!(await qgConfirm('تحذف المنشور ده؟'))) return;
     try { await post('/api/social/posts/' + encodeURIComponent(b.dataset.postDelete) + '/delete', {});
       state.posts = state.posts.filter(p => p.id !== b.dataset.postDelete);
       if (redraw) redraw(); } catch (e) { err(e); }
   });
   root.querySelectorAll('[data-comment-delete]').forEach(b => b.onclick = async () => {
     const [postId, commentId] = b.dataset.commentDelete.split('|');
-    if (!confirm('تحذف التعليق ده؟')) return;
+    if (!(await qgConfirm('تحذف التعليق ده؟'))) return;
     try { const d = await post('/api/social/posts/' + encodeURIComponent(postId) +
       '/comments/' + encodeURIComponent(commentId) + '/delete', {}); replacePost(d.post); }
     catch (e) { err(e); }
   });
   const report = async (postId, commentId) => {
-    const reason = prompt('سبب البلاغ (اختياري):', '');
+    const reason = await qgPrompt('سبب البلاغ (اختياري):', '');
     if (reason === null) return;
     try { await post('/api/social/posts/' + encodeURIComponent(postId) + '/report',
-      { commentId: commentId || '', reason }); alert('اتسجل البلاغ ✓ الإدارة هتراجعه.'); }
+      { commentId: commentId || '', reason }); qgAlert('اتسجل البلاغ ✓ الإدارة هتراجعه.'); }
     catch (e) { err(e); }
   };
   root.querySelectorAll('[data-post-report]').forEach(b => b.onclick = () => report(b.dataset.postReport, ''));
@@ -9274,7 +9407,8 @@ async function viewProfile4() {
   if (!safePhoto(prof.photo)) prof.photo = me.photo || '';
   if (!safePhoto(prof.cover)) prof.cover = '';
   try {
-    await window.__sessionTick(true);
+    if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(true);
+    else if (window.__sessionTick) window.__sessionTick(false).catch(() => {});
     const [d, cd] = await Promise.all([api('/api/profile?id=' + encodeURIComponent(myId())),
       api('/api/certificates/mine').catch(() => ({certificates: []}))]);
     prof.certificates = cd.certificates || [];
@@ -9752,13 +9886,13 @@ async function viewFriends(argCode) {
     main.querySelectorAll('[data-fr-chat]').forEach(b => b.onclick = () =>
       go('chat', b.dataset.frChat));
     main.querySelectorAll('[data-fr-remove]').forEach(b => b.onclick = async () => {
-      if (!confirm('تشيل ' + b.dataset.name + ' من أصدقائك؟')) return;
+      if (!(await qgConfirm('تشيل ' + b.dataset.name + ' من أصدقائك؟'))) return;
       b.disabled = true;
       try {
         data = await post('/api/friends/remove', { pubId: b.dataset.frRemove });
         notice = 'اتشال ' + b.dataset.name + ' من أصدقائك.';
         draw();
-      } catch (e) { b.disabled = false; alert(e.message); }
+      } catch (e) { b.disabled = false; qgAlert(e.message); }
     });
   };
   draw();
@@ -10266,19 +10400,19 @@ async function viewPublicProfile(pubId) {
     const giftBtn = $('#ppGift');
     if (giftBtn && prof.isAbqarino) giftBtn.onclick = () => go('teacher');
     else if (giftBtn) giftBtn.onclick = async () => {
-      const raw = prompt('تهدي كام نقطة؟ من ١ ل١٠٠، وهتتخصم من رصيدك.', '10');
+      const raw = await qgPrompt('تهدي كام نقطة؟ من ١ ل١٠٠، وهتتخصم من رصيدك.', '10');
       if (raw === null) return;
       const amount = Number(raw);
       if (!Number.isInteger(amount) || amount < 1 || amount > 100) {
         err('الإهداء لازم يكون رقم صحيح من ١ ل١٠٠ نقطة.'); return;
       }
-      if (!confirm('تأكيد إهداء ' + fmt(amount) + ' نقطة لـ' + prof.name + '؟ هتتخصم من رصيدك.')) return;
+      if (!(await qgConfirm('تأكيد إهداء ' + fmt(amount) + ' نقطة لـ' + prof.name + '؟ هتتخصم من رصيدك.'))) return;
       giftBtn.disabled = true;
       try {
         await ensureSocialSession();
         const d = await post('/api/social/gift', { pubId: prof.pubId, amount });
         prof.stats.points = d.recipientPoints;
-        alert('تم إهداء ' + fmt(amount) + ' نقطة 🎁 رصيدك بقى ' + fmt(d.points) + '.');
+        qgAlert('تم إهداء ' + fmt(amount) + ' نقطة 🎁 رصيدك بقى ' + fmt(d.points) + '.');
         draw();
       } catch (e) { giftBtn.disabled = false; err(e); }
     };
@@ -10289,7 +10423,7 @@ async function viewPublicProfile(pubId) {
       ev.target.disabled = true;
       try {
         if (prof.isFriend) {
-          if (!confirm('تشيل ' + prof.name + ' من أصدقائك؟')) { ev.target.disabled = false; return; }
+          if (!(await qgConfirm('تشيل ' + prof.name + ' من أصدقائك؟'))) { ev.target.disabled = false; return; }
           await post('/api/friends/remove', { pubId: prof.pubId });
           prof.isFriend = false;
           prof.canChat = !!prof.acceptMessages && !prof.blockedByMe;
@@ -10306,7 +10440,7 @@ async function viewPublicProfile(pubId) {
     const chatBtn = $('#ppChat');
     if (chatBtn) chatBtn.onclick = () => prof.isAbqarino ? go('teacher') : go('chat', prof.pubId);
     if ($('#ppBlock')) $('#ppBlock').onclick = async (ev) => {
-      if (!prof.blockedByMe && !confirm('تحظر ' + prof.name + '؟ مش هيقدر يبعتلك رسائل.')) return;
+      if (!prof.blockedByMe && !(await qgConfirm('تحظر ' + prof.name + '؟ مش هيقدر يبعتلك رسائل.'))) return;
       ev.target.disabled = true;
       try {
         const d = await post('/api/chat/' + encodeURIComponent(prof.pubId) + '/block',
@@ -10316,7 +10450,7 @@ async function viewPublicProfile(pubId) {
       } catch (e) { err(e); ev.target.disabled = false; }
     };
     if ($('#ppReport')) $('#ppReport').onclick = async (ev) => {
-      const reason = prompt('سبب البلاغ (اختياري):', '');
+      const reason = await qgPrompt('سبب البلاغ (اختياري):', '');
       if (reason === null) return;
       ev.target.disabled = true;
       try {
@@ -10715,7 +10849,7 @@ async function chatThread(peerPub, seq) {
     const goProfile = () => go('pubprofile', peer.pubId);
     $('#chatAvatarBtn').onclick = goProfile;
     const doBlock = async (btn) => {
-      if (!data.blockedByMe && !confirm('تحظر ' + peer.name + '؟ مش هيقدر يبعتلك رسائل.')) return;
+      if (!data.blockedByMe && !(await qgConfirm('تحظر ' + peer.name + '؟ مش هيقدر يبعتلك رسائل.'))) return;
       if (btn) btn.disabled = true;
       try {
         const d = await post('/api/chat/' + encodeURIComponent(peerPub) + '/block',
@@ -10725,12 +10859,12 @@ async function chatThread(peerPub, seq) {
       } catch (e) { err(e); if (btn) btn.disabled = false; }
     };
     const report = async (messageId) => {
-      const reason = prompt('سبب البلاغ (اختياري):', '');
+      const reason = await qgPrompt('سبب البلاغ (اختياري):', '');
       if (reason === null) return;
       try {
         await post('/api/chat/' + encodeURIComponent(peerPub) + '/report',
           { messageId: messageId || '', reason });
-        alert('اتسجل البلاغ ✓ الإدارة هتشوفه في لوحة المطور.');
+        qgAlert('اتسجل البلاغ ✓ الإدارة هتشوفه في لوحة المطور.');
       } catch (e) { err(e); }
     };
     $('#chatDots').onclick = () => {
@@ -11244,7 +11378,7 @@ async function loadHonorsPanel() {
     channelJoinHTML(d.channel && d.channel.inviteLink) + '</div>';
   const cb = document.getElementById('honorsCert');
   if (cb) cb.onclick = async () => { cb.disabled = true;
-    try { await makeMyCertificate(d); } catch (e) { alert(e.message); } cb.disabled = false; };
+    try { await makeMyCertificate(d); } catch (e) { qgAlert(e.message); } cb.disabled = false; };
 }
 
 /* ---- certificate (canvas over the gold/navy template) ---- */
@@ -11866,7 +12000,7 @@ function adminChannelHTML(d) {
           ? '<a class="btn cyan" href="' + esc(b.payload) + '" target="_blank" rel="noopener">' + esc(b.label) + '</a>'
           : '<button type="button" class="btn cyan" data-custom-msg="' + esc(b.payload) + '">' + esc(b.label) + '</button>').join('');
         box.querySelectorAll('[data-custom-msg]').forEach(btn =>
-          btn.onclick = () => alert(btn.dataset.customMsg));
+          btn.onclick = () => qgAlert(btn.dataset.customMsg));
         const firstGroup = main.querySelector('.group');
         if (firstGroup) main.insertBefore(box, firstGroup); else main.appendChild(box);
       }
@@ -12420,7 +12554,7 @@ function adminChannelHTML(d) {
         if (r && r.aiTeacher) setTeacherProfile(r.aiTeacher);
       });
       on('bpTeacherReset', async () => {
-        if (!confirm('ترجع اسم وصورة المدرس للافتراضي؟')) return;
+        if (!(await qgConfirm('ترجع اسم وصورة المدرس للافتراضي؟'))) return;
         const r = await act({ action: 'ai-teacher-profile-save', reset: true },
           'bpTeacherMsg', 'رجع الافتراضي ✓');
         if (r && r.aiTeacher) setTeacherProfile(r.aiTeacher);
@@ -12444,7 +12578,7 @@ function adminChannelHTML(d) {
         const textLimit = val('bpAiTextLimit'), imageLimit = val('bpAiImageLimit');
         if (!intOk(textLimit) || !intOk(imageLimit))
           return msg('bpAiGlobalMsg', errBox('الحدود لازم أرقام صحيحة من 0 لحد 10000'));
-        if (mode === 'off' && !confirm('تقفل عبقرينو عن كل الطلاب؟ انت بس هتقدر تستخدمه لحد ما تفتحه تاني من هنا.')) return;
+        if (mode === 'off' && !(await qgConfirm('تقفل عبقرينو عن كل الطلاب؟ انت بس هتقدر تستخدمه لحد ما تفتحه تاني من هنا.'))) return;
         await act({ action: 'ai-limits-global-save', mode,
           textLimit: Number(textLimit), imageLimit: Number(imageLimit),
           confirm: mode === 'off' }, 'bpAiGlobalMsg', 'اتحفظت حدود المدرس العامة ✓');
@@ -12476,12 +12610,12 @@ function adminChannelHTML(d) {
         const target = val('bpAiTarget').trim();
         if (!target)
           return msg('bpAiUserMsg', errBox('اكتب يوزر الطالب أو الـ ID الأول'));
-        if (!confirm('تشيل الإعداد الخاص عن ' + target + ' ويرجع للحد العام؟')) return;
+        if (!(await qgConfirm('تشيل الإعداد الخاص عن ' + target + ' ويرجع للحد العام؟'))) return;
         await act({ action: 'ai-limits-user-remove', target },
           'bpAiUserMsg', 'اتشال الإعداد الخاص ✓');
       });
       main.querySelectorAll('[data-ai-limit-remove]').forEach(b => b.onclick = async () => {
-        if (!confirm('تشيل الإعداد الخاص ده ويرجع الطالب للحد العام؟')) return;
+        if (!(await qgConfirm('تشيل الإعداد الخاص ده ويرجع الطالب للحد العام؟'))) return;
         await act({ action: 'ai-limits-user-remove', key: b.dataset.aiLimitRemove },
           'bpAiUserMsg', 'اتشال الإعداد الخاص ✓');
       });
@@ -12595,7 +12729,7 @@ function adminChannelHTML(d) {
           } catch (e) { qrMsg(errBox(e)); }
         });
         on('bpQrImportBtn', async () => {
-          if (!confirm('تنشر أسئلة الدين اللي عاينتها؟')) return;
+          if (!(await qgConfirm('تنشر أسئلة الدين اللي عاينتها؟'))) return;
           try {
             const r = await qrAct({ action: 'religion-import', confirm: true, text: val('bpQrImport') });
             await refresh('اتنشر ' + fmt(r.added) + ' سؤال دين ✓ (مكرر اتساب: ' + fmt(r.duplicates) + ')');
@@ -12626,7 +12760,7 @@ function adminChannelHTML(d) {
           bodyEl.scrollIntoView({ behavior: 'smooth' });
         });
         bodyEl.querySelectorAll('[data-qr-del]').forEach(b => b.onclick = async () => {
-          if (!confirm('تنقل سؤال الدين ده للسلة؟')) return;
+          if (!(await qgConfirm('تنقل سؤال الدين ده للسلة؟'))) return;
           try { await qrAct({ action: 'religion-delete', id: b.dataset.qrDel }); await refresh('اتنقل للسلة ✓'); }
           catch (e) { qrMsg(errBox(e)); }
         });
@@ -12635,7 +12769,7 @@ function adminChannelHTML(d) {
           catch (e) { qrMsg(errBox(e)); }
         });
         bodyEl.querySelectorAll('[data-qr-purge]').forEach(b => b.onclick = async () => {
-          if (!confirm('حذف نهائي؟ مش هيترجع.')) return;
+          if (!(await qgConfirm('حذف نهائي؟ مش هيترجع.'))) return;
           try { await qrAct({ action: 'religion-purge', id: b.dataset.qrPurge, confirm: true }); await refresh('اتحذف نهائياً ✓'); }
           catch (e) { qrMsg(errBox(e)); }
         });
@@ -12668,7 +12802,7 @@ function adminChannelHTML(d) {
           '<div class="row"><button class="btn ghost small" id="bpDelPrev" type="button">⬅️ السابق</button>' +
           '<button class="btn ghost small" id="bpDelNext" type="button">التالي ➡️</button></div>');
         main.querySelectorAll('[data-q-del]').forEach(b => b.onclick = async () => {
-          if (!confirm('تنقل السؤال ده لسلة المحذوفات؟')) return;
+          if (!(await qgConfirm('تنقل السؤال ده لسلة المحذوفات؟'))) return;
           await act({ action: 'question-delete', key: b.dataset.qDel, confirm: true },
             'bpDelMsg', 'اتنقل للسلة ✓');
         });
@@ -12693,14 +12827,14 @@ function adminChannelHTML(d) {
         main.querySelectorAll('[data-trash-restore]').forEach(b => b.onclick = () =>
           act({ action: 'trash-restore', key: b.dataset.trashRestore }, 'bpDelMsg', 'استرجع ✓'));
         main.querySelectorAll('[data-trash-purge]').forEach(b => b.onclick = async () => {
-          if (!confirm('حذف نهائي من غير رجعة؟')) return;
+          if (!(await qgConfirm('حذف نهائي من غير رجعة؟'))) return;
           await act({ action: 'trash-purge', key: b.dataset.trashPurge, confirm: true },
             'bpDelMsg', 'اتحذف نهائياً');
         });
         on('bpTrashRestoreAll', () => act({ action: 'trash-restore-all', confirm: true },
           'bpDelMsg', 'استرجع الكل ✓'));
         on('bpTrashEmpty', async () => {
-          if (!confirm('تفريغ السلة نهائياً (لا رجعة)؟')) return;
+          if (!(await qgConfirm('تفريغ السلة نهائياً (لا رجعة)؟'))) return;
           await act({ action: 'trash-empty', confirm: true }, 'bpDelMsg', 'اتفرغت السلة');
         });
         on('bpTrashPrev', () => { if (trashPage > 1) { trashPage--; browseTrash(); } });
@@ -12710,13 +12844,13 @@ function adminChannelHTML(d) {
     on('bpDelBrowse', () => { delPage = 1; browse(); });
     on('bpTrashBrowse', () => { trashPage = 1; browseTrash(); });
     on('bpDelSection', async () => {
-      if (!confirm('تنقل كل أسئلة القسم المحدد لسلة المحذوفات؟')) return;
+      if (!(await qgConfirm('تنقل كل أسئلة القسم المحدد لسلة المحذوفات؟'))) return;
       const r = await act({ action: 'question-delete-section', subject: val('bpDelSubject'),
         path: val('bpDelPath'), confirm: true }, 'bpDelMsg');
       if (r) msg('bpDelMsg', okMsg('اتنقل ' + fmt(r.moved) + ' سؤال للسلة ✓'));
     });
     on('bpWipeAll', async () => {
-      if (!confirm('مسح كل أسئلة المنصة عن الطلاب؟ تقدر تسترجع الكل بعدها.')) return;
+      if (!(await qgConfirm('مسح كل أسئلة المنصة عن الطلاب؟ تقدر تسترجع الكل بعدها.'))) return;
       await act({ action: 'bank-hide-all', confirm: true, confirmText: val('bpWipeText') },
         'bpDelMsg', 'اتخفت كل الأسئلة — الاسترجاع من السلة');
     });
@@ -12758,7 +12892,7 @@ function adminChannelHTML(d) {
       if (r) msg('bpBcMsg', okMsg('اتنفذت الإذاعة ✓'));
     });
     main.querySelectorAll('[data-bcast-del]').forEach(b => b.onclick = async () => {
-      if (!confirm('تحذف البث ده من كل الوجهات؟')) return;
+      if (!(await qgConfirm('تحذف البث ده من كل الوجهات؟'))) return;
       await act({ action: 'broadcast-delete', id: b.dataset.bcastDel, confirm: true },
         'bpBcMsg', 'اتحذف البث');
     });
@@ -12767,7 +12901,7 @@ function adminChannelHTML(d) {
       id: val('bpChatId'), type: val('bpChatType'), link: val('bpChatLink') },
       'bpChatMsg', 'اتربطت الوجهة ✓'));
     main.querySelectorAll('[data-chat-remove]').forEach(b => b.onclick = async () => {
-      if (!confirm('تلغي ربط الوجهة دي من اللوحة؟')) return;
+      if (!(await qgConfirm('تلغي ربط الوجهة دي من اللوحة؟'))) return;
       await act({ action: 'chat-remove', id: b.dataset.chatRemove, confirm: true },
         'bpChatMsg', 'اتلغى الربط');
     });
@@ -12778,7 +12912,7 @@ function adminChannelHTML(d) {
     main.querySelectorAll('[data-chat-op]').forEach(b => b.onclick = async () => {
       const op = b.dataset.chatOp, chatId = b.dataset.chatId;
       const userInput = main.querySelector('[data-chat-user="' + CSS.escape(chatId) + '"]');
-      if (!confirm('تنفذ الإجراء ده في تيليجرام فعلاً؟')) return;
+      if (!(await qgConfirm('تنفذ الإجراء ده في تيليجرام فعلاً؟'))) return;
       await act({ action: 'chat-moderate', op, chatId,
         userId: userInput ? userInput.value : '', confirm: true },
         'bpChatMsg', 'اتنفذ في تيليجرام ✓');
@@ -12807,7 +12941,7 @@ function adminChannelHTML(d) {
       document.getElementById('panel-admins').scrollIntoView({ behavior: 'smooth' });
     });
     main.querySelectorAll('[data-admin-remove]').forEach(b => b.onclick = async () => {
-      if (!confirm('تنزّل الأدمن ده نهائياً؟')) return;
+      if (!(await qgConfirm('تنزّل الأدمن ده نهائياً؟'))) return;
       await act({ action: 'admin-remove', id: b.dataset.adminRemove, confirm: true },
         'bpAdminMsg', 'اتنزّل الأدمن');
     });
@@ -12825,7 +12959,7 @@ function adminChannelHTML(d) {
       label: val('bpCustomLabel'), type: val('bpCustomType'), payload: val('bpCustomPayload') },
       'bpButtonsMsg', 'اتضاف الزر المخصص ✓'));
     main.querySelectorAll('[data-custom-del]').forEach(b => b.onclick = async () => {
-      if (!confirm('تحذف الزر المخصص ده؟')) return;
+      if (!(await qgConfirm('تحذف الزر المخصص ده؟'))) return;
       await act({ action: 'button-custom-delete', key: b.dataset.customDel, confirm: true },
         'bpButtonsMsg', 'اتحذف الزر');
     });
@@ -12875,7 +13009,7 @@ function adminChannelHTML(d) {
       if (r) msg('bpCleanupMsg', okMsg('المكرر الحرفي: ' + fmt(r.duplicates) + ' سؤال'));
     });
     on('bpCleanupRun', async () => {
-      if (!confirm('تنقل الأسئلة المكررة للسلة؟')) return;
+      if (!(await qgConfirm('تنقل الأسئلة المكررة للسلة؟'))) return;
       const r = await act({ action: 'cleanup-duplicates', confirm: true }, 'bpCleanupMsg');
       if (r) msg('bpCleanupMsg', okMsg('اتنقل ' + fmt(r.moved) + ' سؤال مكرر للسلة ✓'));
     });
@@ -12893,7 +13027,7 @@ function adminChannelHTML(d) {
       } catch (e) { msg('bpBackupMsg', errBox(e)); }
     });
     main.querySelectorAll('[data-backup-restore]').forEach(b => b.onclick = async () => {
-      if (!confirm('تسترجع النسخة دي؟ هيتعمل نسخة من الحالة الحالية الأول.')) return;
+      if (!(await qgConfirm('تسترجع النسخة دي؟ هيتعمل نسخة من الحالة الحالية الأول.'))) return;
       await act({ action: 'backup-restore', id: b.dataset.backupRestore, confirm: true },
         'bpBackupMsg', 'استرجعت النسخة ✓');
     });
@@ -13071,7 +13205,7 @@ function adminChannelHTML(d) {
       catch (e) { msg(errBox(e)); }
     });
     main.querySelectorAll('[data-qm-delete]').forEach(b => b.onclick = async () => {
-      if (!confirm('تحذف الخطة دي؟ تقدم الآيات المحفوظة هيفضل متسجل.')) return;
+      if (!(await qgConfirm('تحذف الخطة دي؟ تقدم الآيات المحفوظة هيفضل متسجل.'))) return;
       try { await post('/api/quran-mem/plan', { action: 'delete', id: b.dataset.qmDelete }); viewQuranMem(); }
       catch (e) { msg(errBox(e)); }
     });
@@ -13655,7 +13789,7 @@ function adminChannelHTML(d) {
     };
     async function submit(auto) {
       if (finished) return;
-      if (!auto && !confirm('متأكد إنك عايز تسلّم الامتحان؟')) return;
+      if (!auto && !(await qgConfirm('متأكد إنك عايز تسلّم الامتحان؟'))) return;
       finished = true;
       clearInterval(timer); clearTimeout(saveTimer);
       try {
@@ -13995,7 +14129,7 @@ function adminChannelHTML(d) {
         catch (e) { msg(errBox(e)); }
       });
       bodyEl.querySelectorAll('[data-ce-del]').forEach(b => b.onclick = async () => {
-        if (!confirm('تنقل الامتحان للسلة؟')) return;
+        if (!(await qgConfirm('تنقل الامتحان للسلة؟'))) return;
         try { await act({ action: 'delete', id: b.dataset.ceDel, confirm: true }); await refresh('اتنقل للسلة ✓'); }
         catch (e) { msg(errBox(e)); }
       });
@@ -14004,18 +14138,18 @@ function adminChannelHTML(d) {
         catch (e) { msg(errBox(e)); }
       });
       bodyEl.querySelectorAll('[data-ce-purge]').forEach(b => b.onclick = async () => {
-        if (!confirm('حذف نهائي؟ المحاولات هتفضل مسجلة بس الامتحان مش هيرجع.')) return;
+        if (!(await qgConfirm('حذف نهائي؟ المحاولات هتفضل مسجلة بس الامتحان مش هيرجع.'))) return;
         try { await act({ action: 'purge', id: b.dataset.cePurge, confirm: true }); await refresh('اتحذف نهائياً ✓'); }
         catch (e) { msg(errBox(e)); }
       });
       bodyEl.querySelectorAll('[data-ce-reveal]').forEach(b => b.onclick = async () => {
-        if (!confirm('تظهر النتيجة والمراجعة والترتيب للطلاب دلوقتي، وتبعت إشعار خاص لكل اللي سلّم، وشهادات أول 3، وصورة شهادة المركز الأول في قناة التحديات؟')) return;
+        if (!(await qgConfirm('تظهر النتيجة والمراجعة والترتيب للطلاب دلوقتي، وتبعت إشعار خاص لكل اللي سلّم، وشهادات أول 3، وصورة شهادة المركز الأول في قناة التحديات؟'))) return;
         try {
           let r;
           try { r = await act({ action: 'reveal-results', id: b.dataset.ceReveal }); }
           catch (e) {
             if (!/لسه فيه/.test(String(e && e.message || e)) ||
-                !confirm(String(e.message || e) + '\nتظهر النتايج رغم كده؟')) throw e;
+                !(await qgConfirm(String(e.message || e) + '\nتظهر النتايج رغم كده؟'))) throw e;
             r = await act({ action: 'reveal-results', id: b.dataset.ceReveal, force: true });
           }
           await refresh('النتايج ظهرت ✓ — سلّموا ' + fmt(r.reveal.submitted) +
@@ -14140,7 +14274,7 @@ async function viewCertificates() {
     try {
       await showCertificateModal(c, { autoDownload: true });
       post('/api/certificates/' + c.id + '/downloaded', {}).catch(() => {});
-    } catch (e) { alert(e.message); }
+    } catch (e) { qgAlert(e.message); }
     b.disabled = false;
   });
 }
@@ -14300,7 +14434,7 @@ async function trackGameUsage(kind) {
       const sid = gameUsageSession; gameUsageSession = null;
       if (gameUsageTimer) clearInterval(gameUsageTimer); gameUsageTimer = null;
       if (e && e.data && e.data.code === 'GAME_DAILY_LIMIT') {
-        alert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
+        qgAlert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
         viewGames();
       }
     }
@@ -14311,8 +14445,8 @@ async function beginTrackedGame(kind, launch) {
   try { await trackGameUsage(kind); launch(); }
   catch (e) {
     if (e && e.data && e.data.code === 'GAME_DAILY_LIMIT')
-      alert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
-    else alert((e && e.message) || 'مش قادر أبدأ اللعبة دلوقتي.');
+      qgAlert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
+    else qgAlert((e && e.message) || 'مش قادر أبدأ اللعبة دلوقتي.');
     viewGames();
   }
 }
@@ -14641,7 +14775,7 @@ function gameRoom(code, room) {
   if (room.players.some(p => p.isMe) && ['open','playing'].includes(room.status)) {
     trackGameUsage(room.game).catch(e => {
       if (e && e.data && e.data.code === 'GAME_DAILY_LIMIT') {
-        alert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
+        qgAlert('خلصت ساعة لعب اللعبة دي النهارده — ارجع بكرة يا بطل.');
         viewGames();
       }
     });
@@ -14758,8 +14892,8 @@ function gameRoom(code, room) {
       } catch {}
     };
     const resign = $('#gameResign');
-    if (resign) resign.onclick = () => {
-      if (room.status === 'playing' && !confirm('متأكد إنك عايز تنسحب؟ هتتحسب خسارة.')) return;
+    if (resign) resign.onclick = async () => {
+      if (room.status === 'playing' && !(await qgConfirm('متأكد إنك عايز تنسحب؟ هتتحسب خسارة.'))) return;
       act('/api/games/' + code + '/resign', {});
     };
     const drawBtn = $('#gameDraw');
@@ -15134,7 +15268,7 @@ async function viewOnline() {
         go('games', 'g_' + r.code);
       } catch (e) {
         b.disabled = false;
-        if (e.status === 403) { alert('الألعاب مقفولة — خلّص مهام النهارده الأول وافتحها 30 دقيقة.'); go('games'); }
+        if (e.status === 403) { qgAlert('الألعاب مقفولة — خلّص مهام النهارده الأول وافتحها 30 دقيقة.'); go('games'); }
         else { const el = $('#onlineErr'); if (el) el.innerHTML = errBox(e); }
       }
     });
