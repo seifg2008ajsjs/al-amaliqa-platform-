@@ -5227,62 +5227,67 @@ html[data-theme="dark"] body,body{color:#f6f8ff}
 
 /* ic: owner glowing name + whole conversation row tap */
 .qb-name-fx{position:relative;display:inline-block;font-weight:900;color:var(--name-fx,#f5c542)}
-/* im: Seif wants the name to GLOW hard — much stronger than il.
-   White-hot gold core, a fast bright sweep across the letters, a blurred
-   gold aura copy behind them, and a big pulsing multi-layer halo.
-   Dark amber edges + a hard dark drop keep every letter readable. */
+/* in: Seif's ORIGINAL 2026-12-16 owner-name light, restored exactly
+   (same palette + same qb-owner-name-light sweep), then amplified
+   far beyond the original 5px/13px glow: white-hot core, giant
+   blurred gold aura copy behind the letters, huge pulsing halo.
+   Dark amber stroke keeps every letter readable over any cover. */
 .qb-name-fx-gold{
-  isolation:isolate;padding:0 .1em;margin:0 -.1em;letter-spacing:.012em;
-  -webkit-text-stroke:.35px rgba(120,53,15,.9);
-  background:linear-gradient(100deg,#7c2d12 0%,#b45309 9%,#f59e0b 20%,#fbbf24 31%,#fde047 41%,#ffffff 50%,#fde047 59%,#fbbf24 69%,#f59e0b 80%,#b45309 91%,#7c2d12 100%);
-  background-size:260% 100%;background-position:115% 50%;
+  isolation:isolate;padding:0 .14em;margin:0 -.14em;letter-spacing:.014em;
+  color:#ffe45e;
+  -webkit-text-stroke:.45px rgba(69,26,3,.95);
+  background:linear-gradient(100deg,#fff7ad 0%,#ffd21f 34%,#ffffff 46%,#fff3a3 52%,#f59e0b 76%,#ffe45e 100%);
+  background-size:220% 100%;
   -webkit-background-clip:text;background-clip:text;
-  color:transparent;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 7px rgba(253,224,71,1)) drop-shadow(0 0 16px rgba(250,204,21,.95)) drop-shadow(0 0 32px rgba(245,158,11,.82)) drop-shadow(0 0 54px rgba(217,119,6,.55)) drop-shadow(0 1px 1px rgba(0,0,0,.55));
-  animation:qb-name-shine-sweep 1.9s ease-in-out infinite,qb-name-shine-glow 1.9s ease-in-out infinite;
+  -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 6px rgba(255,255,255,1)) drop-shadow(0 0 14px rgba(255,193,7,.95)) drop-shadow(0 0 30px rgba(255,193,7,.9)) drop-shadow(0 0 58px rgba(245,158,11,.75)) drop-shadow(0 0 105px rgba(245,158,11,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.6));
+  animation:qb-owner-name-light 2.8s ease-in-out infinite,qb-name-shine-glow 1.6s ease-in-out infinite;
 }
-/* blurred aura copy of the letters themselves, behind the name */
+@keyframes qb-owner-name-light{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+/* giant blurred aura copy of the letters themselves, behind the name */
 .qb-name-fx-gold::before{
-  content:attr(data-text);position:absolute;left:.1em;top:0;z-index:-1;pointer-events:none;
-  color:#facc15;-webkit-text-fill-color:#facc15;
-  filter:blur(9px) saturate(1.7);opacity:.95;
-  animation:qb-name-halo-pulse 1.9s ease-in-out infinite;
+  content:attr(data-text);position:absolute;left:.14em;top:0;z-index:-1;pointer-events:none;
+  color:#ffd21f;-webkit-text-fill-color:#ffd21f;
+  text-shadow:0 0 22px rgba(255,255,255,.95),0 0 52px rgba(255,193,7,.95),0 0 100px rgba(245,158,11,.8);
+  transform:scale(1.1,1.5);transform-origin:center;
+  filter:blur(13px) saturate(2.1) brightness(1.4);opacity:1;
+  animation:qb-name-halo-pulse 1.6s ease-in-out infinite;
 }
 /* white-hot sweep riding over the letters */
 .qb-name-fx-gold::after{
-  content:attr(data-text);position:absolute;left:.1em;top:0;pointer-events:none;
-  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 43%,#ffffff 50%,rgba(255,255,255,.55) 57%,transparent 70%);
-  background-size:260% 100%;background-position:115% 50%;
+  content:attr(data-text);position:absolute;left:.14em;top:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 26%,rgba(255,255,255,.8) 42%,#ffffff 50%,rgba(255,255,255,.8) 58%,transparent 74%);
+  background-size:220% 100%;
   -webkit-background-clip:text;background-clip:text;
   color:transparent;-webkit-text-fill-color:transparent;
-  animation:qb-name-shine-sweep 1.9s ease-in-out infinite;
+  filter:brightness(1.7) drop-shadow(0 0 9px rgba(255,255,255,.95));
+  animation:qb-owner-name-light 2.8s ease-in-out infinite;
 }
-@keyframes qb-name-shine-sweep{0%{background-position:115% 50%}60%,100%{background-position:-115% 50%}}
 @keyframes qb-name-shine-glow{
-  0%,100%{filter:drop-shadow(0 0 6px rgba(253,224,71,.95)) drop-shadow(0 0 14px rgba(250,204,21,.85)) drop-shadow(0 0 28px rgba(245,158,11,.7)) drop-shadow(0 0 46px rgba(217,119,6,.45)) drop-shadow(0 1px 1px rgba(0,0,0,.55))}
-  50%{filter:drop-shadow(0 0 10px rgba(255,255,220,1)) drop-shadow(0 0 22px rgba(253,224,71,1)) drop-shadow(0 0 42px rgba(250,204,21,.95)) drop-shadow(0 0 72px rgba(245,158,11,.75)) drop-shadow(0 1px 1px rgba(0,0,0,.55))}}
+  0%,100%{filter:drop-shadow(0 0 6px rgba(255,255,255,.98)) drop-shadow(0 0 14px rgba(255,193,7,.92)) drop-shadow(0 0 30px rgba(255,193,7,.85)) drop-shadow(0 0 58px rgba(245,158,11,.68)) drop-shadow(0 0 105px rgba(245,158,11,.4)) drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+  50%{filter:drop-shadow(0 0 10px rgba(255,255,255,1)) drop-shadow(0 0 24px rgba(255,247,173,1)) drop-shadow(0 0 48px rgba(255,193,7,.98)) drop-shadow(0 0 88px rgba(245,158,11,.85)) drop-shadow(0 0 150px rgba(245,158,11,.55)) drop-shadow(0 1px 1px rgba(0,0,0,.6))}}
 @keyframes qb-name-halo-pulse{
-  0%,100%{opacity:.7;filter:blur(7px) saturate(1.5)}
-  50%{opacity:1;filter:blur(13px) saturate(1.9)}}
+  0%,100%{opacity:.92;filter:blur(11px) saturate(1.9) brightness(1.3);transform:scale(1.06,1.42)}
+  50%{opacity:1;filter:blur(19px) saturate(2.5) brightness(1.65);transform:scale(1.16,1.68)}}
 /* profile head: the full blast — bigger, dark-edged, huge aura so it
    pops even over a bright cover photo */
 #pHeadName .qb-name-fx-gold,.x-identity .qb-name-fx-gold{
-  letter-spacing:.02em;font-size:1.22em;-webkit-text-stroke:.5px rgba(69,26,3,.95)}
+  letter-spacing:.02em;font-size:1.34em;-webkit-text-stroke:.6px rgba(69,26,3,.98)}
 #pHeadName .qb-name-fx-gold::before,.x-identity .qb-name-fx-gold::before{
-  filter:blur(14px) saturate(2)}
+  filter:blur(20px) saturate(2.5) brightness(1.55)}
 .qb-name-fx-color{
   background:linear-gradient(100deg,var(--name-fx,#f5c542) 20%,#ffffff 50%,var(--name-fx,#f5c542) 80%);
   background-size:240% 100%;background-position:110% 50%;
   -webkit-background-clip:text;background-clip:text;
   color:transparent;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 6px color-mix(in srgb,var(--name-fx,#f5c542) 80%,transparent));
+  filter:drop-shadow(0 0 8px rgba(255,255,255,.9)) drop-shadow(0 0 22px color-mix(in srgb,var(--name-fx,#f5c542) 95%,transparent)) drop-shadow(0 0 55px color-mix(in srgb,var(--name-fx,#f5c542) 75%,transparent)) drop-shadow(0 0 110px color-mix(in srgb,var(--name-fx,#f5c542) 45%,transparent));
   animation:qb-name-shine-sweep 2.6s ease-in-out infinite;
 }
-.qb-name-fx-lightning{color:#facc15;text-shadow:0 0 5px #fde047,0 0 14px #facc15,0 0 26px rgba(250,204,21,.65);
+.qb-name-fx-lightning{color:#fef9c3;text-shadow:0 0 8px #fff,0 0 20px #fde047,0 0 42px #facc15,0 0 85px rgba(245,158,11,.8);
   animation:qb-name-lightning-pulse 1.8s ease-in-out infinite}
 .qb-name-fx-lightning::before{content:"⚡ ";font-size:.82em;text-shadow:0 0 10px #facc15}
-@keyframes qb-name-lightning-pulse{0%,100%{text-shadow:0 0 5px #fde047,0 0 14px #facc15,0 0 26px rgba(250,204,21,.55)}
-  50%{text-shadow:0 0 8px #fef9c3,0 0 22px #facc15,0 0 36px rgba(250,204,21,.9)}}
+@keyframes qb-name-lightning-pulse{0%,100%{text-shadow:0 0 8px #fff,0 0 20px #fde047,0 0 42px #facc15,0 0 85px rgba(245,158,11,.75)}
+  50%{text-shadow:0 0 12px #fff,0 0 32px #fef9c3,0 0 64px #fde047,0 0 125px rgba(245,158,11,.95)}}
 @media(prefers-reduced-motion:reduce){.qb-name-fx-gold,.qb-name-fx-gold::before,.qb-name-fx-gold::after,.qb-name-fx-color,.qb-name-fx-lightning{animation:none}}
 /* il: تم الحفظ toast + settings cover editor */
 .qg-saved-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));
@@ -5887,3 +5892,8 @@ body.qb-has-fixed-back .ig-story-head{padding-right:70px!important}
   .x-profile .if-head .exact-avatar-inner,
   .x-profile .if-head .avatar-lg{width:88px!important;height:88px!important}
 }
+
+/* in: Cookie photo full + clear, never zoomed/cropped */
+img[src*="/api/cookie/avatar"]{object-fit:cover!important;object-position:center!important}
+
+.profile-main-actions{flex-wrap:wrap}.profile-main-actions .qx-cta-btn{height:auto;min-height:44px;padding:10px 14px;line-height:1.35;white-space:normal}
