@@ -329,6 +329,77 @@ function closeOwnerBadgeChooser() {
   const old = document.querySelector('.owner-badge-chooser-backdrop');
   if (old) old.remove();
 }
+
+async function openAbqarinoControl(prof) {
+  let cur = {};
+  try { cur = (await api('/api/abqarino/control')).profile || {}; } catch (e) { return qgAlert(e.message); }
+  const ov = document.createElement('div'); ov.className = 'qg-dialog-ov';
+  ov.innerHTML = '<div class="qg-dialog qg-abq-dialog" role="dialog" aria-label="تعديل عبقرينو">' +
+    '<h3>تعديل عبقرينو — تحكمك انت بس</h3>' +
+    '<label class="f">الاسم<input class="in" id="abqName" maxlength="60" value="' + esc(cur.name || '') + '"></label>' +
+    '<label class="f">البايو<textarea class="in" id="abqBio" rows="3" maxlength="300">' + esc(cur.bio || '') + '</textarea></label>' +
+    '<label class="f">اللقب<input class="in" id="abqTitle" maxlength="80" value="' + esc(cur.title || '') + '"></label>' +
+    '<label class="f">الشعبة<input class="in" id="abqBranch" maxlength="60" value="' + esc(cur.branch || '') + '"></label>' +
+    '<label class="f">المسار<input class="in" id="abqTrack" maxlength="60" value="' + esc(cur.track || '') + '"></label>' +
+    '<label class="f">الصورة<input type="file" class="in" id="abqPhoto" accept="image/*"></label>' +
+    '<label class="f">الغلاف<input type="file" class="in" id="abqCover" accept="image/*"></label>' +
+    '<label class="f">العلامة<select class="in" id="abqBadge">' +
+    [['crown','التاج'],['facebook','Facebook'],['x','X أزرق'],['instagram','Instagram'],
+    ['threads','Threads'],['tiktok','TikTok'],['youtube','YouTube'],['telegram','Telegram'],
+    ['snapchat','Snapchat'],['whatsapp','WhatsApp'],['linkedin','LinkedIn'],['twitch','Twitch'],
+    ['black','سودا'],['gold','صفرا'],['none','من غير علامة']].map(([v, l]) => '<option value="' + v + '"' +
+      (cur.badgeType === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+    '<div id="abqErr"></div><div class="row">' +
+    '<button class="btn" id="abqSave" type="button">حفظ عبقرينو</button>' +
+    '<button class="btn ghost" id="abqClose" type="button">إلغاء</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#abqClose').onclick = () => ov.remove();
+  ov.querySelector('#abqSave').onclick = async () => {
+    const btn = ov.querySelector('#abqSave'); btn.disabled = true;
+    try {
+      const body = { name: ov.querySelector('#abqName').value,
+        bio: ov.querySelector('#abqBio').value, title: ov.querySelector('#abqTitle').value,
+        branch: ov.querySelector('#abqBranch').value, track: ov.querySelector('#abqTrack').value,
+        badgeType: ov.querySelector('#abqBadge').value };
+      const pf = ov.querySelector('#abqPhoto').files[0];
+      const cf = ov.querySelector('#abqCover').files[0];
+      if (pf) body.avatar = await ifCompressPostImage(pf);
+      if (cf) body.cover = await ifCompressPostImage(cf);
+      const d = await post('/api/abqarino/control', body);
+      setTeacherProfile(d.profile);
+      ov.remove();
+      await qgAlert('اتحفظ عبقرينو زي ما كتبته بالظبط.');
+      go('pubprofile','abqarino');
+    } catch (e) { btn.disabled = false;
+      ov.querySelector('#abqErr').innerHTML = errBox(e); }
+  };
+}
+async function openAbqarinoInbox() {
+  let d;
+  try { d = await api('/api/abqarino/inbox'); } catch (e) { return qgAlert(e.message); }
+  const ov = document.createElement('div'); ov.className = 'qg-dialog-ov';
+  const convs = d.conversations || [];
+  ov.innerHTML = '<div class="qg-dialog qg-abq-dialog" role="dialog" aria-label="حساب عبقرينو">' +
+    '<h3>حساب عبقرينو — مين بعتله</h3>' +
+    '<p class="muted">' + fmt(d.totalStudents || 0) + ' طالب · ' + fmt(d.totalMessages || 0) + ' رسالة</p>' +
+    (convs.length ? convs.map((c, i) =>
+      '<div class="panel qg-abq-conv"><button type="button" class="qg-abq-head" data-abq-conv="' + i + '">' +
+      avatarHTML(c.photo, c.name, 'avatar-sm') + '<b>' + esc(c.name || 'طالب') + '</b>' +
+      '<span class="muted">' + fmt(c.messages.length) + ' رسالة</span></button>' +
+      '<div class="qg-abq-msgs" hidden>' + c.messages.map(m =>
+        '<p><small class="muted">' + esc(m.subject || '') + ' · ' +
+        esc(new Date(m.at).toLocaleString('ar-EG')) + '</small><br>' + esc(m.text) + '</p>').join('') +
+      '</div></div>').join('')
+      : '<p class="muted center">لسه محدش بعت لعبقرينو.</p>') +
+    '<div class="row"><button class="btn ghost" id="abqInboxClose" type="button">قفل</button></div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#abqInboxClose').onclick = () => ov.remove();
+  ov.querySelectorAll('[data-abq-conv]').forEach(b => b.onclick = () => {
+    const box = b.parentElement.querySelector('.qg-abq-msgs');
+    if (box) box.hidden = !box.hidden;
+  });
+}
+
 function openOwnerBadgeChooser(currentType, target) {
   target = ['abqarino','announcements'].includes(target) ? target : 'owner';
   if (!window.__qbOwnerSelf) return;
@@ -554,7 +625,30 @@ function wireStories(prof, own, redraw) {
         '<div class="ig-story-sheet" data-story-sheet hidden></div>' +
         '<div class="ig-story-toast" data-story-toast hidden></div>' +
         '</div>';
-      const toast = (msg) => { const el = box.querySelector('[data-story-toast]');
+      { const pvBtn = $('#qbProfileVideoBtn'), pvFile = $('#qbProfileVideo'),
+        pvClear = $('#qbProfileVideoClear'), pvMsg = $('#qbProfileVideoMsg');
+      if (pvBtn && pvFile) {
+        pvBtn.onclick = () => pvFile.click();
+        pvFile.onchange = async () => {
+          const f = pvFile.files && pvFile.files[0]; pvFile.value = '';
+          if (!f) return;
+          if (f.size > 3 * 1024 * 1024) { pvMsg.innerHTML = errBox('الفيديو أكبر من 3 ميجا'); return; }
+          pvBtn.disabled = true;
+          try {
+            const data = await new Promise((res, rej) => { const r = new FileReader();
+              r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+            await post('/api/profile', { profileVideo: data });
+            pvMsg.innerHTML = '<div class="okbox">اتحفظ فيديو البروفايل ✓ افتح بروفايلك شوفه</div>';
+          } catch (e) { pvMsg.innerHTML = errBox(e); }
+          pvBtn.disabled = false;
+        };
+      }
+      if (pvClear) pvClear.onclick = async () => {
+        try { await post('/api/profile', { profileVideo: '' });
+          pvMsg.innerHTML = '<div class="okbox">اتشال فيديو البروفايل ✓</div>'; }
+        catch (e) { pvMsg.innerHTML = errBox(e); } };
+    }
+    const toast = (msg) => { const el = box.querySelector('[data-story-toast]');
         el.textContent = msg; el.hidden = false; setTimeout(() => { el.hidden = true; }, 2200); };
       const next = () => { i++; if (i >= prof.stories.length) close(); else draw(); };
       timer = setTimeout(next, 6000);
@@ -945,8 +1039,21 @@ const store = {
    asset URL carries ASSET_V, and if the server reports a newer build than
    this bundle, reload once with a bust param so no student stays on a
    stale cached design. */
-const ASSET_V = '20261219ij-question-studio';
-const EXPECTED_VERSION = 'quizgiant-20261219ij-question-studio';
+function qgAutoGrow(el) {
+  if (!el) return;
+  const fit = () => { el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 132) + 'px';
+    el.style.overflowY = el.scrollHeight > 132 ? 'auto' : 'hidden'; };
+  el.addEventListener('input', fit); fit();
+}
+function profileVideoHTML(prof, cls) {
+  const v = prof && /^data:video\/(mp4|webm);base64,/.test(String(prof.profileVideo || ''))
+    ? prof.profileVideo : '';
+  return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
+    '" autoplay muted loop playsinline></video>' : '';
+}
+const ASSET_V = '20261219ik-settings-cover';
+const EXPECTED_VERSION = 'quizgiant-20261219ik-settings-cover';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1051,12 +1158,12 @@ window.applySkin(store.get('skin', 'x'));
 /* ---- appearance prefs: themes (light/dark/custom), auto-by-time, bubble, font ---- */
 window.QB_LIGHT_THEMES=[['light','فاتح','#1d9bf0','#ffffff'],['sakura','ساكورا','#ec4899','#fff1f7'],['sky','سماوي','#0284c7','#e0f2fe'],['sand','رملي','#b45309','#fef3c7'],['lavender','لافندر','#7c3aed','#ede9fe'],['snow','ثلجي','#0891b2','#ecfeff'],['peach','خوخي','#ea580c','#fff7ed'],['paper','ورقي','#57534e','#fafaf9']];
 window.QB_DARK_THEMES=[['x','المنصة','#1d9bf0','#000000'],['classic','كلاسيك','#1d9bf0','#0f1419'],['ocean','محيط','#38bdf8','#082f49'],['midnight','منتصف الليل','#818cf8','#0b1026'],['violet','عنبي','#c084fc','#2e1065'],['forest','غابة','#4ade80','#052e16'],['rose','وردي','#fb7185','#3b0a1e'],['sunset','غروب','#fb923c','#431407'],['gold','ذهبي','#eab308','#292005'],['teal','نعناعي','#2dd4bf','#042f2e'],['crimson','قرمزي','#f87171','#450a0a'],['indigo','نيلي','#a5b4fc','#1e1b4b'],['emerald','زمردي','#34d399','#022c22'],['neon','نيون أورورا','#22d3ee','#040714']];
-window.qbPrefs=()=>Object.assign({autoTime:false,bubble:'#1d9bf0',msgSize:'large',font:'default',personalOrder:true,newsInFeed:false,typing:true},store.get('appearancePrefs',{}));
+window.qbPrefs=()=>Object.assign({autoTime:false,bubble:'#1d9bf0',msgSize:'large',font:'default',personalOrder:true,newsInFeed:false,typing:true,dataSaver:false},store.get('appearancePrefs',{}));
 window.qbSavePrefs=p=>{store.set('appearancePrefs',p);window.qbApplyPrefs();};
 window.qbApplyPrefs=()=>{const p=window.qbPrefs(),r=document.documentElement;
  r.style.setProperty('--bubble',p.bubble||'#1d9bf0');
  r.style.setProperty('--msg-size',({small:'14px',normal:'15.5px',large:'17px',xlarge:'19px'})[p.msgSize]||'17px');
- r.dataset.qbFont=p.font||'default';
+ r.dataset.qbFont=p.font||'default'; r.dataset.dataSaver=p.dataSaver?'1':'';
  if(p.autoTime){const hr=new Date().getHours();const want=(hr>=6&&hr<19)?'light':'dark';
   if(r.dataset.theme!==want){r.dataset.theme=want;store.set('theme',want);}}};
 window.qbCustomThemes=()=>store.get('customThemes',[]);
@@ -1606,7 +1713,7 @@ async function sectionIsLocked(section) {
    Tapping the same tab again forces a fresh load. ===== */
 const __tabCache = {};
 let __tabKey = null;
-const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1 };
+const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1 };
 function __snapshotTab() {
   if (!__tabKey || !main.firstChild || main.querySelector('.spin')) return;
   const frag = document.createDocumentFragment();
@@ -1619,11 +1726,11 @@ function __prefetchMainTabs() {
   const run = () => {
     try { ensureSocialSession().catch(() => {}); } catch {}
     ['/api/social/posts?mode=all','/api/social/stories','/api/chat','/api/leaderboard',
-     '/api/profile?id=' + encodeURIComponent(myId()),'/api/certificates/mine','/api/health']
+     '/api/profile?id=' + encodeURIComponent(myId()),'/api/certificates/mine','/api/health',
+     '/api/notifications','/api/social/suggested','/api/ai-teacher/status']
       .forEach(p => { api(p).catch(() => {}); });
   };
-  if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 1200 });
-  else setTimeout(run, 250);
+  run();
 }
 function __backgroundSync(view, arg) {
   if (view === 'home' && window.__ensureStudioCard) window.__ensureStudioCard();
@@ -3088,7 +3195,7 @@ window.go = go;
     else if (/^[cs]_[A-Za-z0-9]{6,10}$/i.test(param)) go('duel', param);
     else if (/^[A-Za-z0-9]{4,10}$/.test(param)) go('duel', param.toUpperCase());
     else go('home');
-    setTimeout(__prefetchMainTabs, 350);
+    setTimeout(__prefetchMainTabs, 60);
   }, 0);
 })();
 
@@ -8810,7 +8917,7 @@ function openPostDetail(postObj, state, redrawFeed) {
       '<div class="if-reply-bar">' +
         '<button type="button" class="if-reply-voice" id="ifReplyVoice" aria-label="فويس">' + ifIcon('mic') + '</button>' +
         '<div class="if-reply-pillbar">' + avatarHTML(me.photo || '', me.name || 'طالب', 'avatar-sm') +
-        '<input id="ifReplyInput" maxlength="280" placeholder="رد على ' + esc(p.author.name) + '">' +
+        '<textarea id="ifReplyInput" rows="1" maxlength="280" placeholder="رد على ' + esc(p.author.name) + '"></textarea>' +
         '<button type="button" data-if-reply-tool="gif" aria-label="GIF"><span class="if-gif-badge">GIF</span></button>' +
         '<button type="button" data-if-reply-tool="camera" aria-label="كاميرا">' + ifIcon('camera') + '</button>' +
         '<button type="button" data-if-reply-tool="image" aria-label="صورة">' + ifIcon('image') + '</button>' +
@@ -8840,8 +8947,9 @@ function openPostDetail(postObj, state, redrawFeed) {
       } catch (e) { btn.disabled = false; err(e); }
     };
     ov.querySelector('#ifReplySend').onclick = send;
+    qgAutoGrow(ov.querySelector('#ifReplyInput'));
     ov.querySelector('#ifReplyInput').addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); send(); }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
     });
     ov.querySelector('#ifReplyVoice').onclick = (e) =>
       ifRecordVoice(e.currentTarget, data => { pendingAudio = data; send(); }, err);
@@ -8957,7 +9065,7 @@ function postHTML(post, opts) {
     '<div class="post-comment-form">' +
     '<button type="button" class="ho-tool-btn" data-comment-image="' + esc(post.id) + '" aria-label="رد بصورة">صورة</button>' +
     '<input type="file" accept="image/*" hidden data-comment-file="' + esc(post.id) + '">' +
-    '<input class="in" maxlength="280" placeholder="اكتب تعليق محترم…" data-comment-input="' + esc(post.id) + '">' +
+    '<textarea class="in qg-comment-input" rows="1" maxlength="280" placeholder="اكتب تعليق محترم…" data-comment-input="' + esc(post.id) + '"></textarea>' +
     '<button type="button" class="btn cyan small" data-comment-send="' + esc(post.id) + '">علّق</button></div>' +
     '</article>';
 }
@@ -8972,6 +9080,7 @@ function postsHTML(posts, own) {
         (own ? 'شارك أول تقدم أو نصيحة مذاكرة.' : 'الطالب ده لسه منشرش حاجة.') + '</p></div>') + '</div>';
 }
 function wirePosts(root, state, redraw) {
+  root.querySelectorAll('[data-comment-input]').forEach(qgAutoGrow);
   if (!root) return;
   const err = (e) => { const el = root.querySelector('#postErr') || root.querySelector('#ppErr');
     if (el) el.innerHTML = errBox(e); else qgAlert(e.message || e); };
@@ -9477,7 +9586,8 @@ async function viewProfile4() {
       '<input type="file" id="pCover" accept="image/*" class="visually-hidden">' +
       '<div class="x-avatar-row if-avatar-row">' +
         '<div class="exact-avatar-ring if-avatar-ring" style="--p:' + Math.max(0, Math.min(100, lv.progress || 0)) + '">' +
-          '<div class="exact-avatar-inner" id="pAvatarSlot">' + avatarHTML(photo, prof.name, 'avatar-lg') + '</div>' +
+          '<div class="exact-avatar-inner" id="pAvatarSlot">' +
+          (profileVideoHTML(prof, 'avatar-lg') || avatarHTML(photo, prof.name, 'avatar-lg')) + '</div>' +
           '<button type="button" class="p-photo-cam" id="pPhotoCam" aria-label="صورة البروفايل" title="صورة البروفايل">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button></div>' +
         '<div class="if-head-side">' +
@@ -10295,7 +10405,8 @@ async function viewPublicProfile(pubId) {
       '<div class="if-head-bg">' + ifHeadBgHTML(cover, prof.photo) + '</div>' +
       '<div class="x-cover-tools if-cover-tools"><button type="button" class="x-cover-btn" id="ppBack" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>' +
       '<button type="button" class="x-cover-btn" id="ppMore" aria-label="خيارات البروفايل"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div>' +
-      '<div class="x-avatar-row if-avatar-row"><div class="profile-avatar-overlap if-avatar-overlap">' + avatarHTML(prof.photo, prof.name, 'avatar-lg') + '</div>' +
+      '<div class="x-avatar-row if-avatar-row"><div class="profile-avatar-overlap if-avatar-overlap">' +
+      (profileVideoHTML(prof, 'avatar-lg') || avatarHTML(prof.photo, prof.name, 'avatar-lg')) + '</div>' +
       '<div class="x-head-actions if-head-actions">' +
         xIconBtn('ppBellIcon', 'تنبيهات المتابعة', '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>', !prof.isFollowing) +
         xIconBtn('ppChatIcon', 'رسالة', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', !prof.canChat) +
@@ -10308,7 +10419,9 @@ async function viewPublicProfile(pubId) {
       '<div class="row profile-main-actions">' +
       '<button class="qx-cta-btn" id="ppChallengeTop" type="button">اتحداني</button>' +
       '<button class="qx-cta-btn" id="ppGift" type="button">' + (prof.isAbqarino ? 'كلمني' : 'إهداء نقاط') + '</button>' +
-      (prof.isAbqarino && window.__qbOwnerSelf ? '<button class="qx-cta-btn" id="ppAbqBadge" type="button">علامة عبقرينو</button>' : '') + '</div>' +
+      (prof.isAbqarino && window.__qbOwnerSelf ? '<button class="qx-cta-btn" id="ppAbqBadge" type="button">علامة عبقرينو</button>' +
+        '<button class="qx-cta-btn" id="ppAbqEdit" type="button">تعديل عبقرينو</button>' +
+        '<button class="qx-cta-btn" id="ppAbqInbox" type="button">دخول حساب عبقرينو</button>' : '') + '</div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
@@ -10394,6 +10507,10 @@ async function viewPublicProfile(pubId) {
         draw();
       } catch (e) { followBtn.disabled = false; err(e); }
     };
+    const abqEditBtn = $('#ppAbqEdit');
+    if (abqEditBtn) abqEditBtn.onclick = () => openAbqarinoControl(prof);
+    const abqInboxBtn = $('#ppAbqInbox');
+    if (abqInboxBtn) abqInboxBtn.onclick = () => openAbqarinoInbox();
     const abqBadgeBtn = $('#ppAbqBadge');
     if (abqBadgeBtn) abqBadgeBtn.onclick = () => openOwnerBadgeChooser(
       (prof.verification && (prof.verification.badgeType || prof.verification.type)) || 'none', 'abqarino');
@@ -16225,7 +16342,8 @@ VIEWS.teacher = viewTeacher;
     if (!safePhoto(prof.photo)) prof.photo = ownPhoto(prof);
     const prefs = window.qbPrefs();
     const priv = Object.assign({ followers:'everyone', following:'everyone', mention:'everyone',
-      message: prof.acceptMessages ? 'everyone' : 'friends', call:'everyone', challengeChat:'everyone', typing:true },
+      message: prof.acceptMessages ? 'everyone' : 'friends', call:'everyone', challengeChat:'everyone', typing:true,
+      profile:'everyone', points:'everyone', suggestions:'everyone' },
       prof.privacyPrefs || store.get('privacyPrefs', {}));
     const curSkin = store.get('skin','x');
     const mode = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
@@ -16319,12 +16437,74 @@ VIEWS.teacher = viewTeacher;
       '</section>' +
       '<section class="qb-set-sec" data-set-search="حسابك Premium التوثيق الإشعارات شرح المنصة">' +
       '<div class="qb-set-sub">حسابك</div>' + accountPanelHTML() +
-      '<div class="qb-set-row">' + svg('badge') + '<span class="qb-set-row-copy"><b>Premium والتوثيق</b><small>التوثيق من الإدارة وهيبقى باشتراك لما يفتح — مش بيتغير من عندك</small></span></div>' +
       '<button type="button" class="qb-set-row" data-go="notifications">' + svg('bell') +
       '<span class="qb-set-row-copy"><b>الإشعارات</b><small>تنبيهات التحديات والتكريم والمنصة</small></span><span class="qb-settings-chev">‹</span></button>' +
       '<div class="qb-set-row">' + svg('help') + '<span class="qb-set-row-copy"><b>شرح المنصة والدعم</b></span>' +
       '<button type="button" class="btn ghost small" id="qbSettingsOnboarding">شرح المنصة</button></div>' +
-      '</section></div>';
+      '</section>' +
+      /* ik: organised real settings (friend-platform shape, QuizGiant features only) */
+      '<section class="qb-set-sec" data-set-search="حسابك الأجهزة هذا الجهاز">' +
+      '<h3 class="qb-set-title">حسابك</h3>' +
+      '<div class="qb-set-row">' + svg('user') + '<span class="qb-set-row-copy"><b>الحساب</b><small>' +
+      esc(prof.name || me.name || 'طالب') + (prof.branch ? ' • ' + esc(prof.branch) : '') + '</small></span></div>' +
+      '<div class="qb-set-sub">الأجهزة</div>' +
+      '<div class="qb-set-row">' + svg('phone') + '<span class="qb-set-row-copy"><b>هذا الجهاز</b><small>' +
+      (inTelegram() ? 'تيليجرام' : (me.appLogin ? 'تطبيق QuizGiant' : 'المتصفح')) +
+      ' • نشط الآن — الجلسة مربوطة بحسابك</small></span><span class="qb-on-dot">نشط الآن</span></div>' +
+      (window.__qbOwnerSelf ?
+        '<div class="qb-set-row">' + svg('video') + '<span class="qb-set-row-copy"><b>فيديو البروفايل</b>' +
+        '<small>ليك انت بس يا سيف — بيشتغل مكان صورتك في البروفايل (MP4/WebM لحد 3 ميجا)</small></span>' +
+        '<button type="button" class="btn ghost small" id="qbProfileVideoBtn">' +
+        (prof.profileVideo ? 'غيّر الفيديو' : 'حط فيديو') + '</button>' +
+        (prof.profileVideo ? '<button type="button" class="btn ghost small" id="qbProfileVideoClear">شيله</button>' : '') +
+        '<input type="file" id="qbProfileVideo" accept="video/mp4,video/webm" class="visually-hidden"></div>' +
+        '<div id="qbProfileVideoMsg"></div>' : '') +
+      '</section>' +
+      '<section class="qb-set-sec" data-set-search="الإحصائيات والبيانات إشعارات توفير البيانات تنزيل تصدير استرداد">' +
+      '<h3 class="qb-set-title">الإحصائيات والبيانات</h3>' +
+      '<div class="qb-set-row">' + svg('list') + '<span class="qb-set-row-copy"><b>إحصائيات حسابي</b><small>' +
+      fmt(prof.points || 0) + ' نقطة • المستوى ' + fmt((prof.level && prof.level.level) || 1) +
+      ' • ' + fmt(prof.exams || 0) + ' اختبار • ' + fmt(prof.followersCount || (prof.followers && prof.followers.count) || 0) + ' متابِع</small></span></div>' +
+      toggleRow('notifyBot','bell','إشعارات البوت','تنبيهات التحديات والتكريم توصلك في البوت', prof.notifyBot !== false) +
+      toggleRow('dataSaver','palette','وضع توفير البيانات','يقلل الحركات والتحميل المسبق عشان يوفر النت', prefs.dataSaver) +
+      '<div class="qb-set-row">' + svg('bookmark') + '<span class="qb-set-row-copy"><b>تنزيل بياناتي</b><small>نسخة من حسابك ومنشوراتك وإشعاراتك وتقدمك</small></span>' +
+      '<button type="button" class="btn ghost small" id="qbExportData">تنزيل</button></div>' +
+      '<div class="qb-set-row">' + svg('bookmark') + '<span class="qb-set-row-copy"><b>استرداد البيانات</b><small>استرجع إعداداتك وتقدمك من ملف نزلته قبل كده</small></span>' +
+      '<button type="button" class="btn ghost small" id="qbImportDataBtn">استرداد</button>' +
+      '<input type="file" id="qbImportData" accept="application/json" class="visually-hidden"></div>' +
+      '<div id="qbDataMsg"></div></section>' +
+      '<section class="qb-set-sec" data-set-search="الصلاة الأذكار القرآن">' +
+      '<h3 class="qb-set-title">القرآن والأذكار</h3>' +
+      '<button type="button" class="qb-set-row" data-go="azkar">' + svg('help') +
+      '<span class="qb-set-row-copy"><b>الأذكار</b><small>أذكار الصباح والمساء</small></span><span class="qb-settings-chev">‹</span></button>' +
+      '<button type="button" class="qb-set-row" data-go="quran">' + svg('bookmark') +
+      '<span class="qb-set-row-copy"><b>القرآن الكريم</b><small>اسمع التلاوة وانت بتحل</small></span><span class="qb-settings-chev">‹</span></button>' +
+      '</section>' +
+      '<section class="qb-set-sec" data-set-search="الخصوصية من يشاهد بروفايلي من يراسلني النوع نقاطي الاقتراحات المحظورين حذف حسابي">' +
+      '<h3 class="qb-set-title">الخصوصية</h3>' +
+      privRow('profile','lock','من يشاهد بروفايلي') +
+      privRow('message','mail','من يراسلني') +
+      '<div class="qb-set-row" data-set-search="النوع">' + svg('user') +
+      '<span class="qb-set-row-copy"><b>النوع</b></span>' +
+      '<select class="qb-priv-sel" id="qbGender">' +
+      [['','مش محدد'],['ولد','ولد'],['بنت','بنت']].map(o =>
+        '<option value="' + o[0] + '"' + ((prof.gender || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+      '</select></div>' +
+      privRow('points','badge','من يرى نقاطي') +
+      privRow('suggestions','users','الظهور في الاقتراحات') +
+      '<div class="qb-set-sub">قائمة المحظورين</div><div id="qbBlockedList">' +
+      ((prof.blocked && prof.blocked.length) ? prof.blocked.map(b =>
+        '<div class="qb-set-row">' + avatarHTML(safePhoto(b.photo), b.name, 'avatar-sm') +
+        '<span class="qb-set-row-copy"><b>' + esc(b.name) + '</b></span>' +
+        '<button type="button" class="btn ghost small" data-unblock="' + esc(b.pubId) + '">فك الحظر</button></div>').join('')
+        : '<p class="muted">مفيش حد محظور</p>') + '</div>' +
+      '<div class="qb-set-sub">الحساب</div>' +
+      '<div class="qb-set-row">' + svg('help') + '<span class="qb-set-row-copy"><b>مسح التقدم</b><small>النقاط والاختبارات والتقدم المحفوظ — بيبدأ من الصفر</small></span>' +
+      '<button type="button" class="btn ghost small" id="qbClearProgress">مسح</button></div>' +
+      '<div class="qb-set-row">' + svg('help') + '<span class="qb-set-row-copy"><b>عن التطبيق</b><small>QuizGiant — بنك أسئلة تالتة ثانوي 2027 عام وأزهر</small></span></div>' +
+      '<div class="qb-set-row">' + svg('lock') + '<span class="qb-set-row-copy"><b>حذف حسابي</b><small>حذف كل بياناتك نهائياً</small></span>' +
+      '<button type="button" class="btn ghost small qb-danger" id="qbDeleteAccount">حذف</button></div>' +
+      '<div id="qbAccountMsg"></div></section></div>';
     wireAccountPanel();
     const back = $('#qbSettingsBack'); if (back) back.onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('profile'); };
     const cancel = $('#qbEditCancel'); if (cancel) cancel.onclick = () => go('profile');
@@ -16478,6 +16658,64 @@ VIEWS.teacher = viewTeacher;
     };
     main.querySelectorAll('[data-priv]').forEach(sel => sel.onchange = () => {
       priv[sel.dataset.priv] = sel.value; savePriv(); });
+    const toast = (msg) => { const m = $('#qbDataMsg') || $('#qbAccountMsg');
+      if (m) m.innerHTML = '<div class="okbox">' + esc(msg) + '</div>'; };
+    const nb = main.querySelector('[data-toggle="notifyBot"]');
+    if (nb) nb.onclick = async () => { const on = !nb.classList.contains('on');
+      nb.classList.toggle('on', on); nb.setAttribute('aria-checked', on);
+      try { const d = await post('/api/notifications/prefs', { notifyBot: on });
+        prof.notifyBot = d.notifyBot; toast(on ? 'إشعارات البوت اشتغلت' : 'إشعارات البوت اتقفلت'); }
+      catch (e) { nb.classList.toggle('on', !on); toast(e.message || 'ما اتحفظش'); } };
+    const genderSel = $('#qbGender');
+    if (genderSel) genderSel.onchange = async () => {
+      try { await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '',
+        gender: genderSel.value, initData: (tg && tg.initData) || '' });
+        prof.gender = genderSel.value; toast('اتحفظ النوع'); }
+      catch (e) { toast(e.message || 'ما اتحفظش'); } };
+    main.querySelectorAll('[data-unblock]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await post('/api/chat/' + encodeURIComponent(b.dataset.unblock) + '/block', { blocked: false });
+        b.closest('.qb-set-row').remove(); toast('اتفك الحظر'); }
+      catch (e) { b.disabled = false; toast(e.message || 'ما اتفكش'); } });
+    const expBtn = $('#qbExportData');
+    if (expBtn) expBtn.onclick = async () => { expBtn.disabled = true;
+      try { const d = await api('/api/account/export');
+        d.prefs = window.qbPrefs();
+        const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = 'quizgiant-my-data.json'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        $('#qbDataMsg').innerHTML = '<div class="okbox">نزلت نسخة بياناتك ✓</div>'; }
+      catch (e) { $('#qbDataMsg').innerHTML = errBox(e); } expBtn.disabled = false; };
+    const impBtn = $('#qbImportDataBtn'), impIn = $('#qbImportData');
+    if (impBtn && impIn) { impBtn.onclick = () => impIn.click();
+      impIn.onchange = async () => { const f = impIn.files && impIn.files[0]; impIn.value = '';
+        if (!f) return;
+        try { const data = JSON.parse(await f.text());
+          const d = await post('/api/account/import', { data });
+          if (data.prefs) window.qbSavePrefs(Object.assign(window.qbPrefs(), data.prefs));
+          Object.assign(priv, d.privacyPrefs || {}); store.set('privacyPrefs', priv);
+          $('#qbDataMsg').innerHTML = '<div class="okbox">اتستردت بياناتك وإعداداتك ✓</div>';
+          setTimeout(() => viewSettings(), 700); }
+        catch (e) { $('#qbDataMsg').innerHTML = errBox(e.message || 'الملف مش صالح'); } }; }
+    const clearBtn = $('#qbClearProgress');
+    if (clearBtn) clearBtn.onclick = async () => {
+      if (!(await qgConfirm('تمسح تقدمك ونقاطك وتبدأ من الصفر؟'))) return;
+      clearBtn.disabled = true;
+      try { await post('/api/account/clear-progress', { confirm: true });
+        ['stats','subjectStats','mistakes','mistakesRemoved','schedule','streak'].forEach(k => store.set(k, null));
+        $('#qbAccountMsg').innerHTML = '<div class="okbox">اتمسح التقدم، بتبدأ من الصفر</div>'; }
+      catch (e) { $('#qbAccountMsg').innerHTML = errBox(e); } clearBtn.disabled = false; };
+    const delBtn = $('#qbDeleteAccount');
+    if (delBtn) delBtn.onclick = async () => {
+      if (!(await qgConfirm('تحذف حسابك وكل بياناتك نهائياً؟'))) return;
+      if (!(await qgConfirm('متأكد؟ الحذف نهائي ومش هيترجع.'))) return;
+      delBtn.disabled = true;
+      try { await post('/api/account/delete', { confirm: true });
+        store.set('appLogin', null); store.set('sessionToken', ''); store.set('profile', null);
+        $('#qbAccountMsg').innerHTML = '<div class="okbox">اتحذف حسابك</div>';
+        setTimeout(() => location.reload(), 900); }
+      catch (e) { $('#qbAccountMsg').innerHTML = errBox(e); delBtn.disabled = false; } };
     const ob = $('#qbSettingsOnboarding');
     if (ob) ob.onclick = () => { if (window.__openOnboarding) window.__openOnboarding(true); };
     const search = $('#qbSettingsSearch');
