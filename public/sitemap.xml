@@ -1,10 +1,2 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://al-amaliqa-platform.go.altare.global/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
-  <url><loc>https://al-amaliqa-platform.go.altare.global/bank-asila-talta-thanawy-2027.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://al-amaliqa-platform.go.altare.global/bank-asila-ahyaa-talta-thanawy.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://al-amaliqa-platform.go.altare.global/bank-asila-kimyaa-talta-thanawy.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://al-amaliqa-platform.go.altare.global/bank-asila-fizyaa-talta-thanawy.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://al-amaliqa-platform.go.altare.global/bank-asila-azhar-talta-thanawy.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://al-amaliqa-platform.go.altare.global/namazeg-wamolakhasat-talta-thanawy.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
-</urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>
