@@ -45,6 +45,26 @@ function qgDialog({message='',input=false,value='',confirmText='تمام',cancel
 const qgAlert=message=>qgDialog({message:String(message==null?'':message),confirmText:'تمام'});
 const qgConfirm=message=>qgDialog({message:String(message==null?'':message),confirmText:'أيوه، كمّل',cancelText:'لأ، ارجع',showCancel:true});
 const qgPrompt=(message,value='')=>qgDialog({message:String(message==null?'':message),input:true,value,confirmText:'تمام',cancelText:'إلغاء',showCancel:true});
+/* il: internal saved toast — Seif must see «تم الحفظ» the moment he taps تم. */
+function qgSavedToast(message) {
+  let box = document.querySelector('.qg-saved-toast');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'qg-saved-toast';
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+    document.body.appendChild(box);
+  }
+  box.innerHTML = '<span class="qg-saved-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg></span><b></b>';
+  box.querySelector('b').textContent = String(message || 'تم الحفظ');
+  box.classList.remove('show');
+  void box.offsetWidth;
+  box.classList.add('show');
+  clearTimeout(box._hideTimer);
+  box._hideTimer = setTimeout(() => box.classList.remove('show'), 2600);
+  return box;
+}
+window.qgSavedToast = qgSavedToast;
 
 
 /* Verification seals copied literally from Seif's approved preview
@@ -308,7 +328,8 @@ function qgApplyBadgeChange(target,type,verification){
     ? {name:teacherProfile().name,isAbqarino:true,pubId:'abqarino',verification:ver}
     : target==='announcements'
       ? {name:'إعلانات QuizGiant',isAnnouncements:true,verification:ver}
-      : {name:me.name,verification:Object.assign({},ver||{},{owner:true,badgeType:type})};
+      : {name:me.name,nameEffect:(profileCache && profileCache.nameEffect) || null,
+         verification:Object.assign({},ver||{},{owner:true,badgeType:type})};
   document.querySelectorAll('[data-badge-person="'+target+'"]').forEach(el=>{
     const nameEl=el.querySelector('.verified-name-text');
     const name=nameEl?nameEl.textContent.trim():person.name;
@@ -520,7 +541,8 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
   const fx = person && person.verification && person.verification.owner && person.nameEffect;
   const fxType = fx && ['gold','lightning','color'].includes(fx.type) ? fx.type : '';
   const fxColor = fx && /^#[0-9a-fA-F]{6}$/.test(String(fx.color || '')) ? fx.color : '#f5c542';
-  const text = fxType ? '<span class="qb-name-fx qb-name-fx-' + fxType + '" style="--name-fx:' + fxColor + '">' + rawText + '</span>' : rawText;
+  const text = fxType ? '<span class="qb-name-fx qb-name-fx-' + fxType + '" data-text="' + rawText +
+    '" style="--name-fx:' + fxColor + '">' + rawText + '</span>' : rawText;
   const owner = !!(person && person.verification && person.verification.owner);
   let badge = verifiedBadgeHTML(person, extraClass);
   if (owner) {
@@ -548,12 +570,15 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
   }
   const badgePerson = isAbq ? 'abqarino' : isAnn ? 'announcements' : owner ? 'owner' : '';
   if (!badge) return badgePerson
-    ? '<span class="verified-name" data-badge-person="' + badgePerson + '"><span class="verified-name-text">' + text + '</span></span>' + (suffix || '')
+    ? '<span class="verified-name' + (owner ? ' verified-name-owner' : '') +
+      (fxType ? ' verified-name-fx-' + fxType : '') + '" data-badge-person="' + badgePerson +
+      '"><span class="verified-name-text">' + text + '</span></span>' + (suffix || '')
     : text + (suffix || '');
   const rawName = displayNameOrStudent(name);
   const firstStrong = (rawName.match(/[A-Za-z\u0600-\u06FF]/) || [''])[0];
   const ltr = /[A-Za-z]/.test(firstStrong) && !/[\u0600-\u06FF]/.test(rawName);
-  return '<span class="verified-name' + (owner ? ' verified-name-owner' : '') + '"' +
+  return '<span class="verified-name' + (owner ? ' verified-name-owner' : '') +
+    (fxType ? ' verified-name-fx-' + fxType : '') + '"' +
     (badgePerson ? ' data-badge-person="' + badgePerson + '"' : '') +
     (ltr ? ' verified-name-ltr' : '') + '">' +
     '<span class="verified-name-text">' + text + '</span>' + badge + '</span>' + (suffix || '');
@@ -601,7 +626,8 @@ function wireStories(prof, own, redraw) {
           '<span class="ig-seg"><i class="' + (j < i ? 'done' : j === i ? 'run' : '') + '"></i></span>').join('') + '</div>' +
         '<div class="ig-story-head">' + pubWrap(authorPub, avatarHTML(prof.photo, prof.name, 'avatar-sm') +
           '<b>' + nameWithBadge(prof) + '</b>', 'ig-story-author') + '<span class="ig-story-time">' + ago(st.at) + '</span>' +
-          '<button type="button" class="ig-story-menu ih-story-menu" data-story-menu aria-label="خيارات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M10 16h10"/></svg></button></div>' +
+          '<button type="button" class="ig-story-menu ih-story-menu" data-story-menu aria-label="خيارات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M10 16h10"/></svg></button>' +
+          '<button type="button" class="ig-story-back" data-story-back aria-label="رجوع" title="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>' +
         (st.text ? '<p class="ig-story-text" data-keep-emoji>' + esc(st.text) + '</p>' : '') +
         '<button type="button" class="ig-tap ig-tap-prev" data-story-prev aria-label="اللي قبلها"></button>' +
         '<button type="button" class="ig-tap ig-tap-next" data-story-next aria-label="اللي بعدها"></button></div>' +
@@ -652,6 +678,8 @@ function wireStories(prof, own, redraw) {
         el.textContent = msg; el.hidden = false; setTimeout(() => { el.hidden = true; }, 2200); };
       const next = () => { i++; if (i >= prof.stories.length) close(); else draw(); };
       timer = setTimeout(next, 6000);
+      const storyBack = box.querySelector('[data-story-back]');
+      if (storyBack) storyBack.onclick = close;
       box.querySelector('[data-story-prev]').onclick = () => { if (i > 0) { i--; draw(); } };
       box.querySelector('[data-story-next]').onclick = next;
       const card = box.querySelector('.ig-story-card');
@@ -941,7 +969,7 @@ function openStoryComposer(onDone) {
 function openStoryGroup(group, onDone) {
   if (!group || !group.author || !(group.stories || []).length) return;
   const prof = { pubId: group.author.pubId || '', name: group.author.name, photo: group.author.photo,
-    verification: group.author.verification, stories: group.stories };
+    verification: group.author.verification, nameEffect: group.author.nameEffect, stories: group.stories };
   const holder = document.createElement('div');
   holder.innerHTML = storyRailHTML(prof, !!group.mine);
   const btn = holder.querySelector('[data-story-open]');
@@ -1052,8 +1080,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261219ik-settings-cover';
-const EXPECTED_VERSION = 'quizgiant-20261219ik-settings-cover';
+const ASSET_V = '20261219il-name-shine-save';
+const EXPECTED_VERSION = 'quizgiant-20261219il-name-shine-save';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -4197,6 +4225,53 @@ let profileCache = (() => {
   store.set('profile', clean);
   return clean;
 })();
+
+/* il: apply an own-profile save everywhere at once — profile, drawer,
+   hero, posts, conversations and heroes all read the fresh copy, and the
+   tab/API caches are dropped so no stale name/photo/bio can come back. */
+function qgApplyOwnProfileUpdate(update) {
+  const next = Object.assign({}, profileCache || {}, update || {});
+  if (update && update.name) next.name = update.name;
+  profileCache = next;
+  if (next.name) { me.name = next.name; store.set('name', next.name); }
+  if (safePhoto(next.photo)) me.photo = safePhoto(next.photo);
+  try { store.set('profile', stripProfilePrivilege(Object.assign({}, next,
+    { __accountId: String(me.id || '') }))); } catch {}
+  try { __apiCache.clear(); } catch {}
+  try { Object.keys(__tabCache).forEach(k => delete __tabCache[k]); } catch {}
+  const person = Object.assign({}, next, { name: next.name || me.name });
+  document.querySelectorAll('[data-badge-person="owner"]').forEach(el => {
+    const tmp = document.createElement('span');
+    tmp.innerHTML = nameBadgeHTML(person.name, person);
+    const fresh = tmp.firstElementChild;
+    if (fresh) el.replaceWith(fresh);
+  });
+  const headName = document.getElementById('pHeadName');
+  if (headName) headName.innerHTML = nameBadgeHTML(person.name, person, 'verified-lg');
+  const bioEl = document.querySelector('.x-profile .x-bio');
+  if (bioEl && next.bio !== undefined) {
+    if (next.bio) bioEl.textContent = next.bio; else bioEl.remove();
+  }
+  const coverSlot = document.getElementById('pCoverSlot');
+  if (coverSlot && (next.cover !== undefined || next.photo !== undefined) &&
+      typeof ifHeadBgHTML === 'function')
+    coverSlot.innerHTML = ifHeadBgHTML(safePhoto(next.cover), safePhoto(next.photo));
+  const avatarSlot = document.getElementById('pAvatarSlot');
+  if (avatarSlot && next.photo !== undefined && !next.profileVideo)
+    avatarSlot.innerHTML = avatarHTML(safePhoto(next.photo), person.name, 'avatar-lg');
+  const drawerName = document.querySelector('.qb-drawer-name');
+  if (drawerName) drawerName.innerHTML = nameBadgeHTML(person.name, person);
+  const heroH2 = document.querySelector('.hero h2');
+  if (heroH2 && heroH2.firstChild && heroH2.firstChild.nodeType === 3 && person.name)
+    heroH2.firstChild.textContent = 'أهلاً يا ' + person.name + '،';
+  const heroAvatar = document.querySelector('.hero-avatar img, img.hero-avatar');
+  if (heroAvatar && safePhoto(next.photo)) heroAvatar.src = safePhoto(next.photo);
+  if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
+  const drawerNameAfter = document.querySelector('.qb-drawer-name');
+  if (drawerNameAfter) drawerNameAfter.innerHTML = nameBadgeHTML(person.name, person);
+  return next;
+}
+window.qgApplyOwnProfileUpdate = qgApplyOwnProfileUpdate;
 
 /* ---- richer activity logging (username + anon_id + meta) ---- */
 logActivity = function (action, score, meta) {
@@ -9747,7 +9822,7 @@ async function viewProfile4() {
         if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
       }
       photoChanged = false; photoClear = false;
-      photoMsg('<div class="okbox">' + okText + '</div>');
+      photoMsg('<div class="okbox">تم الحفظ ✓ ' + okText + '</div>'); qgSavedToast('تم الحفظ');
       logActivity('profile:update', null, { detail: 'photo-instant' });
     } catch (err) {
       photoMsg(errBox('الصورة باينة عندك بس الحفظ على السيرفر فشل: ' + err.message +
@@ -9769,11 +9844,30 @@ async function viewProfile4() {
   });
   const adjPhoto = $('#pPhotoAdjust');
   if (adjPhoto) adjPhoto.onclick = () => { if (uploadedPhoto) pickPhoto(uploadedPhoto); };
+  const saveCoverNow = async (payload, okText) => {
+    msg('<p class="muted"><span class="spin"></span> بنحفظ الغلاف…</p>');
+    try {
+      const saved = await post('/api/profile', Object.assign({ tg_id: me.id,
+        anon_id: me.anon || '', initData: (tg && tg.initData) || '' }, payload));
+      const sp = (saved && saved.profile) || {};
+      cover = sp.cover !== undefined ? safePhoto(sp.cover) : cover;
+      uploadedCover = sp.hasCover ? cover : '';
+      coverChanged = false; coverClear = false;
+      prof.cover = cover; prof.hasCover = !!sp.hasCover;
+      qgApplyOwnProfileUpdate({ cover, hasCover: prof.hasCover });
+      drawCover();
+      msg('<div class="okbox">تم الحفظ ✓ ' + okText + '</div>');
+      qgSavedToast('تم الحفظ');
+    } catch (err) {
+      msg(errBox('الغلاف باين عندك بس الحفظ على السيرفر فشل: ' + err.message));
+    }
+  };
   const pickCover = async (source) => {
     const cropped = await openCropEditor(source, 'cover');
     if (!cropped) return;
     cover = cropped; uploadedCover = cropped; coverChanged = true; coverClear = false; setProfileImgBackup('cover', cropped); drawCover();
-    msg('<div class="okbox">الغلاف مضبوط زي المعاينة — دوس «حفظ الملف» عشان يتثبت.</div>');
+    qgApplyOwnProfileUpdate({ cover: cropped, hasCover: true });
+    await saveCoverNow({ cover: cropped }, 'اتغير الغلاف واتحفظ على طول');
   };
   $('#pCover').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
@@ -9807,11 +9901,12 @@ async function viewProfile4() {
       };
       if (q('#pCoverChangeSheet')) q('#pCoverChangeSheet').onclick = () => { closeBottomSheet(); $('#pCover').click(); };
       if (q('#pCoverAdjustSheet')) q('#pCoverAdjustSheet').onclick = () => { closeBottomSheet(); if (uploadedCover) pickCover(uploadedCover); };
-      if (q('#pCoverRemoveSheet')) q('#pCoverRemoveSheet').onclick = () => {
+      if (q('#pCoverRemoveSheet')) q('#pCoverRemoveSheet').onclick = async () => {
         closeBottomSheet();
         cover = ''; uploadedCover = '';
         coverChanged = false; coverClear = true; setProfileImgBackup('cover', ''); drawCover();
-        msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>');
+        qgApplyOwnProfileUpdate({ cover: '', hasCover: false });
+        await saveCoverNow({ coverClear: true }, 'اتشال الغلاف واتحفظ على طول');
       };
     });
   };
@@ -9838,9 +9933,10 @@ async function viewProfile4() {
     } catch (e) { acceptMsgEl.checked = !acceptMsgEl.checked; msg(errBox(e)); }
   };
   const rmCover = $('#pCoverRemove');
-  if (rmCover) rmCover.onclick = () => { cover = ''; uploadedCover = '';
+  if (rmCover) rmCover.onclick = async () => { cover = ''; uploadedCover = '';
     coverChanged = false; coverClear = true; setProfileImgBackup('cover', ''); drawCover();
-    msg('<p class="muted">اتشال الغلاف من المعاينة — دوس حفظ للتثبيت.</p>'); };
+    qgApplyOwnProfileUpdate({ cover: '', hasCover: false });
+    await saveCoverNow({ coverClear: true }, 'اتشال الغلاف واتحفظ على طول'); };
   const pSaveBtn = $('#pSave'); if (pSaveBtn) pSaveBtn.onclick = async () => {
     const name = realDisplayName($('#pName').value);
     const payload = { tg_id: me.id, anon_id: me.anon || '', name, displayName: name,
@@ -9876,10 +9972,15 @@ async function viewProfile4() {
         me.name = finalName; store.set('name', finalName);
         profileCache = Object.assign({}, profileCache, { name: finalName });
         store.set('profile', profileCache);
-        const h = $('#pHeadName'); if (h) h.textContent = finalName;
+        const h = $('#pHeadName');
+        if (h) h.innerHTML = nameBadgeHTML(finalName,
+          Object.assign({}, prof, profileCache, { name: finalName }), 'verified-lg');
         if (!name) $('#pName').value = finalName;
       }
-      msg('<div class="okbox">اتحفظ ملفك على المنصة بنجاح.</div>');
+      qgApplyOwnProfileUpdate(Object.assign({}, profileCache,
+        { name: me.name, bio: payload.bio, branch: payload.branch, track: payload.track }));
+      msg('<div class="okbox">تم الحفظ ✓ اتعدل ملفك في كل الأماكن</div>');
+      qgSavedToast('تم الحفظ');
       logActivity('profile:update', null,
         { detail: (uploadedPhoto ? 'with-photo' : 'no-photo') + (uploadedCover ? '+cover' : '') });
     } catch (err) {
@@ -16048,6 +16149,40 @@ VIEWS.teacher = viewTeacher;
       const g = examGuard; closeExamGuard(); if (g && g.onStay) g.onStay();
     };
     if (document.getElementById('fsubOverlay')) return () => {};
+    /* il: back always closes exactly the top layer first — story, post,
+       composer, sheet, drawer, dialog — and stays on the screen under it. */
+    const dialog = document.querySelector('.qg-dialog-backdrop');
+    if (dialog) return () => {
+      const b = dialog.querySelector('.qg-dialog-cancel') || dialog.querySelector('.qg-dialog-ok');
+      if (b) b.click(); else dialog.remove();
+    };
+    const storySheet = document.querySelector('.story-viewer [data-story-sheet]:not([hidden])');
+    if (storySheet) return () => {
+      const b = storySheet.querySelector('[data-sheet-close]');
+      if (b) b.click(); else storySheet.hidden = true;
+    };
+    const storyReacts = document.querySelector('.story-viewer [data-story-reacts]:not([hidden]), .story-viewer .ig-story-reacts:not([hidden])');
+    if (storyReacts) return () => { storyReacts.hidden = true; };
+    const storyBack = document.querySelector('.story-viewer [data-story-back]');
+    if (storyBack) return () => storyBack.click();
+    const storyComposer = document.querySelector('.story-editor [data-ih-close], .story-editor [data-ih-back]');
+    if (storyComposer) return () => storyComposer.click();
+    const postDetail = document.querySelector('.if-post-detail #ifDetailBack');
+    if (postDetail) return () => postDetail.click();
+    const composer = document.querySelector('.if-composer #ifCompCancel');
+    if (composer) return () => composer.click();
+    const badgeChooser = document.querySelector('.owner-badge-chooser-backdrop [data-owner-badge-close]');
+    if (badgeChooser) return () => badgeChooser.click();
+    const sheet = document.querySelector('.qb-sheet-overlay .qb-sheet-x');
+    if (sheet) return () => sheet.click();
+    const drawer = document.querySelector('.qb-drawer.on');
+    if (drawer) return () => {
+      drawer.classList.remove('on');
+      const ov = document.querySelector('.qb-drawer-overlay');
+      if (ov) ov.classList.remove('on');
+    };
+    const photoViewer = document.querySelector('#hsPhotoViewer');
+    if (photoViewer) return () => photoViewer.remove();
     const img = document.querySelector('.img-zoom [data-z="close"]');
     if (img) return () => img.click();
     const calc = document.querySelector('#calcOverlay.on #calcClose');
@@ -16069,6 +16204,12 @@ VIEWS.teacher = viewTeacher;
     return null;
   }
   function closeTransientOverlays(targetView) {
+    document.querySelectorAll('.story-viewer [data-story-back]').forEach(b => b.click());
+    document.querySelectorAll('.if-post-detail').forEach(el => el.remove());
+    document.querySelectorAll('.if-composer').forEach(el => el.remove());
+    document.querySelectorAll('.qb-sheet-overlay').forEach(el => el.remove());
+    document.querySelectorAll('.qb-drawer.on').forEach(el => el.classList.remove('on'));
+    document.querySelectorAll('.qb-drawer-overlay.on').forEach(el => el.classList.remove('on'));
     document.querySelectorAll('.img-zoom [data-z="close"]').forEach(b => b.click());
     const calc = document.querySelector('#calcOverlay.on #calcClose');
     if (calc) calc.click();
@@ -16092,6 +16233,7 @@ VIEWS.teacher = viewTeacher;
   fixedBack.type = 'button';
   fixedBack.id = 'qbFixedBack';
   fixedBack.setAttribute('aria-label', 'رجوع');
+  fixedBack.title = 'رجوع';
   fixedBack.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
   fixedBack.hidden = true;
   document.body.appendChild(fixedBack);
@@ -16291,7 +16433,8 @@ VIEWS.teacher = viewTeacher;
     const following = prof.followingCount || 0, followers = prof.followersCount || prof.followers || 0;
     drawer.innerHTML =
       '<div class="qb-drawer-avatar">' + ownAvatarHTML(prof, 'avatar-md') + '</div>' +
-      '<div class="qb-drawer-name">' + esc(prof.name || me.name || 'طالب') + '</div>' +
+      '<div class="qb-drawer-name">' + nameBadgeHTML(prof.name || me.name || 'طالب',
+        Object.assign({}, profileCache || {}, prof)) + '</div>' +
 
       '<div class="qb-drawer-follow"><span><b>' + fmt(following) + '</b> متابعة</span>' +
       '<span><b>' + fmt(followers) + '</b> متابِعون</span></div><hr>' +
@@ -16377,6 +16520,14 @@ VIEWS.teacher = viewTeacher;
       '<div class="qb-edit-photo"><button type="button" id="qbEditPhotoBtn" aria-label="تغيير الصورة">' +
       avatarHTML(safePhoto(prof.photo), prof.name, 'avatar-lg') + '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i>' + '</button>' +
       '<input type="file" id="qbEditPhoto" accept="image/*" class="visually-hidden"></div>' +
+      '<div class="qb-edit-cover"><div class="qb-edit-cover-preview" id="qbEditCoverPreview">' +
+      (safePhoto(prof.cover)
+        ? '<img alt="صورة الغلاف" src="' + esc(safePhoto(prof.cover)) + '">'
+        : '<span>لسه مفيش غلاف</span>') + '</div>' +
+      '<div class="qb-edit-cover-actions"><button type="button" class="btn ghost small" id="qbEditCoverBtn">تغيير الغلاف</button>' +
+      (safePhoto(prof.cover) || prof.hasCover
+        ? '<button type="button" class="btn ghost small" id="qbEditCoverClear">شيل الغلاف</button>' : '') +
+      '</div><input type="file" id="qbEditCover" accept="image/*" class="visually-hidden"></div>' +
       '<label class="qb-field"><span>الاسم</span><input id="qbEditName" maxlength="60" value="' + esc(prof.name||'') + '"></label>' +
       (isOwnerProfile(prof) ? '<div class="qb-name-fx-settings"><span>تأثير اسمي</span><div class="qb-name-fx-preview" id="qbNameFxPreview">' + nameBadgeHTML(prof.name, prof) + '</div>' +
         '<div class="qb-name-fx-row">' +
@@ -16555,13 +16706,39 @@ VIEWS.teacher = viewTeacher;
             prof.photo = saved.profile.photo;
             photoBtn.innerHTML = avatarHTML(prof.photo, $('#qbEditName').value, 'avatar-lg') + '<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></i>';
           }
-          profileCache = Object.assign({}, profileCache || {},
-            { photo: prof.photo, hasUploadedPhoto: true });
-          store.set('profile', profileCache);
-          if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
-          $('#qbEditMsg').innerHTML = '<div class="okbox">اتغيرت صورة البروفايل واتحفظت على طول ✓</div>';
+          prof.hasUploadedPhoto = true;
+          qgApplyOwnProfileUpdate({ photo: prof.photo, hasUploadedPhoto: true,
+            name: $('#qbEditName').value || prof.name });
+          $('#qbEditMsg').innerHTML = '<div class="okbox">تم الحفظ ✓ اتغيرت صورة البروفايل</div>';
+          qgSavedToast('تم الحفظ');
         } catch (e) { $('#qbEditMsg').innerHTML = errBox(
           'الصورة باينة عندك بس الحفظ على السيرفر فشل: ' + (e && e.message || e)); } }; }
+    let newCover = null, coverClear = false;
+    const coverBtn = $('#qbEditCoverBtn'), coverIn = $('#qbEditCover');
+    const drawCoverPreview = () => {
+      const slot = $('#qbEditCoverPreview');
+      if (!slot) return;
+      const src = coverClear ? '' : (newCover || safePhoto(prof.cover));
+      slot.innerHTML = src ? '<img alt="صورة الغلاف" src="' + esc(src) + '">'
+        : '<span>لسه مفيش غلاف</span>';
+    };
+    if (coverBtn && coverIn) { coverBtn.onclick = () => coverIn.click();
+      coverIn.onchange = async () => { const f = coverIn.files && coverIn.files[0];
+        coverIn.value = ''; if (!f) return;
+        try {
+          const cropped = await openCropEditor(f, 'cover');
+          if (!cropped) return;
+          newCover = cropped; coverClear = false;
+          setProfileImgBackup('cover', cropped);
+          drawCoverPreview();
+          $('#qbEditMsg').innerHTML = '<p class="muted">الغلاف جاهز — دوس «تم» عشان يتحفظ.</p>';
+        } catch (e) { $('#qbEditMsg').innerHTML = errBox(e); } }; }
+    const coverClearBtn = $('#qbEditCoverClear');
+    if (coverClearBtn) coverClearBtn.onclick = () => {
+      newCover = null; coverClear = true; setProfileImgBackup('cover', '');
+      drawCoverPreview();
+      $('#qbEditMsg').innerHTML = '<p class="muted">هيتشال الغلاف لما تدوس «تم».</p>';
+    };
     let nameFx = prof.nameEffect ? { type: prof.nameEffect.type, color: prof.nameEffect.color || '#f5c542' } : null;
     const drawNameFx = () => {
       const prev = $('#qbNameFxPreview');
@@ -16582,29 +16759,57 @@ VIEWS.teacher = viewTeacher;
       else if (nameFx && nameFx.type === 'gold') nameFx.color = fxColor.value;
       drawNameFx();
     };
+    const nameIn = $('#qbEditName');
+    if (nameIn) nameIn.oninput = drawNameFx;
     const done = $('#qbEditDone');
     if (done) done.onclick = async () => {
+      if (done.disabled) return;
       done.disabled = true;
+      const oldText = done.textContent;
+      done.textContent = 'بنحفظ…';
       const name = realDisplayName($('#qbEditName').value) || prof.name;
+      const nextBio = bio.value.trim().slice(0,200);
+      const branch = ($('#qbEditBranch')||{}).value || '';
+      const track = (($('#qbEditTrack')||{}).value||'').trim();
+      const before = Object.assign({}, prof);
+      /* il: paint the edit everywhere instantly, then confirm with the
+         server — no exit, no hang, no reload. */
+      const optimistic = Object.assign({}, prof, { name, bio: nextBio, branch, track,
+        photo: newPhoto || prof.photo,
+        cover: coverClear ? '' : (newCover || prof.cover),
+        hasCover: coverClear ? false : (newCover ? true : prof.hasCover),
+        nameEffect: isOwnerProfile(prof) ? nameFx : prof.nameEffect });
+      prof = optimistic;
+      qgApplyOwnProfileUpdate(optimistic);
+      drawNameFx(); drawCoverPreview();
+      $('#qbEditMsg').innerHTML = '<p class="muted"><span class="spin"></span> بنحفظ تعديلك…</p>';
       try {
         const saved = await post('/api/profile', { tg_id: me.id, anon_id: me.anon || '', name,
           displayName: name, username: me.username || '',
-          bio: bio.value.trim() === String(prof.bio || '').trim() ? undefined : bio.value.trim().slice(0,200),
-          branch: ($('#qbEditBranch')||{}).value || '', track: (($('#qbEditTrack')||{}).value||'').trim(),
-          photo: newPhoto || undefined, photoManual: !!newPhoto, privacyPrefs: priv,
-          nameEffect: isOwnerProfile(prof) ? nameFx : undefined,
+          bio: nextBio === String(before.bio || '').trim() ? undefined : nextBio,
+          branch, track,
+          photo: newPhoto || undefined, photoManual: !!newPhoto,
+          cover: newCover || undefined, coverClear, privacyPrefs: priv,
+          nameEffect: isOwnerProfile(before) ? nameFx : undefined,
           initData: (tg && tg.initData) || '' });
-        profileCache = Object.assign({}, profileCache || {}, { name,
-          bio: (saved.profile && saved.profile.bio) || bio.value.trim(),
-          photo: (saved.profile && saved.profile.photo) || newPhoto || prof.photo,
-          photoSource: saved.profile && saved.profile.photoSource,
-          bioSource: saved.profile && saved.profile.bioSource,
-          useTelegramProfile: saved.profile && saved.profile.useTelegramProfile });
-        store.set('profile', profileCache); me.name = name; store.set('name', name);
-        if (window.__refreshOwnAvatar) window.__refreshOwnAvatar();
-        $('#qbEditMsg').innerHTML = '<div class="okbox">اتحفظ ملفك بنجاح.</div>';
-      } catch (e) { $('#qbEditMsg').innerHTML = errBox(e); }
-      done.disabled = false;
+        const sp = (saved && saved.profile) || {};
+        prof = Object.assign({}, optimistic, sp, {
+          name: sp.name || name,
+          bio: sp.bio !== undefined ? sp.bio : nextBio,
+          photo: sp.photo || optimistic.photo,
+          cover: sp.cover !== undefined ? sp.cover : optimistic.cover,
+          nameEffect: sp.nameEffect !== undefined ? sp.nameEffect : optimistic.nameEffect });
+        qgApplyOwnProfileUpdate(prof);
+        drawNameFx(); drawCoverPreview();
+        newPhoto = null; newCover = null; coverClear = false;
+        $('#qbEditMsg').innerHTML = '<div class="okbox">تم الحفظ ✓ اتعدل ملفك في كل الأماكن</div>';
+        qgSavedToast('تم الحفظ');
+      } catch (e) {
+        prof = before;
+        qgApplyOwnProfileUpdate(before);
+        drawNameFx(); drawCoverPreview();
+        $('#qbEditMsg').innerHTML = errBox(e);
+      } finally { done.disabled = false; done.textContent = oldText; }
     };
     /* themes */
     main.querySelectorAll('[data-theme-pick]').forEach(b => b.onclick = () => {
