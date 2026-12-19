@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219ja-no-images';
+const VERSION = 'quizgiant-20261219jb-restore-images';
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -9329,8 +9329,9 @@ function mergeProgress(u, incoming) {
    Public actor identity is name+photo only. Bot push is best-effort and
    honest: no BOT_TOKEN / student preference off / no numeric Telegram id /
    Telegram refusal (e.g. student never started the bot) => in-platform only. */
+const maintenanceFlag = () => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'maintenance-flag.json'), 'utf8')); } catch { return null; } };
 const maintenanceState = () => ({
-  enabled: !!(runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.enabled),
+  enabled: (() => { const f = maintenanceFlag(); return f && typeof f.enabled === 'boolean' ? f.enabled : !!(runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.enabled); })(),
   message: String((runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.message) || DEFAULT_MAINTENANCE_MESSAGE).slice(0, 500),
   updatedAt: (runtime.settings && runtime.settings.maintenance && runtime.settings.maintenance.updatedAt) || 0,
 });
