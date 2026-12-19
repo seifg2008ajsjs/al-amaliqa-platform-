@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261219iu-hide-server-link';
+const VERSION = 'quizgiant-20261219iv-promo-broadcast';
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -9488,9 +9488,9 @@ function notifyUserLater(user, opts) {
   }
   return n;
 }
-async function broadcastToAll({ type, title, body, bot, link, startapp, buttonText }) {
+async function broadcastToAll({ type, title, body, bot, link, startapp, buttonText, fixedId }) {
   const users = Object.values(runtime.users).filter(u => !runtime.bans[u.id]);
-  const batchId = 'b' + Date.now().toString(36) + crypto.randomBytes(4).toString('base64url');
+  const batchId = fixedId || ('b' + Date.now().toString(36) + crypto.randomBytes(4).toString('base64url'));
   let created = 0;
   for (const u of users) {
     if (createNotification(u, { type: type || 'broadcast', title, body, link: link || { view: 'notifications' },
@@ -9516,6 +9516,63 @@ async function broadcastToAll({ type, title, body, bot, link, startapp, buttonTe
   if (runtime.broadcasts.length > 200) runtime.broadcasts = runtime.broadcasts.slice(-200);
   saveRuntime();
   return rec;
+}
+
+/* iv: Seif-approved one-time promo broadcast (2026-12-19). Claimed in
+   runtime.settings.oneTimeBroadcasts + an exclusive claim file beside the
+   runtime file BEFORE any notification/bot send, and flushed to disk, so a
+   restart/redeploy can never send it twice. */
+const PROMO_BROADCAST_KEY = 'promo-20261219-iv';
+const PROMO_BROADCAST_ID = 'promo-20261219-iv';
+function promoBroadcastState() {
+  const rec = (runtime.broadcasts || []).find(b => b.id === PROMO_BROADCAST_ID);
+  const claim = runtime.settings && runtime.settings.oneTimeBroadcasts
+    ? runtime.settings.oneTimeBroadcasts[PROMO_BROADCAST_KEY] : null;
+  if (!rec && !claim) return null;
+  return { status: rec ? 'done' : (claim && claim.status) || 'claimed',
+    recipients: rec ? rec.recipients : null,
+    botAttempted: rec ? rec.botAttempted : null,
+    botSent: rec ? rec.botSent : null,
+    botSkipped: rec ? rec.botSkipped : null,
+    botFailed: rec ? Math.max(0, (rec.botAttempted || 0) - (rec.botSent || 0)) : null,
+    at: rec ? rec.at : (claim && claim.at) || null };
+}
+let promoBroadcastStarted = false;
+async function runPromoBroadcastOnce() {
+  if (promoBroadcastStarted) return;
+  promoBroadcastStarted = true;
+  try {
+    if (!runtime.settings || typeof runtime.settings !== 'object') runtime.settings = {};
+    if (!runtime.settings.oneTimeBroadcasts || typeof runtime.settings.oneTimeBroadcasts !== 'object')
+      runtime.settings.oneTimeBroadcasts = {};
+    if (runtime.settings.oneTimeBroadcasts[PROMO_BROADCAST_KEY] ||
+        (runtime.broadcasts || []).some(b => b.id === PROMO_BROADCAST_ID)) return;
+    /* Exclusive claim file: a second process/instance cannot also claim. */
+    const claimFile = RUNTIME_FILE + '.one-time-' + PROMO_BROADCAST_KEY + '.claim';
+    let fd;
+    try { fd = fs.openSync(claimFile, 'wx'); }
+    catch { return; }
+    try { fs.writeFileSync(fd, JSON.stringify({ key: PROMO_BROADCAST_KEY, at: Date.now() })); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    runtime.settings.oneTimeBroadcasts[PROMO_BROADCAST_KEY] =
+      { id: PROMO_BROADCAST_ID, status: 'claimed', at: Date.now() };
+    if (!flushRuntime()) return; /* never send without a durable claim */
+    const rec = await broadcastToAll({ type: 'broadcast', fixedId: PROMO_BROADCAST_ID,
+      title: 'رجعنا أقوى 💪',
+      body: 'QuizGiant لتالتة ثانوي 2027 عام وأزهر: بنك أسئلة وكتب وملخصات وتحديات وألعاب، وعبقرينو يساعدك في المذاكرة.\n' +
+        'ادخل المنصة من هنا: https://t.me/QuestionBank_1bot/Quiz',
+      bot: true, link: { view: 'notifications' } });
+    runtime.settings.oneTimeBroadcasts[PROMO_BROADCAST_KEY] =
+      { id: PROMO_BROADCAST_ID, status: 'done', at: rec.at,
+        recipients: rec.recipients, botAttempted: rec.botAttempted,
+        botSent: rec.botSent, botSkipped: rec.botSkipped };
+    flushRuntime();
+    console.log('[qbank] promo broadcast done recipients=' + rec.recipients +
+      ' botAttempted=' + rec.botAttempted + ' botSent=' + rec.botSent +
+      ' botSkipped=' + rec.botSkipped);
+  } catch (e) {
+    console.log('[qbank] promo broadcast error ' + String(e && e.message || e).slice(0, 200));
+  }
 }
 
 function finalizeChallenge(room) {
@@ -12571,7 +12628,8 @@ async function api(req, res, url) {
       fixedPackSize: FIXED_PACK_SIZE,
       customExams: customExamsHealth(),
       quranTextBundled: !!bundledQuranText(),
-      certPhoto: !!loadCertCanvas(), aiTeacher: ABQARINO_ENABLED && aiTeacherConfigured() });
+      certPhoto: !!loadCertCanvas(), promoBroadcast: promoBroadcastState(),
+      aiTeacher: ABQARINO_ENABLED && aiTeacherConfigured() });
   }
   /* المقالي: section shell only for now; the lock guard above returns
      403 for students until the owner unlocks it globally or grants a
@@ -16763,4 +16821,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   flushRuntime(); /* persist startup migrations/bans before serving traffic */
   console.log('[qbank] listening on ' + PORT + ' bank=' + (bankIndex().total || 0));
+  setTimeout(() => { runPromoBroadcastOnce(); }, 3000);
 });
