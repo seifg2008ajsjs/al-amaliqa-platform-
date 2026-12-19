@@ -5861,7 +5861,7 @@ body.qb-has-fixed-back .ig-story-head{padding-right:70px!important}
 }
 
 /* in: Cookie photo full + clear, never zoomed/cropped */
-img[src*="/api/cookie/avatar"]{object-fit:cover!important;object-position:center!important}
+img.qg-cookie-avatar{object-fit:cover!important;object-position:center!important}
 
 .profile-main-actions{flex-wrap:wrap}.profile-main-actions .qx-cta-btn{height:auto;min-height:44px;padding:10px 14px;line-height:1.35;white-space:normal}
 
@@ -5925,16 +5925,21 @@ nav.bottom button[data-nav="profile"]{order:7}
 }
 
 /* ir: Seif's chosen game icons, bigger and clear (other games untouched) */
-.game-card img[src*="-ir.webp"]{width:104px;height:104px;object-fit:contain;border-radius:20px;
+.game-card img.qg-ir-icon{width:104px;height:104px;object-fit:contain;border-radius:20px;
   filter:drop-shadow(0 12px 18px rgba(124,58,237,.45))}
-.trivia-card img[src*="-ir.webp"]{width:88px;height:88px;border-radius:18px}
-.game-room-card img[src*="-ir.webp"]{width:52px;height:52px;border-radius:12px}
+.trivia-card img.qg-ir-icon{width:88px;height:88px;border-radius:18px}
+.game-room-card img.qg-ir-icon{width:52px;height:52px;border-radius:12px}
 @media(max-width:420px){
-  .game-card img[src*="-ir.webp"]{width:96px;height:96px}
-  .trivia-card img[src*="-ir.webp"]{width:80px;height:80px}
+  .game-card img.qg-ir-icon{width:96px;height:96px}
+  .trivia-card img.qg-ir-icon{width:80px;height:80px}
 }
 
 /* ix: no long-press callout / link preview on media or links */
 img,video,a,canvas,picture{-webkit-touch-callout:none!important}
 img,video{-webkit-user-drag:none;user-drag:none;-webkit-user-select:none;user-select:none}
 a img,a video{pointer-events:none}
+
+/* iz: Telegram long-press must never hit an image element */
+img{pointer-events:none!important}
+video:not([controls]){pointer-events:none!important}
+img[data-qg-shield="pending"],img[data-qg-shield="loading"]{background:transparent}
