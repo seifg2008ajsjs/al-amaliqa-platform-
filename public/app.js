@@ -1139,8 +1139,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261220ji-nav-lessons';
-const EXPECTED_VERSION = 'quizgiant-20261220ji-nav-lessons';
+const ASSET_V = '20261220jj-remove-branch';
+const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -16960,7 +16960,11 @@ VIEWS.teacher = viewTeacher;
       '<option value=""' + (!prof.branch?' selected':'') + '>اختر…</option>' +
       '<option value="عام"' + (prof.branch==='عام'?' selected':'') + '>عام</option>' +
       '<option value="أزهر"' + (prof.branch==='أزهر'?' selected':'') + '>أزهر</option></select></label>' +
-      '<label class="qb-field"><span>الشعبة / المسار</span><input id="qbEditTrack" maxlength="40" value="' + esc(prof.track||'') + '"></label>' +
+      '<label class="qb-field"><span>الشعبة / المسار (اختياري)</span><input id="qbEditTrack" maxlength="40" placeholder="سيبها فاضية لو مش عايز شعبة في بروفايلك" value="' + esc(prof.track||'') + '"></label>' +
+      ((prof.branch || prof.track)
+        ? '<button type="button" class="btn ghost small" id="qbRemoveBranch">شيل الشعبة من بروفايلي</button>' +
+          '<p class="muted">هتتشال من بروفايلك والعرض العام، وتقدر ترجع تختارها بعدين من هنا.</p>'
+        : '<p class="muted">مفيش شعبة في بروفايلك دلوقتي — اختارها من فوق لو عايز تضيفها.</p>') +
       '<div id="qbEditMsg"></div></section>' +
       /* appearance */
       '<section class="qb-set-sec" data-set-search="المظهر ثيمات ثيماتي الوضع التلقائي فقاعات خط">' +
@@ -17171,6 +17175,14 @@ VIEWS.teacher = viewTeacher;
     };
     const nameIn = $('#qbEditName');
     if (nameIn) nameIn.oninput = drawNameFx;
+    const rmBranch = $('#qbRemoveBranch');
+    if (rmBranch) rmBranch.onclick = () => {
+      const bEl = $('#qbEditBranch'), tEl = $('#qbEditTrack');
+      if (bEl) bEl.value = '';
+      if (tEl) tEl.value = '';
+      rmBranch.textContent = 'اتشالت — دوس حفظ للتثبيت';
+      const d = $('#qbEditDone'); if (d) d.click();
+    };
     const done = $('#qbEditDone');
     if (done) done.onclick = async () => {
       if (done.disabled) return;
