@@ -229,10 +229,10 @@ function qgBadgeShapePath(spec) {
 }
 function verifiedBadgeHTML(personOrType, extraClass) {
   const v = personOrType && typeof personOrType === 'object' ? personOrType.verification : personOrType;
-  /* hk: a student seal never renders, even from stale cached data.
-     Only Seif (owner), Abqarino and official QuizGiant basics (official). */
+  /* jh: server only sends verification Seif granted (or owner/official),
+     so a granted seal renders everywhere; stale/foreign shapes do not. */
   if (personOrType && typeof personOrType === 'object' && v &&
-      !(v.owner || v.official)) return '';
+      !(v.owner || v.official || QG_OWNER_BADGE_TYPES.includes(qgBadgeType(v.badgeType)))) return '';
   const type = qgBadgeType(v && typeof v === 'object' ? v.type : v);
   const spec = QG_BADGE_SPECS[type];
   if (!spec) return '';
@@ -607,12 +607,12 @@ async function openCookieInbox() {
   });
 }
 
-function openOwnerBadgeChooser(currentType, target) {
-  target = ['abqarino','announcements','cookie'].includes(target) ? target : 'owner';
+function openOwnerBadgeChooser(currentType, target, userCtx) {
+  target = ['abqarino','announcements','cookie','user'].includes(target) ? target : 'owner';
   if (!window.__qbOwnerSelf) return;
   closeOwnerBadgeChooser();
   const cur = QG_OWNER_BADGE_TYPES.includes(qgBadgeType(currentType)) ? qgBadgeType(currentType) :
-    target === 'cookie' ? 'instagram' : target !== 'owner' ? 'x' :
+    target === 'cookie' ? 'instagram' : target === 'user' ? 'none' : target !== 'owner' ? 'x' :
     (QG_OWNER_BADGE_TYPES.includes(qgBadgeType(window.__qbOwnerBadgeType)) ? qgBadgeType(window.__qbOwnerBadgeType) : 'crown');
   const opts = [
     ['crown','التاج','علامة مؤسس QuizGiant'],
@@ -635,7 +635,7 @@ function openOwnerBadgeChooser(currentType, target) {
   wrap.className = 'owner-badge-chooser-backdrop';
   wrap.innerHTML = '<section class="owner-badge-chooser" role="dialog" aria-modal="true" aria-label="اختيار علامة التوثيق">' +
     '<button type="button" class="owner-badge-chooser-close" data-owner-badge-close aria-label="اقفل">×</button>' +
-     '<h3>' + (target === 'cookie' ? 'علامة توثيق كوكي' : target === 'abqarino' ? 'علامة توثيق عبقرينو' : target === 'announcements' ? 'علامة توثيق إعلانات QuizGiant' : 'علامة التوثيق بتاعتك') + '</h3><p>' + (target === 'abqarino' ? 'اختار العلامة اللي تظهر جنب اسم عبقرينو في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : target === 'announcements' ? 'اختار العلامة اللي تظهر جنب إعلانات QuizGiant في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : 'اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.') + '</p>' +
+     '<h3>' + (target === 'user' ? 'توثيق ' + esc((userCtx && userCtx.name) || 'الحساب') : target === 'cookie' ? 'علامة توثيق كوكي' : target === 'abqarino' ? 'علامة توثيق عبقرينو' : target === 'announcements' ? 'علامة توثيق إعلانات QuizGiant' : 'علامة التوثيق بتاعتك') + '</h3><p>' + (target === 'user' ? 'اختار علامة التوثيق اللي تظهر جنب اسمه في كل مكان، أو «من غير علامة» عشان تشيل التوثيق. ده تحكمك انت بس.' : target === 'abqarino' ? 'اختار العلامة اللي تظهر جنب اسم عبقرينو في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : target === 'announcements' ? 'اختار العلامة اللي تظهر جنب إعلانات QuizGiant في كل مكان، أو شيلها خالص. ده تحكمك انت بس.' : 'اختار العلامة اللي تظهر جنب اسمك، وتقدر تغيّرها أي وقت بدوسة عليها.') + '</p>' +
     '<div class="owner-badge-chooser-options">' +
     opts.map(([type,name,sub]) => '<button type="button" data-owner-badge-pick="' + type + '" class="' + (cur === type ? 'on' : '') + '">' +
       (type === 'crown' ? ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true)
@@ -650,23 +650,25 @@ function openOwnerBadgeChooser(currentType, target) {
     const type = btn.dataset.ownerBadgePick;
     if (type === cur) { closeOwnerBadgeChooser(); return; }
     const previousType = cur;
-    qgApplyBadgeChange(target, type);
+    if (target !== 'user') qgApplyBadgeChange(target, type);
     closeOwnerBadgeChooser();
     try {
-      const d = await post(target === 'cookie' ? '/api/owner/cookie-badge' : target === 'abqarino' ? '/api/owner/abqarino-badge' : target === 'announcements' ? '/api/owner/announcements-badge' : '/api/owner/badge', { type });
-      const savedType = target === 'cookie' ? (d.cookieBadgeType || type) : target === 'abqarino' ? (d.abqarinoBadgeType || type)
+      const d = await post(target === 'user' ? '/api/owner/user-badge' : target === 'cookie' ? '/api/owner/cookie-badge' : target === 'abqarino' ? '/api/owner/abqarino-badge' : target === 'announcements' ? '/api/owner/announcements-badge' : '/api/owner/badge',
+        target === 'user' ? { type, pubId: userCtx && userCtx.pubId } : { type });
+      const savedType = target === 'user' ? (d.badgeType || type) : target === 'cookie' ? (d.cookieBadgeType || type) : target === 'abqarino' ? (d.abqarinoBadgeType || type)
         : target === 'announcements' ? (d.announcementsBadgeType || type)
         : (d.ownerBadgeType || type);
-      qgApplyBadgeChange(target, savedType, d.verification===undefined?undefined:d.verification);
+      if (target === 'user') { if (userCtx && userCtx.onDone) userCtx.onDone(d.verification || null, savedType); }
+      else qgApplyBadgeChange(target, savedType, d.verification===undefined?undefined:d.verification);
       let box = document.querySelector('.verification-detail-box');
       if (!box) { box = document.createElement('div'); box.className = 'verification-detail-box'; document.body.appendChild(box); }
       const names = {crown:'التاج',facebook:'Facebook',x:'X أزرق',instagram:'Instagram',threads:'Threads',tiktok:'TikTok',youtube:'YouTube',telegram:'Telegram',snapchat:'Snapchat',whatsapp:'WhatsApp',linkedin:'LinkedIn',twitch:'Twitch',black:'السودا',gold:'الصفرا'};
-      box.textContent = target === 'cookie' ? (type === 'none' ? 'اتشالت علامة كوكي.' : 'بقت علامة كوكي ' + names[type] + '.') : target === 'abqarino' ? (type === 'none' ? 'اتشالت علامة عبقرينو.' : 'بقت علامة عبقرينو ' + names[type] + '.') : target === 'announcements' ? (type === 'none' ? 'اتشالت علامة الإعلانات.' : 'بقت علامة الإعلانات ' + names[type] + '.') : (type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.');
+      box.textContent = target === 'user' ? (type === 'none' ? 'اتشال التوثيق من الحساب.' : 'بقى موثق بعلامة ' + names[type] + '.') : target === 'cookie' ? (type === 'none' ? 'اتشالت علامة كوكي.' : 'بقت علامة كوكي ' + names[type] + '.') : target === 'abqarino' ? (type === 'none' ? 'اتشالت علامة عبقرينو.' : 'بقت علامة عبقرينو ' + names[type] + '.') : target === 'announcements' ? (type === 'none' ? 'اتشالت علامة الإعلانات.' : 'بقت علامة الإعلانات ' + names[type] + '.') : (type === 'none' ? 'اتشالت العلامة، اسمك الأبيض بس.' : 'بقت علامتك ' + names[type] + '.');
       box.classList.add('show');
       clearTimeout(box._hideTimer);
       box._hideTimer = setTimeout(() => box.classList.remove('show'), 4200);
     } catch (err) {
-      qgApplyBadgeChange(target, previousType);
+      if (target !== 'user') qgApplyBadgeChange(target, previousType);
       qgAlert((err && err.message) || 'معرفناش نحفظ الاختيار، حاول تاني.');
     }
   });
@@ -748,7 +750,7 @@ const nameBadgeHTML = (name, person, extraClass, suffix) => {
   const isAbq = !!(person && (person.isAbqarino || person.pubId === 'abqarino'));
   const isCookie = !!(person && (person.isCookie || person.pubId === 'cookie'));
   const isAnn = !!(person && person.isAnnouncements);
-  if ((isAbq || isAnn) && person.verification && qgBadgeType(person.verification.badgeType) === 'crown')
+  if (person.verification && qgBadgeType(person.verification.badgeType) === 'crown')
     badge = ownerCrownHTML({verification:{badgeType:'crown',owner:true}},'',true);
   if (isAnn && window.__qbOwnerSelf && badge) {
     const bt = (person.verification && (person.verification.badgeType || person.verification.type)) || 'x';
@@ -1137,8 +1139,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261220jf-aseer-kotob';
-const EXPECTED_VERSION = 'quizgiant-20261220jf-aseer-kotob';
+const ASSET_V = '20261220jh-light-verify';
+const EXPECTED_VERSION = 'quizgiant-20261220jh-light-verify';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1547,7 +1549,7 @@ const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', che
   bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
   ? '<img class="ic3d" alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/' + ICON3D[n] + '.webp' +
-    (['gamepad','aseer','swords'].includes(ICON3D[n]) ? '?v=' + ASSET_V : '') + '">'
+    (['gamepad','aseer','swords','quiz3d'].includes(ICON3D[n]) ? '?v=' + ASSET_V : '') + '">'
   : icon(n);
 const icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
 
@@ -1667,7 +1669,7 @@ const GROUPS = [
     ['lamm','lamm','لمّ المتراكم','علّم على الدروس المتراكمة وهنعملك خطة يومية لحد ما تخلّصها','#ff8fb2','lamm'],
     ['summaries','summaries','الملخصات','٣١٣ ملخص بريميوم لكل المواد + أصلية Eng. Saif','#34d3be','summaries'],
     ['books','books','مكتبة الكتب','٣٠٬٧٩٧ كتاب ومذكرة ومراجعة — بحث وتحميل','#5cc8ff','books'],
-    ['aseer','aseer','عصير الكتب','أسئلة الكتب مرتبة بالمواد والفروع والدروس — قريبًا','#ff9f43',''],
+    ['aseer','aseer','عصير الكتب','القسم مقفول حاليًا — هيفتح قريبًا','#ff9f43','aseer'],
     ['pomodoro','pomodoro','البومودورو','تركيز وراحة ومهام ونقاط','#9a8cff',''],
     ['countdown','camp','معسكر المذاكرة','خطة يومية وعدّاد الامتحان','#3ddc84','days'],
     ['schedule','schedule','جدول المذاكرة','دروس أسبوعية ومهام بتاريخ','#6bd5e0',''],
@@ -1800,7 +1802,7 @@ async function sectionIsLocked(section) {
    Tapping the same tab again forces a fresh load. ===== */
 const __tabCache = {};
 let __tabKey = null;
-const __CACHEABLE = { aseer:1, home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1, models:1, mistakes:1, notifications:1, friends:1, calc:1, schedule:1, guide:1, invite:1, countdown:1, azkar:1, certificates:1, customexams:1 };
+const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1, models:1, mistakes:1, notifications:1, friends:1, calc:1, schedule:1, guide:1, invite:1, countdown:1, azkar:1, certificates:1, customexams:1 };
 function __snapshotTab() {
   if (!__tabKey || !main.firstChild || main.querySelector('.spin')) return;
   const frag = document.createDocumentFragment();
@@ -2044,6 +2046,7 @@ async function viewHome() {
     if (kind === 'quranmem') return h && h.sectionAccess && h.sectionAccess.quranmem && !h.sectionAccess.quranmem.accessible ? '🔒 مقفول' : 'ورد ومراجعة';
     if (kind === 'customexams') return h && h.customExams && h.customExams.live ? '🟢 ' + fmt(h.customExams.live) + ' شغال' : h && h.customExams && h.customExams.upcoming ? '🗓️ ' + fmt(h.customExams.upcoming) + ' جاي' : 'قريباً';
     if (kind === 'religion') return h && h.sectionAccess && h.sectionAccess.religion && !h.sectionAccess.religion.accessible ? '🔒 مقفول' : (h && h.religionQuestions ? fmt(h.religionQuestions) : 'قريباً');
+    if (kind === 'aseer') return '🔒 مقفول';
     if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
     if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
     if (kind === 'teacher') return h ? (h.aiTeacher ? 'متاح دلوقتي' : 'قريبًا') : 'اسأل بالصورة';
@@ -2092,7 +2095,7 @@ async function viewHome() {
     GROUPS.map(g =>
       '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
       '<div class="grid">' + g[1].map(t =>
-        '<button class="tile" data-go="' + t[0] + '" style="--tile:' + t[4] + '">' +
+        '<button class="tile' + (t[0] === 'aseer' ? ' tile-locked' : '') + '" data-go="' + t[0] + '"' + (t[0] === 'aseer' ? ' aria-label="عصير الكتب — مقفول حاليًا"' : '') + ' style="--tile:' + t[4] + '">' +
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
         '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
       '</div></section>').join('');
@@ -3232,7 +3235,7 @@ function viewGuide() {
     ['امتحانات السنوات السابقة', 'امتحانات حقيقية مرتبة بالسنة والدور، وبالدرس أو بالباب زي النماذج.'],
     ['المقالي', 'قسم الأسئلة المقالية في كل المواد، بيفتح من الإدارة أو بصلاحية خاصة لطالب معين.'],
     ['لمّ المتراكم', 'اختار المادة وعلّم على الدروس المتراكمة وعدد الأيام، وهنقسمها خطة يومية: ملخص وأسئلة، والدرس يخلص لو جبت فوق 80٪.'],
-    ['عصير الكتب', 'أسئلة الكتب مرتبة بالمواد والفروع والدروس. القسم جاهز والأسئلة هتتضاف قريبًا.'],
+    ['عصير الكتب', 'أسئلة الكتب مرتبة بالمواد والفروع والدروس. القسم مقفول حاليًا وهيفتح قريبًا.'],
     ['الآلة الحاسبة', 'زر الآلة الحاسبة موجود مع كل سؤال في الاختبارات والنماذج والتحدي، وبيفتح فوق السؤال من غير ما إجابتك أو وقتك يضيعوا.'],
     ['القرآن والأذكار', 'ابحث عن قارئ وسورة وشغّل التلاوة، والمشغل بيكمل معاك وانت بتحل. والأذكار صور صباح ومساء مع زوم.'],
     ['أصدقائي', 'كل طالب ليه كود ورابط أصدقاء شخصي من قسم «أصدقائي» — ضيف صاحبك بيه واتحداه مباشرة، وهيوصله بانر قبول جوه المنصة (وإشعار على البوت لو مفعّل). اللي بيظهر لصحابك اسمك وصورتك بس.'],
@@ -10741,7 +10744,10 @@ async function viewPublicProfile(pubId) {
         '<button class="qx-cta-btn" id="ppCookieInbox" type="button">محادثات كوكي</button>' : '') +
       (prof.isAbqarino && window.__qbOwnerSelf ? '<button class="qx-cta-btn" id="ppAbqBadge" type="button">علامة عبقرينو</button>' +
         '<button class="qx-cta-btn" id="ppAbqEdit" type="button">تعديل عبقرينو</button>' +
-        '<button class="qx-cta-btn" id="ppAbqInbox" type="button">دخول حساب عبقرينو</button>' : '') + '</div>' +
+        '<button class="qx-cta-btn" id="ppAbqInbox" type="button">دخول حساب عبقرينو</button>' : '') +
+      ((!prof.isAbqarino && !prof.isCookie && window.__qbOwnerSelf)
+        ? '<button class="qx-cta-btn" id="ppUserBadge" type="button">' +
+          (prof.verification ? 'التوثيق: تغيير أو إزالة' : 'توثيق الحساب') + '</button>' : '') + '</div>' +
       '<div id="ppTopErr"></div>' +
       '</div></div>' +
       storyRailHTML(prof, false) +
@@ -10842,6 +10848,11 @@ async function viewPublicProfile(pubId) {
     const ckBadgeBtn = $('#ppCookieBadge');
     if (ckBadgeBtn) ckBadgeBtn.onclick = () => openOwnerBadgeChooser(
       (prof.verification && (prof.verification.badgeType || prof.verification.type)) || 'none', 'cookie');
+    const userBadgeBtn = $('#ppUserBadge');
+    if (userBadgeBtn) userBadgeBtn.onclick = () => openOwnerBadgeChooser(
+      (prof.verification && (prof.verification.badgeType || prof.verification.type)) || 'none', 'user',
+      { pubId: prof.pubId, name: prof.name,
+        onDone: (verification) => { prof.verification = verification; draw(); } });
     const giftBtn = $('#ppGift');
     if (giftBtn && prof.isCookie) giftBtn.onclick = () => go('chat', 'cookie');
     else if (giftBtn && prof.isAbqarino) giftBtn.onclick = () => go('teacher');
@@ -15619,7 +15630,16 @@ function viewAseer() {
         '</div>').join('')
     ).join('') + '</div>';
 }
-VIEWS.aseer = viewAseer;
+/* jg: القسم ظاهر لكن مقفول على الكل (طلاب وسيف) لحد ما سيف يقول افتحيه.
+   viewAseer والبنية فوق محفوظين زي ما هما لوقت الفتح. */
+function viewAseerLocked() {
+  main.innerHTML = head('عصير الكتب', 'أسئلة الكتب مرتبة بالمواد والفروع والدروس.') +
+    '<div class="panel center aseer-soon"><div class="aseer-lock-ic" aria-hidden="true">🔒</div>' +
+    '<h3 style="margin:4px 0 8px">القسم مقفول حاليًا</h3>' +
+    '<p class="sub">عصير الكتب لسه ما فتحش — هيفتح قريبًا إن شاء الله، وهنعلن أول ما يبقى متاح. لحد ما يفتح، تقدر تحل من «اختبر نفسك» عادي.</p>' +
+    '<button class="btn cyan" data-go="quiz">روح اختبر نفسك</button></div></div>';
+}
+VIEWS.aseer = viewAseerLocked;
 
 
 /* ================= heroes / leaderboard (X-style) ================= */
@@ -16799,7 +16819,7 @@ VIEWS.teacher = viewTeacher;
        ['teacher','rocket','عبقرينو',''],['posts','mail','المنشورات',''],
        ['chat','mail','المحادثات',''],['leaderboard','badge','الأبطال',''],
        ['games','rocket','الألعاب',''],['books','list','الكتب',''],
-       ['summaries','list','الملخصات',''],['aseer','list','عصير الكتب',''],['models','bookmark','النماذج الاسترشادية',''],
+       ['summaries','list','الملخصات',''],['aseer','list','عصير الكتب',' <span class="qb-drawer-lock">🔒 مقفول</span>'],['models','bookmark','النماذج الاسترشادية',''],
        ['past','list','امتحانات السنين اللي فاتت',''],['lamm','list','لمّ المتراكم',''],
        ['essay','list','المقالي',''],['religion','bookmark','الدين',''],
        ['quranmem','bookmark','حفظ القرآن',''],['azkar','bookmark','الأذكار',''],
