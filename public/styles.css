@@ -5977,3 +5977,26 @@ html[data-theme="light"] .opt-tag.good{color:#0a7a3d!important;background:rgba(1
 html[data-theme="light"] .opt-tag.bad{color:#c81e3a!important;background:rgba(200,30,58,.12)}
 html[data-theme="light"] .opt-tag.opp{color:#0b6fae!important;background:rgba(29,155,240,.14)}
 html[data-theme="light"] .q-note{background:#fff8e1!important;border-color:#e9c46a!important}
+
+/* ===== ji: heroes header/podium, profile name, side tab, lessons ===== */
+.qx-heroes-screen{padding-top:10px}
+.qx-heroes-screen .exact-top{flex-wrap:nowrap;gap:8px;padding:14px 14px 10px;align-items:center}
+.qx-heroes-screen .exact-top-title{min-width:0;flex:1}
+.qx-heroes-screen .exact-top-title b,.qx-heroes-screen .exact-top-title small{white-space:normal;overflow:visible;text-overflow:clip}
+.qx-heroes-screen .exact-round{flex:0 0 auto;width:42px;height:42px}
+.qx-heroes-screen .exact-mark{flex:0 0 auto}
+.qx-heroes-screen .lb-pod b{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;line-height:1.35;font-size:12.5px;max-width:100%}
+.qx-heroes-screen .lb-pod{min-width:0}
+.qx-heroes-screen .lb-podium{gap:8px;padding-inline:6px}
+.lb-row-name b{white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word}
+/* profile name always readable over the cover */
+.x-profile .x-identity h1,.x-profile-exact .x-identity h1,.x-identity h1{color:#fff!important;text-shadow:0 2px 10px rgba(0,0,0,.75),0 1px 3px rgba(0,0,0,.9)}
+html[data-theme="light"] .x-profile .x-identity h1,html[data-theme="light"] .x-profile-exact .x-identity h1,html[data-theme="light"] .x-identity h1{color:#0f172a!important;text-shadow:none}
+.hm-stat b,.hm-winbar-head b,.statcell b{font-variant-numeric:tabular-nums;letter-spacing:0}
+/* side tab slimmer so it never covers content */
+#qbSideTab{width:30px;padding:8px 0;font-size:16px;opacity:.94}
+#qbSideTab small{font-size:9px}
+/* lesson picker branch headers with totals */
+.lesson-chapter{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lesson-chapter span{font-size:12px;font-weight:800;opacity:.75;white-space:nowrap}
+.lesson-item b{white-space:normal;word-break:break-word;text-align:start}
