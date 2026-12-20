@@ -109,7 +109,7 @@
 const $ = (s, el) => (el || document).querySelector(s);
 const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = (n) => Number(n || 0).toLocaleString('ar-EG');
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 
 /* ii: every alert/confirm/prompt is an internal QuizGiant dialog.
    Native browser dialogs expose the hosting URL in their title bar. */
@@ -1139,8 +1139,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261220jh-light-verify';
-const EXPECTED_VERSION = 'quizgiant-20261220jh-light-verify';
+const ASSET_V = '20261220ji-nav-lessons';
+const EXPECTED_VERSION = 'quizgiant-20261220ji-nav-lessons';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1803,13 +1803,10 @@ async function sectionIsLocked(section) {
 const __tabCache = {};
 let __tabKey = null;
 const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1, models:1, mistakes:1, notifications:1, friends:1, calc:1, schedule:1, guide:1, invite:1, countdown:1, azkar:1, certificates:1, customexams:1 };
-function __snapshotTab() {
-  if (!__tabKey || !main.firstChild || main.querySelector('.spin')) return;
-  const frag = document.createDocumentFragment();
-  while (main.firstChild) frag.appendChild(main.firstChild);
-  __tabCache[__tabKey] = { frag, scroll: window.scrollY || 0,
-    exact: document.body.classList.contains('exact45'), at: Date.now() };
-}
+function __snapshotTab() { /* ji: tab DOM cache removed — direct renders
+   (challenge form, chat thread) poisoned it, so every bottom-nav tap
+   showed the previous section. Screens render fresh from the API
+   cache + prefetch instead: instant and never shifted. */ }
 function __prefetchMainTabs() {
   if (needsAppLogin()) return;
   try { if (window.qbPrefs && window.qbPrefs().dataSaver) return; } catch {}
@@ -1819,6 +1816,9 @@ function __prefetchMainTabs() {
      '/api/profile?id=' + encodeURIComponent(myId()),'/api/certificates/mine','/api/health',
      '/api/notifications','/api/social/suggested','/api/ai-teacher/status',
      '/api/subjects','/api/books?meta=1','/api/summaries','/api/models']
+      .forEach(p => { api(p).catch(() => {}); });
+    ['/api/subjects','/api/challenges/online','/api/chat','/api/leaderboard',
+     '/api/social/posts?mode=all','/api/profile?id=' + encodeURIComponent(myId())]
       .forEach(p => { api(p).catch(() => {}); });
   };
   run();
@@ -1855,15 +1855,7 @@ function go(view, arg) {
   else __snapshotTab();
   __tabKey = __key;
   current = view;
-  const __hit = __key && __tabCache[__key];
-  if (__hit && Date.now() - __hit.at < 5 * 60 * 1000) {
-    delete __tabCache[__key];
-    document.body.classList.toggle('exact45', __hit.exact);
-    main.replaceChildren(__hit.frag);
-    window.scrollTo(0, __hit.scroll);
-    __backgroundSync(view, arg);
-    return;
-  }
+  /* ji: no DOM-cache restore (see __snapshotTab) */
   document.body.classList.remove('exact45');
   window.scrollTo(0, 0);
   const fn = VIEWS[view] || VIEWS.home;
@@ -3519,15 +3511,36 @@ const myId = () => me.id || me.anon || '';
 
 /* premium lesson picker: real lesson names grouped by chapter */
 function lessonPickerHTML(subject, multi) {
-  const chapters = (subject && subject.chapters) || [];
+  const chapters = ((subject && subject.chapters) || []).slice();
   if (!chapters.length) return '<p class="muted">كل الدروس</p>';
+  /* ji: clean branch order (نحو، أدب، بلاغة، تعبير) and fragmented
+     micro-lessons (الموازنات 1-3 أسئلة) grouped under one clean name;
+     no question is deleted — the group selects all its real paths. */
+  const rank = (n) => /نحو/.test(n) ? 0 : /أدب/.test(n) ? 1 : /بلاغة/.test(n) ? 2 : /تعبير/.test(n) ? 3 : 4;
+  chapters.sort((a, b) => rank(a.name || '') - rank(b.name || ''));
+  const groupLessons = (lessons) => {
+    const out = []; const groups = {};
+    for (const l of lessons) {
+      const g = /^الموازن/.test(l.name || '') ? 'الموازنات الأدبية' : null;
+      if (g) {
+        if (!groups[g]) { groups[g] = { name: g, paths: [], count: 0 }; out.push(groups[g]); }
+        groups[g].paths.push(l.path); groups[g].count += (+l.count || 0);
+      } else out.push({ name: l.name, paths: [l.path], count: +l.count || 0 });
+    }
+    return out;
+  };
   return (multi ? '<p class="muted lesson-multi-hint">اختار درس واحد أو أكتر، أو سيب «كل الدروس».</p>' : '') +
     '<div class="lesson-box" id="lessonBox">' +
     '<button type="button" class="lesson-item on" data-path=""><b>كل الدروس</b><span>' + fmt(subject.count) + ' سؤال</span></button>' +
-    chapters.map(ch => (ch.lessons.length > 1 && ch.name
-        ? '<div class="lesson-chapter">' + esc(ch.name) + '</div>' : '') +
-      ch.lessons.map(l => '<button type="button" class="lesson-item" data-path="' + esc(l.path) + '" data-lcount="' + (+l.count || 0) + '">' +
-        '<b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال</span></button>').join('')).join('') + '</div>' +
+    chapters.map(ch => {
+      const total = ch.lessons.reduce((s, l) => s + (+l.count || 0), 0);
+      return (ch.lessons.length > 1 && ch.name
+        ? '<div class="lesson-chapter">' + esc(ch.name) + '<span>' + fmt(total) + ' سؤال</span></div>' : '') +
+      groupLessons(ch.lessons).map(l =>
+        '<button type="button" class="lesson-item" data-path="' + esc(l.paths[0]) +
+        '" data-paths="' + esc(l.paths.join(',')) + '" data-lcount="' + l.count + '">' +
+        '<b>' + esc(l.name) + '</b><span>' + fmt(l.count) + ' سؤال</span></button>').join('');
+    }).join('') + '</div>' +
     (multi ? '<p class="muted" id="lessonSelInfo"></p>' : '');
 }
 function wireLessonPicker(box, multi, onChange) {
@@ -3538,8 +3551,11 @@ function wireLessonPicker(box, multi, onChange) {
   const allBtn = box.querySelector('[data-path=""]');
   const info = document.getElementById('lessonSelInfo');
   function paint() {
-    box.querySelectorAll('.lesson-item').forEach(x =>
-      x.classList.toggle('on', x === allBtn ? selected.size === 0 : selected.has(x.dataset.path)));
+    box.querySelectorAll('.lesson-item').forEach(x => {
+      const ps = (x.dataset.paths || x.dataset.path || '').split(',').filter(Boolean);
+      x.classList.toggle('on', x === allBtn ? selected.size === 0
+        : ps.length > 0 && ps.every(p => selected.has(p)));
+    });
     if (info) {
       if (!selected.size) info.textContent = 'المختار: كل الدروس';
       else {
@@ -3551,9 +3567,10 @@ function wireLessonPicker(box, multi, onChange) {
     }
   }
   box.addEventListener('click', e => { const b = e.target.closest('[data-path]'); if (!b) return;
-    if (!b.dataset.path) selected.clear();
-    else if (selected.has(b.dataset.path)) selected.delete(b.dataset.path);
-    else { if (!multi) selected.clear(); selected.add(b.dataset.path); }
+    const ps = (b.dataset.paths || b.dataset.path || '').split(',').filter(Boolean);
+    if (!ps.length) selected.clear();
+    else if (ps.every(p => selected.has(p))) ps.forEach(p => selected.delete(p));
+    else { if (!multi) selected.clear(); ps.forEach(p => selected.add(p)); }
     paint(); if (onChange) onChange([...selected]); });
   paint();
   return multi ? () => [...selected] : () => [...selected][0] || '';
@@ -6297,6 +6314,9 @@ function wireChChat(code, redraw) {
   if (input) input.onkeydown = (e) => { if (e.key === 'Enter') doSend(); };
 }
 async function chCreateForm(target, presetKind) {
+  current = 'duel';
+  document.querySelectorAll('#bottomNav button')
+    .forEach(b => b.classList.toggle('on', b.dataset.nav === 'duel'));
   stopChallengePoll(); ++chSeq;
   loading('بنجهّز التحدي…');
   let channelEnabled = false;
@@ -10222,7 +10242,7 @@ async function ensureFriendsSession() {
 function openFriendChallenge(p) {
   current = 'duel';
   document.querySelectorAll('#bottomNav button')
-    .forEach(b => b.classList.toggle('on', b.dataset.nav === 'quiz'));
+    .forEach(b => b.classList.toggle('on', b.dataset.nav === 'duel'));
   chCreateForm({ pubId: p.pubId, name: p.name });
 }
 async function viewFriends(argCode) {
