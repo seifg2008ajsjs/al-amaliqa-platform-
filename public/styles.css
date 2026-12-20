@@ -5930,3 +5930,50 @@ body.app-login-gate #qbSideTab,body.qb-immersive #qbSideTab{display:none}
 .aseer-branch-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:17px}
 .aseer-badge{background:#ff9f43;color:#1a1206;border-radius:999px;padding:2px 12px;font-size:13px;font-weight:800}
 .aseer-unit{padding:9px 0;border-top:1px solid rgba(128,128,128,.18)}
+
+/* jg عصير الكتب مقفول */
+.tile-locked .tile-ic{filter:grayscale(.35);opacity:.85}
+.tile-locked::after{content:'🔒';position:absolute;bottom:12px;inset-inline-end:12px;font-size:22px;line-height:1}
+.aseer-lock-ic{font-size:52px;line-height:1.1;margin-bottom:6px}
+.qb-drawer-lock{font-size:12px;font-weight:800;color:#ff9f43}
+
+/* jh 2026-12-20: light theme must win over colour skins (skin vars were
+   keeping --text near-white on white panels: question/review/explanation
+   text invisible in day mode). Dark theme untouched. */
+html[data-theme="light"],html[data-theme="light"][data-skin]{
+  --bg:#fff;--surface:#fff;--surface2:#f7f9f9;--text:#0f1419;--dim:#536471;
+  --border:#e3e8ec;--accent:#1d9bf0;--accent-strong:#0b6fae;--accent2:#0b6fae;
+  --violet:#6d28d9;--good:#0a7a3d;--bad:#c81e3a;--gold:#96650a}
+html[data-theme="light"] body{color:#0f1419}
+html[data-theme="light"] .panel,html[data-theme="light"] .card,
+html[data-theme="light"] .expl,html[data-theme="light"] .passage,
+html[data-theme="light"] .lesson-box{background:#fff!important;color:#0f1419!important}
+html[data-theme="light"] .qtext,html[data-theme="light"] .exact-qtext,
+html[data-theme="light"] .exam-qcard .qtext,html[data-theme="light"] .qhead,
+html[data-theme="light"] .big-score,html[data-theme="light"] .ch-score,
+html[data-theme="light"] #main h1,html[data-theme="light"] #main h2,
+html[data-theme="light"] #main h3,html[data-theme="light"] #main h4{color:#0f1419!important}
+html[data-theme="light"] .qhead,html[data-theme="light"] .meta,
+html[data-theme="light"] .muted{color:#536471!important}
+html[data-theme="light"] .opt,html[data-theme="light"] .exact-opt,
+html[data-theme="light"] .option-btn,html[data-theme="light"] .choice{
+  background:#fff!important;color:#0f1419!important;border-color:#d7dee3!important}
+html[data-theme="light"] .opt.sel,html[data-theme="light"] .exact-opt.sel{
+  background:rgba(29,155,240,.12)!important;border-color:#1d9bf0!important;color:#0f1419!important}
+html[data-theme="light"] .opt.right{background:rgba(10,122,61,.12)!important;border-color:#0a7a3d!important;color:#0f1419!important}
+html[data-theme="light"] .opt.wrong{background:rgba(200,30,58,.10)!important;border-color:#c81e3a!important;color:#0f1419!important}
+html[data-theme="light"] .expl{background:#f7f9f9!important;color:#0f1419!important}
+html[data-theme="light"] .expl-main,html[data-theme="light"] .expl-excl li,
+html[data-theme="light"] .q-note,html[data-theme="light"] .answer-line,
+html[data-theme="light"] .trivia-explain{color:#0f1419!important}
+html[data-theme="light"] .expl-title,html[data-theme="light"] .expl b{color:#0b6fae!important}
+html[data-theme="light"] .expl-excl-title{color:#c81e3a!important}
+html[data-theme="light"] .answer-line.good{color:#0a7a3d!important}
+html[data-theme="light"] .answer-line.bad{color:#c81e3a!important}
+html[data-theme="light"] .verdict.ok{color:#0a7a3d!important;background:rgba(10,122,61,.12)}
+html[data-theme="light"] .verdict.bad{color:#c81e3a!important;background:rgba(200,30,58,.10)}
+html[data-theme="light"] .verdict.none{color:#536471!important;background:#f7f9f9}
+html[data-theme="light"] .opt-tag.good{color:#0a7a3d!important;background:rgba(10,122,61,.14)}
+html[data-theme="light"] .opt-tag.bad{color:#c81e3a!important;background:rgba(200,30,58,.12)}
+html[data-theme="light"] .opt-tag.opp{color:#0b6fae!important;background:rgba(29,155,240,.14)}
+html[data-theme="light"] .q-note{background:#fff8e1!important;border-color:#e9c46a!important}
