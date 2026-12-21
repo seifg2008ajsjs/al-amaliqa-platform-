@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261221jl-simple-home';
+const ASSET_V = '20261221jm-challenge-forfeit-fix';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -6715,9 +6715,14 @@ async function chPlay(code) {
       poll();
     };
     $('#chForfeit').onclick = async () => {
-      if (!(await qgConfirm('تنسحب؟ الطرف التاني هيكسب المباراة.'))) return;
+      if (!(await qgConfirm('تنسحب؟ هتخسر فورًا والطرف التاني هيكسب المباراة مهما كانت النقاط.'))) return;
       clearActiveTest(guardToken);
-      try { room = (await post('/api/challenge/' + code + '/cancel', {})).room; } catch {}
+      try { room = (await post('/api/challenge/' + code + '/cancel', {})).room; }
+      catch (e) {
+        /* jm: never render a stale pre-withdraw room as the result */
+        try { room = (await api('/api/challenge/' + code + '/state')).room; } catch {}
+        if (!room || room.status === 'playing') { qgAlert('الانسحاب ما وصلش — جرّب تاني'); poll(); return; }
+      }
       if (room) chResult(code, room); else viewChallengeTab('history');
     };
   };
@@ -6771,15 +6776,27 @@ function chResult(code, room) {
   const opp = room.players.find(p => !p.isMe) || room.players[1];
   const result = room.result || {};
   const iWon = result.winnerPubId && meP && result.winnerPubId === meP.pubId;
-  const title = result.draw ? 'تعادل! لعبتوا حلو انتوا الاتنين'
-    : iWon ? 'كسبت التحدي 🏆' : 'خسرت التحدي — الجاية بتاعتك';
+  /* jm: withdrawal result is decided by the server-recorded withdrawer,
+     never by score — say it plainly to both sides */
+  const forfeiter = (room.forfeitedByPubId || result.forfeitedByPubId)
+    ? room.players.find(p => p.pubId === (room.forfeitedByPubId || result.forfeitedByPubId)) : null;
+  const winnerP = room.players.find(p => result.winnerPubId && p.pubId === result.winnerPubId);
+  const title = room.finishReason === 'forfeit' && forfeiter && winnerP
+    ? 'انسحب ' + forfeiter.name + '، فاز ' + winnerP.name + ' بالانسحاب'
+    : room.finishReason === 'abandoned'
+      ? 'انتهى التحدي لانقطاع الطرفين — بدون فائز'
+      : result.draw ? 'تعادل! لعبتوا حلو انتوا الاتنين'
+        : iWon ? 'كسبت التحدي 🏆' : 'خسرت التحدي — الجاية بتاعتك';
   const myAnswers = ((room.answers || []).find(a => a.pubId === (meP && meP.pubId)) || {}).answers || [];
   const oppAnswers = ((room.answers || []).find(a => a.pubId === (opp && opp.pubId)) || {}).answers || [];
   main.innerHTML = head('نتيجة التحدي', chSettingsSummary(room)) + chVsHead(room) +
     '<div class="panel center"><div class="big-score">' + fmt(meP ? meP.score || 0 : 0) +
     ' — ' + fmt(opp ? opp.score || 0 : 0) + '</div>' +
     '<p style="font-size:18px;font-weight:800">' + title + '</p>' +
-    (room.finishReason === 'forfeit' ? '<p class="muted">المباراة خلصت بانسحاب أو انقطاع أحد الطرفين.</p>' : '') +
+    (room.finishReason === 'forfeit' && forfeiter
+      ? '<p class="muted">المنسحب بيخسر فورًا مهما كانت النقاط، والطرف التاني هو الفايز.</p>'
+      : room.finishReason === 'abandoned'
+        ? '<p class="muted">الطرفين انقطعوا، فمفيش فايز في المباراة دي.</p>' : '') +
     '<p class="muted">من غير نقط — الفوز بيتسجل في تاريخ تحدياتك بس.</p></div>' +
     ((room.reviewQuestions || []).length
       ? '<h3 style="margin:14px 0 10px">مراجعة الأسئلة</h3>' +
@@ -6838,7 +6855,12 @@ async function chSpectate(code) {
     main.innerHTML = head('مشاهدة مباشرة لايف', chSettingsSummary(room)) + chVsHead(room) +
       '<div class="panel center"><div class="big-score">' + fmt(a.score || 0) + ' — ' +
       fmt(b ? b.score || 0 : 0) + '</div>' +
-      '<p class="muted">' + (room.status === 'finished' ? 'المباراة خلصت.'
+      '<p class="muted">' + (room.status === 'finished' && room.finishReason === 'forfeit' && room.forfeitedByPubId
+        ? 'انسحب ' + esc((room.players.find(p => p.pubId === room.forfeitedByPubId) || {}).name || '') +
+          '، فاز ' + esc((room.players.find(p => room.result && p.pubId === room.result.winnerPubId) || {}).name || '') + ' بالانسحاب.'
+        : room.status === 'finished' && room.finishReason === 'abandoned'
+          ? 'انتهت المباراة لانقطاع الطرفين — بدون فائز.'
+          : room.status === 'finished' ? 'المباراة خلصت.'
         : room.status === 'playing' ? 'بتتفرج لايف حرفيًا — اختيار كل واحد الحالي بيظهر وبيتحدث لو غيّره، والصح بيظهر بعد ما الإجابات تتقفل.'
           : 'المباراة لسه مبدأتش.') + '</p></div>' + liveHTML +
       ((room.revealedQuestions || []).length
@@ -6962,7 +6984,7 @@ window.__onActiveChallenge = function (ac) {
     } catch (err) { e.target.disabled = false; if (!err.cancelled) qgAlert(err.message); }
   };
   banner.querySelector('#chResumeForfeit').onclick = async () => {
-    if (!(await qgConfirm('تنسحب من التحدي؟ الطرف التاني هيكسب المباراة.'))) return;
+    if (!(await qgConfirm('تنسحب من التحدي؟ هتخسر فورًا والطرف التاني هيكسب المباراة مهما كانت النقاط.'))) return;
     try { await ensureChallengeSession(); await post('/api/challenge/' + ac.code + '/cancel', {}); } catch {}
     banner.remove();
     if (window.__sessionTick) window.__sessionTick(true);
