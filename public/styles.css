@@ -6076,3 +6076,21 @@ html[data-theme="light"] .home-menu-group{color:#0b6e8c}
 .simple-home-bank b{color:#fff}
 html[data-theme="light"] #main .simple-home-hello{color:#fff!important}
 @media(max-width:360px){.simple-home-hello{font-size:27px}.home-menu-btn{font-size:17px}.home-quick{font-size:15px}}
+
+/* jp 2026-12-22: challenge anti-flicker reserved heights + menu in face */
+.ch-score{min-height:58px;box-sizing:border-box}
+.ch-timer{min-width:150px;min-height:34px;box-sizing:border-box}
+#chPlayMsg{min-height:80px;display:flex;align-items:center;justify-content:center}
+.ch-confirm-slot{min-height:54px;display:flex}
+.ch-confirm-slot .btn{flex:1;width:100%}
+.home-face-menu{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 16px;
+ border:0;border-radius:999px;cursor:pointer;font:inherit;font-weight:900;font-size:16px;color:#fff;
+ background:linear-gradient(135deg,#7c3aed,#2563eb);box-shadow:0 8px 22px rgba(124,58,237,.38)}
+.home-face-menu span{font-size:19px;line-height:1}
+.simple-home-top{flex-wrap:wrap;gap:8px}
+.qb-drawer-group{margin:18px 0 2px;font-size:14px;font-weight:900;color:var(--dim)}
+#qbSideTab{inset-inline-start:6px;width:46px;padding:10px 0;border:1px solid var(--border);
+ border-radius:14px!important;opacity:1;font-size:18px}
+#qbSideTab small{font-size:10px}
+body.qb-duel #qbSideTab{display:none}
+body.qb-duel #channelBanner,body.qb-duel #chResumeBanner{display:none!important}
