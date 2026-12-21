@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261220jj-remove-branch';
+const ASSET_V = '20261221jk-abqarino-sharh';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1184,7 +1184,9 @@ function setTeacherProfile(p) {
 const tg = window.Telegram && window.Telegram.WebApp;
 let me = { id: '', name: realDisplayName(store.get('name', '')) };
 try {
-  if (tg) { tg.ready(); tg.expand(); }
+  if (tg) { tg.ready(); tg.expand();
+    try { if (tg.requestFullscreen) tg.requestFullscreen(); } catch {}
+    try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {} }
   const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (u) me = { id: String(u.id || ''), username: u.username || '', photo: u.photo_url || '',
     name: realDisplayName([u.first_name, u.last_name].filter(Boolean).join(' ')) };
@@ -1848,7 +1850,7 @@ function go(view, arg) {
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz', aseer:'home' };
+  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', explain:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz', aseer:'home' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
   if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
@@ -2091,7 +2093,7 @@ async function viewHome() {
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
         '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
       '</div></section>').join('');
-  if (window.__qbOwnerSelf) main.insertAdjacentHTML('afterbegin', __studioCardHTML());
+  if (window.__qbOwnerSelf) main.insertAdjacentHTML('afterbegin', __explainCardHTML() + __studioCardHTML());
   updatePointsPill();
   wirePwaCard();
   const tickerX = $('#examTickerX');
@@ -12887,6 +12889,7 @@ function __studioCardHTML() {
     '<button type="button" class="btn gold pill" data-go="studio" style="width:100%">افتح الاستوديو</button></section>';
 }
 function __ensureStudioCard() {
+  if (window.__ensureExplainCard) window.__ensureExplainCard();
   if (!window.__qbOwnerSelf) {
     const stale = document.getElementById('qsHomeCard');
     if (stale) stale.remove();
@@ -16503,6 +16506,487 @@ async function viewTeacher() {
   } catch {}
 }
 VIEWS.teacher = viewTeacher;
+
+/* ---------- jk: عبقرينو الشرح (owner-only trial) ----------
+   Exact copy of the عبقرينو chat look/behaviour (same teacher-*
+   classes, streaming, reactions, copy/regenerate, image attach,
+   subject chips, composer), specialised ONLY for explaining
+   curriculum lessons from the full subject/lesson index. Entry and
+   APIs are owner-only until Seif orders it opened to students. */
+function __explainCardHTML() {
+  return '<section class="panel" id="qxHomeCard" style="border:2px solid #22d3ee;text-align:center">' +
+    '<h3 class="admin-h" style="font-size:22px">' + icon3d('teacher') + ' عبقرينو الشرح</h3>' +
+    '<p class="muted">نسخة عبقرينو المخصصة لشرح دروس المنهج بفهارس كل المواد — تجربة ليك بس يا سيف</p>' +
+    '<button type="button" class="btn gold pill" data-go="explain" style="width:100%">افتح عبقرينو الشرح</button></section>';
+}
+function __ensureExplainCard() {
+  if (!window.__qbOwnerSelf) {
+    const stale = document.getElementById('qxHomeCard');
+    if (stale) stale.remove();
+    return;
+  }
+  if (current !== 'home' || document.getElementById('qxHomeCard')) return;
+  main.insertAdjacentHTML('afterbegin', __explainCardHTML());
+}
+window.__ensureExplainCard = __ensureExplainCard;
+async function viewExplain() {
+  document.body.classList.add('exact45');
+  if (!window.__qbOwnerSelf) {
+    main.innerHTML = '<section class="panel" style="text-align:center;padding:28px 18px">' +
+      '<h3 class="admin-h">عبقرينو الشرح</h3><p class="muted">القسم ده لصاحب المنصة بس دلوقتي.</p>' +
+      '<button type="button" class="btn gold pill" data-go="home">رجوع للرئيسية</button></section>';
+    return;
+  }
+  let index = null, subjectCode = store.get('explainSubject', 'phys');
+  let lessonPath = store.get('explainLessonPath', '');
+  let pickerOpen = false, sending = false, configured = null;
+  let liveStatus = '', livePreview = '', draft = '', pendingImage = null;
+  let lastRequest = null;
+  let chats = store.get('explainChatsV1', {});
+  if (!chats || typeof chats !== 'object' || Array.isArray(chats)) chats = {};
+  const cleanMsgs = (arr) => (Array.isArray(arr) ? arr : [])
+    .filter(m => m && ['user','model'].includes(m.role) && typeof m.text === 'string' && m.text)
+    .map(m => ({ id: m.id || ('m' + Math.random().toString(36).slice(2, 9)), role: m.role,
+      text: String(m.text).slice(0, 24000), ts: +m.ts || 0,
+      imageName: m.imageName ? String(m.imageName).slice(0, 80) : '',
+      thumb: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(String(m.thumb || '')) &&
+        String(m.thumb).length < 90000 ? m.thumb : '',
+      reaction: ['🔥','❤️'].includes(m.reaction) ? m.reaction : '',
+      error: !!m.error })).slice(-40);
+  for (const k of Object.keys(chats)) chats[k] = cleanMsgs(chats[k]);
+  const msgs = () => chats[subjectCode] || (chats[subjectCode] = []);
+  const subjects = () => (index && index.subjects) || [];
+  const curSubject = () => subjects().find(s => s.code === subjectCode) || subjects()[0] || null;
+  const curLesson = () => {
+    const s = curSubject(); if (!s) return null;
+    for (const ch of s.chapters) {
+      const les = ch.lessons.find(l => l.path === lessonPath);
+      if (les) return { chapter: ch, lesson: les };
+    }
+    return null;
+  };
+  const timeLabel = (ts) => ts ? new Date(ts).toLocaleTimeString('ar-EG',
+    { hour: 'numeric', minute: '2-digit' }) : '';
+  function save() {
+    for (const k of Object.keys(chats)) chats[k] = chats[k].slice(-40);
+    store.set('explainChatsV1', chats);
+    store.set('explainSubject', subjectCode);
+    store.set('explainLessonPath', lessonPath);
+  }
+  const touchSession = (reset) => {
+    post('/api/ai-explain/session', { subject: subjectCode, reset: !!reset })
+      .then(d => { configured = d.configured !== false; if (!sending) draw(true); })
+      .catch(() => {});
+  };
+  function msgHTML(m, tp, isLastModel) {
+    const acts = m.role === 'model' && !m.error
+      ? '<div class="teacher-acts"><button type="button" data-explain-copy="' + m.id + '">نسخ الرد</button>' +
+        (isLastModel && lastRequest
+          ? '<button type="button" data-explain-regen="1">رد تاني</button>' +
+            '<button type="button" data-explain-continue="1">كمّل الشرح</button>' : '') + '</div>'
+      : m.error
+        ? '<div class="teacher-acts"><button type="button" data-explain-retry="' + m.id + '">حاول تاني</button></div>' : '';
+    const time = m.ts ? '<small class="teacher-time">' + timeLabel(m.ts) + '</small>' : '';
+    if (m.role === 'user')
+      return '<div class="teacher-row user"><div class="teacher-bubble user">' +
+        (m.thumb ? '<img class="teacher-msg-img" alt="صورة السؤال" data-qg-src="' + m.thumb + '">' :
+          m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') +
+        teacherReplyHTML(m.text, false) + time +
+        (m.reaction ? '<span class="teacher-reaction" aria-label="رياكشن عبقرينو الشرح">' + m.reaction + '</span>' : '') +
+        '</div></div>';
+    return '<div class="teacher-row model"><img class="teacher-mini" alt="" data-qg-src="' + esc(tp.avatarUrl) + '">' +
+      '<div class="teacher-bubble model' + (m.error ? ' err' : '') + '">' +
+      teacherReplyHTML(m.text, true) + time + acts + '</div></div>';
+  }
+  function pickerHTML() {
+    const s = curSubject();
+    if (!pickerOpen || !s) return '';
+    return '<div class="explain-picker" id="explainPicker">' +
+      '<div class="explain-picker-head"><b>فهرس ' + esc(s.name) + '</b>' +
+      '<span class="muted">' + s.chapters.reduce((n, c) => n + c.lessons.length, 0) + ' درس — اختار درس وهيتشرح كامل</span></div>' +
+      s.chapters.map(ch =>
+        '<div class="explain-chapter"><b>' + esc(ch.name) + '</b><div class="explain-lessons">' +
+        ch.lessons.map(l =>
+          '<button type="button" class="explain-lesson' + (l.path === lessonPath ? ' on' : '') +
+          '" data-explain-lesson="' + esc(l.path) + '">' + esc(l.name) + '</button>').join('') +
+        '</div></div>').join('') + '</div>';
+  }
+  function draw(keepScroll) {
+    const tp = teacherProfile();
+    const list = msgs();
+    const lastModelId = [...list].reverse().find(m => m.role === 'model' && !m.error)?.id;
+    const oldChat = $('#teacherChat');
+    const prevTop = oldChat ? oldChat.scrollTop : 0;
+    const oldInput = $('#teacherInput');
+    if (oldInput) draft = oldInput.value;
+    const hadFocus = !!(oldInput && document.activeElement === oldInput);
+    document.body.classList.add('teacher-expanded-open');
+    const statusText = configured === null ? 'بنجهّز عبقرينو الشرح…'
+      : configured ? 'متاح دلوقتي — شرح منهج بس' : 'لسه محتاج تفعيل من الإدارة';
+    const les = curLesson();
+    main.innerHTML = '<div class="exact-screen teacher-screen teacher-expanded teacher-fullchat explain-screen">' +
+      '<header class="teacher-chat-head">' +
+        '<button type="button" class="teacher-head-btn" id="teacherHome" aria-label="رجوع للرئيسية" title="رجوع">‹</button>' +
+        '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar" alt="عبقرينو الشرح" data-qg-src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
+        '<div class="teacher-head-text"><b>عبقرينو الشرح</b><small><span id="teacherStatus">' + statusText + '</span></small></div></div>' +
+        '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
+      '</header>' +
+      '<div class="teacher-mode-actions explain-actions">' +
+        '<button type="button" class="tma-new" id="teacherNew">محادثة جديدة</button>' +
+        '<button type="button" class="tma-switch" id="explainPickerBtn">' +
+          (pickerOpen ? 'اقفل فهرس الدروس' : 'اختر درس من الفهرس') + '</button>' +
+        '<button type="button" class="tma-home" id="teacherExit">القائمة الرئيسية (خروج)</button></div>' +
+      '<div class="teacher-chat-tools">' +
+        '<div class="teacher-subjects" role="tablist" aria-label="مواد المنهج">' +
+        (subjects().length ? subjects().map(s =>
+          '<button type="button" class="teacher-subject' + (s.code === subjectCode ? ' on' : '') +
+          '" data-explain-subject="' + esc(s.code) + '">' + esc(s.name) +
+          ((chats[s.code] || []).length ? '<i>' + chats[s.code].length + '</i>' : '') + '</button>').join('')
+          : '<span class="muted">بنحمّل فهارس المواد…</span>') + '</div></div>' +
+      pickerHTML() +
+      (les ? '<div class="explain-current">الدرس الحالي: <b>' + esc(curSubject().name) +
+        ' — ' + esc(les.chapter.name) + ' — ' + esc(les.lesson.name) + '</b></div>' : '') +
+      '<section class="teacher-chat" id="teacherChat" aria-live="polite">' +
+        (list.length ? list.map(m => msgHTML(m, tp, m.id === lastModelId)).join('')
+          : '<div class="teacher-empty"><img alt="" data-qg-src="' + esc(tp.avatarUrl) + '">' +
+            '<b>أهلاً بيك في عبقرينو الشرح</b><small>اختار المادة من فوق، وبعدها اختر درس من الفهرس أو اكتب «اشرح درس كذا»، وهشرحهولك كامل: هدف الدرس، الشرح من الصفر، كل القوانين بمعنى كل رمز ووحدته، كل التريكات وأفكار الامتحان، أمثلة محلولة، أخطاء شائعة، أسئلة امتحان، وملخص أخير.</small>' +
+            (index ? '<small>الفهرس المحمّل: ' + index.counts.subjects + ' مادة، ' +
+              index.counts.chapters + ' باب/وحدة، ' + index.counts.lessons + ' درس.</small>' : '') +
+            '<div class="teacher-empty-suggestions">' +
+            ['اشرح لي درس من الفهرس كامل بالنظام', 'إيه أهم تريكات الدرس الحالي؟', 'اختبرني بأسئلة امتحان على الدرس الحالي']
+              .map(x => '<button type="button" data-explain-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') +
+            '</div></div>') +
+        (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" data-qg-src="' + esc(tp.avatarUrl) + '">' +
+          '<div class="teacher-bubble model' + (livePreview ? '' : ' teacher-typing') + '" id="teacherLive">' +
+          (livePreview ? teacherReplyHTML(livePreview, true) + ' ▌'
+            : '<span></span><span></span><span></span><em>' + esc(liveStatus || 'بشرح الدرس خطوة خطوة...') + '</em>') +
+          '</div></div>' : '') +
+      '</section>' +
+      '<div class="teacher-composer-wrap"><div id="teacherPreview"></div><div id="teacherErr"></div>' +
+      '<form class="teacher-composer" id="teacherForm">' +
+        '<label class="teacher-attach" title="إرفاق صورة" aria-label="إرفاق صورة">' + icon('image') +
+          '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
+        '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="اكتب اسم الدرس أو سؤالك في الدرس…">' + esc(draft) + '</textarea>' +
+        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="حوّل صوتك لكلام" title="اتكلم والكلام هيتكتب في الخانة"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
+        '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
+      '</div>';
+    wire();
+    const chat = $('#teacherChat');
+    if (chat) chat.scrollTop = keepScroll ? prevTop : chat.scrollHeight;
+    const input = $('#teacherInput');
+    if (input && draft) { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; }
+    if (input && hadFocus) input.focus({ preventScroll: true });
+  }
+  function showPreview() {
+    const box = $('#teacherPreview'); if (!box) return;
+    box.innerHTML = pendingImage
+      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" data-qg-src="' + pendingImage.preview + '"><span>' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
+    const rm = $('#teacherRemoveImage');
+    if (rm) rm.onclick = () => { pendingImage = null; showPreview(); };
+  }
+  async function compressImage(file) {
+    if (!file || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error('اختار صورة PNG أو JPG أو WebP');
+    if (file.size > 12 * 1024 * 1024) throw new Error('الصورة كبيرة جدًا، اختار صورة أصغر');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      let quality = 0.9, dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 520_000 && quality > 0.62) { quality -= 0.07; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+      if (dataUrl.length > 3_600_000) throw new Error('الصورة لسه كبيرة، قرّب الكاميرا على السؤال وصوّر تاني');
+      const tScale = Math.min(1, 720 / Math.max(canvas.width, canvas.height));
+      const tc = document.createElement('canvas');
+      tc.width = Math.max(1, Math.round(canvas.width * tScale));
+      tc.height = Math.max(1, Math.round(canvas.height * tScale));
+      tc.getContext('2d').drawImage(canvas, 0, 0, tc.width, tc.height);
+      let thumb = tc.toDataURL('image/jpeg', 0.82);
+      if (thumb.length > 85000) thumb = '';
+      return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl, thumb, name: file.name || 'صورة' };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function ask(req, replaceModelId) {
+    if (sending) return;
+    sending = true;
+    liveStatus = req.image ? 'جاري رفع الصورة وقراءتها...' : 'بشرح الدرس خطوة خطوة...';
+    livePreview = '';
+    draw();
+    let targetText = '', shownLen = 0, liveRaf = 0, lastPaintAt = 0;
+    const nearBottom = (chat) => !chat || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 160;
+    const paintLiveNow = () => {
+      const el = $('#teacherLive'); if (!el) return;
+      const chat = $('#teacherChat');
+      const pinned = nearBottom(chat);
+      if (shownLen > 0) {
+        el.classList.remove('teacher-typing');
+        el.innerHTML = teacherReplyHTML(targetText.slice(0, shownLen), true) +
+          '<span class="teacher-caret">▌</span>';
+      } else {
+        el.innerHTML = '<span></span><span></span><span></span><em>' + esc(liveStatus) + '</em>';
+      }
+      if (chat && pinned) chat.scrollTop = chat.scrollHeight;
+    };
+    const liveFrame = (ts) => {
+      liveRaf = 0;
+      if (ts - lastPaintAt < 33 && shownLen < targetText.length) {
+        liveRaf = requestAnimationFrame(liveFrame); return;
+      }
+      lastPaintAt = ts;
+      if (shownLen < targetText.length) {
+        const remaining = targetText.length - shownLen;
+        shownLen = Math.min(targetText.length,
+          shownLen + Math.min(28, Math.max(3, Math.ceil(remaining / 16))));
+        livePreview = targetText.slice(0, shownLen);
+        paintLiveNow();
+      }
+      if (shownLen < targetText.length) liveRaf = requestAnimationFrame(liveFrame);
+    };
+    const paintLive = () => {
+      if (!targetText) { paintLiveNow(); return; }
+      if (!liveRaf) liveRaf = requestAnimationFrame(liveFrame);
+    };
+    const waitReveal = async (full) => {
+      targetText = full; paintLive();
+      const t0 = Date.now();
+      while (shownLen < targetText.length && Date.now() - t0 < 5000)
+        await new Promise(r => setTimeout(r, 40));
+      shownLen = targetText.length; livePreview = targetText; paintLiveNow();
+    };
+    try {
+      if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
+      const headers = { 'Content-Type': 'application/json', 'x-qbank-device': deviceId };
+      const tok = store.get('sessionToken', '');
+      if (tok) headers['x-qbank-session'] = tok;
+      const r = await fetch('/api/ai-explain/chat', { method: 'POST', headers,
+        body: JSON.stringify({ message: req.text, subject: req.subjectCode,
+          lessonPath: req.lessonPath || '', stream: true,
+          image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null }) });
+      let d = null;
+      if ((r.headers.get('content-type') || '').includes('text/event-stream') && r.body) {
+        const reader = r.body.getReader(), dec = new TextDecoder();
+        let buf = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let ix;
+          while ((ix = buf.indexOf('\n\n')) >= 0) {
+            const line = buf.slice(0, ix).trim(); buf = buf.slice(ix + 2);
+            if (!line.startsWith('data:')) continue;
+            let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+            if (ev.type === 'status') { liveStatus = ev.text || liveStatus; paintLive(); }
+            else if (ev.type === 'delta') { if (ev.text) targetText = ev.text; paintLive(); }
+            else if (ev.type === 'final') d = ev;
+            else if (ev.type === 'error')
+              throw Object.assign(new Error(ev.error || 'حصلت مشكلة، حاول تاني'), { data: ev });
+          }
+        }
+        if (!d) throw new Error('موصلش رد، جرب تبعت تاني.');
+      } else {
+        d = await r.json().catch(() => null);
+        if (!r.ok) throw Object.assign(new Error((d && d.error) || 'حصلت مشكلة، حاول تاني'),
+          { status: r.status, data: d });
+      }
+      configured = true;
+      if (d.lesson && d.lesson.subjectCode) {
+        subjectCode = d.lesson.subjectCode;
+        lessonPath = d.lesson.lessonPath || lessonPath;
+      }
+      const fullText = String(d.reply || '');
+      if (fullText) await waitReveal(fullText);
+      const reply = { id: 'm' + Date.now().toString(36), role: 'model',
+        text: d.reply || 'موصلش رد، جرب تبعت تاني.', ts: Date.now() };
+      const list = chats[req.subjectCode] || (chats[req.subjectCode] = []);
+      if (replaceModelId) {
+        const ix = list.findIndex(m => m.id === replaceModelId);
+        if (ix >= 0) list.splice(ix, 1);
+      }
+      list.push(reply);
+      sending = false; liveStatus = ''; livePreview = ''; save(); draw();
+    } catch (e) {
+      const rawMsg = String((e && e.message) || '');
+      const netErr = /network error|failed to fetch|load failed|networkerror/i.test(rawMsg);
+      if (netErr && !req.__retried && !livePreview) {
+        sending = false; liveStatus = ''; livePreview = '';
+        await new Promise(r => setTimeout(r, 1500));
+        return ask({ ...req, __retried: true }, replaceModelId);
+      }
+      if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
+      const list = chats[req.subjectCode] || (chats[req.subjectCode] = []);
+      list.push({ id: 'e' + Date.now().toString(36), role: 'model', error: true, ts: Date.now(),
+        text: netErr ? 'الاتصال اتقطع قبل ما يوصل الرد. دوس «حاول تاني» أو ابعت تاني بعد لحظة.'
+          : (rawMsg || 'حصلت مشكلة، حاول تاني') });
+      sending = false; liveStatus = ''; livePreview = ''; save(); draw();
+    }
+  }
+  function sendText(text, image) {
+    const t = String(text || '').trim();
+    if ((!t && !image) || sending) return;
+    msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
+      text: t || 'صورة مرفقة', reaction: '🔥',
+      imageName: image ? image.name : '', thumb: image ? image.thumb : '' });
+    lastRequest = { text: t, subjectCode, lessonPath, image: image || null };
+    pendingImage = null; draft = ''; save();
+    ask(lastRequest);
+  }
+  function syncViewport() {
+    const vv = window.visualViewport;
+    const h = vv ? vv.height : window.innerHeight;
+    const top = vv ? vv.offsetTop : 0;
+    const rootEl = document.documentElement;
+    const prevH = parseFloat(rootEl.style.getPropertyValue('--teacher-vh')) || 0;
+    if (Math.abs(prevH - h) > 1) rootEl.style.setProperty('--teacher-vh', h + 'px');
+    const prevTop = parseFloat(rootEl.style.getPropertyValue('--teacher-vv-top')) || 0;
+    if (Math.abs(prevTop - top) > 1) rootEl.style.setProperty('--teacher-vv-top', top + 'px');
+    const kb = current === 'explain' && (window.innerHeight - h - top) > 120;
+    document.body.classList.toggle('teacher-keyboard-open', kb);
+  }
+  if (window.__teacherVVHandler && window.visualViewport) {
+    window.visualViewport.removeEventListener('resize', window.__teacherVVHandler);
+    window.visualViewport.removeEventListener('scroll', window.__teacherVVHandler);
+  }
+  let vvRaf = 0;
+  window.__teacherVVHandler = () => {
+    if (vvRaf) return;
+    vvRaf = requestAnimationFrame(() => { vvRaf = 0; syncViewport(); });
+  };
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', window.__teacherVVHandler);
+    window.visualViewport.addEventListener('scroll', window.__teacherVVHandler);
+  }
+  syncViewport();
+  const leaveGuard = setInterval(() => {
+    if (current === 'explain') return;
+    clearInterval(leaveGuard);
+    document.body.classList.remove('teacher-keyboard-open');
+    document.body.classList.remove('teacher-expanded-open');
+  }, 800);
+  function wire() {
+    main.querySelectorAll('[data-explain-subject]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      subjectCode = b.dataset.explainSubject; lessonPath = ''; save(); draw(); touchSession(false);
+    });
+    const pickerBtn = $('#explainPickerBtn');
+    if (pickerBtn) pickerBtn.onclick = () => { pickerOpen = !pickerOpen; draw(true); };
+    main.querySelectorAll('[data-explain-lesson]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      lessonPath = b.dataset.explainLesson; pickerOpen = false; save();
+      const les = curLesson();
+      sendText('اشرح درس «' + (les ? les.lesson.name : '') + '» كامل بالنظام: هدف الدرس، الشرح من الصفر، كل القوانين بمعنى كل رمز ووحدته، كل التريكات وأفكار الامتحان، أمثلة محلولة، أخطاء شائعة، أسئلة امتحان على الدرس، وملخص أخير.', null);
+    });
+    main.querySelectorAll('[data-explain-suggest]').forEach(b => b.onclick = () => {
+      const i = $('#teacherInput'); if (!i) return;
+      i.value = b.dataset.explainSuggest; draft = i.value; i.focus();
+      i.style.height = 'auto'; i.style.height = Math.min(120, i.scrollHeight) + 'px';
+    });
+    main.querySelectorAll('[data-explain-copy]').forEach(b => b.onclick = async () => {
+      const m = msgs().find(x => x.id === b.dataset.explainCopy); if (!m) return;
+      const plain = m.text.replace(/\*\*/g, '').replace(/^>\s?/gm, '');
+      try { await navigator.clipboard.writeText(plain); b.textContent = 'اتنسخ ✓'; }
+      catch {
+        const ta = document.createElement('textarea');
+        ta.value = plain; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); b.textContent = 'اتنسخ ✓'; } catch { b.textContent = 'معرفش أنسخ'; }
+        ta.remove();
+      }
+      setTimeout(() => { b.textContent = 'نسخ الرد'; }, 1600);
+    });
+    main.querySelectorAll('[data-explain-regen]').forEach(b => b.onclick = () => {
+      if (!lastRequest || sending) return;
+      const lastModel = [...msgs()].reverse().find(m => m.role === 'model' && !m.error);
+      ask(lastRequest, lastModel && lastModel.id);
+    });
+    main.querySelectorAll('[data-explain-continue]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      sendText('كمّل الشرح من مكان ما وقفت بالظبط، من غير ما تعيد اللي اتقال، وكمل باقي الأقسام لحد الملخص الأخير.', null);
+    });
+    main.querySelectorAll('[data-explain-retry]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      const list = msgs();
+      const ix = list.findIndex(m => m.id === b.dataset.explainRetry);
+      if (ix >= 0) list.splice(ix, 1);
+      if (lastRequest) { save(); ask(lastRequest); }
+      else { save(); draw(); const i = $('#teacherInput'); if (i) i.focus(); }
+    });
+    const clear = $('#teacherClear');
+    if (clear) clear.onclick = () => {
+      if (sending) return;
+      chats[subjectCode] = [{ id: 'm' + Date.now().toString(36), role: 'model', ts: Date.now(),
+        text: 'تمام، بدأنا محادثة شرح جديدة! اختر درس من الفهرس أو اكتب اسمه وأنا أشرحهولك كامل.' }];
+      pendingImage = null; lastRequest = null;
+      save(); draw(); touchSession(true);
+    };
+    const newBtn = $('#teacherNew');
+    if (newBtn) newBtn.onclick = () => { const c = $('#teacherClear'); if (c) c.click(); };
+    const exitBtn = $('#teacherExit');
+    if (exitBtn) exitBtn.onclick = () => go('home');
+    const homeBtn = $('#teacherHome');
+    if (homeBtn) homeBtn.onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('home'); };
+    const file = $('#teacherImage');
+    if (file) file.onchange = async () => {
+      try { pendingImage = file.files[0] ? await compressImage(file.files[0]) : null; showPreview(); }
+      catch (e) { const err = $('#teacherErr'); if (err) err.innerHTML = errBox(e); }
+      file.value = '';
+    };
+    const input = $('#teacherInput');
+    if (input) input.oninput = () => { draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
+    const mic = $('#teacherMic');
+    if (mic) mic.onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const err = $('#teacherErr');
+      if (!SR) { if (err) err.innerHTML = errBox(new Error('المايك مش متاح هنا. اكتب اسم الدرس في الخانة.')); return; }
+      try {
+        const rec = new SR();
+        rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = false;
+        rec.onresult = (ev) => {
+          let txt = '';
+          for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+          if (input) { input.value = txt; draft = txt; input.focus(); }
+        };
+        rec.onerror = () => { if (err) err.innerHTML = errBox(new Error('المايك وقف. اكتب اسم الدرس في الخانة.')); };
+        rec.start();
+      } catch { if (err) err.innerHTML = errBox(new Error('المايك مش متاح هنا دلوقتي.')); }
+    };
+    if (input) {
+      input.onfocus = () => {
+        syncViewport();
+        setTimeout(() => {
+          const chat = $('#teacherChat');
+          if (chat) chat.scrollTop = chat.scrollHeight;
+        }, 320);
+      };
+      input.onblur = () => setTimeout(syncViewport, 60);
+    }
+    const form = $('#teacherForm');
+    if (form) form.onsubmit = (ev) => {
+      ev.preventDefault(); if (sending) return;
+      const text = input.value.trim();
+      if (!text && !pendingImage) return;
+      const image = pendingImage;
+      input.value = ''; input.style.height = 'auto';
+      sendText(text, image);
+    };
+    showPreview();
+  }
+  save(); draw();
+  try {
+    const d = await api('/api/ai-explain/index');
+    index = d; configured = !!d.configured;
+    if (d.profile) setTeacherProfile(d.profile);
+    if (!subjects().some(s => s.code === subjectCode) && subjects().length)
+      subjectCode = subjects()[0].code;
+    if (current === 'explain' && !sending) draw(true);
+    touchSession(false);
+  } catch (e) {
+    const err = $('#teacherErr');
+    if (err) err.innerHTML = errBox(new Error('معرفتش أحمّل فهارس المواد، اقفل وافتح تاني.'));
+  }
+}
+VIEWS.explain = viewExplain;
+
 
 
 
