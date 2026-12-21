@@ -11,7 +11,7 @@
 
 const INVITE_TTL_MS = 15 * 60 * 1000;      // invite/open room lifetime
 const REVEAL_MS = 1600;                    // correct-answer reveal between questions
-const PAUSE_ABSENT_MS = 6 * 1000;          // no poll for 6s => pause, never forfeit
+const PAUSE_ABSENT_MS = 10 * 1000;         // jp: 10s no-poll => pause (was 6s; poll gaps flipped pause on/off)
 const RESUME_GRACE_MS = 15 * 60 * 1000;    // away player may return & resume for 15 min
 const FORFEIT_ABSENT_MS = RESUME_GRACE_MS; // legacy export name
 const COUNTS = [5, 10, 15, 20];
