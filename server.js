@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261220jj-remove-branch';
+const VERSION = 'quizgiant-20261221jk-abqarino-sharh';
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -8672,6 +8672,8 @@ async function maSourceProbe() {
    simply starts fresh sessions. */
 const aiSessions = new Map();
 function aiSessionKey(actorId, mode, subject) {
+  if (mode === 'explain')
+    return String(actorId) + '|explain|' + String(subject || 'phys').slice(0, 40);
   return String(actorId) + '|' + (mode === 'vent' ? 'vent' : 'solve') + '|' +
     (mode === 'vent' ? '' : (AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام'));
 }
@@ -9718,6 +9720,184 @@ async function aiTeacherApi(req, res, url) {
   return res.end(), true;
 }
 
+
+
+/* ---------- jk: عبقرينو الشرح (owner-only trial) ----------
+   Exact-copy chat surface specialised ONLY for explaining curriculum
+   lessons. Entry + every API are owner-only (403 for everyone else,
+   like the كوكي lock) until Seif orders it opened. Lesson index comes
+   from the live bank index (data/lessons.json + SUBJECTS): the exact
+   subject/chapter/lesson path is injected server-side so the
+   explanation stays inside that lesson, nothing off-curriculum. */
+function explainIndex() {
+  const data = lessonsData().subjects || {};
+  const subjects = [];
+  let chapters = 0, lessons = 0;
+  for (const [code, meta] of Object.entries(SUBJECTS)) {
+    const chs = ((data[code] || {}).chapters || [])
+      .map(ch => ({ path: String(ch.path), name: ch.name || String(ch.path),
+        lessons: (ch.lessons || []).map(l => ({ path: String(l.path), name: l.name || String(l.path) })) }))
+      .filter(ch => ch.lessons.length);
+    if (!chs.length) continue;
+    chapters += chs.length;
+    lessons += chs.reduce((n, ch) => n + ch.lessons.length, 0);
+    subjects.push({ code, name: meta[0], group: meta[1], track: meta[2], chapters: chs });
+  }
+  return { subjects, counts: { subjects: subjects.length, chapters, lessons } };
+}
+function explainFindLesson(code, lessonPath) {
+  const idx = explainIndex();
+  const subj = idx.subjects.find(s => s.code === code);
+  if (!subj) return null;
+  for (const ch of subj.chapters) {
+    const les = ch.lessons.find(l => l.path === String(lessonPath || ''));
+    if (les) return { subject: subj, chapter: ch, lesson: les };
+  }
+  return null;
+}
+const explainNorm = (s) => String(s || '')
+  .replace(/[ً-ٰٟ]/g, '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه')
+  .replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  .replace(/[^؀-ۿa-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+function explainMatchLessonInText(text, preferCode) {
+  const t = ' ' + explainNorm(text) + ' ';
+  if (t.trim().length < 4) return null;
+  const idx = explainIndex();
+  const ordered = preferCode
+    ? [...idx.subjects.filter(s => s.code === preferCode),
+       ...idx.subjects.filter(s => s.code !== preferCode)]
+    : idx.subjects;
+  let best = null;
+  for (const subj of ordered) for (const ch of subj.chapters) for (const les of ch.lessons) {
+    const name = explainNorm(les.name);
+    if (name.length < 5) continue;
+    if (t.includes(' ' + name + ' ') || t.includes(name)) {
+      const score = name.length + (subj.code === preferCode ? 1000 : 0);
+      if (!best || score > best.score) best = { score, subject: subj, chapter: ch, lesson: les };
+    }
+  }
+  return best;
+}
+function aiExplainSystem(subjectName) {
+  return aiIdentityRule() + '\n' + [
+    'أنت «عبقرينو الشرح» في QuizGiant، نسخة متخصصة في شرح دروس منهج تالتة ثانوي (عام وأزهر 2027) بس، بالعامية المصرية الودودة والواضحة، وبقوة ودقة: اشرح صح فعلًا وما تستهبلش، وما تخترعش قانون أو معلومة، ولو مش متأكد من حاجة قول صراحة إنها محتاجة مراجعة بدل التخمين.',
+    'تخصصك الحالي: ' + subjectName + '.',
+    '',
+    'لما يتطلب منك شرح درس، اشرحه كامل ومنظم بالترتيب ده بالظبط، وكل قسم بعنوان واضح جوه **...** ويفصل بين الأقسام سطر ━━━━━━━━━━━━━━━:',
+    '**هدف الدرس** — هنتعلم إيه وليه مهم في الامتحان.',
+    '**الشرح من الصفر** — خطوة خطوة من الأساس، بأمثلة بسيطة محسوسة قبل أي قانون.',
+    '**كل القوانين** — كل قانون في الدرس حرفيًا، وتحته معنى كل رمز ووحدته، ومتى نستخدمه. رموز Unicode بس (× ÷ ² ³ √ Δ → ≥ ≤ Ω)، ممنوع LaTeX وممنوع علامتي أصغر/أكبر في المعادلات.',
+    '**كل التريكات وأفكار الامتحان** — الأفكار اللي بتيجي في الامتحان من الدرس ده وازاي تتلقط بسرعة.',
+    '**أمثلة محلولة** — أمثلة متدرجة محلولة خطوة خطوة مع التعويض والوحدات.',
+    '**أخطاء شائعة** — الغلطات اللي الطلبة بتقع فيها وازاي تتجنبها.',
+    '**أسئلة امتحان على الدرس** — أسئلة اختيار من متعدد بنظام الامتحان، وبعدها الإجابات مع سبب استبعاد كل اختيار غلط (❌ للغلط و✅ للصح).',
+    '**الملخص الأخير** — الدرس كله في نقاط قصيرة للحفظ والمراجعة السريعة.',
+    '',
+    'قواعد ثابتة:',
+    '• التزم بالدرس المطلوب ومساره في الفهرس بس، ممنوع الخروج لدرس تاني أو معلومة برّه المنهج، ولو السؤال عن حاجة برّه الدرس قول إنها برّه درس النهاردة وارجع للدرس.',
+    '• لو الطالب سأل سؤال متابعة صغير جوه الدرس، جاوب عليه مباشرة من غير ما تعيد الشرح كله.',
+    '• الرد الطويل مسموح ومطلوب في شرح الدرس. لو الشرح أطول من إنك تخلصه في رد واحد، اقف عند نهاية قسم كامل واختم بسطر: «لسه فيه تكملة — دوس **كمّل الشرح** وأنا أكمل من مكان ما وقفت» ولما يتقالك كمّل، كمّل من نفس النقطة من غير إعادة اللي اتقال.',
+    '• ممنوع ### وممنوع HTML، العناوين **...** بس، والخلاصة المهمة في سطر اقتباس يبدأ بـ > .',
+    '• ممنوع نهائيًا تذكر أي شركة أو نموذج أو مزوّد أو خادم أو تفاصيل تقنية عن نفسك.'
+  ].join('\n');
+}
+async function aiExplainApi(req, res, url) {
+  if (!url.pathname.startsWith('/api/ai-explain/')) return false;
+  const meUser = sessionUser(req);
+  if (!meUser || !isOwnerUser(meUser))
+    return json(res, 403, { error: 'عبقرينو الشرح لصاحب المنصة بس دلوقتي', explainLocked: true }), true;
+  if (url.pathname === '/api/ai-explain/index' && req.method === 'GET') {
+    const idx = explainIndex();
+    return json(res, 200, { ok: true, configured: aiTeacherConfigured(),
+      profile: aiTeacherProfileView(), counts: idx.counts, subjects: idx.subjects }), true;
+  }
+  if (url.pathname === '/api/ai-explain/session' && req.method === 'POST') {
+    if (rateLimited(req, res, 'ai-explain-session', 60, meUser.id)) return true;
+    const body = await readBody(req, 65536) || {};
+    const code = SUBJECTS[body.subject] ? body.subject : 'phys';
+    if (body.reset) aiResetSession(meUser.id, 'explain', code);
+    aiPrecreateSession(meUser.id, 'explain', code).catch(() => {});
+    return json(res, 200, { ok: true, configured: aiTeacherConfigured() }), true;
+  }
+  if (url.pathname !== '/api/ai-explain/chat' || req.method !== 'POST')
+    return json(res, 404, { error: 'غير موجود' }), true;
+  if (rateLimited(req, res, 'ai-explain-user', 20, meUser.id)) return true;
+  const body = await readBody(req, 4 * 1024 * 1024);
+  if (!body) return json(res, 400, { error: 'طلب غير صالح أو الصورة كبيرة جدًا' }), true;
+  const message = String(body.message || '').trim().slice(0, 4000);
+  let image = null;
+  if (body.image) {
+    const mimeType = String(body.image.mimeType || '');
+    const data = String(body.image.data || '').replace(/\s/g, '');
+    if (!['image/png','image/jpeg','image/webp'].includes(mimeType) ||
+        !/^[A-Za-z0-9+/=]+$/.test(data) || data.length < 100 || data.length > 3_600_000)
+      return json(res, 400, { error: 'الصورة غير صالحة أو أكبر من الحد المسموح' }), true;
+    image = { mimeType, data };
+  }
+  if (!message && !image)
+    return json(res, 400, { error: 'اكتب اسم الدرس أو اختاره من الفهرس الأول' }), true;
+  const code = SUBJECTS[body.subject] ? body.subject : 'phys';
+  const found = explainFindLesson(code, body.lessonPath) ||
+    explainMatchLessonInText(message, code);
+  const subjectName = found ? found.subject.name : SUBJECTS[code][0];
+  const effCode = found ? found.subject.code : code;
+  const lessonCtx = found
+    ? '[سياق الدرس من فهرس المنهج الرسمي — التزم بيه حرفيًا وما تخرجش عنه]\n' +
+      'المادة: ' + found.subject.name + ' (' + found.subject.track + ')\n' +
+      'الوحدة/الباب: ' + found.chapter.name + '\n' +
+      'الدرس: ' + found.lesson.name + '\n' +
+      'مسار الدرس في الفهرس: ' + found.subject.code + ' / ' + found.chapter.path +
+      ' / ' + found.lesson.path + '\n\n'
+    : '[مفيش درس محدد من الفهرس في الرسالة دي — لو الطالب طلب شرح درس بالاسم ومش واضح، اسأله يختار المادة والدرس من الفهرس أو يكتب اسم الدرس بالظبط، وما تشرحش درس من عندك]\n\n';
+  const wantStream = body.stream === true;
+  if (!image && isAiIdentityQuestion(message)) {
+    const payload = { ok: true, reply: aiIdentityAnswer(), mode: 'explain' };
+    if (!wantStream) return json(res, 200, payload), true;
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+    res.write('data: ' + JSON.stringify({ type: 'final', ...payload }) + '\n\n');
+    return res.end(), true;
+  }
+  if (!aiTeacherConfigured())
+    return json(res, 503, { error: 'عبقرينو الشرح لسه محتاج تفعيل من الإدارة',
+      code: 'AI_NOT_CONFIGURED', configured: false }), true;
+  if (aiSession(meUser.id, 'explain', effCode).waiting)
+    return json(res, 409, { error: '⏳ ثواني، لسه بخلص الشرح اللي فات...', code: 'AI_BUSY' }), true;
+  const gen = (onStatus, onDelta) => modeAgentGenerate({
+    actorId: meUser.id, subject: effCode, mode: 'explain',
+    message: lessonCtx + (message || 'اشرح الدرس ده كامل بالنظام المتفق عليه.'),
+    image, audio: null, onStatus, onDelta,
+    systemOverride: aiExplainSystem(subjectName) });
+  const lessonMeta = found ? { subjectCode: found.subject.code,
+    subjectName: found.subject.name, chapterName: found.chapter.name,
+    lessonName: found.lesson.name, lessonPath: found.lesson.path } : null;
+  if (!wantStream) {
+    try {
+      const out = await gen(null, null);
+      return json(res, 200, { ok: true, reply: out.reply, mode: 'explain', lesson: lessonMeta }), true;
+    } catch (e) {
+      return json(res, e.status || 502, { error: aiStudentError(e), code: e.code || 'AI_UNAVAILABLE' }), true;
+    }
+  }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+  const emit = (obj) => { try { res.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch {} };
+  let lastDeltaAt = 0;
+  try {
+    const out = await gen(
+      (text) => emit({ type: 'status', text }),
+      (full) => {
+        const now = Date.now();
+        if (now - lastDeltaAt < 300) return;
+        lastDeltaAt = now;
+        emit({ type: 'delta', text: sanitizeAiTeacherReply(full) });
+      });
+    emit({ type: 'final', ok: true, reply: out.reply, mode: 'explain', lesson: lessonMeta });
+  } catch (e) {
+    emit({ type: 'error', error: aiStudentError(e), code: e.code || 'AI_UNAVAILABLE' });
+  }
+  return res.end(), true;
+}
 
 /* ---------- adhkar images (Seif's morning/evening cards, WebP) ----------
    Embedded here and served lazily via /api/adhkar/* so app.js stays light. */
@@ -13672,6 +13852,7 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/profile' &&
       rateLimited(req, res, 'profile-save', 20)) return;
 
+  if (await aiExplainApi(req, res, url)) return;
   if (await aiTeacherApi(req, res, url)) return;
   if (await customExamsApi(req, res, url)) return;
   if (await quranApi(req, res, url)) return;
