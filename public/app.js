@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222jp-challenge-stable-menu-speed';
+const ASSET_V = '20261222jq-abqarino-summarize';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -16061,11 +16061,11 @@ async function viewTeacher() {
       reaction: ['🔥','❤️'].includes(m.reaction) ? m.reaction : '',
       error: !!m.error })).slice(-40);
   for (const k of Object.keys(chats)) {
-    if (!subjects.includes(k) && k !== 'فضفضة') { delete chats[k]; continue; }
+    if (!subjects.includes(k) && k !== 'فضفضة' && k !== 'لخّص لي') { delete chats[k]; continue; }
     chats[k] = cleanMsgs(chats[k]);
   }
-  let mode = store.get('teacherMode', 'solve') === 'vent' ? 'vent' : 'solve';
-  const bucket = () => mode === 'vent' ? 'فضفضة' : subject;
+  let mode = ['vent','summarize'].includes(store.get('teacherMode', 'solve')) ? store.get('teacherMode', 'solve') : 'solve';
+  const bucket = () => mode === 'vent' ? 'فضفضة' : mode === 'summarize' ? 'لخّص لي' : subject;
   const msgs = () => chats[bucket()] || (chats[bucket()] = []);
   let pendingImage = null, sending = false, configured = null;
   let liveStatus = '', livePreview = '';
@@ -16135,7 +16135,14 @@ async function viewTeacher() {
     const acts = m.role === 'model' && !m.error
       ? '<div class="teacher-acts"><button type="button" data-teacher-copy="' + m.id + '">نسخ الرد</button>' +
         (isLastModel && lastRequest && lastRequest.bucket === bucket()
-          ? '<button type="button" data-teacher-regen="1">رد تاني</button>' : '') + '</div>'
+          ? '<button type="button" data-teacher-regen="1">رد تاني</button>' : '') + '</div>' +
+        (mode === 'summarize' && isLastModel
+          ? '<div class="teacher-summary-actions">' +
+            '<button type="button" class="tsa-questions" data-teacher-sum-questions="1">' +
+            '<img alt="" data-qg-src="/icons3d/quiz3d.webp?v=' + ASSET_V + '">أسئلة على الجزء ده</button>' +
+            '<button type="button" class="tsa-again" data-teacher-sum-again="1">' +
+            '<img alt="" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '">لخّص جزء تاني</button></div>'
+          : '')
       : m.error
         ? '<div class="teacher-acts"><button type="button" data-teacher-retry="' + m.id + '">حاول تاني</button></div>' : '';
     const time = m.ts ? '<small class="teacher-time">' + timeLabel(m.ts) + '</small>' : '';
@@ -16175,6 +16182,9 @@ async function viewTeacher() {
         '<button type="button" class="tma-new" id="teacherNew">🆕 محادثة جديدة</button>' +
         '<button type="button" class="tma-switch" id="teacherSwitch">' +
           (mode === 'vent' ? '🧮 حوّل لحل المسائل' : '💬 حوّل للفضفضة') + '</button>' +
+        '<button type="button" class="tma-summarize' + (mode === 'summarize' ? ' on' : '') + '" id="teacherSummarize">' +
+          '<img alt="" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '">' +
+          (mode === 'summarize' ? 'حل المسائل' : 'لخّص لي') + '</button>' +
         '<button type="button" class="tma-home" id="teacherExit">🏠 القائمة الرئيسية (خروج)</button></div>' +
       '<div class="teacher-chat-tools">' +
         (mode === 'vent' ? '' : '<div class="teacher-subjects" role="tablist" aria-label="تخصص عبقرينو">' + subjects.map(x =>
@@ -16183,11 +16193,13 @@ async function viewTeacher() {
       '</div>' +
       '<section class="teacher-chat" id="teacherChat" aria-live="polite">' +
         (list.length ? list.map(m => msgHTML(m, tp, m.id === lastModelId)).join('')
-          : '<div class="teacher-empty"><img alt="" data-qg-src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? '💬 أهلاً بيك في ركن الفضفضة 🤍' : '🧮 أهلاً بيك في قسم حل مسائل الثانوية العامة 📚') + '</b><small>' + (mode === 'vent'
+          : '<div class="teacher-empty"><img alt="" data-qg-src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? '💬 أهلاً بيك في ركن الفضفضة 🤍' : mode === 'summarize' ? 'لخّص لي — ابعت الجزء وأنا أذاكره معاك' : '🧮 أهلاً بيك في قسم حل مسائل الثانوية العامة 📚') + '</b><small>' + (mode === 'vent'
               ? 'إزيك يا بطل؟ أنا هنا عشان أسمعك من غير أي أحكام. لو مخنوق من المذاكرة، حاسس بضغط، خايف من الامتحانات، أو بس عايز تحكي وتفضفض... اكتبلي أي حاجة حاسس بيها دلوقتي وأنا معاك 🫂'
+              : mode === 'summarize'
+              ? 'الصق نص الجزء اللي بتذاكره أو ابعت صورة الصفحة، وهلخّصهولك من نفس الجزء بس: عناوين ونقاط مرتبة + القوانين والتعريفات + أهم ما ييجي في الامتحان منه. وبعد الملخص تقدر تدوس «أسئلة على الجزء ده» وتختبر نفسك.'
               : 'ابعتلي أي مسألة أو سؤال كتابة أو صورة (فيزياء، كيمياء، رياضيات، أحياء، جيولوجيا، عربي، إنجليزي...) وهحلّهولك بالخطوات المنظمة + استبعاد الاختيارات الغلط + تريكة الامتحان بالعامية المصرية! 🔥') + '</small>' +
             '<small id="teacherRemainingLine">' + remainingLine() + '</small>' +
-            (mode === 'vent' ? '' : '<div class="teacher-empty-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') + '</div>') +
+            (mode === 'vent' || mode === 'summarize' ? '' : '<div class="teacher-empty-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') + '</div>') +
         (sending ? '<div class="teacher-row model"><img class="teacher-mini" alt="" data-qg-src="' + esc(tp.avatarUrl) + '"><div class="teacher-bubble model' + (livePreview ? '' : ' teacher-typing') + '" id="teacherLive">' +
           (livePreview ? teacherReplyHTML(livePreview, true) + ' ▌'
             : '<span></span><span></span><span></span><em>' + esc(liveStatus || (mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك' : '🧮 جاري قراءة المسألة وحلها...')) + '</em>') +
@@ -16205,7 +16217,7 @@ async function viewTeacher() {
         '</div>' +
         '<label class="teacher-attach" title="إرفاق صورة سؤال" aria-label="إرفاق صورة">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
-        '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
+        '<textarea id="teacherInput" rows="1" maxlength="' + (mode === 'summarize' ? 12000 : 4000) + '" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : mode === 'summarize' ? 'الصق الجزء اللي عايز تلخّصه أو ابعت صورته…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
         '<button type="button" class="teacher-mic" id="teacherMic" aria-label="حوّل صوتك لكلام: دوس أو اضغط مطولًا" title="اتكلم والكلام هيتكتب في الخانة"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
       '</div>';
@@ -16255,7 +16267,8 @@ async function viewTeacher() {
   async function ask(req, replaceModelId) {
     if (sending) return;
     sending = true;
-    liveStatus = req.image ? '🖼️ جاري رفع الصورة وقراءتها...'
+    liveStatus = req.mode === 'summarize' ? 'جاري قراءة الجزء وتلخيصه...'
+      : req.image ? '🖼️ جاري رفع الصورة وقراءتها...'
       : req.mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك'
       : '🧮 جاري قراءة المسألة وحلها...';
     livePreview = '';
@@ -16551,6 +16564,69 @@ async function viewTeacher() {
     document.body.classList.remove('teacher-expanded-open');
     if (voice.state === 'recording') finishVoice(false);
   }, 800);
+  /* jq: «أسئلة على الجزء ده» — real bank questions on the matched
+     lesson only. Lesson name must appear verbatim in the sent part
+     (server matcher); otherwise the student picks subject/lesson. */
+  async function summaryQuestions(btn) {
+    const lastUser = [...msgs()].reverse().find(m => m.role === 'user');
+    const sentText = lastUser ? String(lastUser.text || '') : '';
+    const orig = btn.innerHTML;
+    btn.disabled = true; btn.textContent = 'بندوّر على درس الجزء ده…';
+    const startBankQuiz = async (code, path, label) => {
+      const d = await api('/api/questions?subject=' + encodeURIComponent(code) +
+        '&path=' + encodeURIComponent(path) + '&count=10');
+      if (!d.questions || !d.questions.length) throw new Error('مفيش أسئلة بنك على الدرس ده لسه، اختار درس تاني.');
+      document.body.classList.remove('teacher-expanded-open');
+      runExam({ title: 'أسئلة على الجزء ده — ' + label, questions: d.questions,
+        minutes: null, roundNumbers: true,
+        note: 'أسئلة حقيقية من بنك QuizGiant على درس: ' + label,
+        backView: 'teacher', backLabel: 'ارجع لعبقرينو',
+        onFinish: (score, answers) => { bumpStats(score, d.questions.length, label); } });
+    };
+    try {
+      const m = await post('/api/ai-teacher/match-lesson', { text: sentText });
+      if (m.matched) {
+        await startBankQuiz(m.matched.code, m.matched.path,
+          m.matched.subjectName + ' — ' + m.matched.lessonName);
+        return;
+      }
+      /* no confident lesson: student picks, never guess */
+      const data = await getSubjects();
+      const subs = Object.values(data.subjects).filter(x => x.count > 0);
+      const err = $('#teacherErr');
+      if (!err) return;
+      err.innerHTML = '<div class="teacher-sum-picker"><b>مش متأكد الجزء ده من أي درس بالظبط</b>' +
+        '<small>اختار المادة والدرس بنفسك عشان الأسئلة تبقى على درسها الصح، من بنك المنصة الحقيقي.</small>' +
+        '<select class="in" id="sumPickSubject">' + subs.map(x =>
+          '<option value="' + esc(x.code) + '">' + esc(x.name) + '</option>').join('') + '</select>' +
+        '<select class="in" id="sumPickPath"></select>' +
+        '<div class="row"><button type="button" class="btn small" id="sumPickGo">ابدأ 10 أسئلة من البنك</button>' +
+        '<button type="button" class="btn ghost small" id="sumPickCancel">إلغاء</button></div></div>';
+      const subjSel = $('#sumPickSubject'), pathSel = $('#sumPickPath');
+      const fillPaths = () => {
+        const sd = data.subjects[subjSel.value];
+        const paths = sd ? Object.entries(sd.paths || {})
+          .sort((a, b2) => a[0].localeCompare(b2[0], undefined, { numeric: true })) : [];
+        pathSel.innerHTML = paths.map(([pp, n]) =>
+          '<option value="' + esc(pp) + '">درس ' + esc(pp) + ' (' + fmt(n) + ' سؤال)</option>').join('');
+      };
+      subjSel.onchange = fillPaths; fillPaths();
+      err.scrollIntoView({ block: 'nearest' });
+      $('#sumPickCancel').onclick = () => { err.innerHTML = ''; };
+      $('#sumPickGo').onclick = async () => {
+        const go2 = $('#sumPickGo'); go2.disabled = true; go2.textContent = 'بنجيب الأسئلة…';
+        try {
+          const sd = data.subjects[subjSel.value];
+          await startBankQuiz(subjSel.value, pathSel.value,
+            (sd ? sd.name : '') + ' — درس ' + pathSel.value);
+        } catch (e) { err.innerHTML = errBox(e); }
+      };
+    } catch (e) {
+      const err = $('#teacherErr'); if (err) err.innerHTML = errBox(e);
+    } finally {
+      btn.disabled = false; btn.innerHTML = orig;
+    }
+  }
   function wire() {
     main.querySelectorAll('[data-teacher-subject]').forEach(b => b.onclick = () => {
       if (sending) return;
@@ -16595,6 +16671,7 @@ async function viewTeacher() {
       if (sending) return;
       chats[bucket()] = [{ id: 'm' + Date.now().toString(36), role: 'model', ts: Date.now(),
         text: mode === 'vent' ? '🆕 تمام، بدأنا صفحة جديدة في الفضفضة! احكيلي مالك 🤍'
+          : mode === 'summarize' ? 'تمام، ابعت الجزء الجديد اللي عايز تلخّصه نص أو صورة.'
           : '🆕 تمام، بدأنا محادثة جديدة لحل المسائل! ابعت مسألتك أو صورتها 🧮' }];
       pendingImage = null;
       if (lastRequest && lastRequest.bucket === bucket()) lastRequest = null;
@@ -16610,6 +16687,22 @@ async function viewTeacher() {
       mode = mode === 'vent' ? 'solve' : 'vent';
       pendingImage = null; save(); draw(); touchSession(false);
     };
+    const summarizeBtn = $('#teacherSummarize');
+    if (summarizeBtn) summarizeBtn.onclick = () => {
+      if (sending) return;
+      mode = mode === 'summarize' ? 'solve' : 'summarize';
+      pendingImage = null; save(); draw(); touchSession(false);
+      const i = $('#teacherInput'); if (i) i.focus();
+    };
+    main.querySelectorAll('[data-teacher-sum-again]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      const c = $('#teacherClear'); if (c) c.click();
+      const i = $('#teacherInput'); if (i) i.focus();
+    });
+    main.querySelectorAll('[data-teacher-sum-questions]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      summaryQuestions(b);
+    });
     const homeBtn = $('#teacherHome');
     if (homeBtn) homeBtn.onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('home'); };
     const file = $('#teacherImage');
@@ -16667,7 +16760,7 @@ async function viewTeacher() {
       if (!text && !pendingImage) return;
       const image = pendingImage;
       msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
-        text: text || '📷 صورة سؤال',
+        text: text || (mode === 'summarize' ? 'صورة جزء المذاكرة' : '📷 صورة سؤال'),
         reaction: mode === 'vent' ? '❤️' : '🔥',
         imageName: image ? image.name : '', thumb: image ? image.thumb : '' });
       lastRequest = { text, subject, mode, bucket: bucket(), image };
