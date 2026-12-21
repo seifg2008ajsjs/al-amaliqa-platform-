@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261221jl-simple-home'; /* jl: simple home, explain removed from interface */
+const VERSION = 'quizgiant-20261221jm-challenge-forfeit-fix'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -10955,7 +10955,15 @@ function finalizeChallenge(room) {
         const opp = room.players.find(x => x.id !== p.id);
         updateStreak(u);
       const oc = CH.outcomeFor(entry, p.id, p.pubId);
-        const verdict = oc === 'win' ? 'كسبت التحدي 🏆' : oc === 'loss' ? 'خسرت التحدي' : 'التحدي خلص تعادل';
+        /* jm: name the withdrawal plainly for both sides */
+        const forfeiter = room.forfeitedByPubId
+          ? room.players.find(x => x.pubId === room.forfeitedByPubId) : null;
+        const winnerP = room.players.find(x => forfeiter && x.pubId !== forfeiter.pubId);
+        const verdict = room.finishReason === 'forfeit' && forfeiter && winnerP
+          ? 'انسحب ' + forfeiter.name + '، فاز ' + winnerP.name + ' بالانسحاب'
+          : room.finishReason === 'abandoned'
+            ? 'التحدي انتهى لانقطاع الطرفين — بدون فائز'
+            : oc === 'win' ? 'كسبت التحدي 🏆' : oc === 'loss' ? 'خسرت التحدي' : 'التحدي خلص تعادل';
         notifyUserLater(u, { type: 'challenge_finished', title: verdict,
           body: 'ضد ' + (opp ? opp.name : 'منافسك') + ' في ' + subjectName +
             ' — نتيجتك ' + p.score + ' مقابل ' + (opp ? opp.score : 0) + '.',
@@ -12221,8 +12229,14 @@ async function postChallengeResult(room) {
   const [a, b] = room.players;
   const winner = res && res.winnerPubId
     ? room.players.find(p => p.pubId === res.winnerPubId) : null;
+  const forfeiter = room.forfeitedByPubId
+    ? room.players.find(p => p.pubId === room.forfeitedByPubId) : null;
   const text = '🏁 خلص التحدي!\n\n' +
-    (winner ? '🏆 الفائز: ' + winner.name + '\n' : '🤝 النتيجة: تعادل\n') +
+    (room.finishReason === 'forfeit' && forfeiter && winner
+      ? 'انسحب ' + forfeiter.name + '، فاز ' + winner.name + ' بالانسحاب\n'
+      : room.finishReason === 'abandoned'
+        ? 'انتهى التحدي لانقطاع الطرفين — بدون فائز\n'
+        : winner ? '🏆 الفائز: ' + winner.name + '\n' : '🤝 النتيجة: تعادل\n') +
     a.name + ' ' + a.score + ' — ' + b.score + ' ' + b.name + '\n' +
     '📚 الاختبار: ' + challengeSubjectLine(room) + '\n' +
     '❓ عدد الأسئلة: ' + room.settings.count + '\n\n' +
