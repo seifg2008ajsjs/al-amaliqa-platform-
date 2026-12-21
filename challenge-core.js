@@ -59,7 +59,8 @@ function createRoom(opts) {
     isPublic: !!opts.isPublic && !opts.targetPubId,
     players: [mkPlayer(opts.host)],
     createdAt: now, expiresAt: now + INVITE_TTL_MS,
-    startedAt: null, finishedAt: null, finishReason: null, // completed|forfeit|cancelled|expired|declined
+    startedAt: null, finishedAt: null, finishReason: null, // completed|forfeit|abandoned|cancelled|expired|declined
+    forfeitedByPubId: null, // jm: explicit withdrawer (public handle); winner is always the OTHER player
     qIndex: 0, questionStartedAt: null, revealUntil: null, pausedAt: null,
     channelMessageId: null,
   };
@@ -80,6 +81,11 @@ function joinRoom(room, guest, now) {
     touchPlayer(room, guest.id, now);
     return ok({ room, already: true });
   }
+  /* jm: a player reopening a finished match (result notification link)
+     lands on the result screen, not «الغرفة مش متاحة» */
+  if (isPlayer(room, guest.id) &&
+      ['finished', 'cancelled', 'expired'].includes(room.status))
+    return ok({ room, already: true, done: true });
   if (room.status === 'ready' || room.status === 'playing')
     return err('full', 'التحدي اكتمل وبدأ خلاص — تقدر تتفرج عليه');
   if (room.status !== 'open') return err('not-open', 'الغرفة مش متاحة للانضمام');
@@ -308,9 +314,17 @@ function tick(room, now) {
   // the away player has RESUME_GRACE_MS to come back and continue
   detectAway(room, now);
   if (room.pausedAt) {
-    const expiredAway = room.players.some(p =>
+    const expiredAway = room.players.filter(p =>
       p.awaySince && now - p.awaySince > RESUME_GRACE_MS);
-    if (expiredAway) { finish(room, now, 'forfeit'); return ok({ room, changed: true }); }
+    if (expiredAway.length >= 2) {
+      /* jm: both sides vanished — no fake winner from lastSeenAt */
+      room.forfeitedByPubId = null;
+      finish(room, now, 'abandoned'); return ok({ room, changed: true });
+    }
+    if (expiredAway.length === 1) {
+      room.forfeitedByPubId = expiredAway[0].pubId;
+      finish(room, now, 'forfeit'); return ok({ room, changed: true });
+    }
     return ok({ room, changed: false, paused: true });
   }
   // max-duration sweep: a match can never outlive its questions + grace
@@ -354,8 +368,10 @@ function cancelRoom(room, byId, now) {
   if (room.status === 'playing') {
     const p = playerOf(room, byId);
     if (!p) return err('not-player', 'أنت مش في الغرفة دي');
-    p.awaySince = now - RESUME_GRACE_MS - 1; p.leftAt = now; p.lastSeenAt = Math.min(p.lastSeenAt || 0, now - 1); // explicit انسحاب: opponent wins at once
-    const other = room.players.find(x => x.id !== String(byId));
+    /* jm: explicit انسحاب — record WHO withdrew; the other player wins
+       immediately whatever the score. Never infer this from lastSeenAt. */
+    room.forfeitedByPubId = p.pubId;
+    p.leftAt = now;
     finish(room, now, 'forfeit');
     return ok({ room });
   }
@@ -379,16 +395,28 @@ function finish(room, now, reason) {
 }
 
 /* Winner: higher score; tie broken by lower total answer time; else draw.
-   Forfeit: the present player wins regardless of score. */
+   Forfeit (jm): the player who did NOT withdraw wins regardless of
+   score — decided only by the explicit forfeitedByPubId recorded at
+   withdraw/expire time, never by lastSeenAt polling recency.
+   Abandoned (both vanished): no winner at all. */
 function result(room) {
   if (room.status !== 'finished' || room.players.length !== 2) return null;
   const [a, b] = room.players;
   let winner = null;
-  if (room.finishReason === 'forfeit') {
-    winner = (a.lastSeenAt > b.lastSeenAt ? a : b).pubId;
+  if (room.finishReason === 'abandoned') {
+    winner = null;
+  } else if (room.finishReason === 'forfeit') {
+    if (room.forfeitedByPubId === a.pubId) winner = b.pubId;
+    else if (room.forfeitedByPubId === b.pubId) winner = a.pubId;
+    /* legacy rooms finished before jm have no recorded withdrawer;
+       keep the old presence fallback only for those already-finished
+       rooms so their recorded history does not flip on redeploy */
+    else winner = (a.lastSeenAt > b.lastSeenAt ? a : b).pubId;
   } else if (a.score !== b.score) winner = (a.score > b.score ? a : b).pubId;
   else if (a.answerMs !== b.answerMs) winner = (a.answerMs < b.answerMs ? a : b).pubId;
   return { winnerPubId: winner, draw: !winner,
+    finishReason: room.finishReason || null,
+    forfeitedByPubId: room.forfeitedByPubId || null,
     scores: room.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo,
       score: p.score, answerMs: p.answerMs })) };
 }
@@ -434,6 +462,7 @@ function roomView(room, now, viewerId) {
   if (room.status === 'finished') {
     view.result = result(room);
     view.finishReason = room.finishReason;
+    view.forfeitedByPubId = room.forfeitedByPubId || null;
     view.answers = room.players.map(p => ({ pubId: p.pubId, answers: p.answers.map(choiceOf) }));
     view.correctIndexes = room._correct ? room._correct.slice() : [];
   }
@@ -463,6 +492,7 @@ function historyEntry(room) {
     playerIds: room.players.map(p => p.id),
     players: room.players.map(p => ({ pubId: p.pubId, name: p.name, photo: p.photo, score: p.score })),
     winnerPubId: r ? r.winnerPubId : null,
+    forfeitedByPubId: room.forfeitedByPubId || null,
   };
 }
 
