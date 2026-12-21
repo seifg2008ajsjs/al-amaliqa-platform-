@@ -6022,3 +6022,57 @@ body.teacher-expanded-open nav.bottom{display:none!important}
 .explain-screen .teacher-head-text b{color:#FFFFFF!important}
 .explain-screen .teacher-chat{min-height:0}
 .explain-screen.teacher-expanded{top:0!important;margin-top:-14px;height:min(100dvh,var(--teacher-vh,100dvh))!important;max-height:100dvh!important}
+
+/* ===== jl: simple home (Seif-approved) — greeting, one big coloured
+   menu button, organised menu with vivid 3D icons, quick actions.
+   Works on dark + light via theme vars; tile colours are vivid. ===== */
+.simple-home{position:relative;overflow:hidden;border-radius:26px;padding:20px 18px;margin-top:16px;
+  background:var(--hero-grad);box-shadow:var(--shadow-pop);color:#f2f5fc;animation:fadeUp .38s ease both}
+.simple-home-top{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.simple-home-brand{font-size:19px;font-weight:900;color:#f5c15c}
+.simple-home-count{border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:6px 12px;
+  font-size:13px;font-weight:800;color:rgba(255,255,255,.92);background:rgba(255,255,255,.07)}
+.simple-home-hello{position:relative;color:#fff;font-size:32px;line-height:1.35;font-weight:900;margin:14px 0 2px;text-align:center}
+.simple-home-sub{position:relative;text-align:center;font-size:17px;font-weight:700;color:rgba(255,255,255,.82);margin:0 0 16px}
+.home-menu-btn{position:relative;width:100%;display:flex;align-items:center;gap:12px;border:0;cursor:pointer;
+  border-radius:19px;padding:16px 18px;font-family:inherit;font-size:20px;font-weight:900;color:#fff;text-align:right;
+  background:linear-gradient(120deg,#0ea5e9,#2563eb 55%,#7c3aed);
+  box-shadow:0 16px 34px -14px rgba(37,99,235,.75),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:transform .15s ease,filter .15s ease}
+.home-menu-btn:active{transform:scale(.98)}
+.home-menu-btn-ic{width:46px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.16);border-radius:15px}
+.home-menu-btn-ic img{width:38px;height:38px;object-fit:contain;pointer-events:none}
+.home-menu-btn span:nth-child(2){flex:1}
+.home-menu-chev{font-size:26px;font-weight:900;transition:transform .2s ease}
+.home-menu-btn.open .home-menu-chev{transform:rotate(-90deg)}
+.home-menu{position:relative;margin-top:14px;background:rgba(6,11,22,.45);border:1px solid rgba(255,255,255,.14);
+  border-radius:20px;padding:14px 12px 16px;animation:fadeUp .25s ease both}
+html[data-theme="light"] .home-menu{background:rgba(255,255,255,.92);border-color:rgba(16,24,46,.10)}
+.home-menu-group{font-size:15px;font-weight:900;color:#8fd8f2;margin:6px 4px 10px}
+html[data-theme="light"] .home-menu-group{color:#0b6e8c}
+.home-menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.home-menu-item{display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;font-family:inherit;
+  border-radius:17px;padding:15px 8px 13px;font-size:16px;font-weight:900;color:var(--text);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--tile) 26%,var(--surface)),var(--surface));
+  border:1.5px solid color-mix(in srgb,var(--tile) 65%,transparent);
+  box-shadow:0 10px 24px -16px var(--tile);transition:transform .15s ease}
+.home-menu-item:active{transform:scale(.97)}
+.home-menu-ic{width:54px;height:54px;display:flex;align-items:center;justify-content:center}
+.home-menu-ic img{width:54px;height:54px;object-fit:contain;pointer-events:none;border-radius:16px;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.simple-home-quick{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.home-quick{display:flex;align-items:center;justify-content:center;gap:8px;border:0;cursor:pointer;
+  font-family:inherit;border-radius:17px;padding:15px 8px;font-size:17px;font-weight:900;
+  transition:transform .15s ease}
+.home-quick:active{transform:scale(.97)}
+.home-quick img{width:30px;height:30px;object-fit:contain;pointer-events:none}
+.home-quick.start{color:#221600;background:linear-gradient(120deg,#f7cd6b,#f0b23e 50%,#e08e1a);
+  box-shadow:0 14px 30px -14px rgba(240,178,62,.8)}
+.home-quick.continue{color:#fff;background:linear-gradient(120deg,#059669,#10b981 55%,#14b8a6);
+  box-shadow:0 14px 30px -14px rgba(16,185,129,.8)}
+.simple-home-bank{position:relative;text-align:center;margin:14px 0 2px;font-size:14px;font-weight:700;
+  color:rgba(255,255,255,.78)}
+.simple-home-bank b{color:#fff}
+html[data-theme="light"] #main .simple-home-hello{color:#fff!important}
+@media(max-width:360px){.simple-home-hello{font-size:27px}.home-menu-btn{font-size:17px}.home-quick{font-size:15px}}
