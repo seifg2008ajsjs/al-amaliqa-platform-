@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261221jk-abqarino-sharh';
+const ASSET_V = '20261221jl-simple-home';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1850,13 +1850,15 @@ function go(view, arg) {
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', explain:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz', aseer:'home' };
+  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz', aseer:'home' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
   if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
   else __snapshotTab();
   __tabKey = __key;
   current = view;
+  /* jl: remember the last real section so «أكمل من مكانك» is honest */
+  try { if (!['home','admin','applogin'].includes(view)) store.set('lastSection', view); } catch {}
   /* ji: no DOM-cache restore (see __snapshotTab) */
   document.body.classList.remove('exact45');
   window.scrollTo(0, 0);
@@ -2065,15 +2067,55 @@ async function viewHome() {
       esc(txt) + '</span><span aria-hidden="true">' + esc(txt) + '</span></div>' +
       '<button type="button" class="exam-ticker-x" id="examTickerX" aria-label="إخفاء الشريط">✕</button></div>';
   })();
+  /* jl: simple anti-confusion home (Seif-approved preview): greeting,
+     one big coloured menu button opening an organised in-page menu with
+     the platform's own vivid 3D icons (never ordinary emoji), two quick
+     actions, then the existing sections below so nothing is lost. */
+  const menuItem = (route, iconFile, label, color) =>
+    '<button type="button" class="home-menu-item" data-go="' + route + '" style="--tile:' + color + '">' +
+    '<span class="home-menu-ic"><img alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/' + iconFile + '.webp?v=' + ASSET_V + '"></span>' +
+    '<b>' + label + '</b></button>';
+  const continueTarget = (() => {
+    const last = store.get('lastSection', '');
+    if (last && last !== 'home' && VIEWS[last]) return last;
+    return mistakes ? 'mistakes' : 'quiz';
+  })();
   main.innerHTML = examBanner +
-    '<section class="hero">' +
-      '<div class="hero-top"><span class="hero-track">' + icon3d('crown') + 'الثانوية العامة — دفعة ٢٠٢٧</span>' +
-      '<div class="hero-logo" id="heroLogo">' + (window.__logoURI ? '<img alt="QuizGiant" data-qg-src="' + esc(window.__logoURI) + '">' : '<div class="logo-fallback">Q</div>') + '</div></div>' +
-      '<h2>أهلاً يا ' + esc(me.name) + '،<br>جاهز تبقى من <span class="gold-text">QuizGiant</span>؟</h2>' +
-      '<p class="hero-brand"><span dir="ltr">QuizGiant</span> | تالتة ثانوي 2027 — عام وأزهر</p>' +
-      '<p class="hero-sub">بنك أسئلة البوت كامل قدامك: <b id="heroBank">٨٠٬٠٩٠</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
-      '<div class="hero-actions"><button class="btn gold pill" data-go="quiz">' + icon3d('play') + 'ابدأ اختبار دلوقتي</button>' +
-      '<span class="hero-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
+    '<section class="simple-home">' +
+      '<div class="simple-home-top"><span class="simple-home-brand">QuizGiant</span>' +
+      '<span class="simple-home-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
+      '<h2 class="simple-home-hello">أهلًا يا ' + esc(me.name) + '</h2>' +
+      '<p class="simple-home-sub">عايز تعمل إيه النهاردة؟</p>' +
+      '<button type="button" class="home-menu-btn" id="homeMenuBtn" aria-expanded="false" aria-controls="homeMenu">' +
+        '<span class="home-menu-btn-ic"><img alt="" decoding="async" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '"></span>' +
+        '<span id="homeMenuBtnLabel">دوس هنا عشان تشوف كل حاجة</span>' +
+        '<span class="home-menu-chev" aria-hidden="true">‹</span></button>' +
+      '<div class="home-menu" id="homeMenu" hidden>' +
+        '<h3 class="home-menu-group">المذاكرة</h3>' +
+        '<div class="home-menu-grid">' +
+          menuItem('quiz', 'quiz3d', 'اختبر نفسك', '#f0b23e') +
+          menuItem('quiz', 'clipboard', 'بنك الأسئلة', '#2dd4ee') +
+          menuItem('books', 'bookshelf', 'الكتب والملخصات', '#5cc8ff') +
+          menuItem('teacher', 'teacher', 'عبقرينو', '#22d3ee') +
+          '<span id="homeStudioSlot" style="display:contents"></span>' +
+        '</div>' +
+        '<h3 class="home-menu-group">المنافسة والتواصل</h3>' +
+        '<div class="home-menu-grid">' +
+          menuItem('duel', 'swords', 'التحديات', '#ff8fb2') +
+          menuItem('games', 'gamepad', 'الألعاب', '#a78bfa') +
+          menuItem('leaderboard', 'trophy', 'الأبطال', '#f5c15c') +
+          menuItem('chat', 'chat', 'المحادثات', '#34d3be') +
+          menuItem('posts', 'speech', 'المنشورات', '#2196f3') +
+          menuItem('profile', 'profilebadge', 'ملفي والإعدادات', '#3ddc84') +
+        '</div>' +
+      '</div>' +
+      '<div class="simple-home-quick">' +
+        '<button type="button" class="home-quick start" data-go="quiz">' +
+          '<img alt="" decoding="async" data-qg-src="/icons3d/bolt.webp?v=' + ASSET_V + '">ابدأ اختبار دلوقتي</button>' +
+        '<button type="button" class="home-quick continue" id="homeContinue" data-continue-target="' + continueTarget + '">' +
+          '<img alt="" decoding="async" data-qg-src="/icons3d/steps.webp?v=' + ASSET_V + '">أكمل من مكانك</button>' +
+      '</div>' +
+      '<p class="simple-home-bank"><b id="heroBank">٨٢٬٢٠٧</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
     '</section>' +
     '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>التحديات شغالة لايف</b><small id="promoLiveMeta">اتحدى طالب متصل دلوقتي أو اتفرج على مباراة مباشرة</small></div>' +
       '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="online">المتصلون الآن</button>' +
@@ -2093,7 +2135,19 @@ async function viewHome() {
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
         '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
       '</div></section>').join('');
-  if (window.__qbOwnerSelf) main.insertAdjacentHTML('afterbegin', __explainCardHTML() + __studioCardHTML());
+  const menuBtn = $('#homeMenuBtn'), homeMenu = $('#homeMenu');
+  if (menuBtn && homeMenu) menuBtn.onclick = () => {
+    const open = homeMenu.hidden;
+    homeMenu.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menuBtn.classList.toggle('open', open);
+    const lbl = $('#homeMenuBtnLabel');
+    if (lbl) lbl.textContent = open ? 'اقفل القائمة' : 'دوس هنا عشان تشوف كل حاجة';
+    if (open && window.__ensureStudioCard) window.__ensureStudioCard();
+  };
+  const contBtn = $('#homeContinue');
+  if (contBtn) contBtn.onclick = () => go(contBtn.dataset.continueTarget || 'quiz');
+  if (window.__ensureStudioCard) window.__ensureStudioCard();
   updatePointsPill();
   wirePwaCard();
   const tickerX = $('#examTickerX');
@@ -12889,15 +12943,15 @@ function __studioCardHTML() {
     '<button type="button" class="btn gold pill" data-go="studio" style="width:100%">افتح الاستوديو</button></section>';
 }
 function __ensureStudioCard() {
-  if (window.__ensureExplainCard) window.__ensureExplainCard();
-  if (!window.__qbOwnerSelf) {
-    const stale = document.getElementById('qsHomeCard');
-    if (stale) stale.remove();
-    return;
-  }
-  if (current !== 'home') return;
-  if (document.getElementById('qsHomeCard')) return;
-  main.insertAdjacentHTML('afterbegin', __studioCardHTML());
+  const stale = document.getElementById('qsHomeCard');
+  if (stale) stale.remove();
+  if (!window.__qbOwnerSelf || current !== 'home') return;
+  const slot = document.getElementById('homeStudioSlot');
+  if (!slot || slot.dataset.filled) return;
+  slot.dataset.filled = '1';
+  slot.innerHTML = '<button type="button" class="home-menu-item" data-go="studio" style="--tile:#f5c542">' +
+    '<span class="home-menu-ic"><img alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/exam.webp?v=' + ASSET_V + '"></span>' +
+    '<b>استوديو الأسئلة</b></button>';
 }
 window.__ensureStudioCard = __ensureStudioCard;
 async function viewStudio() {
@@ -16513,22 +16567,6 @@ VIEWS.teacher = viewTeacher;
    subject chips, composer), specialised ONLY for explaining
    curriculum lessons from the full subject/lesson index. Entry and
    APIs are owner-only until Seif orders it opened to students. */
-function __explainCardHTML() {
-  return '<section class="panel" id="qxHomeCard" style="border:2px solid #22d3ee;text-align:center">' +
-    '<h3 class="admin-h" style="font-size:22px">' + icon3d('teacher') + ' عبقرينو الشرح</h3>' +
-    '<p class="muted">نسخة عبقرينو المخصصة لشرح دروس المنهج بفهارس كل المواد — تجربة ليك بس يا سيف</p>' +
-    '<button type="button" class="btn gold pill" data-go="explain" style="width:100%">افتح عبقرينو الشرح</button></section>';
-}
-function __ensureExplainCard() {
-  if (!window.__qbOwnerSelf) {
-    const stale = document.getElementById('qxHomeCard');
-    if (stale) stale.remove();
-    return;
-  }
-  if (current !== 'home' || document.getElementById('qxHomeCard')) return;
-  main.insertAdjacentHTML('afterbegin', __explainCardHTML());
-}
-window.__ensureExplainCard = __ensureExplainCard;
 async function viewExplain() {
   document.body.classList.add('exact45');
   if (!window.__qbOwnerSelf) {
@@ -16985,7 +17023,7 @@ async function viewExplain() {
     if (err) err.innerHTML = errBox(new Error('معرفتش أحمّل فهارس المواد، اقفل وافتح تاني.'));
   }
 }
-VIEWS.explain = viewExplain;
+/* jl: عبقرينو الشرح removed from the interface at Seif's order — no entry point. */
 
 
 
