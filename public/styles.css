@@ -6094,3 +6094,19 @@ html[data-theme="light"] #main .simple-home-hello{color:#fff!important}
 #qbSideTab small{font-size:10px}
 body.qb-duel #qbSideTab{display:none}
 body.qb-duel #channelBanner,body.qb-duel #chResumeBanner{display:none!important}
+
+/* jq: عبقرينو «لخّص لي» mode */
+.teacher-expanded .teacher-mode-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+.teacher-expanded .teacher-mode-actions button{font-size:10.5px;padding-inline:2px}
+.tma-summarize{background:linear-gradient(135deg,#B45309,#F59E0B);display:flex;align-items:center;justify-content:center;gap:5px}
+.tma-summarize img{width:20px;height:20px;object-fit:contain;flex:none}
+.tma-summarize.on{outline:2px solid #fff;outline-offset:-2px}
+.teacher-summary-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.teacher-summary-actions button{display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid rgba(255,255,255,.18);border-radius:13px;padding:11px 6px;font:inherit;font-size:13px;font-weight:900;color:#fff;cursor:pointer}
+.teacher-summary-actions button img{width:22px;height:22px;object-fit:contain;flex:none}
+.teacher-summary-actions .tsa-questions{background:linear-gradient(135deg,#7C3AED,#DB2777)}
+.teacher-summary-actions .tsa-again{background:linear-gradient(135deg,#B45309,#F59E0B)}
+.teacher-summary-actions button:disabled{opacity:.6}
+.teacher-sum-picker{display:grid;gap:8px;padding:12px;border-radius:14px;background:var(--panel,#1e293b);border:1px solid rgba(245,158,11,.5);margin:8px 12px}
+.teacher-sum-picker b{font-size:14px}
+.teacher-sum-picker small{opacity:.85;line-height:1.6}
