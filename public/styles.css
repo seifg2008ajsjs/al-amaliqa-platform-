@@ -6000,3 +6000,25 @@ html[data-theme="light"] .x-profile .x-identity h1,html[data-theme="light"] .x-p
 .lesson-chapter{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .lesson-chapter span{font-size:12px;font-weight:800;opacity:.75;white-space:nowrap}
 .lesson-item b{white-space:normal;word-break:break-word;text-align:start}
+
+/* jk: Telegram full screen + عبقرينو الشرح (owner-only trial) */
+html,body{height:100%}
+#app{min-height:100dvh}
+.teacher-screen.teacher-expanded{height:100dvh;max-height:100dvh}
+.teacher-fullchat .teacher-chat-head{padding-top:calc(10px + env(safe-area-inset-top))}
+.teacher-fullchat .teacher-composer-wrap{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.explain-screen .teacher-mode-actions.explain-actions{grid-template-columns:1fr 1.25fr 1.35fr}
+.explain-screen .teacher-mode-actions button{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35;min-height:44px;font-size:12.5px;font-weight:900}
+.explain-current{flex:none;margin:6px 12px 0;padding:8px 12px;border-radius:14px;background:rgba(34,211,238,.13);border:1px solid rgba(34,211,238,.45);color:#E0F7FF;font-size:13px;font-weight:800;line-height:1.6}
+.explain-picker{flex:none;max-height:44dvh;overflow:auto;margin:6px 12px 0;padding:12px;border-radius:18px;background:rgba(10,16,40,.92);border:1px solid rgba(103,232,249,.35);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.explain-picker-head{display:flex;flex-direction:column;gap:2px;margin-bottom:10px;color:#F5F3FF;font-size:15px}
+.explain-chapter{margin:0 0 12px}
+.explain-chapter>b{display:block;color:#67E8F9;font-size:14px;margin-bottom:7px}
+.explain-lessons{display:flex;flex-wrap:wrap;gap:7px}
+.explain-lesson{border:1px solid rgba(148,163,255,.4);background:rgba(37,47,105,.75);color:#EEF2FF;border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;line-height:1.45;text-align:right}
+.explain-lesson.on{background:linear-gradient(135deg,#0891B2,#2563EB);border-color:#67E8F9;color:#fff}
+.explain-screen .teacher-acts{flex-wrap:wrap}
+body.teacher-expanded-open nav.bottom{display:none!important}
+.explain-screen .teacher-head-text b{color:#FFFFFF!important}
+.explain-screen .teacher-chat{min-height:0}
+.explain-screen.teacher-expanded{top:0!important;margin-top:-14px;height:min(100dvh,var(--teacher-vh,100dvh))!important;max-height:100dvh!important}
