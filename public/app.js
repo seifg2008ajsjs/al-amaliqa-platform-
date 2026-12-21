@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261221jo-physics-import';
+const ASSET_V = '20261222jp-challenge-stable-menu-speed';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1369,8 +1369,8 @@ document.addEventListener('visibilitychange', () => {
 const SECTION_LOCK_NAMES = { models: 'النماذج الاسترشادية', past: 'امتحانات السنوات السابقة', lamm: 'لمّ المتراكم', essay: 'المقالي', quranmem: 'تحفيظ القرآن', religion: 'أسئلة الدين' };
 const __apiInflight = new Map();
 const __apiCache = new Map();
-const __apiTtl = (path) => /^\/api\/(subjects|health|books|summaries|models)/.test(path) ? 60000
-  : /^\/api\/(social\/posts|social\/stories|chat$|leaderboard|profile\?|certificates\/mine|notifications|social\/suggested|ai-teacher\/status)/.test(path) ? 30000 : 0;
+const __apiTtl = (path) => /^\/api\/(subjects|health|books|summaries|models|section-access)/.test(path) ? 60000
+  : /^\/api\/(social\/posts|social\/stories|chat$|leaderboard|profile\?|certificates\/mine|notifications|social\/suggested|ai-teacher\/status|challenges\/online)/.test(path) ? 20000 : 0;
 async function api(path, opts) {
   opts = opts || {};
   const __method = String(opts.method || 'GET').toUpperCase();
@@ -1773,13 +1773,21 @@ function viewSectionLocked(section) {
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
     '<button class="btn gold pill" data-go="home">رجوع للرئيسية</button></div></div>';
 }
-let sectionAccessCache = null;
+let sectionAccessCache = null, sectionAccessAt = 0;
 async function fetchSectionAccess() {
   if (panelIsOwner()) return null;
+  /* jp speed: known access answers instantly; refresh behind the tap */
+  if (sectionAccessCache && Date.now() - sectionAccessAt < 60000) return sectionAccessCache;
+  if (sectionAccessCache) {
+    api('/api/section-access').then(d => {
+      sectionAccessCache = d.sectionAccess || sectionAccessCache; sectionAccessAt = Date.now();
+    }).catch(() => {});
+    return sectionAccessCache;
+  }
   try {
     if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
     const d = await api('/api/section-access');
-    sectionAccessCache = d.sectionAccess || null;
+    sectionAccessCache = d.sectionAccess || null; sectionAccessAt = Date.now();
     return sectionAccessCache;
   } catch { return sectionAccessCache; }
 }
@@ -1849,6 +1857,7 @@ function go(view, arg) {
   document.body.classList.remove('app-login-gate');
   document.body.classList.remove('teacher-expanded-open');
   document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
+  document.body.classList.toggle('qb-duel', view === 'duel');
   if (view === 'support' || view === 'ai') view = 'teacher';
   const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz', aseer:'home' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
@@ -2082,13 +2091,13 @@ async function viewHome() {
   })();
   main.innerHTML = examBanner +
     '<section class="simple-home">' +
-      '<div class="simple-home-top"><span class="simple-home-brand">QuizGiant</span>' +
+      '<div class="simple-home-top"><button type="button" class="home-face-menu" id="homeDrawerBtn" aria-label="فتح القائمة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> القائمة</button><span class="simple-home-brand">QuizGiant</span>' +
       '<span class="simple-home-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
       '<h2 class="simple-home-hello">أهلًا يا ' + esc(me.name) + '</h2>' +
       '<p class="simple-home-sub">عايز تعمل إيه النهاردة؟</p>' +
       '<button type="button" class="home-menu-btn" id="homeMenuBtn" aria-expanded="false" aria-controls="homeMenu">' +
         '<span class="home-menu-btn-ic"><img alt="" decoding="async" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '"></span>' +
-        '<span id="homeMenuBtnLabel">دوس هنا عشان تشوف كل حاجة</span>' +
+        '<span id="homeMenuBtnLabel">☰ القائمة — دوس هنا عشان تشوف كل حاجة</span>' +
         '<span class="home-menu-chev" aria-hidden="true">‹</span></button>' +
       '<div class="home-menu" id="homeMenu" hidden>' +
         '<h3 class="home-menu-group">المذاكرة</h3>' +
@@ -2142,9 +2151,11 @@ async function viewHome() {
     menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     menuBtn.classList.toggle('open', open);
     const lbl = $('#homeMenuBtnLabel');
-    if (lbl) lbl.textContent = open ? 'اقفل القائمة' : 'دوس هنا عشان تشوف كل حاجة';
+    if (lbl) lbl.textContent = open ? 'اقفل القائمة' : 'القائمة — دوس هنا عشان تشوف كل حاجة';
     if (open && window.__ensureStudioCard) window.__ensureStudioCard();
   };
+  const drawerBtn = $('#homeDrawerBtn');
+  if (drawerBtn) drawerBtn.onclick = () => { if (window.__openQbDrawer) window.__openQbDrawer(); };
   const contBtn = $('#homeContinue');
   if (contBtn) contBtn.onclick = () => go(contBtn.dataset.continueTarget || 'quiz');
   if (window.__ensureStudioCard) window.__ensureStudioCard();
@@ -6570,9 +6581,12 @@ async function chRoom(code, initialRoom) {
 }
 async function chPlay(code) {
   stopChallengePoll();
+  { const b = document.getElementById('chResumeBanner'); if (b) b.remove(); }
   const seq = ++chSeq;
   let room = null, selected = null, selectedQ = -1, lastKey = '', offset = 0;
   let sending = false, queuedChoice = null, pollBusy = false, pollFails = 0;
+  /* jp anti-flicker: rendered question identity + pause-display hysteresis */
+  let renderedQ = -1, renderedReveal = null, pausedShown = false, pausedSince = 0, pausedShownAt = 0, pauseFlipTimer = null;
   let lastTimerText = '';
   window.__chActiveCode = code; window.__chLobbyResume = null;
   const guardToken = setActiveTest('challenge-live', async () => {
@@ -6585,7 +6599,25 @@ async function chPlay(code) {
     if (room.status !== 'playing') { clearActiveTest(guardToken); return chRoom(code, room); }
     const meP = room.players.find(p => p.isMe) || room.players[0];
     const opp = room.players.find(p => !p.isMe) || room.players[1];
-    const key = [room.qIndex, room.revealing, room.paused, opp && opp.away, meP.answeredCurrent, opp && opp.answeredCurrent,
+    /* jp: opponent poll gaps flip server paused on/off every few seconds.
+       Display hysteresis: show «متوقف مؤقتًا» only after 1.8s sustained
+       pause, keep it at least 2.5s once shown — no blinking. Server
+       rules/timer unchanged; options still disable on real pause. */
+    const nowMs = Date.now();
+    if (room.paused && !pausedShown) {
+      if (!pausedSince) pausedSince = nowMs;
+      if (nowMs - pausedSince >= 1800) { pausedShown = true; pausedShownAt = nowMs; }
+      else if (!pauseFlipTimer) pauseFlipTimer = setTimeout(() => {
+        pauseFlipTimer = null; lastKey = ''; draw(); }, 1900);
+    }
+    if (!room.paused) {
+      pausedSince = 0;
+      if (pausedShown && nowMs - pausedShownAt >= 2500) pausedShown = false;
+      else if (pausedShown && !pauseFlipTimer) pauseFlipTimer = setTimeout(() => {
+        pauseFlipTimer = null; lastKey = ''; draw(); }, 2600);
+    }
+    const displayPaused = pausedShown;
+    const key = [room.qIndex, room.revealing, displayPaused, room.paused, opp && opp.away, meP.answeredCurrent, opp && opp.answeredCurrent,
       meP.currentChoice, meP.selectedCurrent, opp && opp.selectedCurrent,
       meP.score, opp && opp.score, (room.chat || []).length, room.chatLocked, room.chatState, room.chatRequestForMe, room.chatRequestedByMe, room.aiTaunt].join('|');
     if (key === lastKey) return;
@@ -6593,6 +6625,61 @@ async function chPlay(code) {
     if (room.qIndex !== selectedQ) { selectedQ = room.qIndex; selected = meP.currentChoice; }
     else if (!sending && meP.currentChoice !== null && meP.currentChoice !== undefined)
       selected = meP.currentChoice;
+    /* jp: same question already on screen -> patch only changing nodes
+       (scores, timer label, message, confirm state, option states).
+       The question/options DOM is never rebuilt, so nothing jumps. */
+    if (renderedQ === room.qIndex && renderedReveal === !!room.revealing &&
+        document.getElementById('chPlayMsg')) {
+      const setTxt = (id, v) => { const el = document.getElementById(id);
+        if (el && el.textContent !== String(v)) el.textContent = v; };
+      setTxt('chScoreMe', fmt(meP.score || 0));
+      setTxt('chScoreOpp', fmt(opp ? opp.score || 0 : 0));
+      const tEl = document.getElementById('chQTimer');
+      const tMode = displayPaused ? 'paused' : room.revealing ? 'reveal' : 'run';
+      if (tEl && tEl.dataset.mode !== tMode) {
+        tEl.dataset.mode = tMode;
+        tEl.innerHTML = displayPaused ? '<span id="chQTimerLabel">متوقف مؤقتًا ⏸</span>'
+          : room.revealing ? '<span id="chQTimerLabel">كشف الإجابة</span>'
+          : '<span id="chQTimerLabel">باقي</span> <b class="ch-timer-num" id="chQTimerNum">' +
+            (room.questionDeadline
+              ? String(Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000))).padStart(2, '0')
+              : '--') + '</b> <span id="chQTimerUnit">ثانية</span>';
+        lastTimerText = '';
+      }
+      const msgEl = document.getElementById('chPlayMsg');
+      const msgTxt = displayPaused
+        ? 'التحدي متوقف مؤقتًا عند نفس السؤال وبنفس الوقت اللي فاضل — مستنيين ' +
+          (opp && opp.away ? opp.name : 'الطرف التاني') +
+          ' يرجع يكمل. تقدر تخرج وترجع، هتلاقي «كمل التحدي».'
+        : meP.answeredCurrent
+          ? 'اتقفلت إجابتك ✓ — مستنيين ' + (opp ? opp.name : 'المنافس') + ' يقفل إجابته أو الوقت يخلص…'
+          : selected !== null && selected !== undefined
+            ? 'ده اختيارك الحالي — تقدر تغيّره براحتك، وآخر اختيار قبل التأكيد أو انتهاء الوقت هو اللي بيتحسب'
+            : 'اختار إجابتك — تقدر تغيّرها لحد ما تدوس تأكيد، وآخر اختيار هو اللي بيتحسب';
+      if (msgEl && msgEl.textContent !== msgTxt) msgEl.textContent = msgTxt;
+      main.querySelectorAll('[data-choice]').forEach(b => {
+        b.disabled = !!(room.revealing || room.paused || meP.answeredCurrent);
+      });
+      const cBtn = document.getElementById('chConfirm');
+      if (cBtn) {
+        cBtn.disabled = !!(room.revealing || room.paused || meP.answeredCurrent ||
+          selected === null || selected === undefined);
+        const cTxt = room.revealing ? 'كشف الإجابة…'
+          : displayPaused ? 'متوقف مؤقتًا — مستنيين الطرف التاني'
+          : meP.answeredCurrent ? 'إجابتك اتقفلت ✓' : 'تأكيد الإجابة — التالي';
+        if (cBtn.textContent !== cTxt) cBtn.textContent = cTxt;
+      }
+      const chatPanel = document.getElementById('chChatPanel');
+      const chatInput = document.getElementById('chChatInput');
+      if (chatPanel && !(chatInput && (chatInput.value || document.activeElement === chatInput))) {
+        const fresh = chChatHTML(room);
+        if (chatPanel.outerHTML !== fresh) {
+          chatPanel.outerHTML = fresh;
+          wireChChat(code, (newRoom) => { room = newRoom; offset = room.serverNow - Date.now(); lastKey = ''; draw(); });
+        }
+      }
+      return;
+    }
     const q = room.question || { q: '', o: [] };
     const reveal = room.reveal;
     const myChoice = reveal ? (reveal.choices.find(c => c.pubId === meP.pubId) || {}).choice : selected;
@@ -6600,17 +6687,19 @@ async function chPlay(code) {
     const timerLeft = room.questionDeadline
       ? Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000)) : null;
     lastTimerText = room.revealing ? 'reveal' : timerLeft === null ? '' : String(timerLeft);
+    const keepScrollY = window.scrollY || 0;
     main.innerHTML = head('تحدي مباشر — ' + esc(room.subjectName || ''),
       'سؤال ' + fmt(room.qIndex + 1) + ' من ' + fmt(room.settings.count)) +
       '<div class="panel ch-score">' +
-      '<span>' + avatarHTML(meP.photo, meP.name, 'avatar-sm') + ' <b>' + nameWithBadge(meP) + '</b> ' + fmt(meP.score || 0) + '</span>' +
+      '<span>' + avatarHTML(meP.photo, meP.name, 'avatar-sm') + ' <b>' + nameWithBadge(meP) + '</b> <b id="chScoreMe">' + fmt(meP.score || 0) + '</b></span>' +
       '<b class="ch-vs">VS</b>' +
-      '<span>' + fmt(opp ? opp.score || 0 : 0) + ' ' +
+      '<span><b id="chScoreOpp">' + fmt(opp ? opp.score || 0 : 0) + '</b> ' +
         pubWrap(opp && opp.pubId, '<b>' + (opp ? nameWithBadge(opp) : '') + '</b> ' +
           avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm')) + '</span></div>' +
       '<div class="panel"><div class="qhead"><span>السؤال ' + fmt(room.qIndex + 1) + '</span>' +
-      '<span class="timer ch-timer" id="chQTimer">' +
-      (room.paused ? '<span id="chQTimerLabel">متوقف مؤقتًا ⏸</span>'
+      '<span class="timer ch-timer" id="chQTimer" data-mode="' +
+      (displayPaused ? 'paused' : room.revealing ? 'reveal' : 'run') + '">' +
+      (displayPaused ? '<span id="chQTimerLabel">متوقف مؤقتًا ⏸</span>'
         : room.revealing ? '<span id="chQTimerLabel">كشف الإجابة</span>'
         : '<span id="chQTimerLabel">باقي</span> <b class="ch-timer-num" id="chQTimerNum">' +
           (timerLeft === null ? '--' : String(timerLeft).padStart(2, '0')) +
@@ -6630,7 +6719,7 @@ async function chPlay(code) {
           (reveal || room.paused || meP.answeredCurrent ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
       }).join('') +
       '<p class="muted center" id="chPlayMsg">' +
-        (room.paused ? 'التحدي متوقف مؤقتًا عند نفس السؤال وبنفس الوقت اللي فاضل — مستنيين ' +
+        (displayPaused ? 'التحدي متوقف مؤقتًا عند نفس السؤال وبنفس الوقت اللي فاضل — مستنيين ' +
             esc(opp && opp.away ? opp.name : 'الطرف التاني') +
             ' يرجع يكمل. تقدر تخرج وترجع، هتلاقي «كمل التحدي».'
           : reveal ? (myChoice === reveal.correctIndex ? 'صح ✓' : myChoice === null || myChoice === undefined ? 'انتهى الوقت — بدون إجابة' : 'غلط ✗') +
@@ -6639,15 +6728,16 @@ async function chPlay(code) {
           : selected !== null && selected !== undefined
             ? 'ده اختيارك الحالي — تقدر تغيّره براحتك، وآخر اختيار قبل التأكيد أو انتهاء الوقت هو اللي بيتحسب'
             : 'اختار إجابتك — تقدر تغيّرها لحد ما تدوس تأكيد، وآخر اختيار هو اللي بيتحسب') + '</p>' +
-      (!reveal && !room.paused
-        ? '<button class="btn" id="chConfirm"' +
-          (meP.answeredCurrent || selected === null || selected === undefined ? ' disabled' : '') + '>' +
-          (meP.answeredCurrent ? 'إجابتك اتقفلت ✓' : 'تأكيد الإجابة — التالي') + '</button>'
-        : '') +
+      '<div class="ch-confirm-slot"><button class="btn" id="chConfirm"' +
+        (reveal || room.paused || meP.answeredCurrent || selected === null || selected === undefined ? ' disabled' : '') + '>' +
+        (reveal ? 'كشف الإجابة…' : displayPaused ? 'متوقف مؤقتًا — مستنيين الطرف التاني'
+          : meP.answeredCurrent ? 'إجابتك اتقفلت ✓' : 'تأكيد الإجابة — التالي') + '</button></div>' +
       (reveal && reveal.explanation ? explHTML(reveal.explanation) : '') +
       '<div id="chErr"></div>' +
       '<button class="btn ghost small" id="chForfeit">انسحاب</button></div>' +
       chChatHTML(room) + '</div>';
+    renderedQ = room.qIndex; renderedReveal = !!room.revealing;
+    if (keepScrollY) window.scrollTo(0, keepScrollY);
     wireChChat(code, (newRoom) => { room = newRoom; offset = room.serverNow - Date.now(); lastKey = ''; draw(); });
     const sendSelection = async (qIndex, choice) => {
       if (sending) { queuedChoice = choice; return; }
@@ -6767,6 +6857,21 @@ async function chPlay(code) {
     chTimerRaf = requestAnimationFrame(paintTimer);
   };
   chTimerRaf = requestAnimationFrame(paintTimer);
+  /* jp: rAF can stall in some WebViews; a light interval keeps the
+     countdown honest (writes only when the second changes). */
+  clearInterval(chTimer);
+  chTimer = setInterval(() => {
+    if (seq !== chSeq || current !== 'duel') { clearInterval(chTimer); return; }
+    const num = $('#chQTimerNum');
+    if (room && num && !room.revealing && !room.paused && room.questionDeadline) {
+      const left = Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000));
+      if (String(left) !== lastTimerText) {
+        lastTimerText = String(left);
+        num.textContent = String(left).padStart(2, '0');
+        if (left <= 0) poll();
+      }
+    }
+  }, 250);
 }
 function chResult(code, room) {
   stopChallengePoll();
@@ -6958,8 +7063,7 @@ window.__onPendingInvite = function (invite) {
    outside the room) while the student's challenge is unfinished/paused */
 window.__onActiveChallenge = function (ac) {
   let banner = document.getElementById('chResumeBanner');
-  const inRoom = ac && current === 'duel' && window.__chActiveCode === ac.code &&
-    activeTest && activeTest.kind === 'challenge-live';
+  const inRoom = ac && current === 'duel' && window.__chActiveCode === ac.code;
   const inLobby = ac && current === 'duel' && window.__chLobbyResume === ac.code;
   if (!ac || inRoom || inLobby) { if (banner) banner.remove(); return; }
   if (banner && banner.dataset.key === ac.code + '|' + ac.status + '|' + ac.qIndex + '|' + ac.paused) return;
@@ -17378,23 +17482,26 @@ async function viewExplain() {
 
       '<div class="qb-drawer-follow"><span><b>' + fmt(following) + '</b> متابعة</span>' +
       '<span><b>' + fmt(followers) + '</b> متابِعون</span></div><hr>' +
-      [['home','list','الرئيسية',''],['quiz','list','اختبر نفسك',''],
-       ['duel','users','التحديات',''],['pomodoro','phone','بومودورو',''],
-       ['teacher','rocket','عبقرينو',''],['posts','mail','المنشورات',''],
-       ['chat','mail','المحادثات',''],['leaderboard','badge','الأبطال',''],
-       ['games','rocket','الألعاب',''],['books','list','الكتب',''],
-       ['summaries','list','الملخصات',''],['aseer','list','عصير الكتب',' <span class="qb-drawer-lock">🔒 مقفول</span>'],['models','bookmark','النماذج الاسترشادية',''],
+      [['المذاكرة',[['home','list','الرئيسية',''],['quiz','list','اختبر نفسك',''],
+       ['books','list','الكتب',''],['summaries','list','الملخصات',''],
+       ['aseer','list','عصير الكتب',' <span class="qb-drawer-lock">🔒 مقفول</span>'],
+       ['models','bookmark','النماذج الاسترشادية',''],
        ['past','list','امتحانات السنين اللي فاتت',''],['lamm','list','لمّ المتراكم',''],
        ['essay','list','المقالي',''],['religion','bookmark','الدين',''],
        ['quranmem','bookmark','حفظ القرآن',''],['azkar','bookmark','الأذكار',''],
-       ['quran','bookmark','المصحف',''],['countdown','bell','العد التنازلي',''],
-       ['mistakes','bookmark','بنك أخطائي',''],['customexams','list','امتحاناتي',''],
-       ['certificates','badge','شهاداتي',''],['online','users','المتصلون الآن',''],
-       ['friends','users','أصدقائي',''],['notifications','bell','الإشعارات',''],
-       ['calc','list','الآلة الحاسبة',''],['schedule','list','جدول المذاكرة',''],
-       ['invite','users','ادعُ صحابك',''],['guide','help','الدليل',''],
-       ['profile','user','الملف الشخصي',''],['settings','gear','الإعدادات','']]
-      .map(x => '<button type="button" class="qb-drawer-link" data-drawer-go="' + x[0] + '">' + svg(x[1]) + x[2] + x[3] + '</button>').join('') +
+       ['quran','bookmark','المصحف',''],['mistakes','bookmark','بنك أخطائي',''],
+       ['customexams','list','امتحاناتي',''],['certificates','badge','شهاداتي',''],
+       ['pomodoro','phone','بومودورو',''],['schedule','list','جدول المذاكرة',''],
+       ['teacher','rocket','عبقرينو','']]],
+       ['المنافسة والتواصل',[['duel','users','التحديات',''],['games','rocket','الألعاب',''],
+       ['leaderboard','badge','الأبطال',''],['posts','mail','المنشورات',''],
+       ['chat','mail','المحادثات',''],['online','users','المتصلون الآن',''],
+       ['friends','users','أصدقائي',''],['invite','users','ادعُ صحابك','']]],
+       ['حسابي وأدوات',[['profile','user','الملف الشخصي',''],['settings','gear','الإعدادات',''],
+       ['notifications','bell','الإشعارات',''],['countdown','bell','العد التنازلي',''],
+       ['calc','list','الآلة الحاسبة',''],['guide','help','الدليل','']]]]
+      .map(g => '<h3 class="qb-drawer-group">' + g[0] + '</h3>' + g[1]
+      .map(x => '<button type="button" class="qb-drawer-link" data-drawer-go="' + x[0] + '">' + svg(x[1]) + x[2] + x[3] + '</button>').join('')).join('') +
       '<hr><div class="qb-drawer-foot">QuizGiant | تالتة ثانوي 2027 — عام وأزهر</div>';
     drawer.querySelectorAll('[data-drawer-go]').forEach(b => b.onclick = () => { closeDrawer(); go(b.dataset.drawerGo); });
   };
@@ -17407,11 +17514,12 @@ async function viewExplain() {
     } catch {}
   };
   overlay.onclick = closeDrawer;
+  window.__openQbDrawer = openDrawer;
   if (!document.getElementById('qbSideTab')) {
     const tab = document.createElement('button');
     tab.id = 'qbSideTab'; tab.type = 'button';
     tab.setAttribute('aria-label', 'فتح القائمة الجانبية');
-    tab.innerHTML = '<span aria-hidden="true">☰</span><small>القائمة</small>';
+    tab.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><small>القائمة</small>';
     tab.onclick = openDrawer;
     document.body.appendChild(tab);
   }
