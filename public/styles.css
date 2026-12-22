@@ -6207,3 +6207,13 @@ html[data-theme="light"] .ig-story-reacts{background:rgba(15,23,42,.78)}
 .xm-stories .ig-notes{padding-bottom:10px}
 .qx-stories{scrollbar-width:none}
 .x-follow-btn{transition:background .12s,color .12s}
+
+/* jt: multi-image previews */
+.teacher-preview-multi{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tpm-item{position:relative;flex:0 0 auto}
+.tpm-item img{width:54px;height:54px;object-fit:cover;border-radius:12px;display:block}
+.tpm-item b{position:absolute;bottom:2px;inset-inline-start:4px;background:rgba(0,0,0,.65);
+  color:#fff;font-size:11px;border-radius:999px;padding:0 6px}
+.tpm-item button{position:absolute;top:-6px;inset-inline-end:-6px;width:22px;height:22px;
+  border-radius:50%;border:0;background:#e11d48;color:#fff;font-weight:900;cursor:pointer;line-height:1}
+.tpm-count{font-size:12.5px;font-weight:700;opacity:.85;flex:1 1 140px}
