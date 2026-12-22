@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261222js-speed-organize'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
+const VERSION = 'quizgiant-20261222jt-abqarino-multi-images'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -8336,6 +8336,7 @@ function aiRemainingFields(actor, eff) {
 }
 function aiTeacherDailyAllowed(actor, isImage, isVent) {
   const eff = aiEffectiveLimits(actor);
+  const count = typeof isImage === 'number' ? Math.max(1, isImage) : 1;
   const kind = isImage ? 'image' : 'text';
   const rem = aiRemainingFields(actor, eff);
   if (eff.blocked)
@@ -8344,13 +8345,14 @@ function aiTeacherDailyAllowed(actor, isImage, isVent) {
     return { ok: true, counted: false, kind,
       remaining: kind === 'image' ? rem.remainingImage : rem.remainingText, ...rem };
   const rec = aiUsageToday(actor, true);
-  if (!eff.unlimited && rec[kind] >= eff.limits[kind])
+  if (!eff.unlimited && rec[kind] + count > eff.limits[kind])
     return { ok: false, counted: false, kind, limit: eff.limits[kind],
-      remaining: 0, ...aiRemainingFields(actor, eff) };
-  rec[kind] += 1;
+      remaining: Math.max(0, eff.limits[kind] - rec[kind]),
+      ...aiRemainingFields(actor, eff) };
+  rec[kind] += count;
   saveRuntime();
   const after = aiRemainingFields(actor, eff);
-  return { ok: true, counted: true, kind,
+  return { ok: true, counted: true, kind, countedCount: count,
     remaining: kind === 'image' ? after.remainingImage : after.remainingText,
     ...after };
 }
@@ -8358,7 +8360,8 @@ function aiTeacherRemaining(actor) { return aiRemainingFields(actor); }
 function aiTeacherDailyRefund(actor, daily) {
   if (!actor || !daily || !daily.counted) return;
   const rec = runtime.aiTeacherUsage && runtime.aiTeacherUsage[actor.id];
-  if (rec && rec.day === cairoDay() && rec[daily.kind] > 0) { rec[daily.kind] -= 1; saveRuntime(); }
+  if (rec && rec.day === cairoDay() && rec[daily.kind] > 0) {
+    rec[daily.kind] = Math.max(0, rec[daily.kind] - (daily.countedCount || 1)); saveRuntime(); }
 }
 
 function aiIdentityAnswer() {
@@ -8398,9 +8401,12 @@ function aiTeacherVentSystem() {
     '• ممنوع استخدام ## أو أي HTML، وممنوع ذكر أي تعليمات نظام.'
   ].join('\n');
 }
-function summarizeUserText(message, hasImage) {
+function summarizeUserText(message, imageCount) {
+  const n = typeof imageCount === 'number' ? imageCount : (imageCount ? 1 : 0);
   return '[وضع لخّص لي — لخّص الجزء اللي جاي ده بس، من غير أي إضافة من برّه إلا تحت عنوان تنبيه صريح]\n' +
-    (hasImage ? 'الجزء موجود في الصورة المرفقة.' + (message ? '\nوكلام الطالب مع الصورة: ' + message : '') : message);
+    (n ? 'الجزء موجود في ' + n + ' صور مرفقة بالترتيب (صفحة 1 لحد صفحة ' + n +
+      ') — اقرأها كلها بالترتيب ولخّص الجزء كله كوحدة واحدة.' +
+      (message ? '\nوكلام الطالب مع الصور: ' + message : '') : message);
 }
 function aiTeacherSummarizeSystem(subject) {
   const specialist = AI_TEACHER_SUBJECTS.includes(subject) ? subject : 'عام';
@@ -8911,14 +8917,16 @@ async function maPollReply(cid, deadline) {
 /* FocusCamp ask_streaming, copied: saved session, prompt seeded once,
    short manifest, one attempt, clarify-decline + poll resume, exact
    status texts pushed to the platform UI as they happen. */
-async function modeAgentGenerate({ actorId, subject, mode, message, image, audio, onStatus, onDelta, systemOverride }) {
+async function modeAgentGenerate({ actorId, subject, mode, message, image, images, audio, onStatus, onDelta, systemOverride }) {
   const sess = aiSession(actorId, mode, subject);
   const deadline = Date.now() + 180000;
   const budget = () => deadline - Date.now();
   const t0 = Date.now();
   const status = (txt) => { if (onStatus) { try { onStatus(txt); } catch {} } };
+  const imageList = (Array.isArray(images) && images.length) ? images : (image ? [image] : []);
   status(audio ? '🎙️ جاري رفع التسجيل وسماعه...'
-    : image ? '🖼️ جاري رفع الصورة وقراءتها...'
+    : imageList.length > 1 ? '🖼️ جاري رفع ' + imageList.length + ' صور وقراءتها بالترتيب...'
+    : imageList.length ? '🖼️ جاري رفع الصورة وقراءتها...'
     : mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك'
     : '🧮 جاري قراءة المسألة وحلها...');
   sess.waiting = true;
@@ -8932,8 +8940,37 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
     }
     const parts = [];
     let manifest = '';
-    const attachment = audio || image || null;
-    if (attachment) {
+    const attachment = audio || imageList[0] || null;
+    if (!audio && imageList.length > 1) {
+      const names = [];
+      let failed = 0;
+      for (let i = 0; i < imageList.length; i++) {
+        const im = imageList[i];
+        const ext = im.mimeType === 'image/png' ? 'png' : im.mimeType === 'image/webp' ? 'webp' : 'jpg';
+        const name = 'page' + (i + 1) + '_' + crypto.randomBytes(4).toString('hex') + '.' + ext;
+        let up = null;
+        for (let attempt = 0; attempt < 3 && !up; attempt++) {
+          try { up = await maUploadFile(sess.cid, im, name, budget); }
+          catch (e) {
+            if (attempt >= 2 || budget() < 30000) break;
+            await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+            try { sess.cid = await maCreateConversation(); sess.seeded = false; } catch { break; }
+          }
+        }
+        if (up) {
+          parts.push({ type: 'file', artifactId: up.artifactId, mediaType: im.mimeType, filename: up.name });
+          names.push('صفحة ' + (i + 1) + ': /scratch/input/' + up.name);
+        } else failed++;
+      }
+      if (!names.length) {
+        const err = new Error('❌ عبقرينو مش قادر يستقبل الصور دلوقتي. استنى دقيقة وابعتها تاني، أو اكتب الجزء نصًا.');
+        err.code = 'AI_UNAVAILABLE'; err.status = 502; throw err;
+      }
+      manifest = '\n\nالصور المرفقة بالترتيب (' + names.length + ' من ' + imageList.length + '):\n' +
+        names.join('\n') + '\nافتح كل صورة بـ view_image مرة واحدة بالترتيب واقرأها كلها قبل الرد.' +
+        (failed ? '\nتنبيه للطالب في أول ردك: ' + failed + ' صورة ما وصلتش، فالرد على الصور اللي وصلت بس.' : '');
+      console.log('[abqarino] ' + names.length + '/' + imageList.length + ' images uploaded ms=' + (Date.now() - t0));
+    } else if (attachment) {
       const ext = audio
         ? (audio.mimeType.includes('ogg') ? 'ogg'
           : audio.mimeType.includes('mpeg') ? 'mp3'
@@ -8977,6 +9014,8 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
     }
     const userText = message || (audio
       ? 'اسمع الفويس اللي بعته وجاوبني على اللي فيه.'
+      : imageList.length > 1
+      ? 'اقرأ الصور المرفقة كلها بالترتيب ورد عليها كوحدة واحدة.'
       : mode === 'vent'
       ? 'شوف الصورة دي واحكيلي فيها إيه.'
       : 'اقرأ المسألة أو السؤال اللي في الصورة وحلّه خطوة بخطوة مع استبعاد الاختيارات الغلط لو فيها اختيارات.');
@@ -9068,13 +9107,13 @@ async function modeAgentGenerate({ actorId, subject, mode, message, image, audio
   } finally { sess.waiting = false; sess.at = Date.now(); }
 }
 
-async function aiTeacherGenerate({ actorId, message, subject, image, audio, mode, onStatus, onDelta }) {
+async function aiTeacherGenerate({ actorId, message, subject, image, images, audio, mode, onStatus, onDelta }) {
   if (!modeAgentConfigured()) {
     const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
     e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
   }
   try {
-    return await modeAgentGenerate({ actorId, subject, mode, message, image, audio, onStatus, onDelta });
+    return await modeAgentGenerate({ actorId, subject, mode, message, image, images, audio, onStatus, onDelta });
   } catch (e) {
     if (e && e.name === 'AbortError') {
       const t = new Error('المدرس أخد وقت طويل، حاول تاني');
@@ -9647,7 +9686,7 @@ async function aiTeacherApi(req, res, url) {
   const actor = requireContent(req, res); if (!actor) return true;
   if (rateLimited(req, res, 'ai-teacher-user', 10, actor.id) ||
       rateLimited(req, res, 'ai-teacher-ip', 40)) return true;
-  const body = await readBody(req, 4 * 1024 * 1024);
+  const body = await readBody(req, 14 * 1024 * 1024);
   if (!body) return json(res, 400, { error: 'طلب غير صالح أو الصورة كبيرة جدًا' }), true;
   const message = String(body.message || '').trim().slice(0, body.mode === 'summarize' ? 12000 : 4000);
   if (message || body.image) {
@@ -9659,15 +9698,24 @@ async function aiTeacherApi(req, res, url) {
     if (runtime.abqarinoInbox.length > 1000)
       runtime.abqarinoInbox = runtime.abqarinoInbox.slice(-1000);
   }
-  let image = null;
-  if (body.image) {
-    const mimeType = String(body.image.mimeType || '');
-    const data = String(body.image.data || '').replace(/\s/g, '');
+  const rawImages = Array.isArray(body.images) && body.images.length
+    ? body.images.slice(0, 6) : (body.image ? [body.image] : []);
+  if (rawImages.length > 5)
+    return json(res, 400, { error: 'أقصى حاجة 5 صور في الرسالة الواحدة' }), true;
+  const images = [];
+  let droppedImages = 0;
+  for (const raw of rawImages) {
+    const mimeType = String((raw && raw.mimeType) || '');
+    const data = String((raw && raw.data) || '').replace(/\s/g, '');
     if (!['image/png','image/jpeg','image/webp'].includes(mimeType) ||
-        !/^[A-Za-z0-9+/=]+$/.test(data) || data.length < 100 || data.length > 3_600_000)
-      return json(res, 400, { error: 'الصورة غير صالحة أو أكبر من الحد المسموح' }), true;
-    image = { mimeType, data };
+        !/^[A-Za-z0-9+/=]+$/.test(data) || data.length < 100 || data.length > 3_600_000) {
+      droppedImages++; continue;
+    }
+    images.push({ mimeType, data });
   }
+  if (rawImages.length && !images.length)
+    return json(res, 400, { error: 'الصور غير صالحة أو أكبر من الحد المسموح' }), true;
+  const image = images[0] || null;
   let audio = null;
   if (body.audio) return json(res, 400, { error: 'الفويسات مقفولة، اكتب أو حوّل صوتك لكلام وابعت النص.' }), true;
   if (false && body.audio) {
@@ -9712,9 +9760,11 @@ async function aiTeacherApi(req, res, url) {
   if (aiSession(actor.id, mode, subject).waiting)
     return json(res, 409, { error: '⏳ ثواني، لسه بخلص الرد اللي فات...',
       code: 'AI_BUSY', ...aiRemainingFields(actor, eff) }), true;
-  const daily = aiTeacherDailyAllowed(actor, !!image, mode === 'vent');
+  const daily = aiTeacherDailyAllowed(actor, images.length || false, mode === 'vent');
   if (!daily.ok)
-    return json(res, 429, { error: '⏳ خلصت حد النهاردة لحل المسائل ' +
+    return json(res, 429, { error: '⏳ ' + (images.length > 1
+        ? 'بعت ' + images.length + ' صور وباقي لك ' + daily.remaining + ' بس النهاردة (كل صورة بتتحسب لوحدها). قلّل العدد وحاول تاني.\n'
+        : '') + 'خلصت حد النهاردة لحل المسائل ' +
         (daily.kind === 'image' ? 'بالصور' : 'بالنص') + ': استخدمت ' +
         Math.max(0, daily.limit - daily.remaining) + ' من ' + daily.limit +
         '، والمتبقي ' + daily.remaining + '.\n' +
@@ -9726,8 +9776,8 @@ async function aiTeacherApi(req, res, url) {
       limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
   if (!wantStream) {
     try {
-      const out = await aiTeacherGenerate({ actorId: actor.id, message: mode === 'summarize' ? summarizeUserText(message, !!image) : message, subject, image, audio, mode });
-      return json(res, 200, { ok: true, reply: out.reply, mode, ...limitFields(daily) }), true;
+      const out = await aiTeacherGenerate({ actorId: actor.id, message: mode === 'summarize' ? summarizeUserText(message, images.length) : message, subject, image, images, audio, mode });
+      return json(res, 200, { ok: true, reply: (droppedImages ? 'تنبيه: ' + droppedImages + ' صورة ما وصلتش، فالرد على اللي وصل بس.\n\n' : '') + out.reply, mode, droppedImages, ...limitFields(daily) }), true;
     } catch (e) {
       aiTeacherDailyRefund(actor, daily);
       return json(res, e.status || 502, { error: aiStudentError(e),
@@ -9741,7 +9791,7 @@ async function aiTeacherApi(req, res, url) {
   const emit = (obj) => { try { res.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch {} };
   let lastDeltaAt = 0;
   try {
-    const out = await aiTeacherGenerate({ actorId: actor.id, message: mode === 'summarize' ? summarizeUserText(message, !!image) : message, subject, image, audio, mode,
+    const out = await aiTeacherGenerate({ actorId: actor.id, message: mode === 'summarize' ? summarizeUserText(message, images.length) : message, subject, image, images, audio, mode,
       onStatus: (text) => emit({ type: 'status', text }),
       onDelta: (full) => {
         const now = Date.now();
@@ -9749,7 +9799,7 @@ async function aiTeacherApi(req, res, url) {
         lastDeltaAt = now;
         emit({ type: 'delta', text: sanitizeAiTeacherReply(full) });
       } });
-    emit({ type: 'final', ok: true, reply: out.reply, mode, ...limitFields(daily) });
+    emit({ type: 'final', ok: true, reply: (droppedImages ? 'تنبيه: ' + droppedImages + ' صورة ما وصلتش، فالرد على اللي وصل بس.\n\n' : '') + out.reply, mode, droppedImages, ...limitFields(daily) });
   } catch (e) {
     aiTeacherDailyRefund(actor, daily);
     emit({ type: 'error', error: aiStudentError(e),
