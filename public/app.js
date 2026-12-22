@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222jx-revert-to-ju';
+const ASSET_V = '20261222jy-simple-home';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1547,7 +1547,7 @@ const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', che
   summaries:'summaries', books:'bookshelf', pomodoro:'pomodoro', camp:'camp', schedule:'schedule',
   calculator:'calculator', azkar:'beads', quranlisten:'quranlisten', quranmem:'rehal', religion:'religion',
   profilebadge:'profilebadge', posts:'chat', friends:'friends', online:'speech', chat:'chat', invite:'invite', addbot:'addbot', guide:'guide',
-  notebook:'mistakes', scroll:'summaries', tent:'camp', calc:'calculator', moon:'beads',
+  essay:'quill', home:'target', certificates:'trophy', settings:'guide', notifications:'bell', countdown:'camp', notebook:'mistakes', scroll:'summaries', tent:'camp', calc:'calculator', moon:'beads',
   bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
   ? '<img class="ic3d" alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/' + ICON3D[n] + '.webp' +
@@ -2131,71 +2131,19 @@ async function viewHome() {
     if (last && last !== 'home' && VIEWS[last]) return last;
     return mistakes ? 'mistakes' : 'quiz';
   })();
-  main.innerHTML = examBanner +
-    '<section class="simple-home">' +
-      '<div class="simple-home-top"><button type="button" class="home-face-menu" id="homeDrawerBtn" aria-label="فتح القائمة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> القائمة</button><span class="simple-home-brand">QuizGiant</span>' +
-      '<span class="simple-home-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
-      '<h2 class="simple-home-hello">أهلًا يا ' + esc(me.name) + '</h2>' +
-      '<p class="simple-home-sub">عايز تعمل إيه النهاردة؟</p>' +
-      '<button type="button" class="home-menu-btn" id="homeMenuBtn" aria-expanded="false" aria-controls="homeMenu">' +
-        '<span class="home-menu-btn-ic"><img alt="" decoding="async" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '"></span>' +
-        '<span id="homeMenuBtnLabel">☰ القائمة — دوس هنا عشان تشوف كل حاجة</span>' +
-        '<span class="home-menu-chev" aria-hidden="true">‹</span></button>' +
-      '<div class="home-menu" id="homeMenu" hidden>' +
-        '<h3 class="home-menu-group">المذاكرة</h3>' +
-        '<div class="home-menu-grid">' +
-          menuItem('quiz', 'quiz3d', 'اختبر نفسك', '#f0b23e') +
-          menuItem('quiz', 'clipboard', 'بنك الأسئلة', '#2dd4ee') +
-          menuItem('books', 'bookshelf', 'الكتب والملخصات', '#5cc8ff') +
-          menuItem('teacher', 'teacher', 'عبقرينو', '#22d3ee') +
-          '<span id="homeStudioSlot" style="display:contents"></span>' +
-        '</div>' +
-        '<h3 class="home-menu-group">المنافسة والتواصل</h3>' +
-        '<div class="home-menu-grid">' +
-          menuItem('duel', 'swords', 'التحديات', '#ff8fb2') +
-          menuItem('games', 'gamepad', 'الألعاب', '#a78bfa') +
-          menuItem('leaderboard', 'trophy', 'الأبطال', '#f5c15c') +
-          menuItem('chat', 'chat', 'المحادثات', '#34d3be') +
-          menuItem('posts', 'speech', 'المنشورات', '#2196f3') +
-          menuItem('profile', 'profilebadge', 'ملفي والإعدادات', '#3ddc84') +
-        '</div>' +
+  main.innerHTML =
+    '<div id="homeStudioSlot"></div>' +
+    '<section class="ref-home">' +
+      '<div class="ref-home-top">' +
+        '<div class="ref-home-side"><span class="ref-home-year">الثانوية العامة —<br>دفعة ٢٠٢٧</span>' +
+        '<img class="ref-home-trophy" alt="" decoding="async" data-qg-src="/icons3d/trophy.webp?v=' + ASSET_V + '"></div>' +
+        '<img class="ref-home-logo" alt="QuizGiant" fetchpriority="high" decoding="async" data-qg-src="/logo.webp?v=' + ASSET_V + '">' +
       '</div>' +
-      '<div class="simple-home-quick">' +
-        '<button type="button" class="home-quick start" data-go="quiz">' +
-          '<img alt="" decoding="async" data-qg-src="/icons3d/bolt.webp?v=' + ASSET_V + '">ابدأ اختبار دلوقتي</button>' +
-        '<button type="button" class="home-quick continue" id="homeContinue" data-continue-target="' + continueTarget + '">' +
-          '<img alt="" decoding="async" data-qg-src="/icons3d/steps.webp?v=' + ASSET_V + '">أكمل من مكانك</button>' +
-      '</div>' +
-      '<p class="simple-home-bank"><b id="heroBank">٨٢٬٢٠٧</b> سؤال في ٢٦ مادة، بالتفسير لكل سؤال</p>' +
-    '</section>' +
-    '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>التحديات شغالة لايف</b><small id="promoLiveMeta">اتحدى طالب متصل دلوقتي أو اتفرج على مباراة مباشرة</small></div>' +
-      '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="online">المتصلون الآن</button>' +
-      '<button type="button" class="exact-btn glass" data-go="duel">مباريات مباشرة</button>' +
-      '<button type="button" class="exact-btn glass" data-join-channel="https://t.me/Vs_Ta1">قناة التحديات</button></div></section>' +
-    pwaCardHTML() +
-    '<section class="statstrip"><div class="statcells">' +
-      '<div class="statcell"><b>' + fmt(st.points || 0) + '</b><span>نقطة</span></div>' +
-      '<div class="statcell"><b>' + fmt(pct) + '٪</b><span>نسبة الصح</span></div>' +
-      '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
-      '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
-    '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
-    GROUPS.map(g =>
-      '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
-      '<div class="grid">' + g[1].map(t =>
-        '<button class="tile' + (t[0] === 'aseer' ? ' tile-locked' : '') + '" data-go="' + t[0] + '"' + (t[0] === 'aseer' ? ' aria-label="عصير الكتب — مقفول حاليًا"' : '') + ' style="--tile:' + t[4] + '">' +
-        '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
-        '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
-      '</div></section>').join('');
-  const menuBtn = $('#homeMenuBtn'), homeMenu = $('#homeMenu');
-  if (menuBtn && homeMenu) menuBtn.onclick = () => {
-    const open = homeMenu.hidden;
-    homeMenu.hidden = !open;
-    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    menuBtn.classList.toggle('open', open);
-    const lbl = $('#homeMenuBtnLabel');
-    if (lbl) lbl.textContent = open ? 'اقفل القائمة' : 'القائمة — دوس هنا عشان تشوف كل حاجة';
-    if (open && window.__ensureStudioCard) window.__ensureStudioCard();
-  };
+      '<h2 class="ref-home-hello">' + avatarHTML(safePhoto((profileCache && profileCache.photo) || me.photo), me.name, 'ref-home-avatar') +
+        '<span>أهلًا يا ' + esc(me.name) + '،<br>جاهز تبقى من <b>QuizGiant</b>؟</span></h2>' +
+      '<p class="ref-home-count">باقي على الامتحان ' + fmt(days) + ' يوم</p>' +
+      '<p class="ref-home-bank">بنك أسئلة البيت كامل قدامك: <b id="heroBank">٨٨٬٣٩٧</b> سؤال</p>' +
+    '</section>';
   const drawerBtn = $('#homeDrawerBtn');
   if (drawerBtn) drawerBtn.onclick = () => { if (window.__openQbDrawer) window.__openQbDrawer(); };
   const contBtn = $('#homeContinue');
@@ -13159,7 +13107,7 @@ function __wireQuestionStudio(ctx) {
 
 function __studioCardHTML() {
   return '<section class="panel" id="qsHomeCard" style="border:2px solid var(--gold,#f5c542);text-align:center">' +
-    '<h3 class="admin-h" style="font-size:22px">🧪 استوديو الأسئلة</h3>' +
+    '<h3 class="admin-h" style="font-size:22px">استوديو الأسئلة</h3>' +
     '<p class="muted">توليد · فحص منهج · تظبيط تفسير · استخراج وتدقيق — ليك بس يا سيف</p>' +
     '<button type="button" class="btn gold pill" data-go="studio" style="width:100%">افتح الاستوديو</button></section>';
 }
@@ -13170,9 +13118,7 @@ function __ensureStudioCard() {
   const slot = document.getElementById('homeStudioSlot');
   if (!slot || slot.dataset.filled) return;
   slot.dataset.filled = '1';
-  slot.innerHTML = '<button type="button" class="home-menu-item" data-go="studio" style="--tile:#f5c542">' +
-    '<span class="home-menu-ic"><img alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/exam.webp?v=' + ASSET_V + '"></span>' +
-    '<b>استوديو الأسئلة</b></button>';
+  slot.innerHTML = __studioCardHTML();
 }
 window.__ensureStudioCard = __ensureStudioCard;
 async function viewStudio() {
@@ -17810,7 +17756,7 @@ async function viewExplain() {
   const closeDrawer = () => { drawer.classList.remove('on'); overlay.classList.remove('on'); };
   const renderDrawer = () => {
     const prof = drawerProf || {};
-    const following = prof.followingCount || 0, followers = prof.followersCount || prof.followers || 0;
+    const following = Number(prof.followingCount) || 0, followers = Number(prof.followersCount ?? prof.followers) || 0;
     drawer.innerHTML =
       '<div class="qb-drawer-avatar">' + ownAvatarHTML(prof, 'avatar-md') + '</div>' +
       '<div class="qb-drawer-name">' + nameBadgeHTML(prof.name || me.name || 'طالب',
@@ -17820,7 +17766,7 @@ async function viewExplain() {
       '<span><b>' + fmt(followers) + '</b> متابِعون</span></div><hr>' +
       [['المذاكرة',[['home','list','الرئيسية',''],['quiz','list','اختبر نفسك',''],
        ['books','list','الكتب',''],['summaries','list','الملخصات',''],
-       ['aseer','list','عصير الكتب',' <span class="qb-drawer-lock">🔒 مقفول</span>'],
+       ['aseer','list','عصير الكتب',' <span class="qb-drawer-lock">مقفول</span>'],
        ['models','bookmark','النماذج الاسترشادية',''],
        ['past','list','امتحانات السنين اللي فاتت',''],['lamm','list','لمّ المتراكم',''],
        ['essay','list','المقالي',''],['religion','bookmark','الدين',''],
@@ -17832,12 +17778,13 @@ async function viewExplain() {
        ['المنافسة والتواصل',[['duel','users','التحديات',''],['games','rocket','الألعاب',''],
        ['leaderboard','badge','الأبطال',''],['posts','mail','المنشورات',''],
        ['chat','mail','المحادثات',''],['online','users','المتصلون الآن',''],
-       ['friends','users','أصدقائي',''],['invite','users','ادعُ صحابك','']]],
+       ['friends','users','أصدقائي',''],['invite','users','ادعُ صحابك',''],['addbot','users','أضف البوت لجروبك','']]],
        ['حسابي وأدوات',[['profile','user','الملف الشخصي',''],['settings','gear','الإعدادات',''],
        ['notifications','bell','الإشعارات',''],['countdown','bell','العد التنازلي',''],
        ['calc','list','الآلة الحاسبة',''],['guide','help','الدليل','']]]]
       .map(g => '<h3 class="qb-drawer-group">' + g[0] + '</h3>' + g[1]
-      .map(x => '<button type="button" class="qb-drawer-link" data-drawer-go="' + x[0] + '">' + svg(x[1]) + x[2] + x[3] + '</button>').join('')).join('') +
+      .map(x => '<button type="button" class="qb-drawer-link" data-drawer-go="' + x[0] + '">' + icon3d(x[0]) + '<span>' + x[2] + x[3] + '</span></button>').join('')).join('') +
+      (window.__qbOwnerSelf ? '<h3 class="qb-drawer-group">لسيف فقط</h3><button type="button" class="qb-drawer-link" data-drawer-go="studio">' + icon3d('models') + '<span>استوديو الأسئلة</span></button>' : '') +
       '<hr><div class="qb-drawer-foot">QuizGiant | تالتة ثانوي 2027 — عام وأزهر</div>';
     drawer.querySelectorAll('[data-drawer-go]').forEach(b => b.onclick = () => { closeDrawer(); go(b.dataset.drawerGo); });
   };
