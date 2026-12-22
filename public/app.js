@@ -1152,7 +1152,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222jv-grouped-home-story';
+const ASSET_V = 'jw20261222fantastic1';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1296,7 +1296,7 @@ window.wireSkinPicker = (scope) => {
 
 /* logo: small right-sized WebP, preloaded in index.html and cached immutable,
    so it is always there instantly with no JS fetch or loading state. */
-const LOGO_URL = '/logo.webp?v=20261217-logo1';
+const LOGO_URL = '/logo.webp?v=jw20261222fantastic1';
 window.__logoURI = LOGO_URL;
 
 /* Developer-panel session: memory only, never local/session storage.
@@ -2155,7 +2155,7 @@ async function viewHome() {
       '<div class="simple-home-top"><button type="button" class="home-face-menu" id="homeDrawerBtn" aria-label="فتح القائمة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> القائمة</button><span class="simple-home-brand">QuizGiant</span>' +
       '<span class="simple-home-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
       '<h2 class="simple-home-hello">أهلًا يا ' + esc(me.name) + '</h2>' +
-      '<p class="simple-home-sub">عايز تعمل إيه النهاردة؟</p>' +
+      '<p class="simple-home-sub">عايز تعمل إيه النهاردة؟</p><div class="jw-new-badge">الشكل الجديد — كل قسم في مكانه</div>' +
       '<button type="button" class="home-menu-btn" id="homeMenuBtn" aria-expanded="false" aria-controls="homeMenu">' +
         '<span class="home-menu-btn-ic"><img alt="" decoding="async" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '"></span>' +
         '<span id="homeMenuBtnLabel">القائمة — دوس هنا عشان تشوف كل حاجة</span>' +
@@ -2184,8 +2184,8 @@ async function viewHome() {
       '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
       '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
     '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
-    GROUPS.map(g =>
-      '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
+    GROUPS.map((g,gi) =>
+      '<section class="group jw-group jw-g'+gi+'"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
       '<div class="grid">' + g[1].map(t =>
         '<button class="tile' + (t[0] === 'aseer' ? ' tile-locked' : '') + '" data-go="' + t[0] + '"' + (t[0] === 'aseer' ? ' aria-label="عصير الكتب — مقفول حاليًا"' : '') + ' style="--tile:' + t[4] + '">' +
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
