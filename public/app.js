@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222kb-abqarino-layout';
+const ASSET_V = '20261222kd-hang-fix';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -6303,6 +6303,13 @@ async function chOnline() {
       api('/api/challenge/live').catch(() => ({ live: [] }))]);
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
     const live = liveD.live || [];
+    /* kd: lobby poll must not rebuild the whole DOM (flicker/scroll
+       reset) when nothing visible changed. */
+    const sig = JSON.stringify([d.count, d.activeChallenge && d.activeChallenge.code,
+      live.map(l=>[l.code,l.qIndex,l.players&&l.players.map(p=>p.score)]),
+      d.online.map(p=>[p.pubId,p.status]), (d.open||[]).map(r=>r.code)]);
+    if (sig === window.__chLobbySig && main.querySelector('.lobby')) return;
+    window.__chLobbySig = sig;
     window.__chLobbyResume = d.activeChallenge ? d.activeChallenge.code : null;
     main.innerHTML = '<div class="lobby">' +
       (d.activeChallenge ? chResumeCardHTML(d.activeChallenge) : '') +
@@ -6681,7 +6688,7 @@ async function chPlay(code) {
       }
       const msgEl = document.getElementById('chPlayMsg');
       const msgTxt = displayPaused
-        ? 'التحدي متوقف مؤقتًا عند نفس السؤال وبنفس الوقت اللي فاضل — مستنيين ' +
+        ? 'التحدي متوقف مؤقتًا — لو الطرف التاني مرجعش خلال دقيقتين من انقطاعه المباراة هتخلص لصالح اللي موجود. مستنيين ' +
           (opp && opp.away ? opp.name : 'الطرف التاني') +
           ' يرجع يكمل. تقدر تخرج وترجع، هتلاقي «كمل التحدي».'
         : meP.answeredCurrent
@@ -6752,7 +6759,7 @@ async function chPlay(code) {
           (reveal || room.paused || meP.answeredCurrent ? ' disabled' : '') + '>' + optLetter(oi) + ') ' + esc(o) + tag + '</button>';
       }).join('') +
       '<p class="muted center" id="chPlayMsg">' +
-        (displayPaused ? 'التحدي متوقف مؤقتًا عند نفس السؤال وبنفس الوقت اللي فاضل — مستنيين ' +
+        (displayPaused ? 'التحدي متوقف مؤقتًا — لو الطرف التاني مرجعش خلال دقيقتين من انقطاعه المباراة هتخلص لصالح اللي موجود. مستنيين ' +
             esc(opp && opp.away ? opp.name : 'الطرف التاني') +
             ' يرجع يكمل. تقدر تخرج وترجع، هتلاقي «كمل التحدي».'
           : reveal ? (myChoice === reveal.correctIndex ? 'صح ✓' : myChoice === null || myChoice === undefined ? 'انتهى الوقت — بدون إجابة' : 'غلط ✗') +
@@ -6870,8 +6877,8 @@ async function chPlay(code) {
   await poll();
   chPoll = setInterval(() => {
     if (current !== 'duel' || seq !== chSeq) return stopChallengePoll();
-    poll();
-  }, 700);
+    if (!document.hidden) poll();
+  }, 1200);
   /* Stable countdown: rAF-aligned, writes only the fixed-width number
      node and only when the second actually changes. The question DOM
      is never re-rendered by the timer, and the pill has a fixed
@@ -7019,7 +7026,7 @@ async function chSpectate(code) {
     $('#chBack').onclick = () => viewChallengeTab('live');
     return;
   }
-  chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 1000);
+  chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 2000);
 }
 async function chHistory() {
   const seq = chSeq;
