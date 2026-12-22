@@ -6350,3 +6350,10 @@ body.qb-has-fixed-back .teacher-screen.teacher-expanded{padding-top:0}
 .teacher-fullchat .teacher-composer-wrap{padding-bottom:calc(10px + var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px))}
 html[data-theme="light"] .teacher-head-text b,html[data-theme="light"] .teacher-head-text b *{color:#fff!important}
 html[data-theme="light"] .teacher-fullchat .teacher-bubble.model{color:#f5f3ff}
+
+/* kd hang fix: static banner (no marquee repaint), home clear of side tab */
+.exam-ticker-track{animation:none!important;white-space:normal;width:auto;flex-wrap:wrap}
+.exam-ticker-track span[aria-hidden="true"]{display:none}
+.ref-home{padding-inline-end:46px}
+.ref-home-hello{padding-inline-start:0}
+@media(max-width:520px){.ref-home{padding-inline-end:42px}.ref-home-hello{font-size:30px}}
