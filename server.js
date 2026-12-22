@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261222jq-abqarino-summarize'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
+const VERSION = 'quizgiant-20261222jr-ui-polish'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
