@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222js-speed-organize';
+const ASSET_V = '20261222jt-abqarino-multi-images';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -16160,7 +16160,8 @@ async function viewTeacher() {
   let mode = ['vent','summarize'].includes(store.get('teacherMode', 'solve')) ? store.get('teacherMode', 'solve') : 'solve';
   const bucket = () => mode === 'vent' ? 'فضفضة' : mode === 'summarize' ? 'لخّص لي' : subject;
   const msgs = () => chats[bucket()] || (chats[bucket()] = []);
-  let pendingImage = null, sending = false, configured = null;
+  let pendingImages = [], sending = false, configured = null;
+  const TEACHER_MAX_IMAGES = 5;
   let liveStatus = '', livePreview = '';
   /* FocusCamp: entering the mode pre-creates the student's saved
      conversation in the background, so the first message is fast. */
@@ -16289,7 +16290,7 @@ async function viewTeacher() {
           : '<div class="teacher-empty"><img alt="" data-qg-src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? '💬 أهلاً بيك في ركن الفضفضة 🤍' : mode === 'summarize' ? 'لخّص لي — ابعت الجزء وأنا أذاكره معاك' : '🧮 أهلاً بيك في قسم حل مسائل الثانوية العامة 📚') + '</b><small>' + (mode === 'vent'
               ? 'إزيك يا بطل؟ أنا هنا عشان أسمعك من غير أي أحكام. لو مخنوق من المذاكرة، حاسس بضغط، خايف من الامتحانات، أو بس عايز تحكي وتفضفض... اكتبلي أي حاجة حاسس بيها دلوقتي وأنا معاك 🫂'
               : mode === 'summarize'
-              ? 'الصق نص الجزء اللي بتذاكره أو ابعت صورة الصفحة، وهلخّصهولك من نفس الجزء بس: عناوين ونقاط مرتبة + القوانين والتعريفات + أهم ما ييجي في الامتحان منه. وبعد الملخص تقدر تدوس «أسئلة على الجزء ده» وتختبر نفسك.'
+              ? 'الصق نص الجزء اللي بتذاكره أو ابعت صور صفحاته (لحد 5 صور مرة واحدة)، وهلخّصهولك من نفس الجزء بس: عناوين ونقاط مرتبة + القوانين والتعريفات + أهم ما ييجي في الامتحان منه. وبعد الملخص تقدر تدوس «أسئلة على الجزء ده» وتختبر نفسك.'
               : 'ابعتلي أي مسألة أو سؤال كتابة أو صورة (فيزياء، كيمياء، رياضيات، أحياء، جيولوجيا، عربي، إنجليزي...) وهحلّهولك بالخطوات المنظمة + استبعاد الاختيارات الغلط + تريكة الامتحان بالعامية المصرية! 🔥') + '</small>' +
             '<small id="teacherRemainingLine">' + remainingLine() + '</small>' +
             (mode === 'vent' || mode === 'summarize' ? '' : '<div class="teacher-empty-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') + '</div>') +
@@ -16308,8 +16309,8 @@ async function viewTeacher() {
           '<span class="tv-hint">بيسمع… الكلام هيتكتب في الخانة</span>' +
           '<button type="button" class="tv-send" id="teacherVoiceSend" aria-label="خلصت، خلي الكلام مكتوب">' + icon('send') + '</button>' +
         '</div>' +
-        '<label class="teacher-attach" title="إرفاق صورة سؤال" aria-label="إرفاق صورة">' + icon('image') +
-          '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
+        '<label class="teacher-attach" title="إرفاق صور (لحد 5)" aria-label="إرفاق صور">' + icon('image') +
+          '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>' +
         '<textarea id="teacherInput" rows="1" maxlength="' + (mode === 'summarize' ? 12000 : 4000) + '" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : mode === 'summarize' ? 'الصق الجزء أو ابعت صورته…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
         '<button type="button" class="teacher-mic" id="teacherMic" aria-label="حوّل صوتك لكلام: دوس أو اضغط مطولًا" title="اتكلم والكلام هيتكتب في الخانة"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
@@ -16327,10 +16328,17 @@ async function viewTeacher() {
   }
   function showPreview() {
     const box = $('#teacherPreview'); if (!box) return;
-    box.innerHTML = pendingImage
-      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" data-qg-src="' + pendingImage.preview + '"><span dir="ltr">' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
-    const rm = $('#teacherRemoveImage');
-    if (rm) rm.onclick = () => { pendingImage = null; showPreview(); };
+    box.innerHTML = pendingImages.length
+      ? '<div class="teacher-preview teacher-preview-multi">' +
+        pendingImages.map((im, i) =>
+          '<span class="tpm-item"><img alt="صفحة ' + (i + 1) + '" data-qg-src="' + im.preview + '">' +
+          '<b>' + (i + 1) + '</b><button type="button" data-teacher-remove-img="' + i +
+          '" aria-label="شيل الصورة ' + (i + 1) + '">✕</button></span>').join('') +
+        '<span class="tpm-count">' + pendingImages.length + ' من ' + TEACHER_MAX_IMAGES +
+        ' صور — كل صورة بتتحسب من حد الصور اليومي. دوس أيقونة الصورة عشان تزود.</span></div>' : '';
+    box.querySelectorAll('[data-teacher-remove-img]').forEach(b => b.onclick = () => {
+      pendingImages.splice(Number(b.dataset.teacherRemoveImg), 1); showPreview();
+    });
   }
   async function compressImage(file) {
     if (!file || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error('اختار صورة PNG أو JPG أو WebP');
@@ -16361,7 +16369,7 @@ async function viewTeacher() {
     if (sending) return;
     sending = true;
     liveStatus = req.mode === 'summarize' ? 'جاري قراءة الجزء وتلخيصه...'
-      : req.image ? '🖼️ جاري رفع الصورة وقراءتها...'
+      : (req.images && req.images.length) ? '🖼️ جاري رفع ' + req.images.length + ' صور وقراءتها بالترتيب...'
       : req.mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك'
       : '🧮 جاري قراءة المسألة وحلها...';
     livePreview = '';
@@ -16419,7 +16427,8 @@ async function viewTeacher() {
       if (tok) headers['x-qbank-session'] = tok;
       const r = await fetch('/api/ai-teacher/chat', { method: 'POST', headers,
         body: JSON.stringify({ message: req.text, subject: req.subject, mode: req.mode, stream: true,
-          image: req.image ? { mimeType: req.image.mimeType, data: req.image.data } : null,
+          images: (req.images || []).map(im => ({ mimeType: im.mimeType, data: im.data })),
+          image: req.images && req.images[0] ? { mimeType: req.images[0].mimeType, data: req.images[0].data } : null,
           audio: null }) });
       let d = null;
       if ((r.headers.get('content-type') || '').includes('text/event-stream') && r.body) {
@@ -16769,7 +16778,7 @@ async function viewTeacher() {
         text: mode === 'vent' ? '🆕 تمام، بدأنا صفحة جديدة في الفضفضة! احكيلي مالك 🤍'
           : mode === 'summarize' ? 'تمام، ابعت الجزء الجديد اللي عايز تلخّصه نص أو صورة.'
           : '🆕 تمام، بدأنا محادثة جديدة لحل المسائل! ابعت مسألتك أو صورتها 🧮' }];
-      pendingImage = null;
+      pendingImages = [];
       if (lastRequest && lastRequest.bucket === bucket()) lastRequest = null;
       save(); draw(); touchSession(true);
     };
@@ -16781,13 +16790,13 @@ async function viewTeacher() {
     if (switchBtn) switchBtn.onclick = () => {
       if (sending) return;
       mode = mode === 'vent' ? 'solve' : 'vent';
-      pendingImage = null; save(); draw(); touchSession(false);
+      pendingImages = []; save(); draw(); touchSession(false);
     };
     const summarizeBtn = $('#teacherSummarize');
     if (summarizeBtn) summarizeBtn.onclick = () => {
       if (sending) return;
       mode = mode === 'summarize' ? 'solve' : 'summarize';
-      pendingImage = null; save(); draw(); touchSession(false);
+      pendingImages = []; save(); draw(); touchSession(false);
       const i = $('#teacherInput'); if (i) i.focus();
     };
     main.querySelectorAll('[data-teacher-sum-again]').forEach(b => b.onclick = () => {
@@ -16803,8 +16812,18 @@ async function viewTeacher() {
     if (homeBtn) homeBtn.onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('home'); };
     const file = $('#teacherImage');
     if (file) file.onchange = async () => {
-      try { pendingImage = file.files[0] ? await compressImage(file.files[0]) : null; showPreview(); }
-      catch (e) { const err = $('#teacherErr'); if (err) err.innerHTML = errBox(e); }
+      const err = $('#teacherErr');
+      try {
+        const picked = [...(file.files || [])];
+        if (pendingImages.length + picked.length > TEACHER_MAX_IMAGES)
+          throw new Error('أقصى حاجة ' + TEACHER_MAX_IMAGES + ' صور في الرسالة الواحدة — شيل صورة الأول أو ابعت دول وبعدين الباقي.');
+        if (!aiUnlimited && remaining.image !== null && remaining.image !== undefined &&
+            pendingImages.length + picked.length > remaining.image)
+          throw new Error('باقي لك ' + remaining.image + ' صور بس النهاردة، وكل صورة بتتحسب لوحدها — قلّل العدد.');
+        for (const f of picked) pendingImages.push(await compressImage(f));
+        if (err) err.innerHTML = '';
+        showPreview();
+      } catch (e) { if (err) err.innerHTML = errBox(e); showPreview(); }
       file.value = '';
     };
     const input = $('#teacherInput');
@@ -16853,14 +16872,17 @@ async function viewTeacher() {
     if (form) form.onsubmit = async (ev) => {
       ev.preventDefault(); if (sending) return;
       const text = input.value.trim();
-      if (!text && !pendingImage) return;
-      const image = pendingImage;
+      if (!text && !pendingImages.length) return;
+      const images = pendingImages.slice();
       msgs().push({ id: 'u' + Date.now().toString(36), role: 'user', ts: Date.now(),
-        text: text || (mode === 'summarize' ? 'صورة جزء المذاكرة' : '📷 صورة سؤال'),
+        text: text || (mode === 'summarize'
+          ? (images.length > 1 ? images.length + ' صفحات من جزء المذاكرة' : 'صورة جزء المذاكرة')
+          : (images.length > 1 ? '📷 ' + images.length + ' صور سؤال' : '📷 صورة سؤال')),
         reaction: mode === 'vent' ? '❤️' : '🔥',
-        imageName: image ? image.name : '', thumb: image ? image.thumb : '' });
-      lastRequest = { text, subject, mode, bucket: bucket(), image };
-      pendingImage = null; draft = ''; input.value = ''; input.style.height = 'auto'; save();
+        imageName: images.length ? images.map(im => im.name).join('، ') : '',
+        thumb: images[0] ? images[0].thumb : '' });
+      lastRequest = { text, subject, mode, bucket: bucket(), images };
+      pendingImages = []; draft = ''; input.value = ''; input.style.height = 'auto'; save();
       ask(lastRequest);
     };
     showPreview();
