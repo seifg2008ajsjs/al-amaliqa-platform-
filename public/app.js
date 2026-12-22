@@ -1007,7 +1007,7 @@ function openStoryComposer(onDone) {
     recents = [...new Set(recents)].slice(0, 18);
     const tiles = recents.map((src, i) => '<button type="button" class="ih-recent" data-ih-recent="' + i + '"><img alt="" data-qg-src="' + esc(src) + '"></button>').join('');
     box.innerHTML = '<div class="ih-add">' +
-      '<div class="ih-add-head"><button type="button" data-ih-close aria-label="إغلاق">×</button><b>ضيف ستوري</b><span></span></div>' +
+      '<div class="ih-add-head"><button type="button" class="ih-add-back" data-ih-close aria-label="رجوع" title="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><b>ضيف ستوري</b><span></span></div>' +
       '<div class="ih-recents-head"><b>صورك الأخيرة</b><button type="button" class="ih-text-story" data-ih-text>ستوري كلام بس</button></div>' +
       '<div class="ih-recent-grid">' + tiles +
         '<label class="ih-recent ih-recent-add"><span>+</span><small>من المعرض</small>' +
@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222jz-sections-story';
+const ASSET_V = '20261222ka-story-back';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -17526,10 +17526,12 @@ async function viewExplain() {
     };
     const storyReacts = document.querySelector('.story-viewer [data-story-reacts]:not([hidden]), .story-viewer .ig-story-reacts:not([hidden])');
     if (storyReacts) return () => { storyReacts.hidden = true; };
+    const storyComposer = document.querySelector('.ih-story-create [data-ih-close], .ih-story-create [data-ih-back], .story-editor [data-ih-close], .story-editor [data-ih-back]');
+    if (storyComposer) return () => storyComposer.click();
+    const storyCreateBox = document.querySelector('.ih-story-create');
+    if (storyCreateBox) return () => storyCreateBox.remove();
     const storyBack = document.querySelector('.story-viewer [data-story-back]');
     if (storyBack) return () => storyBack.click();
-    const storyComposer = document.querySelector('.story-editor [data-ih-close], .story-editor [data-ih-back]');
-    if (storyComposer) return () => storyComposer.click();
     const postDetail = document.querySelector('.if-post-detail #ifDetailBack');
     if (postDetail) return () => postDetail.click();
     const composer = document.querySelector('.if-composer #ifCompCancel');
@@ -17567,6 +17569,7 @@ async function viewExplain() {
     return null;
   }
   function closeTransientOverlays(targetView) {
+    document.querySelectorAll('.ih-story-create').forEach(el => el.remove());
     document.querySelectorAll('.story-viewer [data-story-back]').forEach(b => b.click());
     document.querySelectorAll('.if-post-detail').forEach(el => el.remove());
     document.querySelectorAll('.if-composer').forEach(el => el.remove());
