@@ -713,8 +713,8 @@ function ownerCrownHTML(person, extraClass, plain) {
   const badgeType = (person && person.verification && person.verification.badgeType) ||
     (person && person.verification && person.verification.type) || 'none';
   const inner = '<svg viewBox="0 0 32 28" aria-hidden="true" focusable="false">' +
-    '<defs><linearGradient id="qbCrownViolet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cffafe"/><stop offset=".32" stop-color="#a78bfa"/><stop offset=".72" stop-color="#7c3aed"/><stop offset="1" stop-color="#db2777"/></linearGradient>' +
-    '<linearGradient id="qbCrownSide" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs>' +
+    '<defs><linearGradient id="qbCrownGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7ad"/><stop offset=".32" stop-color="#ffd21f"/><stop offset=".72" stop-color="#f59e0b"/><stop offset="1" stop-color="#b45309"/></linearGradient>' +
+    '<linearGradient id="qbCrownSide" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#92400e"/></linearGradient></defs>' +
     '<ellipse class="owner-crown-glow" cx="16" cy="15" rx="13" ry="10"/>' +
     '<path class="owner-crown-depth" d="M5.2 22.2 3.4 9.7l6.2 4L16 5.2l6.4 8.5 6.2-4-1.8 12.5H5.2Z"/>' +
     '<path class="owner-crown-face" d="M5.8 20.7 4.6 9.2l5.5 3.7L16 5.8l5.9 7.1 5.5-3.7-1.2 11.5H5.8Z"/>' +
@@ -835,15 +835,14 @@ function wireStories(prof, own, redraw, root) {
             '<span class="ig-aud-avatars">' + (st.audience || []).slice(0,3).map(a => pubWrap(a.pubId, avatarHTML(a.photo, a.name, 'avatar-sm'), 'ig-aud-mini')).join('') + '</span>' +
             '<b>شافها ' + fmt(st.views || 0) + '</b><span>· لاف ' + fmt(st.likes || 0) + ' · رياكت ' + fmt(st.reactionsCount || 0) + '</span>' +
             '<span class="ig-aud-up">⌃</span></button>'
-          : '<div class="ig-story-reply"><input type="text" data-story-reply maxlength="300" placeholder="ابعت رسالة...">' +
+          : '<div class="ig-story-reply"><input type="text" data-story-reply maxlength="300" placeholder="Send message">' +
             '<button type="button" data-story-send hidden>إرسال</button></div>' +
             '<button type="button" class="ig-story-heart' + (st.liked ? ' liked' : '') + '" data-story-like aria-label="لاف">' +
             '<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button>' +
             '<button type="button" class="ih-story-share" data-story-share aria-label="مشاركة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 3.5 11 14M21.5 3.5 15 20.5l-4-6.5-6.5-4z"/></svg></button>') +
         '</div>' +
-        (!st.mine ? '<div class="ig-story-reacts ia-story-reacts jv-story-reacts" data-keep-emoji>' +
-          QUICK.slice(0, 7).map(e => '<button type="button" data-story-react="' + e + '" class="' + (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') +
-          '<button type="button" class="jv-reacts-more" data-story-reacts-more aria-label="كل الريأكشنات">المزيد</button>' +
+        (!st.mine ? '<div class="ig-story-reacts ia-story-reacts" data-keep-emoji hidden>' +
+          QUICK.map(e => '<button type="button" data-story-react="' + e + '" class="' + (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('') +
           '</div>' : '') +
         '<div class="ig-story-sheet" data-story-sheet hidden></div>' +
         '<div class="ig-story-toast" data-story-toast hidden></div>' +
@@ -860,7 +859,7 @@ function wireStories(prof, own, redraw, root) {
       let iaStoryTimer = 0;
       card.addEventListener('pointerdown', e => { if (e.target.closest('button,input,.ig-story-sheet')) return;
         clearTimeout(timer); card.classList.add('paused');
-        iaStoryTimer = 0; });
+        iaStoryTimer = setTimeout(() => { const r = box.querySelector('.ig-story-reacts'); if (r && !st.mine) r.hidden = false; }, 450); });
       card.addEventListener('pointerup', () => { clearTimeout(iaStoryTimer); card.classList.remove('paused');
         clearTimeout(timer); timer = setTimeout(next, 6000); });
       const menu = box.querySelector('[data-story-menu]');
@@ -895,22 +894,13 @@ function wireStories(prof, own, redraw, root) {
           else { await navigator.clipboard.writeText(text); toast('اتنسخ نص المشاركة'); } }
         catch {}
       };
-      const reactsMore = box.querySelector('[data-story-reacts-more]');
-      if (reactsMore) reactsMore.onclick = () => {
-        const bar = box.querySelector('.ig-story-reacts'); if (!bar) return;
-        bar.classList.add('expanded');
-        bar.innerHTML = QUICK.map(e => '<button type="button" data-story-react="' + e + '" class="' +
-          (st.myReaction === e ? 'on' : '') + '">' + e + '</button>').join('');
-        wireStoryReacts();
-      };
-      const wireStoryReacts = () => box.querySelectorAll('[data-story-react]').forEach(b => b.onclick = async () => {
+      box.querySelectorAll('[data-story-react]').forEach(b => b.onclick = async () => {
         const emoji = b.dataset.storyReact;
         try { const d = await post('/api/social/stories/' + encodeURIComponent(st.id) + '/react', { emoji });
           if (d.story) Object.assign(st, d.story); draw();
           toast(d.myReaction ? 'بعت رياكت ' + d.myReaction : 'شلت الرياكت');
         } catch { toast('معرفناش نبعت الرياكت'); }
       });
-      wireStoryReacts();
       const reply = box.querySelector('[data-story-reply]');
       const sendBtn = box.querySelector('[data-story-send]');
       if (reply && sendBtn) {
@@ -985,13 +975,13 @@ function openStoryComposer(onDone) {
       (image ? '<img class="ii-editor-blur" alt="" aria-hidden="true" data-qg-src="' + esc(image) + '"><img class="ih-editor-img ii-editor-img" alt="" data-qg-src="' + esc(image) + '">' : '<div class="ih-editor-bg"></div>') +
       '<div class="ih-editor-shade"></div>' +
       '<button type="button" class="ih-editor-back" data-ih-back aria-label="رجوع">←</button>' +
-      '<label class="ih-caption"><span>اكتب كابشن</span><input type="text" data-ih-caption maxlength="180" value="' + esc(caption) + '" placeholder=""></label>' +
+      '<label class="ih-caption"><span>Add a caption</span><input type="text" data-ih-caption maxlength="180" value="' + esc(caption) + '" placeholder=""></label>' +
       '<div class="ih-editor-bottom">' +
         '<button type="button" class="ih-audience' + (audience === 'story' ? ' on' : '') + '" data-ih-audience="story">' +
-          avatarHTML(me.photo || '', me.name || '', 'avatar-sm') + '<span>ستوريك</span></button>' +
+          avatarHTML(me.photo || '', me.name || '', 'avatar-sm') + '<span>Your story</span></button>' +
         '<button type="button" class="ih-audience' + (audience === 'close' ? ' on' : '') + '" data-ih-audience="close">' +
-          '<i class="ih-close-star"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/></svg></i><span>الأصدقاء المقربون</span></button>' +
-        '<button type="button" class="ih-publish" data-ih-publish aria-label="نشر">نشر الستوري</button>' +
+          '<i class="ih-close-star"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/></svg></i><span>Close Friends</span></button>' +
+        '<button type="button" class="ih-publish" data-ih-publish aria-label="نشر">›</button>' +
       '</div><div class="ih-toast" data-ih-toast hidden></div></div>';
     box.querySelector('[data-ih-back]').onclick = () => addScreen();
     const cap = box.querySelector('[data-ih-caption]');
@@ -1017,16 +1007,13 @@ function openStoryComposer(onDone) {
     recents = [...new Set(recents)].slice(0, 18);
     const tiles = recents.map((src, i) => '<button type="button" class="ih-recent" data-ih-recent="' + i + '"><img alt="" data-qg-src="' + esc(src) + '"></button>').join('');
     box.innerHTML = '<div class="ih-add">' +
-      '<div class="ih-add-head"><button type="button" data-ih-close aria-label="إغلاق">×</button><b>ضيف ستوري</b><span></span></div>' +
-      '<div class="ih-recents-head"><button type="button" data-ih-recents>صورك الأخيرة <span>⌄</span></button></div>' +
+      '<div class="ih-add-head"><button type="button" data-ih-close aria-label="إغلاق">×</button><b>Add to story</b><span></span></div>' +
+      '<div class="ih-recents-head"><button type="button" data-ih-recents>Recents <span>⌄</span></button></div>' +
       '<div class="ih-recent-grid">' + tiles +
-        '<button type="button" class="ih-recent ih-recent-text" data-ih-text><span>كلام</span><small>ستوري نصية</small></button>' +
-        '<label class="ih-recent ih-recent-add"><span>+</span><small>من المعرض</small>' +
+        '<label class="ih-recent ih-recent-add"><span>+</span><small>Gallery</small>' +
         '<input type="file" data-ih-file accept="image/*" class="visually-hidden"></label>' +
       '</div><div class="ih-toast" data-ih-toast hidden></div></div>';
     box.querySelector('[data-ih-close]').onclick = close;
-    const textBtn = box.querySelector('[data-ih-text]');
-    if (textBtn) textBtn.onclick = () => { image = ''; editor(); };
     box.querySelector('[data-ih-recents]').onclick = () => box.querySelector('[data-ih-file]').click();
     box.querySelectorAll('[data-ih-recent]').forEach(b => b.onclick = () => {
       image = recents[Number(b.dataset.ihRecent || 0)]; editor();
@@ -1152,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'jw20261222fantastic1';
+const ASSET_V = '20261222jx-revert-to-ju';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1248,7 +1235,7 @@ window.QB_SKINS = [
   ['neon','نيون أورورا','linear-gradient(135deg,#22d3ee,#d946ef)'],
   ['violet','بنفسجي ملكي','linear-gradient(135deg,#c084fc,#ec4899)'],
   ['emerald','زمردي','linear-gradient(135deg,#34d399,#0ea5a4)'],
-  ['rose','وردي ناري','linear-gradient(135deg,#fb7185,#7c3aed)']];
+  ['rose','وردي ناري','linear-gradient(135deg,#fb7185,#f59e0b)']];
 window.applySkin = (s) => {
   if (!window.QB_SKINS.some(k => k[0] === s)) s = 'x';
   document.documentElement.dataset.skin = s; store.set('skin', s);
@@ -1258,7 +1245,7 @@ window.applySkin = (s) => {
 window.applySkin(store.get('skin', 'x'));
 
 /* ---- appearance prefs: themes (light/dark/custom), auto-by-time, bubble, font ---- */
-window.QB_LIGHT_THEMES=[['light','فاتح','#1d9bf0','#ffffff'],['sakura','ساكورا','#ec4899','#fff1f7'],['sky','سماوي','#0284c7','#e0f2fe'],['sand','رملي','#db2777','#fef3c7'],['lavender','لافندر','#7c3aed','#ede9fe'],['snow','ثلجي','#0891b2','#ecfeff'],['peach','خوخي','#ea580c','#fff7ed'],['paper','ورقي','#57534e','#fafaf9']];
+window.QB_LIGHT_THEMES=[['light','فاتح','#1d9bf0','#ffffff'],['sakura','ساكورا','#ec4899','#fff1f7'],['sky','سماوي','#0284c7','#e0f2fe'],['sand','رملي','#b45309','#fef3c7'],['lavender','لافندر','#7c3aed','#ede9fe'],['snow','ثلجي','#0891b2','#ecfeff'],['peach','خوخي','#ea580c','#fff7ed'],['paper','ورقي','#57534e','#fafaf9']];
 window.QB_DARK_THEMES=[['x','المنصة','#1d9bf0','#000000'],['classic','كلاسيك','#1d9bf0','#0f1419'],['ocean','محيط','#38bdf8','#082f49'],['midnight','منتصف الليل','#818cf8','#0b1026'],['violet','عنبي','#c084fc','#2e1065'],['forest','غابة','#4ade80','#052e16'],['rose','وردي','#fb7185','#3b0a1e'],['sunset','غروب','#fb923c','#431407'],['gold','ذهبي','#eab308','#292005'],['teal','نعناعي','#2dd4bf','#042f2e'],['crimson','قرمزي','#f87171','#450a0a'],['indigo','نيلي','#a5b4fc','#1e1b4b'],['emerald','زمردي','#34d399','#022c22'],['neon','نيون أورورا','#22d3ee','#040714']];
 window.qbPrefs=()=>Object.assign({autoTime:false,bubble:'#1d9bf0',msgSize:'large',font:'default',personalOrder:true,newsInFeed:false,typing:true,dataSaver:false},store.get('appearancePrefs',{}));
 window.qbSavePrefs=p=>{store.set('appearancePrefs',p);window.qbApplyPrefs();};
@@ -1296,7 +1283,7 @@ window.wireSkinPicker = (scope) => {
 
 /* logo: small right-sized WebP, preloaded in index.html and cached immutable,
    so it is always there instantly with no JS fetch or loading state. */
-const LOGO_URL = '/logo.webp?v=jw20261222fantastic1';
+const LOGO_URL = '/logo.webp?v=20261217-logo1';
 window.__logoURI = LOGO_URL;
 
 /* Developer-panel session: memory only, never local/session storage.
@@ -1561,8 +1548,7 @@ const ICON3D = { quiz:'quiz3d', teacher:'teacher', games:'gamepad', xo:'xo', che
   calculator:'calculator', azkar:'beads', quranlisten:'quranlisten', quranmem:'rehal', religion:'religion',
   profilebadge:'profilebadge', posts:'chat', friends:'friends', online:'speech', chat:'chat', invite:'invite', addbot:'addbot', guide:'guide',
   notebook:'mistakes', scroll:'summaries', tent:'camp', calc:'calculator', moon:'beads',
-  bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt',
-  settings:'guide', notifications:'bell', certificates:'exam', countdown:'camp', quill:'quill' };
+  bookmark:'rehal', profile:'profilebadge', users:'friends', crown:'trophy', flame:'bolt', play:'bolt' };
 const icon3d = (n) => ICON3D[n]
   ? '<img class="ic3d" alt="" loading="lazy" decoding="async" data-qg-src="/icons3d/' + ICON3D[n] + '.webp' +
     (['gamepad','aseer','swords','quiz3d'].includes(ICON3D[n]) ? '?v=' + ASSET_V : '') + '">'
@@ -1668,46 +1654,41 @@ function swapEmoji(root) {
 })();
 /* Same groups/tiles/order/colors as the QuizGiant QuizGiant home, plus newest sections. */
 const GROUPS = [
-  ['قسم الاختبارات والتحدي', [
-    ['quiz','quiz','اختبر نفسك','بنك الأسئلة: مادة ودرس ومستوى وعدد أسئلة ووقت','#8b5cf6','bank'],
-    ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ec4899',''],
-    ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#06b6d4','models'],
-    ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#3b82f6','past'],
+  ['الاختبار والتحدي', [
+    ['quiz','quiz','اختبر نفسك','مادة ودرس ومستوى وعدد أسئلة ووقت','#f0b23e','bank'],
+    ['models','models','النماذج الاسترشادية','عربي وفيزياء ورياضيات وأحياء — ١٠ نماذج لكل مادة','#2dd4ee','models'],
+    ['past','past','امتحانات السنوات السابقة','امتحانات حقيقية بالسنة والدور، بالدرس أو بالباب','#f5c15c','past'],
     ['essay','quill','المقالي','أسئلة مقالية في كل المواد — اكتب إجابتك وتتصحح خطوة خطوة','#f472b6','essay'],
-    ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#a855f7','customexams'],
-    ['mistakes','mistakes','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#fb7185','mistakes'],
-    ['lamm','lamm','لمّ المتراكم','علّم على الدروس المتراكمة وهنعملك خطة يومية لحد ما تخلّصها','#22c55e','lamm'],
+    ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
+    ['teacher','teacher','عبقرينو','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
+    ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة كتير','#a78bfa',''],
+    ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه في البنك أو في اللعب','#3ddc84','online'],
+    ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
+    ['mistakes','mistakes','بنك أخطائي','راجع غلطاتك وامتحن نفسك فيها','#ff5c73','mistakes'],
+    ['leaderboard','leaderboard','الأبطال','منصة التتويج وترتيب الكل والأسبوع والشهر','#f5c15c',''],
   ]],
-  ['قسم المذاكرة والكتب', [
-    ['books','books','مكتبة الكتب','كتب ومذكرات ومراجعات — بحث وتحميل مباشر','#38bdf8','books'],
-    ['summaries','summaries','الملخصات','ملخصات كل المواد مرتبة بالمادة والدرس','#2dd4bf','summaries'],
-    ['aseer','aseer','عصير الكتب','القسم مقفول حاليًا — هيفتح قريبًا','#fb923c','aseer'],
-    ['teacher','teacher','عبقرينو','حل مسائل وفضفضة وتلخيص وملخص صورة من المنهج','#22d3ee','teacher'],
-    ['religion','religion','أسئلة الدين','تربية دينية ومواد شرعية بالنظام والمادة والدرس','#34d399','religion'],
-    ['quranmem','bookmark','تحفيظ القرآن','المقرر عليك وحفظ حر — ورد يومي وتسميع ومراجعات','#4ade80','quranmem'],
-    ['quran','quranlisten','القرآن الكريم','ابحث عن قارئ وسورة واسمع وانت بتحل','#10b981',''],
-    ['azkar','azkar','الأذكار','أذكار الصباح والمساء بالصور مع زوم','#06b6d4',''],
+  ['المذاكرة والأدوات', [
+    ['lamm','lamm','لمّ المتراكم','علّم على الدروس المتراكمة وهنعملك خطة يومية لحد ما تخلّصها','#ff8fb2','lamm'],
+    ['summaries','summaries','الملخصات','٣١٣ ملخص بريميوم لكل المواد + أصلية Eng. Saif','#34d3be','summaries'],
+    ['books','books','مكتبة الكتب','٣٠٬٧٩٧ كتاب ومذكرة ومراجعة — بحث وتحميل','#5cc8ff','books'],
+    ['aseer','aseer','عصير الكتب','القسم مقفول حاليًا — هيفتح قريبًا','#ff9f43','aseer'],
+    ['pomodoro','pomodoro','البومودورو','تركيز وراحة ومهام ونقاط','#9a8cff',''],
+    ['countdown','camp','معسكر المذاكرة','خطة يومية وعدّاد الامتحان','#3ddc84','days'],
+    ['schedule','schedule','جدول المذاكرة','دروس أسبوعية ومهام بتاريخ','#6bd5e0',''],
+    ['calc','calculator','الآلة الحاسبة','علمية DEG/RAD مع سجل','#b8c25c',''],
+    ['azkar','azkar','الأذكار','أذكار الصباح والمساء بالصور مع زوم','#2dd4ee',''],
+    ['quran','quranlisten','القرآن الكريم','ابحث عن قارئ وسورة واسمع وانت بتحل','#3ddc84',''],
+    ['quranmem','bookmark','تحفيظ القرآن','المقرر عليك وحفظ حر — ورد يومي وتسميع ومراجعات','#3ddc84','quranmem'],
+    ['religion','religion','أسئلة الدين','تربية دينية ومواد شرعية بالنظام والمادة والدرس','#f5c15c','religion'],
   ]],
-  ['قسم التواصل والمنافسة', [
-    ['posts','posts','المنشورات','الستوري فوقها وشارك تقدمك وتابع زمايلك','#3b82f6',''],
-    ['chat','chat','المحادثات','الستوري فوقها وإعلانات QuizGiant وأصدقائك','#14b8a6',''],
-    ['leaderboard','leaderboard','الأبطال','منصة التتويج وترتيب الكل والأسبوع والشهر','#a78bfa',''],
-    ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة','#8b5cf6',''],
-    ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه','#22c55e','online'],
-    ['friends','friends','أصدقائي','ضيف صاحبك بكوده واتحداه — الاسم والصورة بس','#2dd4bf',''],
-    ['invite','invite','الدعوات','كود دعوتك وادعُ صحابك للمنصة','#ec4899',''],
-    ['addbot','addbot','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#38bdf8',''],
-  ]],
-  ['حسابي وأدواتي', [
-    ['profile','profilebadge','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#a855f7','points'],
-    ['settings','settings','الإعدادات','حسابك وخصوصيتك ومظهر المنصة','#64748b',''],
-    ['notifications','notifications','الإشعارات','دعوات التحدي والردود والإعلانات','#f472b6',''],
-    ['certificates','certificates','شهاداتي','شهادات تفوقك وتكريمك','#06b6d4',''],
-    ['pomodoro','pomodoro','البومودورو','تركيز وراحة ومهام','#818cf8',''],
-    ['countdown','camp','معسكر المذاكرة','خطة يومية وعدّاد الامتحان','#34d399','days'],
-    ['schedule','schedule','جدول المذاكرة','دروس أسبوعية ومهام بتاريخ','#22d3ee',''],
-    ['calc','calculator','الآلة الحاسبة','علمية DEG/RAD مع سجل','#84cc16',''],
-    ['guide','guide','دليل المنصة','كل قسم بيعمل إيه بالظبط','#94a3b8',''],
+  ['حسابي والمجتمع', [
+    ['profile','profilebadge','ملفي وإحصائياتي','نقاطك ومستواك في كل مادة','#f0b23e','points'],
+    ['posts','posts','المنشورات','شارك تقدمك وتابع زمايلك زي منصات التواصل','#2196f3',''],
+    ['friends','friends','أصدقائي','ضيف صاحبك بكوده الشخصي واتحداه مباشرة — الاسم والصورة بس','#34d3be',''],
+    ['chat','chat','المحادثات','إعلانات QuizGiant وأصدقائك في مكان واحد','#5cc8ff',''],
+    ['invite','invite','الدعوات والنقاط','كود دعوتك ونقاطك','#ff8fb2',''],
+    ['addbot','addbot','أضف البوت لجروبك','شغّل البوت في جروبك أو قناتك','#5cc8ff',''],
+    ['guide','guide','دليل المنصة','كل قسم بيعمل إيه بالظبط','#9aa6c2',''],
   ]],
 ];
 const SECTIONS = GROUPS.flatMap(g => g[1]);
@@ -2096,10 +2077,10 @@ async function viewHome() {
   const days = examDaysLeft();
   const badge = (kind, h) => {
     if (kind === 'bank') return h ? fmt(h.bankTotal) : '٨٠٬٠٩٠';
-    if (kind === 'models') return h && h.sectionAccess && !h.sectionAccess.models.accessible ? 'مقفول' : h ? fmt(h.models) : '١٠';
-    if (kind === 'past') return h && h.sectionAccess && !h.sectionAccess.past.accessible ? 'مقفول' : h && h.pastExams ? fmt(h.pastExams) : 'قريباً';
-    if (kind === 'essay') return !h || (h.sectionAccess && h.sectionAccess.essay && !h.sectionAccess.essay.accessible) ? 'مقفول' : 'قريباً';
-    if (kind === 'lamm') { if (h && h.sectionAccess && !h.sectionAccess.lamm.accessible) return 'مقفول';
+    if (kind === 'models') return h && h.sectionAccess && !h.sectionAccess.models.accessible ? '🔒 مقفول' : h ? fmt(h.models) : '١٠';
+    if (kind === 'past') return h && h.sectionAccess && !h.sectionAccess.past.accessible ? '🔒 مقفول' : h && h.pastExams ? fmt(h.pastExams) : 'قريباً';
+    if (kind === 'essay') return !h || (h.sectionAccess && h.sectionAccess.essay && !h.sectionAccess.essay.accessible) ? '🔒 مقفول' : 'قريباً';
+    if (kind === 'lamm') { if (h && h.sectionAccess && !h.sectionAccess.lamm.accessible) return '🔒 مقفول';
       const lp = store.get('lammState', null);
       const plan = lp && lp.plans && lp.active ? lp.plans[lp.active] : null;
       if (plan && plan.lessons && plan.lessons.length) {
@@ -2109,10 +2090,10 @@ async function viewHome() {
         return fmt(Math.round(sum / plan.lessons.length * 100)) + '٪ جاهزية';
       }
       return 'خطة جديدة'; }
-    if (kind === 'quranmem') return h && h.sectionAccess && h.sectionAccess.quranmem && !h.sectionAccess.quranmem.accessible ? 'مقفول' : 'ورد ومراجعة';
-    if (kind === 'customexams') return h && h.customExams && h.customExams.live ? '' + fmt(h.customExams.live) + ' شغال' : h && h.customExams && h.customExams.upcoming ? '' + fmt(h.customExams.upcoming) + ' جاي' : 'قريباً';
-    if (kind === 'religion') return h && h.sectionAccess && h.sectionAccess.religion && !h.sectionAccess.religion.accessible ? 'مقفول' : (h && h.religionQuestions ? fmt(h.religionQuestions) : 'قريباً');
-    if (kind === 'aseer') return 'مقفول';
+    if (kind === 'quranmem') return h && h.sectionAccess && h.sectionAccess.quranmem && !h.sectionAccess.quranmem.accessible ? '🔒 مقفول' : 'ورد ومراجعة';
+    if (kind === 'customexams') return h && h.customExams && h.customExams.live ? '🟢 ' + fmt(h.customExams.live) + ' شغال' : h && h.customExams && h.customExams.upcoming ? '🗓️ ' + fmt(h.customExams.upcoming) + ' جاي' : 'قريباً';
+    if (kind === 'religion') return h && h.sectionAccess && h.sectionAccess.religion && !h.sectionAccess.religion.accessible ? '🔒 مقفول' : (h && h.religionQuestions ? fmt(h.religionQuestions) : 'قريباً');
+    if (kind === 'aseer') return '🔒 مقفول';
     if (kind === 'summaries') return h ? fmt(h.summaries) : '٣٣٩';
     if (kind === 'books') return h ? fmt(h.books) : '٣٠٬٧٩٧';
     if (kind === 'teacher') return h ? (h.aiTeacher ? 'متاح دلوقتي' : 'قريبًا') : 'اسأل بالصورة';
@@ -2131,8 +2112,8 @@ async function viewHome() {
     if (store.get('examBannerDismissed', '') === cairo.toISOString().slice(0, 10)) return '';
     const live = cairo >= start;
     const txt = live
-      ? 'اختبار شامل على الدعامة والحركة والهرمونات شغال دلوقتي — ادخل من «امتحاناتي الخاصة» وحل قبل ما يقفل'
-      : 'النهارده الساعة 10 بالليل: اختبار شامل على الدعامة والحركة والهرمونات — 3 ساعات، درجات وترتيب أوائل — جهز نفسك يا بطل';
+      ? '🔴 اختبار شامل على الدعامة والحركة والهرمونات شغال دلوقتي — ادخل من «امتحاناتي الخاصة» وحل قبل ما يقفل ⏰'
+      : '📢 النهارده الساعة 10 بالليل: اختبار شامل على الدعامة والحركة والهرمونات — 3 ساعات، درجات وترتيب أوائل 🏆 جهز نفسك يا بطل 💪';
     return '<div class="exam-ticker" role="status"><div class="exam-ticker-track"><span>' +
       esc(txt) + '</span><span aria-hidden="true">' + esc(txt) + '</span></div>' +
       '<button type="button" class="exam-ticker-x" id="examTickerX" aria-label="إخفاء الشريط">✕</button></div>';
@@ -2155,15 +2136,29 @@ async function viewHome() {
       '<div class="simple-home-top"><button type="button" class="home-face-menu" id="homeDrawerBtn" aria-label="فتح القائمة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> القائمة</button><span class="simple-home-brand">QuizGiant</span>' +
       '<span class="simple-home-count">باقي على الامتحان ' + fmt(days) + ' يوم</span></div>' +
       '<h2 class="simple-home-hello">أهلًا يا ' + esc(me.name) + '</h2>' +
-      '<p class="simple-home-sub">عايز تعمل إيه النهاردة؟</p><div class="jw-new-badge">الشكل الجديد — كل قسم في مكانه</div>' +
+      '<p class="simple-home-sub">عايز تعمل إيه النهاردة؟</p>' +
       '<button type="button" class="home-menu-btn" id="homeMenuBtn" aria-expanded="false" aria-controls="homeMenu">' +
         '<span class="home-menu-btn-ic"><img alt="" decoding="async" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '"></span>' +
-        '<span id="homeMenuBtnLabel">القائمة — دوس هنا عشان تشوف كل حاجة</span>' +
+        '<span id="homeMenuBtnLabel">☰ القائمة — دوس هنا عشان تشوف كل حاجة</span>' +
         '<span class="home-menu-chev" aria-hidden="true">‹</span></button>' +
       '<div class="home-menu" id="homeMenu" hidden>' +
-        GROUPS.map(g => '<h3 class="home-menu-group">' + g[0] + '</h3><div class="home-menu-grid">' +
-          g[1].map(t => menuItem(t[0], ICON3D[t[1]] || 'guide', t[2], t[4])).join('') + '</div>').join('') +
-        '<span id="homeStudioSlot" style="display:contents"></span>' +
+        '<h3 class="home-menu-group">المذاكرة</h3>' +
+        '<div class="home-menu-grid">' +
+          menuItem('quiz', 'quiz3d', 'اختبر نفسك', '#f0b23e') +
+          menuItem('quiz', 'clipboard', 'بنك الأسئلة', '#2dd4ee') +
+          menuItem('books', 'bookshelf', 'الكتب والملخصات', '#5cc8ff') +
+          menuItem('teacher', 'teacher', 'عبقرينو', '#22d3ee') +
+          '<span id="homeStudioSlot" style="display:contents"></span>' +
+        '</div>' +
+        '<h3 class="home-menu-group">المنافسة والتواصل</h3>' +
+        '<div class="home-menu-grid">' +
+          menuItem('duel', 'swords', 'التحديات', '#ff8fb2') +
+          menuItem('games', 'gamepad', 'الألعاب', '#a78bfa') +
+          menuItem('leaderboard', 'trophy', 'الأبطال', '#f5c15c') +
+          menuItem('chat', 'chat', 'المحادثات', '#34d3be') +
+          menuItem('posts', 'speech', 'المنشورات', '#2196f3') +
+          menuItem('profile', 'profilebadge', 'ملفي والإعدادات', '#3ddc84') +
+        '</div>' +
       '</div>' +
       '<div class="simple-home-quick">' +
         '<button type="button" class="home-quick start" data-go="quiz">' +
@@ -2184,8 +2179,8 @@ async function viewHome() {
       '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
       '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
     '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
-    GROUPS.map((g,gi) =>
-      '<section class="group jw-group jw-g'+gi+'"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
+    GROUPS.map(g =>
+      '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
       '<div class="grid">' + g[1].map(t =>
         '<button class="tile' + (t[0] === 'aseer' ? ' tile-locked' : '') + '" data-go="' + t[0] + '"' + (t[0] === 'aseer' ? ' aria-label="عصير الكتب — مقفول حاليًا"' : '') + ' style="--tile:' + t[4] + '">' +
         '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
@@ -4352,7 +4347,7 @@ window.__coverFallback = function (img) {
   img.outerHTML = '<div class="profile-cover-empty"><b>QuizGiant</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
 };
 const QB_AVATAR_GRADS = [['#38bdf8','#6366f1'],['#f472b6','#a855f7'],['#34d399','#0ea5e9'],
-  ['#22d3ee','#f97316'],['#818cf8','#ec4899'],['#2dd4bf','#22c55e'],['#60a5fa','#22d3ee'],['#fb7185','#7c3aed']];
+  ['#fbbf24','#f97316'],['#818cf8','#ec4899'],['#2dd4bf','#22c55e'],['#60a5fa','#22d3ee'],['#fb7185','#f59e0b']];
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
   const clean = displayNameOrStudent(name);
@@ -16280,13 +16275,13 @@ async function viewTeacher() {
         '<button type="button" class="teacher-head-btn teacher-new-head" id="teacherClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
       '</header>' +
       '<div class="teacher-mode-actions">' +
-        '<button type="button" class="tma-new" id="teacherNew">محادثة جديدة</button>' +
+        '<button type="button" class="tma-new" id="teacherNew">🆕 محادثة جديدة</button>' +
         '<button type="button" class="tma-switch" id="teacherSwitch">' +
           (mode === 'vent' ? 'حوّل لحل المسائل' : 'حوّل للفضفضة') + '</button>' +
         '<button type="button" class="tma-summarize' + (mode === 'summarize' ? ' on' : '') + '" id="teacherSummarize">' +
           '<img alt="" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '">' +
           (mode === 'summarize' ? 'حل المسائل' : 'لخّص لي') + '</button>' +
-        '<button type="button" class="tma-home" id="teacherExit">القائمة الرئيسية (خروج)</button></div>' +
+        '<button type="button" class="tma-home" id="teacherExit">🏠 القائمة الرئيسية (خروج)</button></div>' +
       '<div class="teacher-chat-tools">' +
         (mode === 'vent' ? '' : '<div class="teacher-subjects" role="tablist" aria-label="تخصص عبقرينو">' + subjects.map(x =>
           '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') + '" data-teacher-subject="' + esc(x) + '">' + esc(x) +
@@ -16734,7 +16729,7 @@ async function viewTeacher() {
       g.fillStyle = 'rgba(219,39,119,.22)';
       g.beginPath(); g.arc(30, H - 30, 230, 0, 7); g.fill();
       g.textAlign = 'right'; g.direction = 'rtl';
-      g.fillStyle = '#22d3ee'; g.font = '900 54px Cairo, "Noto Sans Arabic", sans-serif';
+      g.fillStyle = '#fbbf24'; g.font = '900 54px Cairo, "Noto Sans Arabic", sans-serif';
       g.fillText('ملخص عبقرينو', W - M, 108);
       g.fillStyle = '#c4b5fd'; g.font = '800 34px Cairo, "Noto Sans Arabic", sans-serif';
       g.fillText('QuizGiant — تالتة ثانوي عام وأزهر 2027', W - M, 162);
@@ -17823,25 +17818,24 @@ async function viewExplain() {
 
       '<div class="qb-drawer-follow"><span><b>' + fmt(following) + '</b> متابعة</span>' +
       '<span><b>' + fmt(followers) + '</b> متابِعون</span></div><hr>' +
-      [['الرئيسية',[['home','list','الرئيسية','']]],
-       ['قسم الاختبارات والتحدي',[['quiz','list','اختبر نفسك وبنك الأسئلة',''],['duel','users','التحديات',''],
-       ['models','bookmark','النماذج الاسترشادية',''],['past','list','امتحانات السنين اللي فاتت',''],
-       ['essay','list','المقالي',''],['customexams','list','امتحاناتي الخاصة',''],
-       ['mistakes','bookmark','بنك أخطائي',''],['lamm','list','لمّ المتراكم','']]],
-       ['قسم المذاكرة والكتب',[['books','list','مكتبة الكتب',''],['summaries','list','الملخصات',''],
-       ['aseer','list','عصير الكتب',' <span class="qb-drawer-lock">مقفول</span>'],
-       ['teacher','rocket','عبقرينو',''],['religion','bookmark','أسئلة الدين',''],
-       ['quranmem','bookmark','تحفيظ القرآن',''],['quran','bookmark','القرآن الكريم',''],
-       ['azkar','bookmark','الأذكار','']]],
-       ['قسم التواصل والمنافسة',[['posts','mail','المنشورات والستوري',''],['chat','mail','المحادثات والستوري',''],
-       ['leaderboard','badge','الأبطال',''],['games','rocket','الألعاب',''],
-       ['online','users','المتصلون الآن',''],['friends','users','أصدقائي',''],
-       ['invite','users','الدعوات',''],['addbot','users','أضف البوت لجروبك','']]],
-       ['حسابي وأدواتي',[['profile','user','الملف الشخصي',''],['settings','gear','الإعدادات',''],
-       ['notifications','bell','الإشعارات',''],['certificates','badge','شهاداتي',''],
-       ['pomodoro','phone','البومودورو',''],['countdown','bell','معسكر المذاكرة',''],
-       ['schedule','list','جدول المذاكرة',''],['calc','list','الآلة الحاسبة',''],
-       ['guide','help','دليل المنصة','']]]]
+      [['المذاكرة',[['home','list','الرئيسية',''],['quiz','list','اختبر نفسك',''],
+       ['books','list','الكتب',''],['summaries','list','الملخصات',''],
+       ['aseer','list','عصير الكتب',' <span class="qb-drawer-lock">🔒 مقفول</span>'],
+       ['models','bookmark','النماذج الاسترشادية',''],
+       ['past','list','امتحانات السنين اللي فاتت',''],['lamm','list','لمّ المتراكم',''],
+       ['essay','list','المقالي',''],['religion','bookmark','الدين',''],
+       ['quranmem','bookmark','حفظ القرآن',''],['azkar','bookmark','الأذكار',''],
+       ['quran','bookmark','المصحف',''],['mistakes','bookmark','بنك أخطائي',''],
+       ['customexams','list','امتحاناتي',''],['certificates','badge','شهاداتي',''],
+       ['pomodoro','phone','بومودورو',''],['schedule','list','جدول المذاكرة',''],
+       ['teacher','rocket','عبقرينو','']]],
+       ['المنافسة والتواصل',[['duel','users','التحديات',''],['games','rocket','الألعاب',''],
+       ['leaderboard','badge','الأبطال',''],['posts','mail','المنشورات',''],
+       ['chat','mail','المحادثات',''],['online','users','المتصلون الآن',''],
+       ['friends','users','أصدقائي',''],['invite','users','ادعُ صحابك','']]],
+       ['حسابي وأدوات',[['profile','user','الملف الشخصي',''],['settings','gear','الإعدادات',''],
+       ['notifications','bell','الإشعارات',''],['countdown','bell','العد التنازلي',''],
+       ['calc','list','الآلة الحاسبة',''],['guide','help','الدليل','']]]]
       .map(g => '<h3 class="qb-drawer-group">' + g[0] + '</h3>' + g[1]
       .map(x => '<button type="button" class="qb-drawer-link" data-drawer-go="' + x[0] + '">' + svg(x[1]) + x[2] + x[3] + '</button>').join('')).join('') +
       '<hr><div class="qb-drawer-foot">QuizGiant | تالتة ثانوي 2027 — عام وأزهر</div>';
@@ -17974,7 +17968,7 @@ async function viewExplain() {
       '<div class="qb-set-sub">الوضع التلقائي</div>' +
       toggleRow('autoTime','palette','تبديل تلقائي حسب الوقت','ثيم فاتح من 6 صباحاً حتى 7 مساءً، وثيم داكن باقي اليوم',prefs.autoTime) +
       '<div class="qb-set-sub">لون فقاعاتي</div><div class="qb-bubble-row">' +
-      ['#1d9bf0','#22c55e','#a855f7','#7c3aed','#ec4899','#06b6d4'].map(col =>
+      ['#1d9bf0','#22c55e','#a855f7','#f59e0b','#ec4899','#06b6d4'].map(col =>
         '<button type="button" class="qb-bubble' + (prefs.bubble===col?' on':'') + '" data-bubble="' + col + '" style="background:' + col + '" aria-label="لون فقاعة"></button>').join('') + '</div>' +
       '<div class="qb-set-sub">حجم خط الرسائل</div><div class="qb-seg">' +
       [['small','صغير'],['normal','عادي'],['large','كبير'],['xlarge','كبير جداً']].map(o =>
