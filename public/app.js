@@ -964,7 +964,7 @@ async function shrinkImageDataUrl(file, maxSide, maxLen) {
 function openStoryComposer(onDone) {
   const old = document.querySelector('.ih-story-create'); if (old) old.remove();
   const box = document.createElement('div');
-  box.className = 'ih-story-create'; box.dir = 'ltr';
+  box.className = 'ih-story-create'; box.dir = 'rtl';
   document.body.appendChild(box);
   let image = '', caption = '', audience = 'story';
   const close = () => { box.remove(); if (onDone) onDone(); };
@@ -975,12 +975,12 @@ function openStoryComposer(onDone) {
       (image ? '<img class="ii-editor-blur" alt="" aria-hidden="true" data-qg-src="' + esc(image) + '"><img class="ih-editor-img ii-editor-img" alt="" data-qg-src="' + esc(image) + '">' : '<div class="ih-editor-bg"></div>') +
       '<div class="ih-editor-shade"></div>' +
       '<button type="button" class="ih-editor-back" data-ih-back aria-label="رجوع">←</button>' +
-      '<label class="ih-caption"><span>Add a caption</span><input type="text" data-ih-caption maxlength="180" value="' + esc(caption) + '" placeholder=""></label>' +
+      '<label class="ih-caption"><span>اكتب كابشن</span><input type="text" data-ih-caption maxlength="180" value="' + esc(caption) + '" placeholder=""></label>' +
       '<div class="ih-editor-bottom">' +
         '<button type="button" class="ih-audience' + (audience === 'story' ? ' on' : '') + '" data-ih-audience="story">' +
-          avatarHTML(me.photo || '', me.name || '', 'avatar-sm') + '<span>Your story</span></button>' +
+          avatarHTML(me.photo || '', me.name || '', 'avatar-sm') + '<span>ستوريك</span></button>' +
         '<button type="button" class="ih-audience' + (audience === 'close' ? ' on' : '') + '" data-ih-audience="close">' +
-          '<i class="ih-close-star"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/></svg></i><span>Close Friends</span></button>' +
+          '<i class="ih-close-star"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/></svg></i><span>الأصدقاء المقربون</span></button>' +
         '<button type="button" class="ih-publish" data-ih-publish aria-label="نشر">›</button>' +
       '</div><div class="ih-toast" data-ih-toast hidden></div></div>';
     box.querySelector('[data-ih-back]').onclick = () => addScreen();
@@ -1007,14 +1007,14 @@ function openStoryComposer(onDone) {
     recents = [...new Set(recents)].slice(0, 18);
     const tiles = recents.map((src, i) => '<button type="button" class="ih-recent" data-ih-recent="' + i + '"><img alt="" data-qg-src="' + esc(src) + '"></button>').join('');
     box.innerHTML = '<div class="ih-add">' +
-      '<div class="ih-add-head"><button type="button" data-ih-close aria-label="إغلاق">×</button><b>Add to story</b><span></span></div>' +
-      '<div class="ih-recents-head"><button type="button" data-ih-recents>Recents <span>⌄</span></button></div>' +
+      '<div class="ih-add-head"><button type="button" data-ih-close aria-label="إغلاق">×</button><b>ضيف ستوري</b><span></span></div>' +
+      '<div class="ih-recents-head"><b>صورك الأخيرة</b><button type="button" class="ih-text-story" data-ih-text>ستوري كلام بس</button></div>' +
       '<div class="ih-recent-grid">' + tiles +
-        '<label class="ih-recent ih-recent-add"><span>+</span><small>Gallery</small>' +
-        '<input type="file" data-ih-file accept="image/*" class="visually-hidden"></label>' +
+        '<label class="ih-recent ih-recent-add"><span>+</span><small>من المعرض</small>' +
+        '<input type="file" data-ih-file accept=".jpg,.jpeg,.png,.webp" class="visually-hidden"></label>' +
       '</div><div class="ih-toast" data-ih-toast hidden></div></div>';
     box.querySelector('[data-ih-close]').onclick = close;
-    box.querySelector('[data-ih-recents]').onclick = () => box.querySelector('[data-ih-file]').click();
+    box.querySelector('[data-ih-text]').onclick = () => { image = ''; editor(); };
     box.querySelectorAll('[data-ih-recent]').forEach(b => b.onclick = () => {
       image = recents[Number(b.dataset.ihRecent || 0)]; editor();
     });
@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222jy-simple-home';
+const ASSET_V = '20261222jz-sections-story';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1186,7 +1186,24 @@ let me = { id: '', name: realDisplayName(store.get('name', '')) };
 try {
   if (tg) { tg.ready(); tg.expand();
     try { if (tg.requestFullscreen) tg.requestFullscreen(); } catch {}
-    try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {} }
+    try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {}
+    /* jz: Telegram fullscreen draws its own Back/Close + menu over the page;
+       env(safe-area-inset-top) does not include them, so publish the real
+       content inset as CSS vars and keep our header/profile below it. */
+    const applyTgInsets = () => { try {
+      const c = tg.contentSafeAreaInset || {}, a = tg.safeAreaInset || {};
+      const top = Math.max(0, Number(c.top || 0)) + Math.max(0, Number(a.top || 0));
+      const bottom = Math.max(0, Number(c.bottom || 0)) + Math.max(0, Number(a.bottom || 0));
+      document.documentElement.style.setProperty('--tg-safe-top', top + 'px');
+      document.documentElement.style.setProperty('--tg-safe-bottom', bottom + 'px');
+      document.body.classList.toggle('tg-fullscreen', !!tg.isFullscreen);
+    } catch {} };
+    applyTgInsets();
+    try { tg.onEvent('fullscreenChanged', applyTgInsets); } catch {}
+    try { tg.onEvent('safeAreaChanged', applyTgInsets); } catch {}
+    try { tg.onEvent('contentSafeAreaChanged', applyTgInsets); } catch {}
+    setTimeout(applyTgInsets, 350); setTimeout(applyTgInsets, 1200);
+  }
   const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (u) me = { id: String(u.id || ''), username: u.username || '', photo: u.photo_url || '',
     name: realDisplayName([u.first_name, u.last_name].filter(Boolean).join(' ')) };
@@ -2131,7 +2148,7 @@ async function viewHome() {
     if (last && last !== 'home' && VIEWS[last]) return last;
     return mistakes ? 'mistakes' : 'quiz';
   })();
-  main.innerHTML =
+  main.innerHTML = examBanner +
     '<div id="homeStudioSlot"></div>' +
     '<section class="ref-home">' +
       '<div class="ref-home-top">' +
@@ -2143,7 +2160,27 @@ async function viewHome() {
         '<span>أهلًا يا ' + esc(me.name) + '،<br>جاهز تبقى من <b>QuizGiant</b>؟</span></h2>' +
       '<p class="ref-home-count">باقي على الامتحان ' + fmt(days) + ' يوم</p>' +
       '<p class="ref-home-bank">بنك أسئلة البيت كامل قدامك: <b id="heroBank">٨٨٬٣٩٧</b> سؤال</p>' +
-    '</section>';
+    '</section>' +
+    /* jz: sections that lived below the greeting before jy are back in
+       full, in their old order, so scrolling Home reaches every section. */
+    '<section class="promo-live"><div class="promo-live-head"><span class="live-dot"></span><b>التحديات شغالة لايف</b><small id="promoLiveMeta">اتحدى طالب متصل دلوقتي أو اتفرج على مباراة مباشرة</small></div>' +
+      '<div class="promo-live-actions"><button type="button" class="exact-btn grad" data-go="online">المتصلون الآن</button>' +
+      '<button type="button" class="exact-btn glass" data-go="duel">مباريات مباشرة</button>' +
+      '<button type="button" class="exact-btn glass" data-join-channel="https://t.me/Vs_Ta1">قناة التحديات</button></div></section>' +
+    pwaCardHTML() +
+    '<section class="statstrip"><div class="statcells">' +
+      '<div class="statcell"><b>' + fmt(st.points || 0) + '</b><span>نقطة</span></div>' +
+      '<div class="statcell"><b>' + fmt(pct) + '٪</b><span>نسبة الصح</span></div>' +
+      '<div class="statcell"><b>' + fmt(store.get('streak', 0)) + ' ' + icon('flame') + '</b><span>أيام متتالية</span></div>' +
+      '<div class="statcell"><b>' + fmt(Math.min(st.answered || 0, 50)) + '/٥٠</b><span>هدف اليوم</span></div>' +
+    '</div><div class="goalbar"><i style="width:' + Math.min(100, (st.answered || 0) / 50 * 100) + '%"></i></div></section>' +
+    GROUPS.map(g =>
+      '<section class="group"><h3 class="group-title"><span class="group-bar"></span>' + g[0] + '</h3>' +
+      '<div class="grid">' + g[1].map(t =>
+        '<button class="tile' + (t[0] === 'aseer' ? ' tile-locked' : '') + '" data-go="' + t[0] + '"' + (t[0] === 'aseer' ? ' aria-label="عصير الكتب — مقفول حاليًا"' : '') + ' style="--tile:' + t[4] + '">' +
+        '<span class="tile-badge" data-badge="' + t[5] + '">' + badge(t[5], null) + '</span>' +
+        '<span class="tile-ic">' + icon3d(t[1]) + '</span><b>' + t[2] + '</b><span class="desc">' + t[3] + '</span></button>').join('') +
+      '</div></section>').join('');
   const drawerBtn = $('#homeDrawerBtn');
   if (drawerBtn) drawerBtn.onclick = () => { if (window.__openQbDrawer) window.__openQbDrawer(); };
   const contBtn = $('#homeContinue');
