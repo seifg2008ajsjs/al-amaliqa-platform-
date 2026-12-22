@@ -6301,3 +6301,52 @@ body:has(.ih-story-create) #qbFixedBack{display:none!important}
 .ih-editor-back{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
   border:1px solid rgba(255,255,255,.35)!important;background:rgba(13,22,34,.72)!important;
   top:calc(var(--tg-safe-top,0px) + env(safe-area-inset-top,0px) + 14px)}
+
+/* ===== kb: Abqarino layout fix from Seif's 2026-12-22 screenshot =====
+   Causes: teacher head only padded for env(safe-area) so Telegram
+   fullscreen buttons clipped it; the global fixed back arrow sat over
+   the screen although the head has its own back button; mode/summary
+   buttons were oversized; subject chips clipped at both edges; the
+   composer ignored the Telegram bottom inset and clipped. */
+/* head owns its back button — no fixed arrow floating over Abqarino */
+body:has(.teacher-fullchat) #qbFixedBack{display:none!important}
+body.qb-has-fixed-back .teacher-chat-head{padding-inline-start:12px}
+/* full screen shell: no negative offset, real Telegram insets */
+.teacher-screen.teacher-expanded{margin-top:0;top:0;height:min(100dvh,var(--teacher-vh,100dvh));max-height:min(100dvh,var(--teacher-vh,100dvh))}
+.teacher-fullchat .teacher-chat-head{padding-top:calc(10px + var(--tg-safe-top,0px) + env(safe-area-inset-top,0px));padding-bottom:8px;padding-inline:12px;gap:10px}
+.teacher-head-btn{width:40px;height:40px;font-size:26px}
+.teacher-fullchat .teacher-avatar-wrap,.teacher-fullchat .teacher-avatar{width:44px;height:44px}
+.teacher-head-text b{font-size:16.5px;line-height:1.3}
+.teacher-head-text small{font-size:12px}
+/* compact 2x2 mode buttons, full text, no crowding */
+.teacher-fullchat .teacher-mode-actions{padding:8px 12px 0;gap:7px}
+.teacher-mode-actions button{min-height:42px!important;padding:7px 6px!important;font-size:12.5px!important;line-height:1.35;border-radius:14px!important}
+.teacher-mode-actions button img{width:19px;height:19px}
+/* subject chips: one scrollable row, first/last chip never clipped */
+.teacher-fullchat .teacher-chat-tools{padding:7px 12px 1px}
+.teacher-fullchat .teacher-subjects,.teacher-expanded .teacher-subjects{justify-content:flex-start;padding:2px;scroll-padding-inline:12px}
+.teacher-fullchat .teacher-subject{padding:6px 12px;font-size:12.5px}
+/* summary action buttons compact */
+.teacher-summary-actions{gap:7px;margin-top:8px}
+.teacher-summary-actions button{min-height:42px;padding:7px 6px;font-size:12.5px;border-radius:13px}
+.teacher-summary-actions button img{width:20px;height:20px}
+/* composer fully above Android bar / Telegram bottom inset */
+.teacher-composer-wrap{padding-top:5px;padding-bottom:calc(10px + var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px))}
+.teacher-fullchat .teacher-composer{padding:6px;gap:6px}
+.teacher-fullchat .teacher-composer textarea{min-height:42px;padding:9px 6px}
+.teacher-attach,.teacher-mic,.teacher-send{flex:none;width:44px;height:44px}
+/* same fullscreen clipping sweep on neighbouring shells */
+nav.bottom{padding-bottom:calc(8px + var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px))}
+body.tg-fullscreen .ih-story-create{padding-top:calc(var(--tg-safe-top,0px) + env(safe-area-inset-top,0px))}
+.ih-story-bottom{bottom:calc(14px + var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px))}
+/* kb root cause: main{contain:layout} trapped the fixed teacher screen
+   inside the padded page shell (breadcrumb above, composer pushed below
+   the fold). Teacher is a true full-screen surface. */
+body.teacher-expanded-open main{contain:none;padding:0!important;max-width:none!important;margin:0!important}
+body.teacher-expanded-open .qb-crumb,body.teacher-expanded-open header.top{display:none!important}
+body.qb-has-fixed-back main .teacher-head-btn{display:grid!important}
+.teacher-screen.teacher-expanded{left:0;right:0;width:100%}
+body.qb-has-fixed-back .teacher-screen.teacher-expanded{padding-top:0}
+.teacher-fullchat .teacher-composer-wrap{padding-bottom:calc(10px + var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px))}
+html[data-theme="light"] .teacher-head-text b,html[data-theme="light"] .teacher-head-text b *{color:#fff!important}
+html[data-theme="light"] .teacher-fullchat .teacher-bubble.model{color:#f5f3ff}
