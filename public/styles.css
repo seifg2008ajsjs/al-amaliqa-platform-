@@ -6217,3 +6217,6 @@ html[data-theme="light"] .ig-story-reacts{background:rgba(15,23,42,.78)}
 .tpm-item button{position:absolute;top:-6px;inset-inline-end:-6px;width:22px;height:22px;
   border-radius:50%;border:0;background:#e11d48;color:#fff;font-weight:900;cursor:pointer;line-height:1}
 .tpm-count{font-size:12.5px;font-weight:700;opacity:.85;flex:1 1 140px}
+
+/* ju: summary image button */
+.teacher-summary-actions .tsa-image{grid-column:1/-1;background:linear-gradient(135deg,#059669,#0ea5e9)}
