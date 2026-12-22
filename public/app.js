@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222jq-abqarino-summarize';
+const ASSET_V = '20261222jr-ui-polish';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -2387,6 +2387,12 @@ function reviewCard(q, mine, opts) {
 
 /* ---------------- shared exam engine (deferred grading) ---------------- */
 function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec, note, onFinish, showPassageBtn, essays, backView, backLabel, roundNumbers }) {
+  /* jr: exam is a normal scrolling page — leave the teacher/chat
+     immersive shell (overflow:hidden) or options below the fold
+     can never be reached, as in Seif's screenshot. */
+  document.body.classList.remove('qb-immersive','teacher-expanded-open','teacher-keyboard-open');
+  document.body.classList.add('qb-exam');
+  current = 'quiz';
   const answers = new Array(questions.length).fill(null);
   const expired = new Array(questions.length).fill(false);
   /* Per-question timed mode (Seif 2026-12-15): once the student answers
@@ -2481,7 +2487,6 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
       '<div class="exact-glass exact-question-card">' +
         '<div class="exact-question-meta">' +
           '<span class="exact-question-ic">' + exactIcon(exactSubjectIcon(subjectLabel + ' ' + lessonLabel)) + '</span>' +
-          '<span class="exact-chip">' + esc(lessonLabel) + '</span>' +
           '<span class="exact-chip gold">درجة واحدة</span>' +
           '<button type="button" class="exact-mark-btn' + (marked.has(i) ? ' on' : '') + '" id="markQ">' +
             (marked.has(i) ? 'معلّم للمراجعة' : 'علّم للمراجعة') + '</button>' +
@@ -2557,6 +2562,7 @@ function runExam({ title, questions, passages, minutes, totalSec, perQuestionSec
   }
   function finish() {
     if (finished) return; finished = true;
+    document.body.classList.remove('qb-exam');
     clearActiveTest(guardToken);
     clearInterval(timerId); clearInterval(qTimerId);
     const score = questions.reduce((s, q, qi) => s + (answers[qi] === q.c ? 1 : 0), 0);
@@ -16123,7 +16129,7 @@ async function viewTeacher() {
       part('صور', remaining.image, limits.image, 2);
   }
   function remainingLine() {
-    if (aiUnlimited) return '👑 الـAI بدون حدود لحسابك.';
+    if (aiUnlimited) return 'حسابك بدون حدود في عبقرينو.';
     if (mode === 'vent') return '🤍 الفضفضة بدون حد يومي.';
     const part = (label, rem, lim) => lim === null || lim === undefined
       ? label + ': غير محدود'
@@ -16217,7 +16223,7 @@ async function viewTeacher() {
         '</div>' +
         '<label class="teacher-attach" title="إرفاق صورة سؤال" aria-label="إرفاق صورة">' + icon('image') +
           '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
-        '<textarea id="teacherInput" rows="1" maxlength="' + (mode === 'summarize' ? 12000 : 4000) + '" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : mode === 'summarize' ? 'الصق الجزء اللي عايز تلخّصه أو ابعت صورته…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
+        '<textarea id="teacherInput" rows="1" maxlength="' + (mode === 'summarize' ? 12000 : 4000) + '" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : mode === 'summarize' ? 'الصق الجزء أو ابعت صورته…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
         '<button type="button" class="teacher-mic" id="teacherMic" aria-label="حوّل صوتك لكلام: دوس أو اضغط مطولًا" title="اتكلم والكلام هيتكتب في الخانة"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
       '</div>';
@@ -16235,7 +16241,7 @@ async function viewTeacher() {
   function showPreview() {
     const box = $('#teacherPreview'); if (!box) return;
     box.innerHTML = pendingImage
-      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" data-qg-src="' + pendingImage.preview + '"><span>' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
+      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" data-qg-src="' + pendingImage.preview + '"><span dir="ltr">' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
     const rm = $('#teacherRemoveImage');
     if (rm) rm.onclick = () => { pendingImage = null; showPreview(); };
   }
@@ -16396,7 +16402,10 @@ async function viewTeacher() {
   function syncTeacherViewport() {
     const vv = window.visualViewport;
     const h = vv ? vv.height : window.innerHeight;
-    const top = vv ? vv.offsetTop : 0;
+    /* jr: offsetTop is only meaningful with the keyboard open; applying
+       it otherwise pushed the whole screen down and clipped the composer */
+    const kbOpen = vv && (window.innerHeight - h - vv.offsetTop) > 120;
+    const top = kbOpen ? vv.offsetTop : 0;
     const rootEl = document.documentElement;
     const prevH = parseFloat(rootEl.style.getPropertyValue('--teacher-vh')) || 0;
     if (Math.abs(prevH - h) > 1) rootEl.style.setProperty('--teacher-vh', h + 'px');
@@ -16579,7 +16588,7 @@ async function viewTeacher() {
       document.body.classList.remove('teacher-expanded-open');
       runExam({ title: 'أسئلة على الجزء ده — ' + label, questions: d.questions,
         minutes: null, roundNumbers: true,
-        note: 'أسئلة حقيقية من بنك QuizGiant على درس: ' + label,
+        note: 'أسئلة حقيقية من بنك QuizGiant على نفس الدرس',
         backView: 'teacher', backLabel: 'ارجع لعبقرينو',
         onFinish: (score, answers) => { bumpStats(score, d.questions.length, label); } });
     };
@@ -16937,7 +16946,7 @@ async function viewExplain() {
   function showPreview() {
     const box = $('#teacherPreview'); if (!box) return;
     box.innerHTML = pendingImage
-      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" data-qg-src="' + pendingImage.preview + '"><span>' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
+      ? '<div class="teacher-preview"><img alt="الصورة المرفقة" data-qg-src="' + pendingImage.preview + '"><span dir="ltr">' + esc(pendingImage.name) + '</span><button type="button" id="teacherRemoveImage">شيل الصورة</button></div>' : '';
     const rm = $('#teacherRemoveImage');
     if (rm) rm.onclick = () => { pendingImage = null; showPreview(); };
   }
@@ -17092,7 +17101,10 @@ async function viewExplain() {
   function syncViewport() {
     const vv = window.visualViewport;
     const h = vv ? vv.height : window.innerHeight;
-    const top = vv ? vv.offsetTop : 0;
+    /* jr: offsetTop is only meaningful with the keyboard open; applying
+       it otherwise pushed the whole screen down and clipped the composer */
+    const kbOpen = vv && (window.innerHeight - h - vv.offsetTop) > 120;
+    const top = kbOpen ? vv.offsetTop : 0;
     const rootEl = document.documentElement;
     const prevH = parseFloat(rootEl.style.getPropertyValue('--teacher-vh')) || 0;
     if (Math.abs(prevH - h) > 1) rootEl.style.setProperty('--teacher-vh', h + 'px');
