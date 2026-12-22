@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261222kc-recovery-redeploy'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
+const VERSION = 'quizgiant-20261222kd-hang-fix'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -16436,7 +16436,10 @@ async function api(req, res, url) {
       if (rl('state', 120)) return;
       if (!isPlayer) return json(res, 403, { error: 'أنت مش في الغرفة دي' });
       CH.touchPlayer(room, meUser.id, Date.now());
-      tickChallenge(room, Date.now()); saveRuntime();
+      /* kd: state polls every ~1.2s per player; only persist when the
+         tick actually changed the room, not on every poll. */
+      const ticked = CH.tick(room, Date.now());
+      if (ticked && ticked.changed) { finalizeChallenge(room); saveRuntime(); }
       return json(res, 200, { room: challengeRoomView(room, Date.now(), meUser.id, false) });
     }
     if (req.method === 'GET' && action === 'spectate') {
