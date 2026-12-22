@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222jt-abqarino-multi-images';
+const ASSET_V = '20261222ju-abqarino-summary-image';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -16235,7 +16235,9 @@ async function viewTeacher() {
             '<button type="button" class="tsa-questions" data-teacher-sum-questions="1">' +
             '<img alt="" data-qg-src="/icons3d/quiz3d.webp?v=' + ASSET_V + '">أسئلة على الجزء ده</button>' +
             '<button type="button" class="tsa-again" data-teacher-sum-again="1">' +
-            '<img alt="" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '">لخّص جزء تاني</button></div>'
+            '<img alt="" data-qg-src="/icons3d/guide.webp?v=' + ASSET_V + '">لخّص جزء تاني</button>' +
+            '<button type="button" class="tsa-image" data-teacher-sum-image="1">' +
+            '<img alt="" data-qg-src="/icons3d/summaries.webp?v=' + ASSET_V + '">اعمله صورة ملخص</button></div>'
           : '')
       : m.error
         ? '<div class="teacher-acts"><button type="button" data-teacher-retry="' + m.id + '">حاول تاني</button></div>' : '';
@@ -16290,7 +16292,7 @@ async function viewTeacher() {
           : '<div class="teacher-empty"><img alt="" data-qg-src="' + esc(tp.avatarUrl) + '"><b>' + (mode === 'vent' ? '💬 أهلاً بيك في ركن الفضفضة 🤍' : mode === 'summarize' ? 'لخّص لي — ابعت الجزء وأنا أذاكره معاك' : '🧮 أهلاً بيك في قسم حل مسائل الثانوية العامة 📚') + '</b><small>' + (mode === 'vent'
               ? 'إزيك يا بطل؟ أنا هنا عشان أسمعك من غير أي أحكام. لو مخنوق من المذاكرة، حاسس بضغط، خايف من الامتحانات، أو بس عايز تحكي وتفضفض... اكتبلي أي حاجة حاسس بيها دلوقتي وأنا معاك 🫂'
               : mode === 'summarize'
-              ? 'الصق نص الجزء اللي بتذاكره أو ابعت صور صفحاته (لحد 5 صور مرة واحدة)، وهلخّصهولك من نفس الجزء بس: عناوين ونقاط مرتبة + القوانين والتعريفات + أهم ما ييجي في الامتحان منه. وبعد الملخص تقدر تدوس «أسئلة على الجزء ده» وتختبر نفسك.'
+              ? 'الصق نص الجزء اللي بتذاكره أو ابعت صور صفحاته (لحد 5 صور مرة واحدة) وهلخّصهولك من نفس الجزء بس، أو اكتب اسم الدرس من المنهج وهعملك ملخصه بكل قوانينه وتريكاته: عناوين ونقاط مرتبة + القوانين والتعريفات + أهم ما ييجي في الامتحان منه. وبعد الملخص تقدر تدوس «أسئلة على الجزء ده» وتختبر نفسك.'
               : 'ابعتلي أي مسألة أو سؤال كتابة أو صورة (فيزياء، كيمياء، رياضيات، أحياء، جيولوجيا، عربي، إنجليزي...) وهحلّهولك بالخطوات المنظمة + استبعاد الاختيارات الغلط + تريكة الامتحان بالعامية المصرية! 🔥') + '</small>' +
             '<small id="teacherRemainingLine">' + remainingLine() + '</small>' +
             (mode === 'vent' || mode === 'summarize' ? '' : '<div class="teacher-empty-suggestions">' + suggestions().map(x => '<button type="button" data-teacher-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>') + '</div>') +
@@ -16672,6 +16674,122 @@ async function viewTeacher() {
   /* jq: «أسئلة على الجزء ده» — real bank questions on the matched
      lesson only. Lesson name must appear verbatim in the sent part
      (server matcher); otherwise the student picks subject/lesson. */
+
+  /* ju: «اعمله صورة ملخص» — the exact summary text rendered by the
+     platform into designed QuizGiant image pages (no AI image, so the
+     Arabic stays letter-perfect). Long summaries paginate instead of
+     shrinking the font. Download + share from the platform. */
+  function summaryImagePages(text) {
+    const clean = String(text || '').replace(/\r/g, '');
+    const blocks = [];
+    for (const rawLine of clean.split('\n')) {
+      const line = rawLine.trim();
+      if (!line || /^━+$/.test(line)) continue;
+      const head = line.match(/^\*\*(.+?)\*\*\s*[—-]?\s*(.*)$/);
+      if (head) { blocks.push({ type: 'head', text: head[1].replace(/\*\*/g, '') });
+        if (head[2]) blocks.push({ type: 'body', text: head[2].replace(/\*\*/g, '') }); continue; }
+      blocks.push({ type: line.startsWith('>') ? 'quote' : 'body',
+        text: line.replace(/^>\s?/, '').replace(/^[•\-*]\s*/, '• ').replace(/\*\*/g, '') });
+    }
+    const W = 1080, H = 1350, M = 72, CW = W - M * 2;
+    const meas = document.createElement('canvas').getContext('2d');
+    const wrap = (txt, font, width) => {
+      meas.font = font;
+      const words = String(txt).split(/\s+/).filter(Boolean);
+      const lines = []; let cur = '';
+      for (const w of words) {
+        const t = cur ? cur + ' ' + w : w;
+        if (meas.measureText(t).width > width && cur) { lines.push(cur); cur = w; }
+        else cur = t;
+      }
+      if (cur) lines.push(cur);
+      return lines.length ? lines : [''];
+    };
+    const HEAD_F = '900 44px Cairo, "Noto Sans Arabic", sans-serif';
+    const BODY_F = '700 36px Cairo, "Noto Sans Arabic", sans-serif';
+    const items = [];
+    for (const b of blocks) {
+      const lines = wrap(b.text, b.type === 'head' ? HEAD_F : BODY_F, CW - (b.type === 'body' ? 8 : 0));
+      items.push({ ...b, lines, h: lines.length * (b.type === 'head' ? 58 : 52) + (b.type === 'head' ? 34 : 16) });
+    }
+    const TOP = 250, BOTTOM = H - 130;
+    const pages = [[]]; let y = TOP;
+    for (const it of items) {
+      if (y + it.h > BOTTOM && pages[pages.length - 1].length) { pages.push([]); y = TOP; }
+      pages[pages.length - 1].push(it); y += it.h;
+    }
+    return pages.map((pageItems, pi) => {
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const g = cv.getContext('2d');
+      const grad = g.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, '#0b1226'); grad.addColorStop(.55, '#141b3d'); grad.addColorStop(1, '#2a1450');
+      g.fillStyle = grad; g.fillRect(0, 0, W, H);
+      g.fillStyle = 'rgba(124,58,237,.35)';
+      g.beginPath(); g.arc(W - 60, 40, 260, 0, 7); g.fill();
+      g.fillStyle = 'rgba(219,39,119,.22)';
+      g.beginPath(); g.arc(30, H - 30, 230, 0, 7); g.fill();
+      g.textAlign = 'right'; g.direction = 'rtl';
+      g.fillStyle = '#fbbf24'; g.font = '900 54px Cairo, "Noto Sans Arabic", sans-serif';
+      g.fillText('ملخص عبقرينو', W - M, 108);
+      g.fillStyle = '#c4b5fd'; g.font = '800 34px Cairo, "Noto Sans Arabic", sans-serif';
+      g.fillText('QuizGiant — تالتة ثانوي عام وأزهر 2027', W - M, 162);
+      g.strokeStyle = 'rgba(251,191,36,.7)'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(M, 196); g.lineTo(W - M, 196); g.stroke();
+      let cy = TOP;
+      for (const it of pageItems) {
+        if (it.type === 'head') {
+          g.fillStyle = 'rgba(124,58,237,.28)';
+          const bh = it.lines.length * 58 + 18;
+          g.beginPath(); g.roundRect(M, cy - 46, CW, bh, 20); g.fill();
+          g.fillStyle = '#fde68a'; g.font = HEAD_F;
+          it.lines.forEach((ln, i) => g.fillText(ln, W - M - 24, cy + i * 58));
+        } else {
+          g.fillStyle = it.type === 'quote' ? '#a7f3d0' : '#f1f5f9'; g.font = BODY_F;
+          it.lines.forEach((ln, i) => g.fillText(ln, W - M - 8, cy + i * 52));
+        }
+        cy += it.h;
+      }
+      g.fillStyle = '#94a3b8'; g.font = '700 30px Cairo, "Noto Sans Arabic", sans-serif';
+      g.textAlign = 'center';
+      g.fillText('QuizGiant • ملخص من عبقرينو' + (pages.length > 1 ? ' • صفحة ' + (pi + 1) + ' من ' + pages.length : ''), W / 2, H - 56);
+      return cv;
+    });
+  }
+  async function summaryToImage(btn) {
+    const lastModel = [...msgs()].reverse().find(m => m.role === 'model' && !m.error);
+    if (!lastModel) return;
+    const orig = btn.innerHTML;
+    btn.disabled = true; btn.textContent = 'بنصمم الصورة…';
+    try {
+      try { await document.fonts.ready; } catch {}
+      const pages = summaryImagePages(lastModel.text);
+      const files = [];
+      for (let i = 0; i < pages.length; i++) {
+        const blob = await new Promise(res => pages[i].toBlob(res, 'image/png'));
+        files.push(new File([blob], 'quizgiant-summary' + (pages.length > 1 ? '-' + (i + 1) : '') + '.png',
+          { type: 'image/png' }));
+      }
+      window.__lastSummaryImages = files.map(f => ({ name: f.name, size: f.size }));
+      if (navigator.canShare && navigator.canShare({ files })) {
+        await navigator.share({ files, title: 'ملخص عبقرينو — QuizGiant' });
+        btn.textContent = 'اتشاركت ✓';
+      } else {
+        for (const f of files) {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(f); a.download = f.name;
+          document.body.appendChild(a); a.click(); a.remove();
+          await new Promise(r => setTimeout(r, 350));
+        }
+        btn.textContent = pages.length > 1 ? 'نزلت ' + pages.length + ' صور ✓' : 'نزلت الصورة ✓';
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') btn.innerHTML = orig;
+      else { const err = $('#teacherErr'); if (err) err.innerHTML = errBox(new Error('معرفناش نعمل الصورة، جرّب تاني.')); btn.innerHTML = orig; }
+    } finally {
+      btn.disabled = false;
+      setTimeout(() => { btn.innerHTML = orig; }, 2200);
+    }
+  }
   async function summaryQuestions(btn) {
     const lastUser = [...msgs()].reverse().find(m => m.role === 'user');
     const sentText = lastUser ? String(lastUser.text || '') : '';
@@ -16807,6 +16925,10 @@ async function viewTeacher() {
     main.querySelectorAll('[data-teacher-sum-questions]').forEach(b => b.onclick = () => {
       if (sending) return;
       summaryQuestions(b);
+    });
+    main.querySelectorAll('[data-teacher-sum-image]').forEach(b => b.onclick = () => {
+      if (sending) return;
+      summaryToImage(b);
     });
     const homeBtn = $('#teacherHome');
     if (homeBtn) homeBtn.onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('home'); };
