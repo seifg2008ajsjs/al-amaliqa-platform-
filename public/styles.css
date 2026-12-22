@@ -6110,3 +6110,86 @@ body.qb-duel #channelBanner,body.qb-duel #chResumeBanner{display:none!important}
 .teacher-sum-picker{display:grid;gap:8px;padding:12px;border-radius:14px;background:var(--panel,#1e293b);border:1px solid rgba(245,158,11,.5);margin:8px 12px}
 .teacher-sum-picker b{font-size:14px}
 .teacher-sum-picker small{opacity:.85;line-height:1.6}
+
+/* ===== jr: UI polish from Seif's 2026-12-22 screenshots =====
+   Story reactions were a 55-emoji wall covering the story; quiz
+   options were unreachable under the fold; Abqarino mode buttons
+   were ellipsised and a crown icon rendered trophy-sized. */
+
+/* --- story: one compact scrollable reaction row, content visible --- */
+.ih-story-card .ig-story-reacts,.ig-story-reacts{
+  inset-inline:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:7;
+  display:flex;flex-wrap:nowrap;gap:2px;justify-content:flex-start;
+  overflow-x:auto;overflow-y:hidden;max-height:none;padding:7px 9px;
+  border-radius:999px;background:rgba(10,10,18,.62);
+  border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);scrollbar-width:none;
+  box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.ig-story-reacts::-webkit-scrollbar{display:none}
+.ig-story-reacts[hidden]{display:none!important}
+.ig-story-reacts button{flex:0 0 auto;width:40px;height:40px;padding:0;
+  display:grid;place-items:center;font-size:24px;line-height:1;border-radius:50%}
+.ig-story-reacts button.on{background:rgba(255,255,255,.22);
+  outline:1.5px solid rgba(255,255,255,.65);outline-offset:-1.5px}
+.ih-story-bottom{gap:10px}
+.ih-story-bottom .ig-story-reply{flex:1 1 auto;min-width:0}
+.ih-story-bottom .ig-story-heart,.ih-story-bottom .ih-story-share{
+  flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0}
+.ih-story-bottom .ig-story-heart svg,.ih-story-bottom .ih-story-share svg{width:32px;height:32px}
+
+/* --- quiz/exam: scrollable, nothing clipped, clean header --- */
+body.qb-exam #qbSideTab{display:none!important}
+.exact-quiz-screen{padding-bottom:calc(118px + env(safe-area-inset-bottom,0px))}
+.exact-question-meta{flex-wrap:wrap;row-gap:8px}
+.exact-question-meta .exact-mark-btn{flex:0 1 auto;min-width:0;white-space:normal}
+.exact-top-title{min-width:0}
+.exact-top-title small{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
+.exact-quiz-screen .q-note{margin:10px 0 2px;padding:9px 13px;border-radius:14px;
+  font-size:13.5px;font-weight:800;line-height:1.6;text-align:center}
+.exact-options{padding-bottom:4px}
+.exact-opt{min-height:58px}
+.exact-opt span{min-width:0;overflow-wrap:anywhere}
+
+/* --- Abqarino: full-text mode buttons, wrapped subject chips --- */
+.teacher-expanded .teacher-mode-actions,
+.teacher-fullchat .teacher-mode-actions{
+  grid-template-columns:1fr 1fr;gap:8px}
+.teacher-expanded .teacher-mode-actions button,
+.teacher-fullchat .teacher-mode-actions button{
+  min-height:47px;padding:9px 8px;font-size:13.5px;line-height:1.45;
+  white-space:normal;overflow:visible;text-overflow:clip;
+  display:flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.teacher-mode-actions button img{width:21px;height:21px;object-fit:contain;flex:none}
+.teacher-mode-actions button .ic-inline3d{width:21px;height:21px;flex:none}
+.teacher-fullchat .teacher-chat-tools{padding-inline:10px}
+.teacher-fullchat .teacher-subjects,.teacher-expanded .teacher-subjects{
+  flex:1;min-width:0;display:flex;flex-wrap:wrap;justify-content:center;
+  overflow:visible;gap:6px;padding:2px 0}
+.teacher-fullchat .teacher-subject{flex:none;padding:7px 12px;font-size:12.5px;white-space:nowrap}
+/* empty-state avatar only; inline 3D icons stay inline-sized */
+.teacher-empty>img{width:76px;height:76px}
+.teacher-fullchat .teacher-empty>img{width:76px;height:76px}
+.teacher-empty .ic-inline3d{width:22px;height:22px;vertical-align:-6px}
+.teacher-fullchat .teacher-empty b{font-size:21px;line-height:1.55;overflow-wrap:anywhere}
+.teacher-fullchat .teacher-empty small{line-height:1.85;overflow-wrap:anywhere}
+#teacherRemainingLine{unicode-bidi:isolate}
+/* attached-image preview: filename LTR-isolated, never reversed */
+.teacher-preview span[dir="ltr"]{direction:ltr;unicode-bidi:isolate;text-align:left}
+.teacher-preview button{flex:none;white-space:nowrap}
+/* composer fully visible above keyboard and without it */
+.teacher-screen.teacher-expanded{height:min(100dvh,var(--teacher-vh,100dvh));
+  max-height:min(100dvh,var(--teacher-vh,100dvh))}
+.teacher-composer-wrap{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.teacher-fullchat .teacher-composer textarea{min-height:44px;padding:10px 6px}
+.teacher-fullchat .teacher-composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:560px){
+  .teacher-expanded .teacher-mode-actions button,
+  .teacher-fullchat .teacher-mode-actions button{font-size:13px;min-height:45px}
+  .exact-quiz-screen{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+}
+html[data-theme="light"] .ig-story-reacts{background:rgba(15,23,42,.78)}
+/* jr composer fit: keep the whole composer inside the viewport */
+.teacher-screen.teacher-expanded{padding-bottom:0}
+.teacher-composer-wrap{padding-top:4px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+/* jr: same 14px shell offset explain-screen already compensates */
+.teacher-screen.teacher-expanded{margin-top:-14px}
