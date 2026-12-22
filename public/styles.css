@@ -6257,3 +6257,31 @@ html[data-theme="light"] .teacher-empty b{color:#1e1b4b}
 .qb-drawer-link .ic3d{width:34px;height:34px;object-fit:contain;flex:none}
 .qb-drawer-link span{font-weight:800}
 @media(max-width:360px){.ref-home-hello{font-size:28px}.ref-home-year{font-size:18px}}
+
+/* ===== jz: Telegram fullscreen safe area + header/profile de-overlap ===== */
+:root{--tg-safe-top:0px;--tg-safe-bottom:0px}
+body.tg-fullscreen header.top,body.tg-fullscreen .top{
+  margin-top:var(--tg-safe-top);height:auto;min-height:53px;
+  padding-top:6px;padding-bottom:6px}
+body.tg-fullscreen #qbFixedBack{top:calc(var(--tg-safe-top) + env(safe-area-inset-top,0px) + 10px)}
+body.tg-fullscreen .exam-ticker{margin-top:10px}
+header.top .brand{min-width:0;flex:1 1 auto}
+header.top .brand-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top .top-actions{flex:none;gap:10px}
+@media (max-width:520px){header.top .brand-sub{display:none}}
+/* profile: cover controls and head rows get breathing room, nothing glued */
+.x-prof-head .profile-cover,.x-profile .profile-cover{margin-top:8px}
+.profile-cover-btn{bottom:14px;inset-inline-end:14px;z-index:4}
+.x-prof-actions,.prof-actions{display:flex;flex-wrap:wrap;gap:10px}
+.ih-recents-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ih-text-story{border:1px solid var(--border);background:var(--surface);color:var(--text);
+  border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer}
+.ih-story-create{padding-top:var(--tg-safe-top)}
+/* jz de-overlap: banner/side-tab/back never cover content */
+#app{padding-bottom:calc(196px + env(safe-area-inset-bottom))}
+#qbSideTab{width:34px!important;padding:7px 0!important;opacity:.92}
+#qbSideTab small{font-size:9px}
+@media (max-width:520px){header.top .brand-name{display:none}}
+body.qb-has-fixed-back .x-prof-head,body.qb-has-fixed-back .x-profile{padding-top:58px}
+body.tg-fullscreen.qb-has-fixed-back .x-prof-head,
+body.tg-fullscreen.qb-has-fixed-back .x-profile{padding-top:calc(58px + var(--tg-safe-top))}
