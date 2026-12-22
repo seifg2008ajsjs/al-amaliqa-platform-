@@ -6285,3 +6285,19 @@ header.top .top-actions{flex:none;gap:10px}
 body.qb-has-fixed-back .x-prof-head,body.qb-has-fixed-back .x-profile{padding-top:58px}
 body.tg-fullscreen.qb-has-fixed-back .x-prof-head,
 body.tg-fullscreen.qb-has-fixed-back .x-profile{padding-top:calc(58px + var(--tg-safe-top))}
+
+/* ka story-back fix: composer owns its back arrow; the global fixed back
+   must not sit on top of it (it covered the close button in jz and its
+   handler never recognised the composer). Telegram/browser Back still
+   closes the composer via topOverlayClose. */
+body:has(.ih-story-create) #qbFixedBack{display:none!important}
+.ih-add-head .ih-add-back{width:46px;height:46px;flex:none;border-radius:50%;
+  border:1px solid rgba(255,255,255,.35);background:rgba(13,22,34,.88);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);-webkit-tap-highlight-color:transparent}
+.ih-add-head .ih-add-back svg{width:24px;height:24px}
+.ih-add-head .ih-add-back:active{transform:scale(.94)}
+.ih-add-head>span{width:46px;flex:none}
+.ih-editor-back{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(255,255,255,.35)!important;background:rgba(13,22,34,.72)!important;
+  top:calc(var(--tg-safe-top,0px) + env(safe-area-inset-top,0px) + 14px)}
