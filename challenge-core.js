@@ -12,7 +12,7 @@
 const INVITE_TTL_MS = 15 * 60 * 1000;      // invite/open room lifetime
 const REVEAL_MS = 1600;                    // correct-answer reveal between questions
 const PAUSE_ABSENT_MS = 10 * 1000;         // jp: 10s no-poll => pause (was 6s; poll gaps flipped pause on/off)
-const RESUME_GRACE_MS = 15 * 60 * 1000;    // away player may return & resume for 15 min
+const RESUME_GRACE_MS = 120 * 1000;        // kd: away >2min ends match (was 15min; repeated pauses stretched a question to ~1h)
 const FORFEIT_ABSENT_MS = RESUME_GRACE_MS; // legacy export name
 const COUNTS = [5, 10, 15, 20];
 const PER_QUESTION_SEC = [10, 15, 20, 30, 45, 60];
@@ -445,6 +445,7 @@ function roomView(room, now, viewerId) {
     qIndex: room.status === 'playing' ? room.qIndex : null,
     paused: !!(room.status === 'playing' && room.pausedAt),
     pausedAt: room.status === 'playing' ? (room.pausedAt || null) : null,
+    pausedEndsAt: room.status === 'playing' && room.pausedAt ? Math.min(...room.players.filter(p=>p.awaySince).map(p=>p.awaySince+RESUME_GRACE_MS), room.pausedAt+RESUME_GRACE_MS) : null,
     resumeGraceSec: Math.round(RESUME_GRACE_MS / 1000),
     questionDeadline: room.status === 'playing' && !room.revealUntil
       ? (room.pausedAt ? questionDeadline(room) + (now - room.pausedAt) : questionDeadline(room)) : null,
