@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222jr-ui-polish';
+const ASSET_V = '20261222js-speed-organize';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1845,7 +1845,34 @@ function __backgroundSync(view, arg) {
   }
 }
 
+const __VIEW_LABELS = { home:'الرئيسية', posts:'المنشورات', quiz:'اختبر نفسك', duel:'التحديات',
+  leaderboard:'الأبطال', heroes:'الأبطال', chat:'المحادثات', profile:'ملفي', teacher:'عبقرينو',
+  books:'الكتب', summaries:'الملخصات', models:'النماذج الاسترشادية', past:'امتحانات السنوات السابقة',
+  games:'الألعاب', settings:'الإعدادات', notifications:'الإشعارات', friends:'الأصدقاء',
+  mistakes:'بنك أخطائي', pomodoro:'بومودورو', calc:'الآلة الحاسبة', schedule:'جدول مذاكرة',
+  invite:'دعوات ونقاط', guide:'دليل الاستخدام', countdown:'العد التنازلي', azkar:'الأذكار',
+  certificates:'شهاداتي', customexams:'امتحاناتي الخاصة', online:'المتصلون الآن',
+  pubprofile:'الملف الشخصي', aseer:'عصير الكتب', lamm:'لمّ المتراكم', essay:'المقالي',
+  quranmem:'تحفيظ القرآن', religion:'أسئلة الدين' };
+const __VIEW_PARENT = { models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz', games:'quiz',
+  online:'quiz', teacher:'quiz', quranmem:'quiz', religion:'quiz', customexams:'quiz',
+  mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile',
+  settings:'profile', certificates:'profile', pomodoro:'home', aseer:'home',
+  books:'home', summaries:'home', notifications:'posts', pubprofile:'chat' };
+function __paintBreadcrumb(view) {
+  let bar = document.getElementById('qbCrumb');
+  const parent = __VIEW_PARENT[view];
+  if (!parent || view === 'home') { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('nav'); bar.id = 'qbCrumb'; bar.className = 'qb-crumb';
+    bar.setAttribute('aria-label', 'مكانك في المنصة');
+    main.parentNode.insertBefore(bar, main); }
+  bar.innerHTML = '<button type="button" data-crumb-go="' + parent + '">' +
+    esc(__VIEW_LABELS[parent] || parent) + '</button><span aria-hidden="true">‹</span><b>' +
+    esc(__VIEW_LABELS[view] || view) + '</b>';
+  bar.querySelector('[data-crumb-go]').onclick = () => go(parent);
+}
 function go(view, arg) {
+  const __navT0 = performance.now();
   if (needsAppLogin() && view !== 'admin') {
     if (view !== 'home') window.__pendingGo = [view, arg];
     current = 'applogin';
@@ -1876,14 +1903,29 @@ function go(view, arg) {
     if (SECTION_LOCK_NAMES[view] && await sectionIsLocked(view)) return viewSectionLocked(view);
     return fn(arg);
   };
-  Promise.resolve(run()).catch(e => {
+  __paintBreadcrumb(view);
+  Promise.resolve(run()).then(() => {
+    (window.__navTimes = window.__navTimes || []).push(
+      { view, ms: Math.round(performance.now() - __navT0) });
+  }).catch(e => {
     if (e && e.data && e.data.sectionLocked) return viewSectionLocked(e.data.section || view);
     main.innerHTML = errBox(e) + '<button class="btn ghost" data-go="home">رجوع للرئيسية</button>';
   });
 }
+const __TAB_DATA = { posts:['/api/social/posts?mode=all','/api/social/stories'],
+  chat:['/api/chat','/api/social/stories'], leaderboard:['/api/leaderboard'],
+  heroes:['/api/leaderboard'], duel:['/api/challenges/online','/api/subjects'],
+  quiz:['/api/subjects','/api/section-access'],
+  profile:['/api/certificates/mine','/api/notifications'] };
 document.querySelectorAll('#bottomNav button').forEach(b => {
-  b.addEventListener('pointerdown', () => __prefetchMainTabs(), { passive: true });
-  b.addEventListener('click', () => go(b.dataset.nav));
+  b.addEventListener('pointerdown', () => {
+    b.classList.add('qb-pressed');
+    (__TAB_DATA[b.dataset.nav] || []).forEach(p => { try { api(p).catch(() => {}); } catch {} });
+    if (b.dataset.nav === 'profile')
+      try { api('/api/profile?id=' + encodeURIComponent(myId())).catch(() => {}); } catch {}
+    __prefetchMainTabs();
+  }, { passive: true });
+  b.addEventListener('click', () => { b.classList.remove('qb-pressed'); go(b.dataset.nav); });
 });
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 /* Developer entry for the owner: triple-tap the QuizGiant logo or name
@@ -10885,18 +10927,72 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches &&
       e.target.matches('[data-pub-profile]')) __openPubProfile(e);
 }, true);
-/* follow-plus on post avatar: follows, never opens profile */
-document.addEventListener('click', async e => {
+/* js: optimistic follow — button + count flip in the same instant,
+   server syncs in background; rapid taps coalesce to the last desire,
+   failure reverts quietly with a short message. */
+const __followState = new Map();
+function qbToast(msg) {
+  let el = document.getElementById('qbToast');
+  if (!el) { el = document.createElement('div'); el.id = 'qbToast'; el.className = 'qb-toast'; document.body.appendChild(el); }
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(el.__t); el.__t = setTimeout(() => el.classList.remove('show'), 2400);
+}
+function __followPaint(pub, following) {
+  document.querySelectorAll('[data-follow-plus="' + pub + '"]').forEach(b => {
+    b.textContent = following ? '✓' : '+'; b.classList.toggle('on', following);
+  });
+  const btn = document.getElementById('ppFollow');
+  if (btn && btn.dataset.pub === pub) {
+    btn.textContent = following ? 'بيتابع' : 'متابعة';
+    btn.classList.toggle('following', following);
+  }
+}
+function __followCountPaint(pub, delta) {
+  document.querySelectorAll('[data-follow-list="followers"][data-follow-pub="' + pub + '"] b')
+    .forEach(b => { const n = parseInt(String(b.textContent).replace(/[^0-9]/g, ''), 10);
+      if (!isNaN(n)) b.textContent = Math.max(0, n + delta); });
+}
+async function __followSync(pub) {
+  const st = __followState.get(pub);
+  if (!st || st.inflight) return;
+  st.inflight = true;
+  try {
+    while (st.desired !== st.server) {
+      const want = st.desired;
+      await ensureSocialSession();
+      const d = await post('/api/social/follow', { pubId: pub, following: want });
+      st.server = !!(d && d.isFollowing);
+      if (d && d.followers && typeof d.followers.count === 'number')
+        document.querySelectorAll('[data-follow-list="followers"][data-follow-pub="' + pub + '"] b')
+          .forEach(b => { b.textContent = d.followers.count; });
+      if (st.onServer) st.onServer(d);
+    }
+  } catch (e) {
+    const back = st.server;
+    __followCountPaint(pub, (back ? 1 : 0) - (st.desired ? 1 : 0));
+    st.desired = back; __followPaint(pub, back);
+    if (st.onRevert) st.onRevert(back);
+    qbToast('ما تمتش، جرّب تاني');
+  } finally { st.inflight = false; }
+}
+function optimisticFollow(pub, currentlyFollowing, onServer, onRevert) {
+  let st = __followState.get(pub);
+  if (!st) { st = { server: !!currentlyFollowing, desired: !!currentlyFollowing, inflight: false };
+    __followState.set(pub, st); }
+  if (onServer) st.onServer = onServer;
+  if (onRevert) st.onRevert = onRevert;
+  const next = !st.desired;
+  __followCountPaint(pub, next ? 1 : -1);
+  st.desired = next; __followPaint(pub, next);
+  __followSync(pub);
+  return next;
+}
+/* follow-plus on post avatar: instant toggle, never opens profile */
+document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-follow-plus]');
   if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  if (b.disabled) return;
-  b.disabled = true;
-  try {
-    const d = await post('/api/social/follow', { pubId: b.dataset.followPlus, following: true });
-    b.textContent = d && d.isFollowing ? '✓' : '+';
-    b.classList.toggle('on', !!(d && d.isFollowing));
-  } catch { b.disabled = false; }
+  optimisticFollow(b.dataset.followPlus, b.classList.contains('on'));
 }, true);
 async function ensureSocialSession() {
   if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(true);
@@ -10938,7 +11034,7 @@ async function viewPublicProfile(pubId) {
       '<div class="x-head-actions if-head-actions">' +
         xIconBtn('ppBellIcon', 'تنبيهات المتابعة', '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>', !prof.isFollowing) +
         xIconBtn('ppChatIcon', 'رسالة', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', !prof.canChat) +
-        '<button class="x-follow-btn if-pill' + (prof.isFollowing ? ' following' : '') + '" id="ppFollow" type="button">' + (prof.isFollowing ? 'بيتابع' : 'متابعة') + '</button></div></div>' +
+        '<button class="x-follow-btn if-pill' + (prof.isFollowing ? ' following' : '') + '" id="ppFollow" data-pub="' + esc(prof.pubId) + '" type="button">' + (prof.isFollowing ? 'بيتابع' : 'متابعة') + '</button></div></div>' +
       '<div class="x-identity if-identity"><h1>' + nameBadgeHTML(prof.name, prof, 'verified-lg') + '</h1>' +
       ifPointsLineHTML(st.points || 0, (st.level && st.level.level) || 1,
         (prof.titles && prof.titles[0]) || prof.title || (ownerProf ? 'مؤسس QuizGiant' : '')) +
@@ -11032,15 +11128,11 @@ async function viewPublicProfile(pubId) {
     $('#ppBack').onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go(pubProfileFrom === 'pubprofile' ? 'home' : pubProfileFrom); };
     const err = (e) => { const el = $('#ppErr') || $('#ppTopErr'); if (el) el.innerHTML = errBox(e); };
     const followBtn = $('#ppFollow');
-    if (followBtn) followBtn.onclick = async () => {
-      followBtn.disabled = true;
-      try {
-        await ensureSocialSession();
-        const d = await post('/api/social/follow',
-          { pubId: prof.pubId, following: !prof.isFollowing });
-        prof.isFollowing = d.isFollowing; prof.followers = d.followers; if (d.following) prof.following = d.following;
-        draw();
-      } catch (e) { followBtn.disabled = false; err(e); }
+    if (followBtn) followBtn.onclick = () => {
+      prof.isFollowing = optimisticFollow(prof.pubId, prof.isFollowing,
+        d => { prof.isFollowing = d.isFollowing; prof.followers = d.followers;
+               if (d.following) prof.following = d.following; },
+        back => { prof.isFollowing = back; });
     };
     const abqEditBtn = $('#ppAbqEdit');
     if (abqEditBtn) abqEditBtn.onclick = () => openAbqarinoControl(prof);
@@ -11271,10 +11363,7 @@ async function viewChat(peerPub) {
         '<button type="button" class="ig-note" data-story-group="' + gi + '"><span class="ig-ring' + (g.unseen ? '' : ' seen') + '">' +
         avatarHTML(g.author.photo, g.author.name, 'avatar-md') + '</span><b>' + esc(g.author.name) + '</b><small>' +
         esc(presenceText(g.author)) + '</small></button>').join('') +
-      '<button type="button" class="ig-note" data-pub-profile="abqarino"><span class="ig-ring"><img alt="" data-qg-src="' + esc(teacherProfile().avatarUrl) + '"></span><b>' + esc(teacherProfile().name) + '</b><small>اسألني</small></button>' +
-      (data.friends || []).slice(0, 12).map(f =>
-        '<button type="button" class="ig-note" data-pub-profile="' + esc(f.pubId) + '"><span class="ig-ring' + (f.online ? '' : ' seen') + '">' +
-        avatarHTML(f.photo, f.name, 'avatar-md') + '</span><b>' + esc(f.name) + '</b><small>' + esc(presenceText(f)) + '</small></button>').join('') +
+
       '</div>' +
       '</section>';
     main.innerHTML = '<div class="qb-convs xm-list">' +
@@ -15767,9 +15856,7 @@ async function viewPosts() {
       '<section class="qx-stories" aria-label="الاستوريهات">' +
       '<button type="button" class="qx-story" id="feedStoryAdd"><span class="qx-story-ring own">' +
         avatarHTML(mePerson.photo, mePerson.name, 'avatar-md') + '<i>+</i></span><b>استوريك</b></button>' +
-      '<button type="button" class="qx-story" data-pub-profile="abqarino"><span class="qx-story-ring">' +
-        avatarHTML(teacherProfile().avatarUrl, teacherProfile().name, 'avatar-md') +
-        '</span><b>' + nameWithBadge(teacherProfile()) + '</b></button>' +
+
       storyGroups.filter(g => !g.mine).slice(0, 20).map((g, i) =>
         '<button type="button" class="qx-story" data-feed-story="' + i + '"><span class="qx-story-ring' +
         (g.unseen ? '' : ' seen') + '">' + avatarHTML(g.author.photo, g.author.name, 'avatar-md') +
