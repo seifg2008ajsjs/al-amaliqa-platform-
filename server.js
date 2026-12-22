@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261222jt-abqarino-multi-images'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
+const VERSION = 'quizgiant-20261222ju-abqarino-summary-image'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -9682,6 +9682,14 @@ async function aiTeacherApi(req, res, url) {
       subjectName: found.subject.name, chapterName: found.chapter.name,
       lessonName: found.lesson.name, path: found.lesson.path } }), true;
   }
+  /* ju: lesson-by-name summary — student writes a lesson name in
+     «لخّص لي» with no sent part: match confidently against the full
+     curriculum index (subjects/chapters/lessons from the bank) or ask
+     them to pick; never guess, never off-curriculum. Sent text/images
+     still summarise from the sent part only. */
+  const lessonSummaryRequest = (bodyMode, msg, imgCount) =>
+    bodyMode === 'summarize' && !imgCount && msg.length <= 240 &&
+    /(لخص|ملخص|تلخيص|درس)/.test(msg);
   if (url.pathname !== '/api/ai-teacher/chat' || req.method !== 'POST') return false;
   const actor = requireContent(req, res); if (!actor) return true;
   if (rateLimited(req, res, 'ai-teacher-user', 10, actor.id) ||
@@ -9738,6 +9746,23 @@ async function aiTeacherApi(req, res, url) {
       remaining: 0, ...aiRemainingFields(actor, eff) }), true;
   const subject = AI_TEACHER_SUBJECTS.includes(body.subject) ? body.subject : 'عام';
   const wantStream = body.stream === true;
+  let lessonSummary = null;
+  if (lessonSummaryRequest(mode, message, images.length)) {
+    lessonSummary = explainMatchLessonInText(message, null);
+    if (!lessonSummary) {
+      const reply = 'مش متأكد قصدك درس إيه بالظبط، ومش هخمن عشان الملخص يبقى من المنهج صح.\n' +
+        'اكتب اسم الدرس كامل زي ما هو في فهرس المادة (مثال: «لخص لي التيار الكهربي وقانون أوم»)، ' +
+        'أو ابعت نص الجزء أو صور صفحاته (لحد 5 صور) وألخصهولك من اللي بعتّه بس.';
+      const rem = aiRemainingFields(actor, eff);
+      const payload = { ok: true, reply, mode, lessonPickNeeded: true,
+        remainingToday: rem.remainingText, ...rem };
+      if (!wantStream) return json(res, 200, payload), true;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+      res.write('data: ' + JSON.stringify({ type: 'final', ...payload }) + '\n\n');
+      return res.end(), true;
+    }
+  }
   const limitFields = (daily) => ({ remainingToday: daily.remaining,
     remainingText: daily.remainingText, remainingImage: daily.remainingImage,
     limits: daily.limits, blocked: false, blockReason: null,
@@ -9774,9 +9799,23 @@ async function aiTeacherApi(req, res, url) {
       limits: daily.limits, blocked: false, blockReason: null,
       unlimited: daily.unlimited, aiMode: daily.aiMode,
       limitSource: daily.limitSource, overrideType: daily.overrideType }), true;
+  const modelMessage = lessonSummary
+    ? '[وضع لخّص لي — ملخص درس من المنهج]\n' +
+      'المصدر المطلوب: درس «' + lessonSummary.lesson.name + '» — ' +
+      lessonSummary.chapter.name + ' — مادة ' + lessonSummary.subject.name +
+      ' (منهج تالتة ثانوي عام وأزهر 2027).\n' +
+      'فهرس المادة كامل للالتزام بحدود الدرس: ' +
+      lessonSummary.subject.chapters.map(ch => ch.name + ': ' +
+        ch.lessons.map(l => l.name).join('، ')).join(' | ') + '\n' +
+      'اعمل ملخص الدرس ده بس من المنهج: ابدأ بسطر «المصدر: ملخص درس ' +
+      lessonSummary.lesson.name + ' من منهج ' + lessonSummary.subject.name + '»، ' +
+      'وبعدين نفس أقسام الملخص المنظم، مع كل قوانين الدرس وتعريفاته حرفيًا ومعنى كل رمز ووحدته، ' +
+      'وكل التريكات وأفكار الامتحان والأخطاء الشائعة في الدرس ده. ممنوع أي معلومة برّه الدرس أو برّه المنهج، ' +
+      'ولو حاجة مش متأكد منها قول إنها محتاجة مراجعة بدل التخمين. كلام الطالب: ' + message
+    : mode === 'summarize' ? summarizeUserText(message, images.length) : message;
   if (!wantStream) {
     try {
-      const out = await aiTeacherGenerate({ actorId: actor.id, message: mode === 'summarize' ? summarizeUserText(message, images.length) : message, subject, image, images, audio, mode });
+      const out = await aiTeacherGenerate({ actorId: actor.id, message: modelMessage, subject, image, images, audio, mode });
       return json(res, 200, { ok: true, reply: (droppedImages ? 'تنبيه: ' + droppedImages + ' صورة ما وصلتش، فالرد على اللي وصل بس.\n\n' : '') + out.reply, mode, droppedImages, ...limitFields(daily) }), true;
     } catch (e) {
       aiTeacherDailyRefund(actor, daily);
@@ -9791,7 +9830,7 @@ async function aiTeacherApi(req, res, url) {
   const emit = (obj) => { try { res.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch {} };
   let lastDeltaAt = 0;
   try {
-    const out = await aiTeacherGenerate({ actorId: actor.id, message: mode === 'summarize' ? summarizeUserText(message, images.length) : message, subject, image, images, audio, mode,
+    const out = await aiTeacherGenerate({ actorId: actor.id, message: modelMessage, subject, image, images, audio, mode,
       onStatus: (text) => emit({ type: 'status', text }),
       onDelta: (full) => {
         const now = Date.now();
