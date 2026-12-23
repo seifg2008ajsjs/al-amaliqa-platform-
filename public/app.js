@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261222kd-hang-fix';
+const ASSET_V = '20261223ke-challenge-one-message';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1300,7 +1300,7 @@ window.wireSkinPicker = (scope) => {
 
 /* logo: small right-sized WebP, preloaded in index.html and cached immutable,
    so it is always there instantly with no JS fetch or loading state. */
-const LOGO_URL = '/logo.webp?v=20261217-logo1';
+const LOGO_URL = '/logo.webp?v=ke20261223onemsg1';
 window.__logoURI = LOGO_URL;
 
 /* Developer-panel session: memory only, never local/session storage.
@@ -1784,7 +1784,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=20261215-ai-teacher-1">' +
+    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ke20261223onemsg1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -3478,7 +3478,7 @@ function pwaCardHTML() {
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QuizGiant على موبايلك</b>' +
     '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
-    '<a class="btn cyan small" href="/QuizGiant.apk?v=20261217-quizgiant-6" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
+    '<a class="btn cyan small" href="/QuizGiant.apk?v=ke20261223onemsg1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
@@ -3497,7 +3497,7 @@ function viewAppLogin() {
       '<h2 class="app-login-title">أهلاً بيك في QuizGiant</h2>' +
       '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
       '<div class="app-login-trust">' +
-        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=20261215-login-trust-1">' +
+        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=ke20261223onemsg1">' +
         '<div><b>دخول آمن — من غير باسورد خالص</b>' +
         '<p>مش هنطلب منك باسورد تيليجرام ولا كود تيليجرام أبداً. الكود اللي هنا 6 أرقام بيوصلك من البوت الرسمي بس ' +
         '<a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener" dir="ltr">@QuestionBank_1bot</a>، ' +
@@ -3522,7 +3522,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span> قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=20261217-quizgiant-6" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
+        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=ke20261223onemsg1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -3683,9 +3683,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=ke20261223onemsg1">' +
     '<div><b>اختبارات ثابتة كل واحد 20 سؤال</b><span>كل درس ومستوى متقسمين اختبار 1 و2 و3...، والتصحيح والشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=20261215-ai-teacher-1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=ke20261223onemsg1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="chips quiz-modes" id="quizModeChips">' +
     '<button type="button" class="chip on" data-quiz-mode="packs">اختبارات ثابتة 20</button>' +
@@ -3708,7 +3708,7 @@ async function viewQuiz2() {
     '<div id="fixedPacksSlot"></div>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz" hidden>' +
-    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=20261215-ai-teacher-1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=ke20261223onemsg1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -6303,7 +6303,7 @@ async function chOnline() {
       api('/api/challenge/live').catch(() => ({ live: [] }))]);
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
     const live = liveD.live || [];
-    /* kd: lobby poll must not rebuild the whole DOM (flicker/scroll
+    /* ke: lobby poll must not rebuild the whole DOM (flicker/scroll
        reset) when nothing visible changed. */
     const sig = JSON.stringify([d.count, d.activeChallenge && d.activeChallenge.code,
       live.map(l=>[l.code,l.qIndex,l.players&&l.players.map(p=>p.score)]),
@@ -6366,31 +6366,65 @@ async function chOnline() {
   chPoll = setInterval(() => { if (current !== 'duel' || seq !== chSeq) return stopChallengePoll(); draw().catch(() => {}); }, 5000);
 }
 const AI_LEVELS = [['easy','سهل'],['medium','متوسط'],['hard','صعب — بيحل صح']];
+/* ke: challenge chat = ONE intro message before consent. The student
+   writes a single intro that reaches the opponent with accept/reject;
+   no further messages until the opponent accepts, and a decline spends
+   that intro for this challenge (no repeats). Drafts survive poll
+   redraws so a half-typed intro is never wiped. */
+function chChatDraftKey(room, kind) { return (room && room.code ? room.code : '') + ':' + kind; }
 function chChatHTML(room) {
   const msgs = room.chat || [];
   const state = room.chatState || (room.chatLocked ? 'closed' : 'open');
   const opp = (room.players || []).find(p => !p.isMe);
   const oppName = opp ? opp.name : 'الطرف التاني';
+  const intro = room.chatIntro || null;
+  const drafts = window.__chChatDrafts || (window.__chChatDrafts = {});
+  const introComposer = (note) =>
+    '<div class="ch-chat-intro"><p class="ch-chat-intro-note">' + note + '</p>' +
+    '<div class="row ch-chat-send"><input class="in" id="chChatIntroInput" maxlength="300" ' +
+    'placeholder="اكتب رسالة تعريفية قصيرة…" value="' +
+    esc(drafts[chChatDraftKey(room, 'intro')] || '') + '">' +
+    '<button type="button" class="btn small" id="chChatIntroSend">ابعت الرسالة</button></div></div>';
   let headBtn = '', body = '';
   if (state === 'open') {
     headBtn = '<button type="button" class="btn ghost small" id="chChatClose">قفل الشات</button>';
-    body = '<div class="row ch-chat-send"><input class="in" id="chChatInput" maxlength="300" placeholder="اكتب رسالة محترمة…">' +
+    body = '<div class="row ch-chat-send"><input class="in" id="chChatInput" maxlength="300" placeholder="اكتب رسالة محترمة…" value="' +
+      esc(drafts[chChatDraftKey(room, 'open')] || '') + '">' +
       '<button type="button" class="btn small" id="chChatSend">ابعت</button></div>';
   } else if (state === 'pending' && room.chatRequestForMe) {
-    body = '<div class="ch-chat-consent" role="alert"><p><b>' + esc(oppName) + '</b> عايز يفتح شات التحدي معاك. توافق؟</p>' +
+    body = '<div class="ch-chat-consent" role="alert">' +
+      (intro
+        ? '<p><b>' + esc(oppName) + '</b> بعتلك رسالة تعريفية وعايز يفتح شات التحدي معاك:</p>' +
+          '<div class="ch-chat-msg ch-chat-intro-msg">' +
+          pubWrap(intro.fromPub, '<b>' + esc(intro.name || oppName) + '</b>', 'ch-chat-author') +
+          '<span>' + esc(intro.text) + '</span></div>' +
+          '<p class="muted">لو وافقت الشات هيفتح وتقدروا تتكلموا عادي، ولو رفضت هيفضل مقفول ومش هيقدر يبعت رسالة تانية في التحدي ده.</p>'
+        : '<p><b>' + esc(oppName) + '</b> عايز يفتح شات التحدي معاك. توافق؟</p>') +
       '<div class="row"><button type="button" class="btn small" id="chChatAccept">أوافق، افتح الشات</button>' +
       '<button type="button" class="btn ghost small" id="chChatDecline">لا، خليه مقفول</button></div></div>';
   } else if (state === 'pending' && room.chatRequestedByMe) {
-    body = '<p class="muted center">بعتنا طلب فتح الشات لـ' + esc(oppName) + ' — مستنيين موافقته.</p>' +
-      '<button type="button" class="btn ghost small" id="chChatClose">إلغاء الطلب</button>';
+    body = '<div class="ch-chat-waiting" role="status">' +
+      (intro
+        ? '<p>رسالتك التعريفية وصلت لـ<b>' + esc(oppName) + '</b>:</p>' +
+          '<div class="ch-chat-msg ch-chat-intro-msg mine"><span>' + esc(intro.text) + '</span></div>' +
+          '<p class="muted center">مستنيين موافقته على فتح الشات — مفيش رسائل تانية لحد ما يوافق.</p>'
+        : '<p class="muted center">بعتنا طلب فتح الشات لـ' + esc(oppName) + ' — مستنيين موافقته.</p>') +
+      '<button type="button" class="btn ghost small" id="chChatClose">إلغاء الطلب</button></div>';
   } else if (state === 'declined' && room.chatDeclinedByMe) {
-    body = '<p class="muted center">انت رفضت فتح الشات، فهيفضل مقفول. تقدر تطلب فتحه لو غيرت رأيك.</p>' +
-      '<button type="button" class="btn small" id="chChatRequest">اطلب فتح الشات</button>';
+    body = room.chatIntroUsedByMe
+      ? '<p class="muted center">انت رفضت فتح الشات، فهيفضل مقفول. تقدر تطلب فتحه لو غيرت رأيك.</p>' +
+        '<button type="button" class="btn small" id="chChatRequest">اطلب فتح الشات</button>'
+      : introComposer('انت رفضت فتح الشات قبل كده، فهو مقفول دلوقتي. لو غيرت رأيك تقدر تبعت رسالتك التعريفية الواحدة لـ' +
+          esc(oppName) + '، وهتوصله مع زر قبول أو رفض فتح الشات.');
   } else if (state === 'declined') {
-    body = '<p class="muted center">' + esc(oppName) + ' فضّل الشات يفضل مقفول دلوقتي — عادي، ركزوا في التحدي.</p>';
-  } else {
-    body = '<p class="muted center">الشات مقفول. لو طلبت فتحه، ' + esc(oppName) + ' يقدر يقبل أو يرفض.</p>' +
+    body = '<p class="muted center">' + esc(oppName) + ' فضّل الشات يفضل مقفول في التحدي ده — عادي، ركزوا في التحدي.</p>';
+  } else if (room.chatIntroUsedByMe) {
+    body = '<p class="muted center">استخدمت رسالتك التعريفية الواحدة في التحدي ده. تقدر تطلب فتح الشات و' +
+      esc(oppName) + ' يقبل أو يرفض.</p>' +
       '<button type="button" class="btn small" id="chChatRequest">اطلب فتح الشات</button>';
+  } else {
+    body = introComposer('الشات مقفول، بس تقدر تبعت <b>رسالة تعريفية واحدة</b> لـ' + esc(oppName) +
+      ' من غير ما يوافق الأول. هتوصله مع زر قبول أو رفض فتح الشات، ومفيش رسائل تانية لحد ما يوافق — ولو رفض مش هتقدر تبعت رسالة تعريفية تانية في التحدي ده.');
   }
   return '<div class="panel ch-chat" id="chChatPanel"><div class="ch-chat-head"><b>شات التحدي</b>' + headBtn + '</div>' +
     (room.aiTaunt ? '<p class="ch-taunt">' + esc(room.aiTaunt) + '</p>' : '') +
@@ -6401,6 +6435,7 @@ function chChatHTML(room) {
       : '<p class="muted center">مفيش رسائل لسه</p>') + '</div>' + body + '</div>';
 }
 function wireChChat(code, redraw) {
+  const drafts = window.__chChatDrafts || (window.__chChatDrafts = {});
   const act = async (action, btn) => {
     if (btn) btn.disabled = true;
     try { const d = await post('/api/challenge/' + code + '/chat', { action }); redraw(d.room); }
@@ -6411,14 +6446,28 @@ function wireChChat(code, redraw) {
   const dec = $('#chChatDecline'); if (dec) dec.onclick = () => act('decline', dec);
   const close = $('#chChatClose'); if (close) close.onclick = () => act('close', close);
   const send = $('#chChatSend'), input = $('#chChatInput');
+  if (input) input.oninput = () => { drafts[code + ':open'] = input.value; };
   const doSend = async () => {
     const text = input && input.value.trim(); if (!text) return;
     send.disabled = true;
-    try { const d = await post('/api/challenge/' + code + '/chat', { text }); redraw(d.room); }
+    try { const d = await post('/api/challenge/' + code + '/chat', { text });
+      delete drafts[code + ':open']; redraw(d.room); }
     catch (e) { send.disabled = false; qgAlert(e.message); }
   };
   if (send) send.onclick = doSend;
   if (input) input.onkeydown = (e) => { if (e.key === 'Enter') doSend(); };
+  const introSend = $('#chChatIntroSend'), introInput = $('#chChatIntroInput');
+  if (introInput) introInput.oninput = () => { drafts[code + ':intro'] = introInput.value; };
+  const doIntro = async () => {
+    const text = introInput && introInput.value.trim();
+    if (!text) { qgAlert('اكتب رسالتك التعريفية الأول'); return; }
+    introSend.disabled = true;
+    try { const d = await post('/api/challenge/' + code + '/chat', { action: 'intro', text });
+      delete drafts[code + ':intro']; redraw(d.room); }
+    catch (e) { introSend.disabled = false; qgAlert(e.message); }
+  };
+  if (introSend) introSend.onclick = doIntro;
+  if (introInput) introInput.onkeydown = (e) => { if (e.key === 'Enter') doIntro(); };
 }
 async function chCreateForm(target, presetKind) {
   current = 'duel';
@@ -6611,9 +6660,9 @@ async function chRoom(code, initialRoom) {
     try {
       const d = await api('/api/challenge/' + code + '/state');
       const changed = JSON.stringify([d.room.status, d.room.players.map(p => [p.name, p.ready]),
-        d.room.settings, d.room.expiresInSec > 0, (d.room.chat || []).length, d.room.chatLocked, d.room.chatState, d.room.chatRequestForMe, d.room.chatRequestedByMe, d.room.aiTaunt]) !==
+        d.room.settings, d.room.expiresInSec > 0, (d.room.chat || []).length, d.room.chatLocked, d.room.chatState, d.room.chatRequestForMe, d.room.chatRequestedByMe, d.room.chatDeclinedByMe, d.room.chatIntroUsedByMe, d.room.chatIntro && d.room.chatIntro.text, d.room.aiTaunt]) !==
         JSON.stringify([room.status, room.players.map(p => [p.name, p.ready]),
-        room.settings, room.expiresInSec > 0, (room.chat || []).length, room.chatLocked, room.chatState, room.chatRequestForMe, room.chatRequestedByMe, room.aiTaunt]);
+        room.settings, room.expiresInSec > 0, (room.chat || []).length, room.chatLocked, room.chatState, room.chatRequestForMe, room.chatRequestedByMe, room.chatDeclinedByMe, room.chatIntroUsedByMe, room.chatIntro && room.chatIntro.text, room.aiTaunt]);
       room = d.room;
       if (changed || room.status !== 'open' && room.status !== 'ready') draw();
     } catch {}
@@ -6659,7 +6708,7 @@ async function chPlay(code) {
     const displayPaused = pausedShown;
     const key = [room.qIndex, room.revealing, displayPaused, room.paused, opp && opp.away, meP.answeredCurrent, opp && opp.answeredCurrent,
       meP.currentChoice, meP.selectedCurrent, opp && opp.selectedCurrent,
-      meP.score, opp && opp.score, (room.chat || []).length, room.chatLocked, room.chatState, room.chatRequestForMe, room.chatRequestedByMe, room.aiTaunt].join('|');
+      meP.score, opp && opp.score, (room.chat || []).length, room.chatLocked, room.chatState, room.chatRequestForMe, room.chatRequestedByMe, room.chatDeclinedByMe, room.chatIntroUsedByMe, room.chatIntro && room.chatIntro.text, room.aiTaunt].join('|');
     if (key === lastKey) return;
     lastKey = key;
     if (room.qIndex !== selectedQ) { selectedQ = room.qIndex; selected = meP.currentChoice; }
@@ -6710,7 +6759,7 @@ async function chPlay(code) {
         if (cBtn.textContent !== cTxt) cBtn.textContent = cTxt;
       }
       const chatPanel = document.getElementById('chChatPanel');
-      const chatInput = document.getElementById('chChatInput');
+      const chatInput = document.getElementById('chChatInput') || document.getElementById('chChatIntroInput');
       if (chatPanel && !(chatInput && (chatInput.value || document.activeElement === chatInput))) {
         const fresh = chChatHTML(room);
         if (chatPanel.outerHTML !== fresh) {
@@ -7371,7 +7420,7 @@ function viewAzkar2() {
       '<button class="btn cyan small" id="azFull">ملء الشاشة</button></div>' +
       '<div class="adhkar-stage"><img id="azImg" alt="' +
       (tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء') +
-      '" data-qg-src="/api/adhkar/' + tab + '?v=20261213f" style="width:' + zoom + '%"></div></div>';
+      '" data-qg-src="/api/adhkar/' + tab + '?v=ke20261223onemsg1" style="width:' + zoom + '%"></div></div>';
     main.querySelectorAll('[data-azkar]').forEach(b => b.onclick = () => {
       tab = b.dataset.azkar; zoom = 100; draw();
     });
@@ -7381,7 +7430,7 @@ function viewAzkar2() {
     $('#azZoomOut').onclick = () => { zoom = Math.max(70, zoom - 30); applyZoom(); };
     const full = () => summaryViewer(
       [{ title: tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء',
-         img: '/api/adhkar/' + tab + '?v=20261213f' }], 0);
+         img: '/api/adhkar/' + tab + '?v=ke20261223onemsg1' }], 0);
     $('#azFull').onclick = full;
     if (img) img.onclick = full;
   }
@@ -8671,7 +8720,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=20261215-ai-teacher-1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=ke20261223onemsg1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -10708,7 +10757,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=20261215-ai-teacher-1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ke20261223onemsg1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -13879,7 +13928,7 @@ VIEWS.studio = viewStudio;
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=20261215-ai-teacher-1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ke20261223onemsg1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -13981,7 +14030,7 @@ VIEWS.studio = viewStudio;
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=20261215-ai-teacher-1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=ke20261223onemsg1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
