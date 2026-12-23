@@ -6357,3 +6357,16 @@ html[data-theme="light"] .teacher-fullchat .teacher-bubble.model{color:#f5f3ff}
 .ref-home{padding-inline-end:46px}
 .ref-home-hello{padding-inline-start:0}
 @media(max-width:520px){.ref-home{padding-inline-end:42px}.ref-home-hello{font-size:30px}}
+
+/* ke: one intro message before challenge-chat consent */
+.ch-chat-intro{border:1px solid rgba(29,155,240,.45);border-radius:16px;padding:12px;margin-top:10px}
+.ch-chat-intro-note{margin:0 0 10px;line-height:1.7;font-weight:700}
+.ch-chat-intro .ch-chat-send{align-items:stretch}
+.ch-chat-intro .ch-chat-send .in{flex:1;min-width:0}
+.ch-chat-intro-msg{margin:8px 0;max-width:100%}
+.ch-chat-intro-msg.mine{align-self:flex-end;border:1px solid rgba(29,155,240,.45)}
+.ch-chat-waiting{border:1px dashed rgba(29,155,240,.5);border-radius:16px;padding:12px;margin-top:10px}
+.ch-chat-waiting p{margin:0 0 8px;line-height:1.7}
+.ch-chat-consent .muted{line-height:1.7}
+@media(max-width:430px){.ch-chat-intro .ch-chat-send,.ch-chat .ch-chat-send{flex-direction:column}
+.ch-chat-intro .ch-chat-send .btn,.ch-chat .ch-chat-send .btn{width:100%}}
