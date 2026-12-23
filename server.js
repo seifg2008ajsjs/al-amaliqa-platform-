@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261223ke-challenge-one-message'; /* ke: one intro message before challenge-chat consent */
+const VERSION = 'quizgiant-20261223kf-evergreen-exam'; /* ke: one intro message before challenge-chat consent */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -12950,6 +12950,12 @@ function finalizeAttempt(exam, attempt, now, auto) {
   attempt.pct = g.pct;
   attempt.timeSec = Math.max(0, Math.round((now - attempt.startedAt) / 1000));
   saveRuntime();
+  /* Evergreen exam (published, no closing window): a new top-3 finisher
+     gets their certificate right away; issueCertificate dedupes per
+     student+rank, so earlier holders are never re-issued. */
+  if (!attempt.developerPreview && exam.status === 'published' && !exam.endsAt && !exam.startsAt) {
+    try { issueExamCertificates(exam); } catch {}
+  }
   return attempt;
 }
 function attemptView(exam, attempt, now) {
