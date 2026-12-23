@@ -1300,7 +1300,7 @@ window.wireSkinPicker = (scope) => {
 
 /* logo: small right-sized WebP, preloaded in index.html and cached immutable,
    so it is always there instantly with no JS fetch or loading state. */
-const LOGO_URL = '/logo.webp?v=ke20261223onemsg1';
+const LOGO_URL = '/logo.webp?v=kf20261223evergreen1';
 window.__logoURI = LOGO_URL;
 
 /* Developer-panel session: memory only, never local/session storage.
@@ -1784,7 +1784,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ke20261223onemsg1">' +
+    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kf20261223evergreen1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -2121,16 +2121,8 @@ async function viewHome() {
     return '';
   };
   const examBanner = (() => {
-    const now = new Date();
-    const cairo = new Date(now.getTime() + (2 * 60 + now.getTimezoneOffset()) * 60000);
-    const start = new Date(cairo); start.setHours(22, 0, 0, 0);
-    const end = new Date(start.getTime() + 3 * 3600000);
-    if (cairo >= end) return '';
-    if (store.get('examBannerDismissed', '') === cairo.toISOString().slice(0, 10)) return '';
-    const live = cairo >= start;
-    const txt = live
-      ? '🔴 اختبار شامل على الدعامة والحركة والهرمونات شغال دلوقتي — ادخل من «امتحاناتي الخاصة» وحل قبل ما يقفل ⏰'
-      : '📢 النهارده الساعة 10 بالليل: اختبار شامل على الدعامة والحركة والهرمونات — 3 ساعات، درجات وترتيب أوائل 🏆 جهز نفسك يا بطل 💪';
+    if (store.get('examBannerDismissed', '') === 'evergreen-bio-exam') return '';
+    const txt = '🟢 اختبار شامل على الدعامة والحركة والهرمونات متاح في أي وقت — ادخل من «امتحاناتي الخاصة» وحل، وبعد التسليم شوف الإجابات بالتفسير 🏆';
     return '<div class="exam-ticker" role="status"><div class="exam-ticker-track"><span>' +
       esc(txt) + '</span><span aria-hidden="true">' + esc(txt) + '</span></div>' +
       '<button type="button" class="exam-ticker-x" id="examTickerX" aria-label="إخفاء الشريط">✕</button></div>';
@@ -2192,7 +2184,7 @@ async function viewHome() {
   if (tickerX) tickerX.onclick = () => {
     const now = new Date();
     const cairo = new Date(now.getTime() + (2 * 60 + now.getTimezoneOffset()) * 60000);
-    store.set('examBannerDismissed', cairo.toISOString().slice(0, 10));
+    store.set('examBannerDismissed', 'evergreen-bio-exam');
     const t = tickerX.closest('.exam-ticker'); if (t) t.remove();
   };
   try {
@@ -3478,7 +3470,7 @@ function pwaCardHTML() {
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QuizGiant على موبايلك</b>' +
     '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
-    '<a class="btn cyan small" href="/QuizGiant.apk?v=ke20261223onemsg1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
+    '<a class="btn cyan small" href="/QuizGiant.apk?v=kf20261223evergreen1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
@@ -3497,7 +3489,7 @@ function viewAppLogin() {
       '<h2 class="app-login-title">أهلاً بيك في QuizGiant</h2>' +
       '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
       '<div class="app-login-trust">' +
-        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=ke20261223onemsg1">' +
+        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=kf20261223evergreen1">' +
         '<div><b>دخول آمن — من غير باسورد خالص</b>' +
         '<p>مش هنطلب منك باسورد تيليجرام ولا كود تيليجرام أبداً. الكود اللي هنا 6 أرقام بيوصلك من البوت الرسمي بس ' +
         '<a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener" dir="ltr">@QuestionBank_1bot</a>، ' +
@@ -3522,7 +3514,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span> قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=ke20261223onemsg1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
+        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=kf20261223evergreen1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -3683,9 +3675,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=ke20261223onemsg1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=kf20261223evergreen1">' +
     '<div><b>اختبارات ثابتة كل واحد 20 سؤال</b><span>كل درس ومستوى متقسمين اختبار 1 و2 و3...، والتصحيح والشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=ke20261223onemsg1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=kf20261223evergreen1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="chips quiz-modes" id="quizModeChips">' +
     '<button type="button" class="chip on" data-quiz-mode="packs">اختبارات ثابتة 20</button>' +
@@ -3708,7 +3700,7 @@ async function viewQuiz2() {
     '<div id="fixedPacksSlot"></div>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz" hidden>' +
-    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=ke20261223onemsg1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=kf20261223evergreen1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -7420,7 +7412,7 @@ function viewAzkar2() {
       '<button class="btn cyan small" id="azFull">ملء الشاشة</button></div>' +
       '<div class="adhkar-stage"><img id="azImg" alt="' +
       (tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء') +
-      '" data-qg-src="/api/adhkar/' + tab + '?v=ke20261223onemsg1" style="width:' + zoom + '%"></div></div>';
+      '" data-qg-src="/api/adhkar/' + tab + '?v=kf20261223evergreen1" style="width:' + zoom + '%"></div></div>';
     main.querySelectorAll('[data-azkar]').forEach(b => b.onclick = () => {
       tab = b.dataset.azkar; zoom = 100; draw();
     });
@@ -7430,7 +7422,7 @@ function viewAzkar2() {
     $('#azZoomOut').onclick = () => { zoom = Math.max(70, zoom - 30); applyZoom(); };
     const full = () => summaryViewer(
       [{ title: tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء',
-         img: '/api/adhkar/' + tab + '?v=ke20261223onemsg1' }], 0);
+         img: '/api/adhkar/' + tab + '?v=kf20261223evergreen1' }], 0);
     $('#azFull').onclick = full;
     if (img) img.onclick = full;
   }
@@ -8720,7 +8712,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=ke20261223onemsg1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=kf20261223evergreen1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -10757,7 +10749,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ke20261223onemsg1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kf20261223evergreen1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -13776,7 +13768,7 @@ VIEWS.studio = viewStudio;
     const now = Date.now() + ((serverNow || Date.now()) - Date.now());
     const target = exam.phase === 'upcoming' ? exam.startsAt
       : exam.phase === 'live' ? exam.endsAt : 0;
-    if (!target) return exam.phase === 'live' ? 'مفتوح لحد ما يتقفل من الإدارة' : '';
+    if (!target) return exam.phase === 'live' ? 'متاح في أي وقت — محاولة واحدة، والإجابات بالتفسير بعد التسليم' : '';
     let sec = Math.max(0, Math.round((target - now) / 1000));
     const d = Math.floor(sec / 86400); sec %= 86400;
     const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
@@ -13795,7 +13787,7 @@ VIEWS.studio = viewStudio;
     '<span>⏱️ ' + fmt(e.durationMinutes) + ' دقيقة</span>' +
      '<span>🔁 ' + fmt(e.attemptsAllowed) + ' محاولة</span>' +
     (e.reentryAllowed != null ? '<span>🚪 إعادة دخول ' + fmt(e.reentryAllowed) + ' مرة</span>' : '') + '</div>' +
-    '<p class="muted">🗓️ ' + esc(fmtDateTime(e.startsAt)) + ' بتوقيت القاهرة</p>' +
+    (e.startsAt ? '<p class="muted">🗓️ ' + esc(fmtDateTime(e.startsAt)) + ' بتوقيت القاهرة</p>' : '<p class="muted">🟢 متاح في أي وقت للجدد</p>') +
     '<p class="ce-count" data-ce-count="' + esc(e.id) + '">' + esc(countdownText(e, e.serverNow)) + '</p>' +
     (e.developerPreview && e.phase === 'upcoming' ? '<p class="muted">👁️ معاينة المطور متاحة ليك قبل المعاد (مش هتتحسب)</p>' : '') +
     (e.myAttempts ? '<p class="muted">محاولاتك: ' + fmt(e.myAttempts) + '/' + fmt(e.attemptsAllowed) +
@@ -13877,7 +13869,7 @@ VIEWS.studio = viewStudio;
       '<span>⏱️ مدة الحل ' + fmt(e.durationMinutes) + ' دقيقة</span>' +
        '<span>🔁 المحاولات ' + fmt(e.attemptsAllowed) + '</span>' +
       (e.reentryAllowed != null ? '<span>🚪 لو خرجت ليك إعادة دخول مرة واحدة بس</span>' : '') + '</div>' +
-      '<p>🗓️ البداية: <b>' + esc(fmtDateTime(e.startsAt)) + '</b> بتوقيت القاهرة</p>' +
+      (e.startsAt ? '<p>🗓️ البداية: <b>' + esc(fmtDateTime(e.startsAt)) + '</b> بتوقيت القاهرة</p>' : '<p>🟢 <b>متاح في أي وقت</b> — ابدأ لما تكون جاهز</p>') +
       (e.endsAt ? '<p>🏁 القفل: <b>' + esc(fmtDateTime(e.endsAt)) + '</b></p>' : '') +
       '<p class="ce-count">' + esc(countdownText(e, e.serverNow)) + '</p>' +
       '<p class="muted">' + (e.resultsHidden
@@ -13928,7 +13920,7 @@ VIEWS.studio = viewStudio;
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ke20261223onemsg1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kf20261223evergreen1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -14030,7 +14022,7 @@ VIEWS.studio = viewStudio;
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=ke20261223onemsg1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=kf20261223evergreen1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
