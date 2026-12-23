@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261222kd-hang-fix'; /* jm: challenge forfeit winner fix (explicit withdrawer) */
+const VERSION = 'quizgiant-20261223ke-challenge-one-message'; /* ke: one intro message before challenge-chat consent */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -11263,6 +11263,17 @@ function challengeRoomView(room, now, viewerId, spectate) {
   v.chatRequestForMe = chatState === 'pending' && !!room.chatRequestFromPub &&
     room.chatRequestFromPub !== viewerPub;
   v.chatDeclinedByMe = chatState === 'declined' && room.chatDeclinedByPub === viewerPub;
+  /* ke: the single pre-consent intro message. Players only — spectators
+     never see the chat or the intro. Only the pending intro is exposed;
+     once accepted it moves into room.chat, once declined it is dropped. */
+  v.chatIntro = (!spectate && chatState === 'pending' && room.chatIntro &&
+      typeof room.chatIntro.text === 'string' && room.chatIntro.text)
+    ? { fromPub: room.chatIntro.fromPub, name: room.chatIntro.name,
+        text: room.chatIntro.text, at: room.chatIntro.at || 0,
+        mine: room.chatIntro.fromPub === viewerPub }
+    : null;
+  v.chatIntroUsedByMe = !spectate && Array.isArray(room.chatIntroUsedByPubs) &&
+    room.chatIntroUsedByPubs.includes(viewerPub);
   v.chat = spectate ? [] : (room.chat || []).slice(-60);
   v.subjectName = (SUBJECTS[room.settings.subject] || [room.settings.subject])[0];
   v.lessonName = room.lessonName || null;
@@ -16385,6 +16396,7 @@ async function api(req, res, url) {
       room.lessonName = lessonNamesFor(settings.subject, settings.paths);
       room.chat = []; room.chatLocked = true; room.chatState = 'closed';
       room.chatRequestFromPub = ''; room.chatDeclinedByPub = '';
+      room.chatIntro = null; room.chatIntroUsedByPubs = [];
       if (vsAbqarino) {
         room.vsAbqarino = true; room.aiLevel = aiLevel;
         room.aiTaunt = abqarinoTaunt('start', now % 97);
@@ -16436,7 +16448,7 @@ async function api(req, res, url) {
       if (rl('state', 120)) return;
       if (!isPlayer) return json(res, 403, { error: 'أنت مش في الغرفة دي' });
       CH.touchPlayer(room, meUser.id, Date.now());
-      /* kd: state polls every ~1.2s per player; only persist when the
+      /* ke: state polls every ~1.2s per player; only persist when the
          tick actually changed the room, not on every poll. */
       const ticked = CH.tick(room, Date.now());
       if (ticked && ticked.changed) { finalizeChallenge(room); saveRuntime(); }
@@ -16589,67 +16601,147 @@ async function api(req, res, url) {
       if (!Array.isArray(room.chat)) room.chat = [];
       if (!['open','pending','declined','closed'].includes(room.chatState))
         room.chatState = room.chatLocked ? 'closed' : 'open';
+      /* ke: one intro message before consent. room.chatIntro holds the
+         pending intro (players only, never spectators); chatIntroUsedByPubs
+         remembers who already spent their one intro in this challenge, so
+         a decline/cancel can never be followed by a second intro from the
+         same student. Accepting moves the intro into room.chat. */
+      if (!Array.isArray(room.chatIntroUsedByPubs)) room.chatIntroUsedByPubs = [];
+      if (room.chatState !== 'pending') room.chatIntro = null;
       const myPub = ensurePub(meUser).pubId;
       const oppPlayer = room.players.find(p => p.id !== meUser.id);
-      const oppUser = oppPlayer && oppPlayer.id !== ABQARINO_ID ? runtime.users[oppPlayer.id] : null;
+      /* targeted room, opponent not joined yet: their privacy/block still
+         gates the intro, so resolve them from the invite target. */
+      const oppUser = oppPlayer && oppPlayer.id !== ABQARINO_ID ? runtime.users[oppPlayer.id]
+        : (!oppPlayer && room.targetPubId ? userByPub(room.targetPubId) : null);
       const syncLocked = () => { room.chatLocked = room.chatState !== 'open'; };
       const done = () => { syncLocked(); saveRuntime();
         return json(res, 200, { ok: true, room: challengeRoomView(room, Date.now(), meUser.id, false) }); };
+      const introUsedByMe = () => room.chatIntroUsedByPubs.includes(myPub);
+      const markIntroUsed = () => { if (!introUsedByMe()) room.chatIntroUsedByPubs.push(myPub); };
+      /* Privacy/block gate shared by intro + plain request. Returns true
+         when the opponent's settings forbid even the one intro message:
+         the intro text is dropped unseen and the chat lands in the same
+         generic declined state a manual refusal produces. */
+      const opponentForbidsChat = () => {
+        if (room.vsAbqarino || !oppUser) return false;
+        const oppPref = cleanPrivacyPrefs(null, ensureChatFields(oppUser)).challengeChat;
+        return oppPref === 'none' || blockedBetween(meUser, oppUser) ||
+          (oppPref === 'friends' && !areFriends(meUser, oppUser));
+      };
+      const autoDecline = () => {
+        room.chatState = 'declined';
+        room.chatDeclinedByPub = oppPlayer ? oppPlayer.pubId : (room.targetPubId || '');
+        room.chatRequestFromPub = ''; room.chatIntro = null;
+        return done();
+      };
       let act = String(body.action || '');
       if (!act && body.lock !== undefined) act = body.lock === true ? 'close' : 'request';
+      /* A bare text send while the chat is not open IS the intro message,
+         so no client can sneak a second pre-consent message past this. */
+      if (!act && room.chatState !== 'open' && body.text !== undefined) act = 'intro';
+      if (act === 'intro') {
+        const text = cleanChatText(body.text).slice(0, 300);
+        if (!text) return json(res, 400, { error: 'اكتب رسالتك التعريفية الأول' });
+        if (room.chatState === 'open') {
+          if (oppUser && blockedBetween(meUser, oppUser))
+            return json(res, 403, { error: 'الشات مقفول بينكم' });
+          room.chat.push({ fromPub: myPub, name: displayNameOf(meUser), text, at: Date.now() });
+          room.chat = room.chat.slice(-120);
+          return done();
+        }
+        if (room.chatState === 'pending') {
+          return json(res, 409, { error: room.chatRequestFromPub === myPub
+            ? 'بعت رسالتك التعريفية خلاص — مستنيين رد الطرف التاني، ومفيش رسائل تانية لحد ما يوافق'
+            : 'في رسالة تعريفية مستنية ردك — اقبل فتح الشات أو ارفضه الأول' });
+        }
+        if (room.chatState === 'declined' && room.chatDeclinedByPub !== myPub)
+          return json(res, 409, { error: 'الطرف التاني فضّل الشات يفضل مقفول، فمفيش رسالة تعريفية تانية في التحدي ده' });
+        if (introUsedByMe())
+          return json(res, 409, { error: 'استخدمت رسالتك التعريفية الواحدة في التحدي ده خلاص' });
+        const myPref = cleanPrivacyPrefs(null, ensureChatFields(meUser)).challengeChat;
+        if (myPref === 'none')
+          return json(res, 403, { error: 'انت قافل شات التحدي من إعدادات الخصوصية — افتحه الأول لو عايز تبعت رسالتك' });
+        markIntroUsed();
+        if (room.vsAbqarino) {
+          /* Abqarino stays as before: accepts at once (the student's own
+             privacy setting is the only gate, handled above). */
+          room.chatState = 'open'; room.chatRequestFromPub = ''; room.chatDeclinedByPub = '';
+          room.chatIntro = null;
+          room.chat.push({ fromPub: myPub, name: displayNameOf(meUser), text, at: Date.now() });
+          room.chat.push({ fromPub: ABQARINO_PUB, name: aiTeacherProfileView().name,
+            text: room.aiTaunt || 'يلا بينا يا بطل، ركز في التحدي.', at: Date.now() + 1 });
+          room.chat = room.chat.slice(-120);
+          return done();
+        }
+        if (opponentForbidsChat()) return autoDecline();
+        room.chatState = 'pending'; room.chatRequestFromPub = myPub;
+        room.chatDeclinedByPub = '';
+        room.chatIntro = { fromPub: myPub, name: displayNameOf(meUser), text, at: Date.now() };
+        return done();
+      }
       if (act === 'request') {
         if (room.chatState === 'open') return done();
         if (room.chatState === 'pending') {
           if (room.chatRequestFromPub === myPub) return done();
           /* both want it: requesting back counts as accepting */
+          if (room.chatIntro) { room.chat.push({ ...room.chatIntro }); room.chat = room.chat.slice(-120); }
           room.chatState = 'open'; room.chatRequestFromPub = ''; room.chatDeclinedByPub = '';
+          room.chatIntro = null;
           return done();
         }
         if (room.chatState === 'declined' && room.chatDeclinedByPub !== myPub)
           return json(res, 409, { error: 'الطرف التاني فضّل الشات يفضل مقفول دلوقتي' });
+        /* ke: a first contact must carry the one intro message; a plain
+           request is only for reopening after that intro was spent. */
+        if (!introUsedByMe() && !room.vsAbqarino)
+          return json(res, 409, { error: 'اكتب رسالتك التعريفية الأول — هي دي اللي هتوصل للطرف التاني مع طلب فتح الشات' });
         const myPref = cleanPrivacyPrefs(null, ensureChatFields(meUser)).challengeChat;
         if (myPref === 'none') {
           room.chatState = 'declined'; room.chatDeclinedByPub = myPub;
-          room.chatRequestFromPub = '';
+          room.chatRequestFromPub = ''; room.chatIntro = null;
           return done();
         }
         if (room.vsAbqarino) {
           /* Abqarino usually accepts; declines only if the student closed
              challenge chat in their own privacy settings (handled above). */
           room.chatState = 'open'; room.chatRequestFromPub = ''; room.chatDeclinedByPub = '';
+          room.chatIntro = null;
           room.chat.push({ fromPub: ABQARINO_PUB, name: aiTeacherProfileView().name,
             text: room.aiTaunt || 'يلا بينا يا بطل، ركز في التحدي.', at: Date.now() });
           room.chat = room.chat.slice(-120);
           return done();
         }
-        const oppPref = oppUser ? cleanPrivacyPrefs(null, ensureChatFields(oppUser)).challengeChat : 'everyone';
-        const oppBlocked = oppUser && blockedBetween(meUser, oppUser);
-        if (oppPref === 'none' || oppBlocked ||
-            (oppPref === 'friends' && oppUser && !areFriends(meUser, oppUser))) {
-          room.chatState = 'declined';
-          room.chatDeclinedByPub = oppPlayer ? oppPlayer.pubId : '';
-          room.chatRequestFromPub = '';
-          return done();
-        }
+        if (opponentForbidsChat()) return autoDecline();
         room.chatState = 'pending'; room.chatRequestFromPub = myPub;
-        room.chatDeclinedByPub = '';
+        room.chatDeclinedByPub = ''; room.chatIntro = null;
         return done();
       }
       if (act === 'accept' || act === 'decline') {
         if (room.chatState !== 'pending' || !room.chatRequestFromPub ||
             room.chatRequestFromPub === myPub)
           return json(res, 409, { error: 'مفيش طلب فتح شات مستني ردك' });
+        if (act === 'accept' && oppUser && blockedBetween(meUser, oppUser)) {
+          room.chatState = 'declined'; room.chatDeclinedByPub = myPub;
+          room.chatRequestFromPub = ''; room.chatIntro = null;
+          syncLocked(); saveRuntime();
+          return json(res, 403, { error: 'الشات مقفول بينكم بسبب الحظر' });
+        }
         if (act === 'accept') {
+          if (room.chatIntro) { room.chat.push({ ...room.chatIntro }); room.chat = room.chat.slice(-120); }
           room.chatState = 'open'; room.chatDeclinedByPub = '';
         } else {
+          /* declined: intro text is dropped, and the sender's one intro
+             stays spent — no second intro from them in this challenge. */
           room.chatState = 'declined'; room.chatDeclinedByPub = myPub;
         }
-        room.chatRequestFromPub = '';
+        room.chatRequestFromPub = ''; room.chatIntro = null;
         return done();
       }
       if (act === 'close') {
+        /* cancelling a pending intro does not refund it (anti-repeat) */
         room.chatState = 'closed'; room.chatRequestFromPub = '';
-        room.chatDeclinedByPub = '';
+        room.chatDeclinedByPub = ''; room.chatIntro = null;
         return done();
       }
       if (act) return json(res, 400, { error: 'طلب غير صالح' });
