@@ -111,6 +111,27 @@ const $ = (s, el) => (el || document).querySelector(s);
 const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+/* kr: Android APK native image bridge. The WebView file chooser loses the
+   Google Photos result on some phones (picker returns, no preview), so the
+   APK reads picked images natively and hands base64 to the page. */
+const qgNativeBridge = () => (window.QGAndroid && typeof window.QGAndroid.pickImages === 'function') ? window.QGAndroid : null;
+function qgNativeFiles(arr) {
+  return (arr || []).map((im, i) => {
+    const bin = atob(im.data || ''); const bytes = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+    return new File([bytes], im.name || ('صورة سؤال ' + (i + 1) + '.jpg'), { type: im.mime || 'image/jpeg' });
+  }).filter(f => f.size > 0);
+}
+function qgWireNativePick(label, max, onFiles) {
+  const bridge = qgNativeBridge();
+  if (!bridge || !label) return false;
+  window.__qgNativeImages = (arr) => { const files = qgNativeFiles(arr); if (files.length) onFiles(files); };
+  label.addEventListener('click', (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    try { bridge.pickImages(max); } catch {}
+  }, true);
+  return true;
+}
 
 /* ii: every alert/confirm/prompt is an internal QuizGiant dialog.
    Native browser dialogs expose the hosting URL in their title bar. */
@@ -1140,7 +1161,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'kq20261224apkimages1';
+const ASSET_V = 'kr20261224apknative1';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1301,7 +1322,7 @@ window.wireSkinPicker = (scope) => {
 
 /* logo: small right-sized WebP, preloaded in index.html and cached immutable,
    so it is always there instantly with no JS fetch or loading state. */
-const LOGO_URL = '/logo.webp?v=kq20261224apkimages1';
+const LOGO_URL = '/logo.webp?v=kr20261224apknative1';
 window.__logoURI = LOGO_URL;
 
 /* Developer-panel session: memory only, never local/session storage.
@@ -1786,7 +1807,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kq20261224apkimages1">' +
+    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kr20261224apknative1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -3472,7 +3493,7 @@ function pwaCardHTML() {
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QuizGiant على موبايلك</b>' +
     '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
-    '<a class="btn cyan small" href="/QuizGiant.apk?v=kq20261224apkimages1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
+    '<a class="btn cyan small" href="/QuizGiant.apk?v=kr20261224apknative1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
@@ -3491,7 +3512,7 @@ function viewAppLogin() {
       '<h2 class="app-login-title">أهلاً بيك في QuizGiant</h2>' +
       '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
       '<div class="app-login-trust">' +
-        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=kq20261224apkimages1">' +
+        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=kr20261224apknative1">' +
         '<div><b>دخول آمن — من غير باسورد خالص</b>' +
         '<p>مش هنطلب منك باسورد تيليجرام ولا كود تيليجرام أبداً. الكود اللي هنا 6 أرقام بيوصلك من البوت الرسمي بس ' +
         '<a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener" dir="ltr">@QuestionBank_1bot</a>، ' +
@@ -3516,7 +3537,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span> قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=kq20261224apkimages1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
+        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=kr20261224apknative1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -3677,9 +3698,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=kq20261224apkimages1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=kr20261224apknative1">' +
     '<div><b>اختبارات ثابتة كل واحد 20 سؤال</b><span>كل درس ومستوى متقسمين اختبار 1 و2 و3...، والتصحيح والشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=kq20261224apkimages1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=kr20261224apknative1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="chips quiz-modes" id="quizModeChips">' +
     '<button type="button" class="chip on" data-quiz-mode="packs">اختبارات ثابتة 20</button>' +
@@ -3702,7 +3723,7 @@ async function viewQuiz2() {
     '<div id="fixedPacksSlot"></div>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz" hidden>' +
-    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=kq20261224apkimages1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=kr20261224apknative1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -7420,7 +7441,7 @@ function viewAzkar2() {
       '<button class="btn cyan small" id="azFull">ملء الشاشة</button></div>' +
       '<div class="adhkar-stage"><img id="azImg" alt="' +
       (tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء') +
-      '" data-qg-src="/api/adhkar/' + tab + '?v=kq20261224apkimages1" style="width:' + zoom + '%"></div></div>';
+      '" data-qg-src="/api/adhkar/' + tab + '?v=kr20261224apknative1" style="width:' + zoom + '%"></div></div>';
     main.querySelectorAll('[data-azkar]').forEach(b => b.onclick = () => {
       tab = b.dataset.azkar; zoom = 100; draw();
     });
@@ -7430,7 +7451,7 @@ function viewAzkar2() {
     $('#azZoomOut').onclick = () => { zoom = Math.max(70, zoom - 30); applyZoom(); };
     const full = () => summaryViewer(
       [{ title: tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء',
-         img: '/api/adhkar/' + tab + '?v=kq20261224apkimages1' }], 0);
+         img: '/api/adhkar/' + tab + '?v=kr20261224apknative1' }], 0);
     $('#azFull').onclick = full;
     if (img) img.onclick = full;
   }
@@ -8720,7 +8741,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=kq20261224apkimages1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=kr20261224apknative1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -10757,7 +10778,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kq20261224apkimages1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kr20261224apknative1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -13929,7 +13950,7 @@ VIEWS.studio = viewStudio;
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kq20261224apkimages1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kr20261224apknative1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -14031,7 +14052,7 @@ VIEWS.studio = viewStudio;
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=kq20261224apkimages1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=kr20261224apknative1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
@@ -16973,10 +16994,9 @@ async function viewTeacher() {
     const homeBtn = $('#teacherHome');
     if (homeBtn) homeBtn.onclick = () => { if (window.__qbankBack) window.__qbankBack(); else go('home'); };
     const file = $('#teacherImage');
-    if (file) file.onchange = async () => {
+    const handleTeacherFiles = async (picked) => {
       const err = $('#teacherErr');
       try {
-        const picked = [...(file.files || [])];
         if (pendingImages.length + picked.length > TEACHER_MAX_IMAGES)
           throw new Error('أقصى حاجة ' + TEACHER_MAX_IMAGES + ' صور في الرسالة الواحدة — شيل صورة الأول أو ابعت دول وبعدين الباقي.');
         if (!aiUnlimited && remaining.image !== null && remaining.image !== undefined &&
@@ -16986,8 +17006,12 @@ async function viewTeacher() {
         if (err) err.innerHTML = '';
         showPreview();
       } catch (e) { if (err) err.innerHTML = errBox(e); showPreview(); }
-      file.value = '';
+      if (file) file.value = '';
     };
+    if (file) {
+      file.onchange = () => handleTeacherFiles([...(file.files || [])]);
+      qgWireNativePick(file.closest('label'), TEACHER_MAX_IMAGES, handleTeacherFiles);
+    }
     const input = $('#teacherInput');
     if (input) input.oninput = () => { draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
     /* dictation: tap = listen until Done/cancel; hold = listen, release to
@@ -17342,8 +17366,8 @@ async function viewJesko() {
     });
     const imgInput = $('#teacherImage');
     let jeskoPickBusy = false, jeskoPickStamp = '';
-    const jeskoOnPick = async () => {
-      const picked = [...(imgInput.files || [])];
+    const jeskoOnPick = async (given) => {
+      const picked = given && given.length ? given : [...(imgInput.files || [])];
       if (!picked.length || jeskoPickBusy) return;
       const stamp = picked.map(f => f.name + ':' + f.size + ':' + f.lastModified).join('|');
       if (stamp === jeskoPickStamp) return; jeskoPickStamp = stamp; jeskoPickBusy = true;
@@ -17363,7 +17387,8 @@ async function viewJesko() {
       try { imgInput.value = ''; } catch {}
       showPreview();
     };
-    if (imgInput) { imgInput.onchange = jeskoOnPick; imgInput.oninput = jeskoOnPick; }
+    if (imgInput) { imgInput.onchange = () => jeskoOnPick(); imgInput.oninput = () => jeskoOnPick();
+      qgWireNativePick(imgInput.closest('label'), 5, (files) => jeskoOnPick(files)); }
     const mic = $('#teacherMic');
     const voiceTimeLabel = (ms) => { const sec = Math.floor(ms/1000); return Math.floor(sec/60) + ':' + String(sec%60).padStart(2,'0'); };
     const paintWave = () => { const wave = $('#teacherVoiceWave'); if (!wave) return;
