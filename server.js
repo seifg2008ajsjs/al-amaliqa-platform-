@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261224kn-jesko-attach-fix'; /* ke: one intro message before challenge-chat consent */
+const VERSION = 'quizgiant-20261224ko-jesko-image-root-fix'; /* ke: one intro message before challenge-chat consent */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -10093,6 +10093,9 @@ async function jeskoGroq(prompt) {
   }
   throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
 }
+function jeskoIsRefusal(t) {
+  return /i'?m sorry|i can'?t comply|cannot comply|can'?t help with that|unable to (help|comply)|as an ai/i.test(String(t || ''));
+}
 async function jeskoGemini(prompt, images) {
   const parts = [];
   for (const im of images) parts.push({ inlineData:{ mimeType:im.mimeType, data:im.data } });
@@ -10109,7 +10112,8 @@ async function jeskoGemini(prompt, images) {
       const d = await r.json();
       const c = d.candidates && d.candidates[0];
       const out = String(c && c.content && c.content.parts.map(x => x.text || '').join('') || '');
-      if (out.trim()) return out;
+      if (out.trim() && !jeskoIsRefusal(out)) return out;
+      if (out.trim()) console.warn('[jesko] refusal skipped', model);
     } catch {}
   }
   throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
@@ -10128,10 +10132,21 @@ async function jeskoGenerate(actor, message, subject, images, onStatus, onDelta)
     const prompt = jeskoSystem(subject, actor.name) + '\n\nخطة الوكيل: ' + plan + '\n\n---\nرسالة الطالب:\n' + userText;
     let answer;
     try { answer = await jeskoGemini(prompt, images); }
-    catch { if (images.length) answer = await jeskoGemini(prompt, images);
-      else answer = await jeskoGroq(prompt); }
-    const review = await jeskoGroq('راجع الإجابة دي بسرعة، لو صح قول صح بس ولو فيها غلط اكتب التصحيح: ' + answer).catch(() => '');
-    if (review && !/^\s*(صح|صحيح)/.test(review) && review.length > 20) answer += '\n\n**مراجعة:** ' + review.slice(0, 500);
+    catch {
+      if (images.length) {
+        const simple = 'انت Jesko Ai متخصص حل مسائل. اقرأ السؤال اللي في الصورة وحلّه بالعامية المصرية خطوة خطوة، ولو اختيار من متعدد حدد الصح واستبعد الغلط. رسالة الطالب: ' + userText;
+        try { answer = await jeskoGemini(simple, images); }
+        catch {
+          const transcript = await jeskoGemini('انسخ نص السؤال والاختيارات اللي في الصورة حرفيًا بس، من غير حل ومن غير أي تعليق.', images);
+          answer = await jeskoGroq(jeskoSystem(subject, actor.name) + '\n\nالسؤال المنسوخ من الصورة:\n' + transcript + '\n\nرسالة الطالب: ' + userText);
+        }
+      } else answer = await jeskoGroq(prompt);
+    }
+    if (jeskoIsRefusal(answer)) {
+      answer = await jeskoGroq(jeskoSystem(subject, actor.name) + '\n\nحل السؤال ده بالعامية المصرية: ' + userText);
+    }
+    const review = await jeskoGroq('راجع الإجابة دي بسرعة، لو صح قول صح بس ولو فيها غلط اكتب التصحيح بالعربي: ' + answer).catch(() => '');
+    if (review && !jeskoIsRefusal(review) && /[\u0600-\u06FF]/.test(review) && !/^\s*(صح|صحيح)/.test(review) && review.length > 20) answer += '\n\n**مراجعة:** ' + review.slice(0, 500);
     let cleaned = sanitizeAiTeacherReply(answer || '');
     cleaned = cleaned.replace(/عبقرينو/g, 'Jesko Ai');
     if (!cleaned) { const e = new Error('موصلش رد، جرب تبعت تاني.'); e.code='AI_UNAVAILABLE'; e.status=502; throw e; }
