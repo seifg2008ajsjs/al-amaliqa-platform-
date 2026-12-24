@@ -1139,7 +1139,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = '20261223ke-challenge-one-message';
+const ASSET_V = 'kh20261224jeskoai1';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1300,7 +1300,7 @@ window.wireSkinPicker = (scope) => {
 
 /* logo: small right-sized WebP, preloaded in index.html and cached immutable,
    so it is always there instantly with no JS fetch or loading state. */
-const LOGO_URL = '/logo.webp?v=kf20261223evergreen1';
+const LOGO_URL = '/logo.webp?v=kh20261224jeskoai1';
 window.__logoURI = LOGO_URL;
 
 /* Developer-panel session: memory only, never local/session storage.
@@ -1678,6 +1678,7 @@ const GROUPS = [
     ['essay','quill','المقالي','أسئلة مقالية في كل المواد — اكتب إجابتك وتتصحح خطوة خطوة','#f472b6','essay'],
     ['duel','duel','تحدي 1 ضد 1 مباشر','متصلون الآن ومباريات مباشرة وتاريخ تحدياتك','#ff8fb2',''],
     ['teacher','teacher','عبقرينو','اسأله في أي مادة أو ابعت صورة سؤال وهيشرح لك خطوة خطوة','#22d3ee','teacher'],
+    ['jesko','teacher','Jesko Ai','متخصص حل المسائل — ابعت المسألة نص أو صورة وهيحلها خطوة خطوة','#a78bfa','teacher'],
     ['games','games','الألعاب','شطرنج وإكس أوه وذاكرة وحساب وكلمات وألعاب سريعة كتير','#a78bfa',''],
     ['online','online','المتصلون الآن','شوف مين موجود دلوقتي واتحداه في البنك أو في اللعب','#3ddc84','online'],
     ['customexams','customexams','امتحاناتي الخاصة','امتحانات وكويزات من إعداد سيف بمعاد ومدة محددة','#f0b23e','customexams'],
@@ -1784,7 +1785,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kf20261223evergreen1">' +
+    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kh20261224jeskoai1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -1829,7 +1830,7 @@ async function sectionIsLocked(section) {
    Tapping the same tab again forces a fresh load. ===== */
 const __tabCache = {};
 let __tabKey = null;
-const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, books:1, summaries:1, models:1, mistakes:1, notifications:1, friends:1, calc:1, schedule:1, guide:1, invite:1, countdown:1, azkar:1, certificates:1, customexams:1 };
+const __CACHEABLE = { home:1, quiz:1, pomodoro:1, leaderboard:1, profile:1, chat:1, posts:1, settings:1, heroes:1, teacher:1, jesko:1, books:1, summaries:1, models:1, mistakes:1, notifications:1, friends:1, calc:1, schedule:1, guide:1, invite:1, countdown:1, azkar:1, certificates:1, customexams:1 };
 function __snapshotTab() { /* ji: tab DOM cache removed — direct renders
    (challenge form, chat thread) poisoned it, so every bottom-nav tap
    showed the previous section. Screens render fresh from the API
@@ -1863,7 +1864,7 @@ function __backgroundSync(view, arg) {
 }
 
 const __VIEW_LABELS = { home:'الرئيسية', posts:'المنشورات', quiz:'اختبر نفسك', duel:'التحديات',
-  leaderboard:'الأبطال', heroes:'الأبطال', chat:'المحادثات', profile:'ملفي', teacher:'عبقرينو',
+  leaderboard:'الأبطال', heroes:'الأبطال', chat:'المحادثات', profile:'ملفي', teacher:'عبقرينو', jesko:'Jesko Ai',
   books:'الكتب', summaries:'الملخصات', models:'النماذج الاسترشادية', past:'امتحانات السنوات السابقة',
   games:'الألعاب', settings:'الإعدادات', notifications:'الإشعارات', friends:'الأصدقاء',
   mistakes:'بنك أخطائي', pomodoro:'بومودورو', calc:'الآلة الحاسبة', schedule:'جدول مذاكرة',
@@ -1872,7 +1873,7 @@ const __VIEW_LABELS = { home:'الرئيسية', posts:'المنشورات', qui
   pubprofile:'الملف الشخصي', aseer:'عصير الكتب', lamm:'لمّ المتراكم', essay:'المقالي',
   quranmem:'تحفيظ القرآن', religion:'أسئلة الدين' };
 const __VIEW_PARENT = { models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz', games:'quiz',
-  online:'quiz', teacher:'quiz', quranmem:'quiz', religion:'quiz', customexams:'quiz',
+  online:'quiz', teacher:'quiz', jesko:'quiz', quranmem:'quiz', religion:'quiz', customexams:'quiz',
   mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile',
   settings:'profile', certificates:'profile', pomodoro:'home', aseer:'home',
   books:'home', summaries:'home', notifications:'posts', pubprofile:'chat' };
@@ -1900,10 +1901,10 @@ function go(view, arg) {
   }
   document.body.classList.remove('app-login-gate');
   document.body.classList.remove('teacher-expanded-open');
-  document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher');
+  document.body.classList.toggle('qb-immersive', (view === 'chat' && !!arg) || view === 'teacher' || view === 'jesko');
   document.body.classList.toggle('qb-duel', view === 'duel');
   if (view === 'support' || view === 'ai') view = 'teacher';
-  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz', aseer:'home' };
+  const NAVMAP = { pomodoro:'home', models:'quiz', past:'quiz', lamm:'quiz', essay:'quiz',  games:'quiz', online:'quiz', teacher:'quiz', jesko:'quiz', mistakes:'profile', schedule:'profile', invite:'profile', friends:'profile', pubprofile:'chat', quranmem:'quiz', religion:'quiz', customexams:'quiz', aseer:'home' };
   document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('on', b.dataset.nav === (NAVMAP[view] || view)));
   const __key = __CACHEABLE[view] ? view + ':' + (arg || '') : null;
   if (__key && __key === __tabKey) delete __tabCache[__key]; /* same tab = refresh */
@@ -3470,7 +3471,7 @@ function pwaCardHTML() {
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QuizGiant على موبايلك</b>' +
     '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
-    '<a class="btn cyan small" href="/QuizGiant.apk?v=kf20261223evergreen1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
+    '<a class="btn cyan small" href="/QuizGiant.apk?v=kh20261224jeskoai1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
@@ -3489,7 +3490,7 @@ function viewAppLogin() {
       '<h2 class="app-login-title">أهلاً بيك في QuizGiant</h2>' +
       '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
       '<div class="app-login-trust">' +
-        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=kf20261223evergreen1">' +
+        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=kh20261224jeskoai1">' +
         '<div><b>دخول آمن — من غير باسورد خالص</b>' +
         '<p>مش هنطلب منك باسورد تيليجرام ولا كود تيليجرام أبداً. الكود اللي هنا 6 أرقام بيوصلك من البوت الرسمي بس ' +
         '<a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener" dir="ltr">@QuestionBank_1bot</a>، ' +
@@ -3514,7 +3515,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span> قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=kf20261223evergreen1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
+        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=kh20261224jeskoai1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -3675,9 +3676,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=kf20261223evergreen1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=kh20261224jeskoai1">' +
     '<div><b>اختبارات ثابتة كل واحد 20 سؤال</b><span>كل درس ومستوى متقسمين اختبار 1 و2 و3...، والتصحيح والشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=kf20261223evergreen1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=kh20261224jeskoai1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="chips quiz-modes" id="quizModeChips">' +
     '<button type="button" class="chip on" data-quiz-mode="packs">اختبارات ثابتة 20</button>' +
@@ -3700,7 +3701,7 @@ async function viewQuiz2() {
     '<div id="fixedPacksSlot"></div>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz" hidden>' +
-    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=kf20261223evergreen1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=kh20261224jeskoai1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -7412,7 +7413,7 @@ function viewAzkar2() {
       '<button class="btn cyan small" id="azFull">ملء الشاشة</button></div>' +
       '<div class="adhkar-stage"><img id="azImg" alt="' +
       (tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء') +
-      '" data-qg-src="/api/adhkar/' + tab + '?v=kf20261223evergreen1" style="width:' + zoom + '%"></div></div>';
+      '" data-qg-src="/api/adhkar/' + tab + '?v=kh20261224jeskoai1" style="width:' + zoom + '%"></div></div>';
     main.querySelectorAll('[data-azkar]').forEach(b => b.onclick = () => {
       tab = b.dataset.azkar; zoom = 100; draw();
     });
@@ -7422,7 +7423,7 @@ function viewAzkar2() {
     $('#azZoomOut').onclick = () => { zoom = Math.max(70, zoom - 30); applyZoom(); };
     const full = () => summaryViewer(
       [{ title: tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء',
-         img: '/api/adhkar/' + tab + '?v=kf20261223evergreen1' }], 0);
+         img: '/api/adhkar/' + tab + '?v=kh20261224jeskoai1' }], 0);
     $('#azFull').onclick = full;
     if (img) img.onclick = full;
   }
@@ -8712,7 +8713,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=kf20261223evergreen1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=kh20261224jeskoai1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -10749,7 +10750,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kf20261223evergreen1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kh20261224jeskoai1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -11188,7 +11189,8 @@ async function viewPublicProfile(pubId) {
         onDone: (verification) => { prof.verification = verification; draw(); } });
     const giftBtn = $('#ppGift');
     if (giftBtn && prof.isCookie) giftBtn.onclick = () => go('chat', 'cookie');
-    else if (giftBtn && prof.isAbqarino) giftBtn.onclick = () => go('teacher');
+    else if (giftBtn && prof.isJesko) giftBtn.onclick = () => go('jesko');
+      else if (giftBtn && prof.isAbqarino) giftBtn.onclick = () => go('teacher');
     else if (giftBtn) giftBtn.onclick = async () => {
       const raw = await qgPrompt('تهدي كام نقطة؟ من ١ ل١٠٠، وهتتخصم من رصيدك.', '10');
       if (raw === null) return;
@@ -13920,7 +13922,7 @@ VIEWS.studio = viewStudio;
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kf20261223evergreen1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kh20261224jeskoai1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -14022,7 +14024,7 @@ VIEWS.studio = viewStudio;
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=kf20261223evergreen1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=kh20261224jeskoai1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
@@ -17050,6 +17052,316 @@ async function viewTeacher() {
   } catch {}
 }
 VIEWS.teacher = viewTeacher;
+/* kg: Jesko Ai — same chat surface/classes as Abqarino, specialist in
+   solving problems, separate history/limits/connection. */
+function jeskoProfile() {
+  return { name:'Jesko Ai', avatarUrl:'/icons3d/teacher.webp?v=' + ASSET_V,
+    pubId:'jesko', isJesko:true,
+    verification:{ type:'x', badgeType:'x', label:'حساب موثق', official:true, jesko:true } };
+}
+async function viewJesko() {
+  document.body.classList.add('exact45');
+  const subjects = ['عام','أحياء','كيمياء','فيزياء','رياضيات','عربي','إنجليزي','تاريخ','جغرافيا','جيولوجيا','إحصاء','مواد شرعية'];
+  let subject = store.get('jeskoSubject', 'عام');
+  if (!subjects.includes(subject)) subject = 'عام';
+  let chats = store.get('jeskoChatsV1', {});
+  if (!chats || typeof chats !== 'object' || Array.isArray(chats)) chats = {};
+  const cleanMsgs = (arr) => (Array.isArray(arr) ? arr : [])
+    .filter(m => m && ['user','model'].includes(m.role) && typeof m.text === 'string' && m.text)
+    .map(m => ({ id:m.id || ('m' + Math.random().toString(36).slice(2,9)), role:m.role,
+      text:String(m.text).slice(0,12000), ts:+m.ts || 0,
+      imageName:m.imageName ? String(m.imageName).slice(0,80) : '',
+      thumb:/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(String(m.thumb||'')) && String(m.thumb).length < 90000 ? m.thumb : '',
+      error:!!m.error })).slice(-40);
+  for (const k of Object.keys(chats)) {
+    if (!subjects.includes(k)) { delete chats[k]; continue; }
+    chats[k] = cleanMsgs(chats[k]);
+  }
+  const msgs = () => chats[subject] || (chats[subject] = []);
+  let pendingImages = [], sending = false, configured = null, draft = '';
+  let limits = { text:20, image:10 }, remaining = { text:null, image:null }, unlimited = false;
+  let liveStatus = '', livePreview = '';
+  const applyLimitState = (d) => {
+    if (!d) return;
+    if (d.limits) limits = d.limits;
+    if (d.remainingText !== undefined) remaining.text = d.remainingText;
+    if (d.remainingImage !== undefined) remaining.image = d.remainingImage;
+    if (d.unlimited !== undefined) unlimited = !!d.unlimited;
+    if (d.configured !== undefined) configured = d.configured !== false;
+  };
+  const touchSession = (reset) => post('/api/jesko/session', { subject, reset:!!reset })
+    .then(d => { applyLimitState(d); draw(true); }).catch(() => {});
+  const save = () => { for (const k of Object.keys(chats)) chats[k] = chats[k].slice(-40);
+    store.set('jeskoChatsV1', chats); store.set('jeskoSubject', subject); };
+  const remainingHTML = () => {
+    const part = (label, rem, lim, lowAt) => lim === null || lim === undefined
+      ? '<span class="teacher-limit">' + label + ' <b>مفتوحة</b></span>'
+      : '<span class="teacher-limit' + ((rem === null ? lim : rem) <= lowAt ? ' low' : '') +
+        '">باقي ' + label + ' <b>' + (rem === null ? lim : rem) + '</b> من ' + lim + '</span>';
+    return part('كتابة', remaining.text, limits.text, 3) + part('صور', remaining.image, limits.image, 2);
+  };
+  const remainingLine = () => unlimited ? 'حسابك بدون حدود في Jesko Ai.'
+    : 'حد حل مسائل النهاردة مع Jesko Ai — نص: متبقي ' + (remaining.text === null ? limits.text : remaining.text) +
+      ' من ' + limits.text + '، صور: متبقي ' + (remaining.image === null ? limits.image : remaining.image) +
+      ' من ' + limits.image + '.';
+  const suggestionsBy = {
+    'عام':['حل مسألة خطوة خطوة','ابعت صورة مسألة وحلها','راجع حلي وقولي غلطي فين','اختبرني بمسألة واحدة'],
+    'فيزياء':['حل مسألة كهربية خطوة خطوة','مسألة قانون أوم بالتعويض','مسألة شغل وقدرة','راجع حلي في الفيزياء'],
+    'كيمياء':['حل مسألة اتزان كيميائي','مسألة حسابات كيميائية','معادلة موزونة وحلها','راجع حلي في الكيمياء'],
+    'رياضيات':['حل مسألة تكامل خطوة خطوة','مسألة تفاضل بالخطوات','مسألة نهايات','راجع حلي في الرياضيات'],
+    'أحياء':['حل سؤال أحياء بالاستبعاد','سؤال هرمونات وحلله','قارن وحل سؤال مقارنة','اختبرني في الأحياء']
+  };
+  const suggestions = () => suggestionsBy[subject] || suggestionsBy['عام'];
+  const timeLabel = (ts) => ts ? new Date(ts).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }) : '';
+  function msgHTML(m, tp, isLastModel) {
+    const acts = m.role === 'model' && !m.error
+      ? '<div class="teacher-acts"><button type="button" data-jesko-copy="' + m.id + '">نسخ الرد</button></div>'
+      : m.error ? '<div class="teacher-acts"><button type="button" data-jesko-retry="' + m.id + '">حاول تاني</button></div>' : '';
+    const time = m.ts ? '<small class="teacher-time">' + timeLabel(m.ts) + '</small>' : '';
+    if (m.role === 'user')
+      return '<div class="teacher-row user"><div class="teacher-bubble user">' +
+        (m.thumb ? '<img class="teacher-msg-img" alt="صورة المسألة" data-qg-src="' + m.thumb + '">' :
+          m.imageName ? '<span class="teacher-img-tag">صورة مرفقة</span>' : '') +
+        teacherReplyHTML(m.text, false) + time + '</div></div>';
+    return '<div class="teacher-row model"><img class="teacher-mini jesko-avatar" alt="" data-qg-src="' + esc(tp.avatarUrl) + '">' +
+      '<div class="teacher-bubble model' + (m.error ? ' err' : '') + '">' +
+      teacherReplyHTML(m.text, true) + time + acts + '</div></div>';
+  }
+  function draw(keepScroll) {
+    const tp = jeskoProfile();
+    const list = msgs();
+    const lastModelId = [...list].reverse().find(m => m.role === 'model' && !m.error)?.id;
+    const oldChat = $('#teacherChat'); const prevTop = oldChat ? oldChat.scrollTop : 0;
+    const oldInput = $('#teacherInput'); if (oldInput) draft = oldInput.value;
+    document.body.classList.add('teacher-expanded-open');
+    const statusText = configured === null ? 'بنجهّز Jesko Ai…' : configured ? 'متاح دلوقتي — متخصص حل المسائل' : 'لسه محتاج تفعيل من الإدارة';
+    main.innerHTML = '<div class="exact-screen teacher-screen teacher-expanded teacher-fullchat jesko-screen">' +
+      '<header class="teacher-chat-head">' +
+        '<button type="button" class="teacher-head-btn" id="jeskoHome" aria-label="رجوع للرئيسية" title="رجوع">‹</button>' +
+        '<div class="teacher-head-id"><div class="teacher-avatar-wrap"><img class="teacher-avatar jesko-avatar" alt="Jesko Ai" data-qg-src="' + esc(tp.avatarUrl) + '"><i></i></div>' +
+        '<div class="teacher-head-text"><b>' + nameWithBadge(tp) + '</b><small><span>' + statusText + '</span>' +
+        '<span class="teacher-limits">' + remainingHTML() + '</span></small></div></div>' +
+        '<button type="button" class="teacher-head-btn teacher-new-head" id="jeskoClear" aria-label="محادثة جديدة" title="محادثة جديدة">＋</button>' +
+      '</header>' +
+      '<div class="teacher-mode-actions">' +
+        '<button type="button" class="tma-new" id="jeskoNew">🆕 محادثة جديدة</button>' +
+        '<button type="button" class="tma-switch" id="jeskoProfileBtn">ملف Jesko Ai</button>' +
+        (window.__qbOwnerSelf ? '<button type="button" class="tma-summarize" id="jeskoControl">تحكم Jesko Ai</button>' : '') +
+        '<button type="button" class="tma-home" id="jeskoExit">🏠 القائمة الرئيسية (خروج)</button></div>' +
+      '<div class="teacher-chat-tools"><div class="teacher-subjects" role="tablist" aria-label="مادة Jesko Ai">' +
+        subjects.map(x => '<button type="button" class="teacher-subject' + (x === subject ? ' on' : '') +
+          '" data-jesko-subject="' + esc(x) + '">' + esc(x) +
+          ((chats[x] || []).length ? '<i>' + chats[x].length + '</i>' : '') + '</button>').join('') +
+      '</div></div>' +
+      '<section class="teacher-chat" id="teacherChat" aria-live="polite">' +
+        (list.length ? list.map(m => msgHTML(m, tp, m.id === lastModelId)).join('')
+          : '<div class="teacher-empty"><img class="jesko-avatar" alt="" data-qg-src="' + esc(tp.avatarUrl) + '">' +
+            '<b>أهلاً بيك مع Jesko Ai — متخصص حل المسائل</b>' +
+            '<small>ابعتلي أي مسألة أو سؤال كتابة أو صورة (لحد 5 صور) وهحلّهولك بالمعطيات والقانون والتعويض خطوة خطوة + استبعاد الاختيارات الغلط + تريكة الامتحان بالعامية المصرية!</small>' +
+            '<small>' + remainingLine() + '</small>' +
+            '<div class="teacher-empty-suggestions">' + suggestions().map(x =>
+              '<button type="button" data-jesko-suggest="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div></div>') +
+        (sending ? '<div class="teacher-row model"><img class="teacher-mini jesko-avatar" alt="" data-qg-src="' + esc(tp.avatarUrl) + '">' +
+          '<div class="teacher-bubble model' + (livePreview ? '' : ' teacher-typing') + '" id="teacherLive">' +
+          (livePreview ? teacherReplyHTML(livePreview, true) + ' ▌'
+            : '<span></span><span></span><span></span><em>' + esc(liveStatus || 'جاري قراءة المسألة وحلها...') + '</em>') +
+          '</div></div>' : '') +
+      '</section>' +
+      '<div class="teacher-composer-wrap"><div id="teacherPreview"></div><div id="teacherErr"></div>' +
+      '<form class="teacher-composer" id="teacherForm">' +
+        '<label class="teacher-attach" title="إرفاق صور (لحد 5)" aria-label="إرفاق صور">' + icon('image') +
+          '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>' +
+        '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" placeholder="اسأل Jesko Ai عن مسألة…">' + esc(draft) + '</textarea>' +
+        '<button type="button" class="teacher-mic" id="teacherMic" aria-label="حوّل صوتك لكلام" title="اتكلم والكلام هيتكتب في الخانة"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
+        '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
+      '</div>';
+    wire();
+    const chat = $('#teacherChat');
+    if (chat) chat.scrollTop = keepScroll ? prevTop : chat.scrollHeight;
+    const input = $('#teacherInput');
+    if (input && draft) { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; }
+  }
+  function showPreview() {
+    const box = $('#teacherPreview'); if (!box) return;
+    box.innerHTML = pendingImages.length
+      ? '<div class="teacher-preview teacher-preview-multi">' +
+        pendingImages.map((im, i) => '<span class="tpm-item"><img alt="صفحة ' + (i+1) + '" data-qg-src="' + im.preview + '">' +
+          '<b>' + (i+1) + '</b><button type="button" data-jesko-remove-img="' + i + '" aria-label="شيل الصورة ' + (i+1) + '">✕</button></span>').join('') +
+        '<span class="tpm-count">' + pendingImages.length + ' من 5 صور — كل صورة بتتحسب من حد الصور اليومي.</span></div>' : '';
+    box.querySelectorAll('[data-jesko-remove-img]').forEach(b => b.onclick = () => {
+      pendingImages.splice(Number(b.dataset.jeskoRemoveImg), 1); showPreview();
+    });
+  }
+  async function compressImage(file) {
+    if (!file || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error('اختار صورة PNG أو JPG أو WebP');
+    if (file.size > 12 * 1024 * 1024) throw new Error('الصورة كبيرة جدًا، اختار صورة أصغر');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      let quality = 0.9, dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 520000 && quality > 0.62) { quality -= 0.07; dataUrl = canvas.toDataURL('image/jpeg', quality); }
+      const tScale = Math.min(1, 720 / Math.max(canvas.width, canvas.height));
+      const tc = document.createElement('canvas');
+      tc.width = Math.max(1, Math.round(canvas.width * tScale));
+      tc.height = Math.max(1, Math.round(canvas.height * tScale));
+      tc.getContext('2d').drawImage(canvas, 0, 0, tc.width, tc.height);
+      let thumb = tc.toDataURL('image/jpeg', 0.82); if (thumb.length > 85000) thumb = '';
+      return { mimeType:'image/jpeg', data:dataUrl.split(',')[1], preview:dataUrl, thumb, name:file.name || 'صورة مسألة' };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  let lastRequest = null;
+  async function ask(req) {
+    if (sending) return;
+    sending = true; livePreview = '';
+    liveStatus = req.images.length ? 'جاري رفع ' + req.images.length + ' صور وقراءتها بالترتيب...' : 'جاري قراءة المسألة وحلها...';
+    draw();
+    try {
+      if (!store.get('sessionToken', '') && window.__sessionTick) await window.__sessionTick(false);
+      const headers = { 'Content-Type':'application/json', 'x-qbank-device':deviceId };
+      const tok = store.get('sessionToken', ''); if (tok) headers['x-qbank-session'] = tok;
+      const r = await fetch('/api/jesko/chat', { method:'POST', headers,
+        body:JSON.stringify({ message:req.text, subject:req.subject, stream:true,
+          images:req.images.map(im => ({ mimeType:im.mimeType, data:im.data })) }) });
+      let d = null;
+      if ((r.headers.get('content-type') || '').includes('text/event-stream') && r.body) {
+        const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+        for (;;) {
+          const { done, value } = await reader.read(); if (done) break;
+          buf += dec.decode(value, { stream:true });
+          let ix;
+          while ((ix = buf.indexOf('\n\n')) >= 0) {
+            const line = buf.slice(0, ix).trim(); buf = buf.slice(ix + 2);
+            if (!line.startsWith('data:')) continue;
+            let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+            if (ev.type === 'status') { liveStatus = ev.text || liveStatus; const el = $('#teacherLive'); if (el && !livePreview) el.innerHTML = '<span></span><span></span><span></span><em>' + esc(liveStatus) + '</em>'; }
+            else if (ev.type === 'delta') { livePreview = ev.text || livePreview; const el = $('#teacherLive'); if (el) { el.classList.remove('teacher-typing'); el.innerHTML = teacherReplyHTML(livePreview, true) + '<span class="teacher-caret">▌</span>'; const chat = $('#teacherChat'); if (chat) chat.scrollTop = chat.scrollHeight; } }
+            else if (ev.type === 'final') d = ev;
+            else if (ev.type === 'error') throw Object.assign(new Error(ev.error || 'حصلت مشكلة، حاول تاني'), { data:ev });
+          }
+        }
+        if (!d) throw new Error('❌ موصلش رد، جرب تبعت تاني.');
+      } else {
+        d = await r.json().catch(() => null);
+        if (!r.ok) throw Object.assign(new Error((d && d.error) || 'حصلت مشكلة، حاول تاني'), { data:d });
+      }
+      configured = true; applyLimitState(d);
+      msgs().push({ id:'m' + Date.now().toString(36), role:'model',
+        text:d.reply || '❌ موصلش رد، جرب تبعت تاني.', ts:Date.now() });
+      sending = false; liveStatus = ''; livePreview = ''; save(); draw();
+    } catch (e) {
+      if (e && e.data && e.data.code === 'AI_NOT_CONFIGURED') configured = false;
+      if (e && e.data) applyLimitState(e.data);
+      msgs().push({ id:'e' + Date.now().toString(36), role:'model', error:true, ts:Date.now(),
+        text:String((e && e.message) || 'حصلت مشكلة، حاول تاني') });
+      sending = false; liveStatus = ''; livePreview = ''; save(); draw();
+    }
+  }
+  function wire() {
+    const home = () => go('home');
+    const hb = $('#jeskoHome'); if (hb) hb.onclick = home;
+    const ex = $('#jeskoExit'); if (ex) ex.onclick = home;
+    const pb = $('#jeskoProfileBtn'); if (pb) pb.onclick = () => go('pubprofile', 'jesko');
+    const clear = async () => {
+      if (!(await qgConfirm('تبدأ محادثة جديدة مع Jesko Ai في مادة ' + subject + '؟'))) return;
+      chats[subject] = []; save(); touchSession(true); draw();
+    };
+    const cb = $('#jeskoClear'); if (cb) cb.onclick = clear;
+    const nb = $('#jeskoNew'); if (nb) nb.onclick = clear;
+    const ctrl = $('#jeskoControl');
+    if (ctrl) ctrl.onclick = async () => {
+      let d; try { d = await api('/api/jesko/control'); } catch (e) { return qgAlert(e.message); }
+      const ov = document.createElement('div'); ov.className = 'qg-overlay';
+      ov.innerHTML = '<div class="qg-dialog qg-abq-dialog" role="dialog" aria-label="تحكم Jesko Ai">' +
+        '<h3>تحكم Jesko Ai — تحكمك انت بس</h3>' +
+        '<label class="f">العنوان<input id="jeskoTitle" maxlength="80" value="' + esc(d.profile.title || '') + '"></label>' +
+        '<label class="f">النبذة<textarea id="jeskoBio" maxlength="300" rows="3">' + esc(d.profile.bio || '') + '</textarea></label>' +
+        '<label class="f">علامة التوثيق<select id="jeskoBadge">' +
+        ['x','crown','facebook','instagram','tiktok','black','yellow','threads','youtube','telegram','snapchat','whatsapp','linkedin','twitch','none']
+          .map(x => '<option value="' + x + '"' + (d.badgeType === x ? ' selected' : '') + '>' + x + '</option>').join('') +
+        '</select></label>' +
+        '<label class="f"><input type="checkbox" id="jeskoEnabled"' + (d.enabled ? ' checked' : '') + '> Jesko Ai مفتوح للطلاب</label>' +
+        '<p class="muted">' + (d.configured ? 'الاتصال مفعّل.' : 'الاتصال لسه محتاج تفعيل من الإدارة.') + '</p>' +
+        '<button class="btn" id="jeskoSave" type="button">حفظ Jesko Ai</button>' +
+        '<button class="btn ghost" id="jeskoClose" type="button">إغلاق</button></div>';
+      document.body.appendChild(ov);
+      ov.querySelector('#jeskoClose').onclick = () => ov.remove();
+      ov.querySelector('#jeskoSave').onclick = async () => {
+        try {
+          await post('/api/jesko/control', { title:ov.querySelector('#jeskoTitle').value,
+            bio:ov.querySelector('#jeskoBio').value, badgeType:ov.querySelector('#jeskoBadge').value,
+            enabled:ov.querySelector('#jeskoEnabled').checked });
+          ov.remove(); await qgAlert('اتحفظ Jesko Ai.'); draw(true);
+        } catch (e) { qgAlert(e.message); }
+      };
+    };
+    main.querySelectorAll('[data-jesko-subject]').forEach(b => b.onclick = () => {
+      subject = b.dataset.jeskoSubject; save(); touchSession(false); draw();
+    });
+    main.querySelectorAll('[data-jesko-suggest]').forEach(b => b.onclick = () => {
+      const input = $('#teacherInput'); if (input) { input.value = b.dataset.jeskoSuggest; input.focus(); }
+    });
+    main.querySelectorAll('[data-jesko-copy]').forEach(b => b.onclick = async () => {
+      const m = msgs().find(x => x.id === b.dataset.jeskoCopy);
+      if (m && navigator.clipboard) { await navigator.clipboard.writeText(m.text); b.textContent = 'اتنسخ'; }
+    });
+    main.querySelectorAll('[data-jesko-retry]').forEach(b => b.onclick = () => {
+      if (lastRequest) ask(lastRequest);
+    });
+    const imgInput = $('#teacherImage');
+    if (imgInput) imgInput.onchange = async () => {
+      const files = [...imgInput.files].slice(0, 5 - pendingImages.length);
+      for (const f of files) {
+        try { pendingImages.push(await compressImage(f)); }
+        catch (e) { const err = $('#teacherErr'); if (err) err.innerHTML = errBox(e); }
+      }
+      imgInput.value = ''; showPreview();
+    };
+    const mic = $('#teacherMic');
+    if (mic) mic.onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const err = $('#teacherErr');
+      if (!SR) { if (err) err.innerHTML = errBox(new Error('المايك مش متاح هنا. اكتب سؤالك في الخانة.')); return; }
+      const rec = new SR(); rec.lang = 'ar-EG'; rec.interimResults = true;
+      const input = $('#teacherInput'); const base = input ? input.value : '';
+      rec.onresult = (ev) => {
+        let txt = '';
+        for (const res of ev.results) txt += res[0].transcript;
+        if (input) input.value = (base ? base.replace(/\s+$/, '') + ' ' : '') + txt;
+      };
+      rec.onerror = () => { if (err) err.innerHTML = errBox(new Error('المايك ما سمعش، جرب تاني أو اكتب.')); };
+      rec.start();
+    };
+    const form = $('#teacherForm');
+    if (form) form.onsubmit = (ev) => {
+      ev.preventDefault();
+      if (sending) return;
+      const input = $('#teacherInput');
+      const text = String(input ? input.value : '').trim();
+      if (!text && !pendingImages.length) return;
+      const images = pendingImages.slice();
+      msgs().push({ id:'u' + Date.now().toString(36), role:'user', text:text || '📷 صورة مسألة',
+        ts:Date.now(), imageName:images.length ? images.map(im => im.name).join('، ') : '',
+        thumb:images[0] ? images[0].thumb : '' });
+      pendingImages = []; draft = ''; save();
+      lastRequest = { text, subject, images };
+      ask(lastRequest);
+    };
+    const input = $('#teacherInput');
+    if (input) input.oninput = () => { draft = input.value;
+      input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
+    showPreview();
+  }
+  draw();
+  touchSession(false);
+}
+VIEWS.jesko = viewJesko;
+
+
 
 /* ---------- jk: عبقرينو الشرح (owner-only trial) ----------
    Exact copy of the عبقرينو chat look/behaviour (same teacher-*
