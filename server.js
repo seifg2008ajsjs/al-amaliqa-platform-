@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261224kh-jesko-ai'; /* ke: one intro message before challenge-chat consent */
+const VERSION = 'quizgiant-20261224ki-jesko-fix'; /* ke: one intro message before challenge-chat consent */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -10077,26 +10077,41 @@ async function jeskoStream(payload, onDelta, onStatus) {
   throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
 }
 async function jeskoGroq(prompt) {
-  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method:'POST',
-    headers:{ 'Content-Type':'application/json', 'User-Agent':'Mozilla/5.0',
-      'Authorization':'Bearer ' + String(process.env.JESKO_GROQ_KEY || '').trim() },
-    body: JSON.stringify({ model:'openai/gpt-oss-120b',
-      messages:[{ role:'user', content:prompt }] }) });
-  if (!r.ok) throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
-  const d = await r.json();
-  return String(d.choices && d.choices[0] && d.choices[0].message.content || '');
+  for (const model of ['openai/gpt-oss-120b','qwen/qwen3.8-27b','openai/gpt-oss-20b']) {
+    try {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 45000);
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method:'POST', signal:ctrl.signal,
+        headers:{ 'Content-Type':'application/json', 'User-Agent':'Mozilla/5.0',
+          'Authorization':'Bearer ' + String(process.env.JESKO_GROQ_KEY || '').trim() },
+        body: JSON.stringify({ model, messages:[{ role:'user', content:prompt }] }) });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const d = await r.json();
+      const out = String(d.choices && d.choices[0] && d.choices[0].message.content || '');
+      if (out.trim()) return out;
+    } catch {}
+  }
+  throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
 }
 async function jeskoGemini(prompt, images) {
   const parts = [{ text:prompt }];
   for (const im of images) parts.push({ inlineData:{ mimeType:im.mimeType, data:im.data } });
-  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent',
-    { method:'POST', headers:{ 'Content-Type':'application/json', 'User-Agent':'Mozilla/5.0',
-      'x-goog-api-key': String(process.env.JESKO_GEMINI_KEY || '').trim() },
-      body: JSON.stringify({ contents:[{ parts }] }) });
-  if (!r.ok) throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
-  const d = await r.json();
-  const c = d.candidates && d.candidates[0];
-  return String(c && c.content && c.content.parts.map(x => x.text || '').join('') || '');
+  for (const model of ['gemini-flash-lite-latest','gemini-2.5-flash-lite','gemini-flash-latest','gemini-2.5-flash']) {
+    try {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 60000);
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+        { method:'POST', signal:ctrl.signal, headers:{ 'Content-Type':'application/json', 'User-Agent':'Mozilla/5.0',
+          'x-goog-api-key': String(process.env.JESKO_GEMINI_KEY || '').trim() },
+          body: JSON.stringify({ contents:[{ parts }] }) });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const d = await r.json();
+      const c = d.candidates && d.candidates[0];
+      const out = String(c && c.content && c.content.parts.map(x => x.text || '').join('') || '');
+      if (out.trim()) return out;
+    } catch {}
+  }
+  throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
 }
 async function jeskoGenerate(actor, message, subject, images, onStatus, onDelta) {
   if (!jeskoConfigured()) {
@@ -10110,7 +10125,7 @@ async function jeskoGenerate(actor, message, subject, images, onStatus, onDelta)
     if (onStatus) onStatus(images.length ? 'جاري قراءة الصورة وحل المسألة...' : 'جاري قراءة المسألة وحلها...');
     const plan = await jeskoGroq('انت وكيل منسق. اكتب خطة قصيرة لحل السؤال ده من غير الحل نفسه: ' + userText).catch(() => '');
     const prompt = jeskoSystem(subject, actor.name) + '\n\nخطة الوكيل: ' + plan + '\n\n---\nرسالة الطالب:\n' + userText;
-    let answer = await jeskoGemini(prompt, images);
+    let answer; try { answer = await jeskoGemini(prompt, images); } catch { answer = await jeskoGroq(prompt); }
     const review = await jeskoGroq('راجع الإجابة دي بسرعة، لو صح قول صح بس ولو فيها غلط اكتب التصحيح: ' + answer).catch(() => '');
     if (review && !/^\s*(صح|صحيح)/.test(review) && review.length > 20) answer += '\n\n**مراجعة:** ' + review.slice(0, 500);
     let cleaned = sanitizeAiTeacherReply(answer || '');
