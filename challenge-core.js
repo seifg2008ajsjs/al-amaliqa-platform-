@@ -394,7 +394,11 @@ function finish(room, now, reason) {
   return room;
 }
 
+const isAbqarino = (p) => p && (p.id === 'abqarino-ai' || p.pubId === 'abqarino');
 /* Winner: higher score; tie broken by lower total answer time; else draw.
+   kp (Seif 2026-12-24): vs Abqarino a points tie ALWAYS goes to the
+   student, even if Abqarino answered faster — speed never decides a
+   tie against Abqarino. Student-vs-student ties keep the speed rule.
    Forfeit (jm): the player who did NOT withdraw wins regardless of
    score — decided only by the explicit forfeitedByPubId recorded at
    withdraw/expire time, never by lastSeenAt polling recency.
@@ -413,6 +417,7 @@ function result(room) {
        rooms so their recorded history does not flip on redeploy */
     else winner = (a.lastSeenAt > b.lastSeenAt ? a : b).pubId;
   } else if (a.score !== b.score) winner = (a.score > b.score ? a : b).pubId;
+  else if (isAbqarino(a) !== isAbqarino(b)) winner = (isAbqarino(a) ? b : a).pubId;
   else if (a.answerMs !== b.answerMs) winner = (a.answerMs < b.answerMs ? a : b).pubId;
   return { winnerPubId: winner, draw: !winner,
     finishReason: room.finishReason || null,
@@ -500,6 +505,16 @@ function historyEntry(room) {
 function outcomeFor(entry, myId, myPubId) {
   if (entry.status === 'cancelled') return entry.finishReason === 'declined' ? 'declined' : 'cancelled';
   if (entry.status === 'expired') return 'expired';
+  /* kp: stored completed ties vs Abqarino count as student wins too,
+     even if speed recorded Abqarino as winner before this rule */
+  const ps = entry.players || [];
+  if (ps.length === 2 && entry.finishReason !== 'forfeit' &&
+      entry.finishReason !== 'abandoned' &&
+      isAbqarino(ps[0]) !== isAbqarino(ps[1]) &&
+      Number(ps[0].score) === Number(ps[1].score)) {
+    const student = isAbqarino(ps[0]) ? ps[1] : ps[0];
+    return student.pubId === myPubId ? 'win' : 'loss';
+  }
   if (!entry.winnerPubId) return 'draw';
   return entry.winnerPubId === myPubId ? 'win' : 'loss';
 }
