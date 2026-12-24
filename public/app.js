@@ -13086,7 +13086,7 @@ function __wireQuestionStudio(ctx) {
           '</label><textarea class="in" id="qsText" rows="6" placeholder="الصق هنا…">' + esc(S.text) + '</textarea>'
         : '') +
       (S.mode === 'extract'
-        ? '<label class="f">أو صورة أسئلة</label><input class="in" id="qsImage" type="file" accept="image/png,image/jpeg,image/webp">' +
+        ? '<label class="f">أو صورة أسئلة</label><input class="in" id="qsImage" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">' +
           (S.image ? '<p class="muted">الصورة جاهزة للاستخراج ✓</p>' : '')
         : '') +
       '<button class="btn cyan" id="qsRun" type="button"' + (S.busy ? ' disabled' : '') + '>' +
@@ -16351,7 +16351,7 @@ async function viewTeacher() {
           '<button type="button" class="tv-send" id="teacherVoiceSend" aria-label="خلصت، خلي الكلام مكتوب">' + icon('send') + '</button>' +
         '</div>' +
         '<label class="teacher-attach" title="إرفاق صور (لحد 5)" aria-label="إرفاق صور">' + icon('image') +
-          '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>' +
+          '<input id="teacherImage" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple hidden></label>' +
         '<textarea id="teacherInput" rows="1" maxlength="' + (mode === 'summarize' ? 12000 : 4000) + '" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="' + (mode === 'vent' ? 'احكيلي مالك يا بطل…' : mode === 'summarize' ? 'الصق الجزء أو ابعت صورته…' : 'اسأل ' + esc(tp.name) + '…') + '">' + esc(draft) + '</textarea>' +
         '<button type="button" class="teacher-mic" id="teacherMic" aria-label="حوّل صوتك لكلام: دوس أو اضغط مطولًا" title="اتكلم والكلام هيتكتب في الخانة"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
@@ -16402,7 +16402,7 @@ async function viewTeacher() {
       tc.height = Math.max(1, Math.round(canvas.height * tScale));
       tc.getContext('2d').drawImage(canvas, 0, 0, tc.width, tc.height);
       let thumb = tc.toDataURL('image/jpeg', 0.82);
-      if (thumb.length > 85000) thumb = '';
+      let tq2 = 0.82; while (thumb.length > 85000 && tq2 > 0.35) { tq2 -= 0.12; thumb = tc.toDataURL('image/jpeg', tq2); } if (thumb.length > 85000) thumb = dataUrl;
       return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl, thumb, name: file.name || 'صورة سؤال' };
     } finally { URL.revokeObjectURL(url); }
   }
@@ -17593,7 +17593,7 @@ async function viewExplain() {
       '<div class="teacher-composer-wrap"><div id="teacherPreview"></div><div id="teacherErr"></div>' +
       '<form class="teacher-composer" id="teacherForm">' +
         '<label class="teacher-attach" title="إرفاق صورة" aria-label="إرفاق صورة">' + icon('image') +
-          '<input id="teacherImage" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>' +
+          '<input id="teacherImage" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden></label>' +
         '<textarea id="teacherInput" rows="1" maxlength="4000" enterkeyhint="send" autocomplete="off" autocorrect="on" placeholder="اكتب اسم الدرس أو سؤالك في الدرس…">' + esc(draft) + '</textarea>' +
         '<button type="button" class="teacher-mic" id="teacherMic" aria-label="حوّل صوتك لكلام" title="اتكلم والكلام هيتكتب في الخانة"' + (sending ? ' disabled' : '') + '>' + icon('mic') + '</button>' +
         '<button class="teacher-send" id="teacherSend" type="submit" aria-label="إرسال"' + (sending ? ' disabled' : '') + '>' + icon('send') + '</button></form></div>' +
@@ -17632,7 +17632,7 @@ async function viewExplain() {
       tc.height = Math.max(1, Math.round(canvas.height * tScale));
       tc.getContext('2d').drawImage(canvas, 0, 0, tc.width, tc.height);
       let thumb = tc.toDataURL('image/jpeg', 0.82);
-      if (thumb.length > 85000) thumb = '';
+      let tq2 = 0.82; while (thumb.length > 85000 && tq2 > 0.35) { tq2 -= 0.12; thumb = tc.toDataURL('image/jpeg', tq2); } if (thumb.length > 85000) thumb = dataUrl;
       return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl, thumb, name: file.name || 'صورة' };
     } finally { URL.revokeObjectURL(url); }
   }
