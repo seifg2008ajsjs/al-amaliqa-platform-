@@ -6415,7 +6415,3 @@ body.qb-has-fixed-back .ch-play-view>p.sub{padding-inline-start:58px}
   .ch-qhead .calc-btn{padding-inline:8px;font-size:13px}
   .ch-play-panel .qtext{font-size:18px}
 }
-
-/* kk: old-platform section icons */
-.tile-ic .old-sec-ic{width:52px;height:52px;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
-.tile[data-go="games"] .tile-ic .old-sec-ic{width:72px;height:72px;border-radius:0}
