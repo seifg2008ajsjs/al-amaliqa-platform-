@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261224kp-abqarino-tie-student-wins'; /* ke: one intro message before challenge-chat consent */
+const VERSION = 'quizgiant-20261224kq-abqarino-tie-apk-images'; /* ke: one intro message before challenge-chat consent */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -10113,7 +10113,7 @@ async function jeskoGemini(prompt, images) {
   const parts = [];
   for (const im of images) parts.push({ inlineData:{ mimeType:im.mimeType, data:im.data } });
   parts.push({ text:prompt });
-  for (const model of ['gemini-flash-lite-latest','gemini-2.5-flash-lite','gemini-flash-latest','gemini-2.5-flash']) {
+  for (const model of ['gemini-2.5-flash','gemini-flash-latest','gemini-2.0-flash','gemini-2.5-flash-lite','gemini-flash-lite-latest','gemini-2.0-flash-lite','gemini-1.5-flash']) {
     try {
       const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 60000);
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
@@ -10127,6 +10127,26 @@ async function jeskoGemini(prompt, images) {
       const out = String(c && c.content && c.content.parts.map(x => x.text || '').join('') || '');
       if (out.trim() && !jeskoIsRefusal(out)) return out;
       if (out.trim()) console.warn('[jesko] refusal skipped', model);
+    } catch {}
+  }
+  throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
+}
+async function jeskoGroqVision(prompt, images) {
+  const content = [{ type:'text', text:prompt }];
+  for (const im of images)
+    content.push({ type:'image_url', image_url:{ url:'data:' + im.mimeType + ';base64,' + im.data } });
+  for (const model of ['meta-llama/llama-4-scout-17b-16e-instruct','meta-llama/llama-4-maverick-17b-128e-instruct','qwen/qwen3.8-27b']) {
+    try {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 60000);
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method:'POST', signal:ctrl.signal,
+        headers:{ 'Content-Type':'application/json', 'User-Agent':'Mozilla/5.0',
+          'Authorization':'Bearer ' + String(process.env.JESKO_GROQ_KEY || '').trim() },
+        body: JSON.stringify({ model, messages:[{ role:'user', content }] }) });
+      clearTimeout(t);
+      if (!r.ok) { console.warn('[jesko] groq vision failed', model, r.status); continue; }
+      const d = await r.json();
+      const out = String(d.choices && d.choices[0] && d.choices[0].message.content || '');
+      if (out.trim() && !jeskoIsRefusal(out)) return out;
     } catch {}
   }
   throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
@@ -10150,8 +10170,11 @@ async function jeskoGenerate(actor, message, subject, images, onStatus, onDelta)
         const simple = 'انت Jesko Ai متخصص حل مسائل. اقرأ السؤال اللي في الصورة وحلّه بالعامية المصرية خطوة خطوة، ولو اختيار من متعدد حدد الصح واستبعد الغلط. رسالة الطالب: ' + userText;
         try { answer = await jeskoGemini(simple, images); }
         catch {
+          try { answer = await jeskoGroqVision(simple, images); }
+          catch {
           const transcript = await jeskoGemini('انسخ نص السؤال والاختيارات اللي في الصورة حرفيًا بس، من غير حل ومن غير أي تعليق.', images);
           answer = await jeskoGroq(jeskoSystem(subject, actor.name) + '\n\nالسؤال المنسوخ من الصورة:\n' + transcript + '\n\nرسالة الطالب: ' + userText);
+          }
         }
       } else answer = await jeskoGroq(prompt);
     }
