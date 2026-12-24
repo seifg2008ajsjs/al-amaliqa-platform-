@@ -6370,3 +6370,7 @@ html[data-theme="light"] .teacher-fullchat .teacher-bubble.model{color:#f5f3ff}
 .ch-chat-consent .muted{line-height:1.7}
 @media(max-width:430px){.ch-chat-intro .ch-chat-send,.ch-chat .ch-chat-send{flex-direction:column}
 .ch-chat-intro .ch-chat-send .btn,.ch-chat .ch-chat-send .btn{width:100%}}
+
+/* kg Jesko Ai: same teacher surface, violet identity */
+.jesko-avatar{filter:hue-rotate(55deg) saturate(1.25)}
+.jesko-screen .teacher-send{background:linear-gradient(135deg,#7c3aed,#06b6d4)}
