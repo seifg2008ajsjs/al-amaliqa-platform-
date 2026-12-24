@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261224kl-rollback-kj'; /* ke: one intro message before challenge-chat consent */
+const VERSION = 'quizgiant-20261224km-jesko-images-voice'; /* ke: one intro message before challenge-chat consent */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -10094,8 +10094,9 @@ async function jeskoGroq(prompt) {
   throw new Error('Jesko Ai مش متاح دلوقتي، جرب تاني بعد لحظة.');
 }
 async function jeskoGemini(prompt, images) {
-  const parts = [{ text:prompt }];
+  const parts = [];
   for (const im of images) parts.push({ inlineData:{ mimeType:im.mimeType, data:im.data } });
+  parts.push({ text:prompt });
   for (const model of ['gemini-flash-lite-latest','gemini-2.5-flash-lite','gemini-flash-latest','gemini-2.5-flash']) {
     try {
       const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 60000);
@@ -10104,7 +10105,7 @@ async function jeskoGemini(prompt, images) {
           'x-goog-api-key': String(process.env.JESKO_GEMINI_KEY || '').trim() },
           body: JSON.stringify({ contents:[{ parts }] }) });
       clearTimeout(t);
-      if (!r.ok) continue;
+      if (!r.ok) { console.warn('[jesko] image/text call failed', model, r.status); continue; }
       const d = await r.json();
       const c = d.candidates && d.candidates[0];
       const out = String(c && c.content && c.content.parts.map(x => x.text || '').join('') || '');
@@ -10125,7 +10126,10 @@ async function jeskoGenerate(actor, message, subject, images, onStatus, onDelta)
     if (onStatus) onStatus(images.length ? 'جاري قراءة الصورة وحل المسألة...' : 'جاري قراءة المسألة وحلها...');
     const plan = await jeskoGroq('انت وكيل منسق. اكتب خطة قصيرة لحل السؤال ده من غير الحل نفسه: ' + userText).catch(() => '');
     const prompt = jeskoSystem(subject, actor.name) + '\n\nخطة الوكيل: ' + plan + '\n\n---\nرسالة الطالب:\n' + userText;
-    let answer; try { answer = await jeskoGemini(prompt, images); } catch { answer = await jeskoGroq(prompt); }
+    let answer;
+    try { answer = await jeskoGemini(prompt, images); }
+    catch { if (images.length) answer = await jeskoGemini(prompt, images);
+      else answer = await jeskoGroq(prompt); }
     const review = await jeskoGroq('راجع الإجابة دي بسرعة، لو صح قول صح بس ولو فيها غلط اكتب التصحيح: ' + answer).catch(() => '');
     if (review && !/^\s*(صح|صحيح)/.test(review) && review.length > 20) answer += '\n\n**مراجعة:** ' + review.slice(0, 500);
     let cleaned = sanitizeAiTeacherReply(answer || '');
@@ -10202,7 +10206,7 @@ async function jeskoApi(req, res, url) {
   for (const raw of rawImages) {
     const mimeType = String((raw && raw.mimeType) || '');
     const data = String((raw && raw.data) || '').replace(/\s/g, '');
-    if (['image/png','image/jpeg','image/webp'].includes(mimeType) &&
+    if (['image/png','image/jpeg','image/webp','image/heic','image/heif','image/gif'].includes(mimeType) &&
         /^[A-Za-z0-9+/=]+$/.test(data) && data.length >= 100 && data.length <= 3600000)
       images.push({ mimeType, data });
   }
