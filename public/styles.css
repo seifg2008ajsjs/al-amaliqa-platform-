@@ -6374,3 +6374,44 @@ html[data-theme="light"] .teacher-fullchat .teacher-bubble.model{color:#f5f3ff}
 /* kg Jesko Ai: same teacher surface, violet identity */
 .jesko-avatar{filter:hue-rotate(55deg) saturate(1.25)}
 .jesko-screen .teacher-send{background:linear-gradient(135deg,#7c3aed,#06b6d4)}
+
+/* kj: live challenge layout — fixed back/nav never cover play controls.
+   The title reserves the fixed-back lane, the question card uses compact
+   rows, and confirm sticks fully above the floating bottom navigation
+   while long questions/options scroll smoothly underneath it. */
+html:has(.ch-play-view){scroll-padding-top:calc(var(--tg-safe-top,0px) + env(safe-area-inset-top,0px) + 64px);
+  scroll-padding-bottom:calc(var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px) + 176px)}
+.ch-play-view{padding-top:calc(var(--tg-safe-top,0px) + env(safe-area-inset-top,0px) + 4px);
+  padding-bottom:calc(var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px) + 28px);
+  scroll-behavior:smooth}
+body.qb-has-fixed-back .ch-play-view>h2.title,
+body.qb-has-fixed-back .ch-play-view>p.sub{padding-inline-start:58px}
+.ch-play-view>h2.title{margin-top:8px;margin-bottom:2px;line-height:1.35;overflow-wrap:anywhere}
+.ch-play-view>p.sub{margin-bottom:10px;line-height:1.55}
+.ch-play-score{margin-bottom:10px;padding:12px 14px;min-height:64px}
+.ch-play-panel{padding:14px;margin-bottom:12px;scroll-margin-bottom:calc(var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px) + 176px)}
+.ch-qhead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  gap:8px;margin:0 0 10px;flex-wrap:nowrap}
+.ch-qnum{white-space:nowrap;font-size:14px;color:var(--text)}
+.ch-qhead .ch-timer{justify-self:center;min-width:132px;min-height:38px;display:inline-flex;
+  align-items:center;justify-content:center;gap:4px;padding:6px 10px;white-space:nowrap}
+.ch-qhead .calc-btn{justify-self:end;min-height:40px;padding:8px 10px;white-space:nowrap}
+.ch-play-panel .qtext{font-size:19px;line-height:1.65;margin:4px 0 12px;overflow-wrap:anywhere}
+.ch-play-panel .qfig{display:block;max-width:100%;height:auto;margin:0 auto 12px}
+.ch-play-panel .opt{min-height:58px;padding:12px 14px;margin-bottom:8px;line-height:1.55;
+  overflow-wrap:anywhere;scroll-margin-bottom:calc(var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px) + 176px)}
+.ch-play-panel #chPlayMsg{min-height:54px;margin:8px 0 4px;line-height:1.65}
+.ch-play-panel .ch-confirm-slot{position:sticky;z-index:45;
+  bottom:calc(var(--tg-safe-bottom,0px) + env(safe-area-inset-bottom,0px) + 96px);
+  min-height:64px;padding:8px 0 6px;margin-top:4px;
+  background:linear-gradient(180deg,transparent,var(--surface) 30%,var(--surface))}
+.ch-play-panel .ch-confirm-slot .btn{min-height:56px;margin-top:0;border-radius:16px;
+  box-shadow:0 12px 28px rgba(0,0,0,.34)}
+.ch-play-panel #chForfeit{margin-top:10px}
+@media(max-width:430px){
+  .ch-play-score{font-size:15px;padding-inline:10px}
+  .ch-qhead{gap:6px}
+  .ch-qhead .ch-timer{min-width:124px;padding-inline:8px}
+  .ch-qhead .calc-btn{padding-inline:8px;font-size:13px}
+  .ch-play-panel .qtext{font-size:18px}
+}
