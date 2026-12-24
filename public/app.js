@@ -6770,15 +6770,17 @@ async function chPlay(code) {
       ? Math.max(0, Math.ceil((room.questionDeadline - (Date.now() + offset)) / 1000)) : null;
     lastTimerText = room.revealing ? 'reveal' : timerLeft === null ? '' : String(timerLeft);
     const keepScrollY = window.scrollY || 0;
-    main.innerHTML = head('تحدي مباشر — ' + esc(room.subjectName || ''),
-      'سؤال ' + fmt(room.qIndex + 1) + ' من ' + fmt(room.settings.count)) +
-      '<div class="panel ch-score">' +
+    const isNewChallengeQuestion = renderedQ !== room.qIndex;
+    main.innerHTML = backBtn() + '<div class="view ch-play-view"><h2 class="title">تحدي مباشر — ' +
+      esc(room.subjectName || '') + '</h2><p class="sub">سؤال ' + fmt(room.qIndex + 1) +
+      ' من ' + fmt(room.settings.count) + '</p>' +
+      '<div class="panel ch-score ch-play-score">' +
       '<span>' + avatarHTML(meP.photo, meP.name, 'avatar-sm') + ' <b>' + nameWithBadge(meP) + '</b> <b id="chScoreMe">' + fmt(meP.score || 0) + '</b></span>' +
       '<b class="ch-vs">VS</b>' +
       '<span><b id="chScoreOpp">' + fmt(opp ? opp.score || 0 : 0) + '</b> ' +
         pubWrap(opp && opp.pubId, '<b>' + (opp ? nameWithBadge(opp) : '') + '</b> ' +
           avatarHTML(opp && opp.photo, opp && opp.name, 'avatar-sm')) + '</span></div>' +
-      '<div class="panel"><div class="qhead"><span>السؤال ' + fmt(room.qIndex + 1) + '</span>' +
+      '<div class="panel ch-play-panel"><div class="qhead ch-qhead"><span class="ch-qnum">السؤال ' + fmt(room.qIndex + 1) + '</span>' +
       '<span class="timer ch-timer" id="chQTimer" data-mode="' +
       (displayPaused ? 'paused' : room.revealing ? 'reveal' : 'run') + '">' +
       (displayPaused ? '<span id="chQTimerLabel">متوقف مؤقتًا ⏸</span>'
@@ -6819,7 +6821,11 @@ async function chPlay(code) {
       '<button class="btn ghost small" id="chForfeit">انسحاب</button></div>' +
       chChatHTML(room) + '</div>';
     renderedQ = room.qIndex; renderedReveal = !!room.revealing;
-    if (keepScrollY) window.scrollTo(0, keepScrollY);
+    /* kj: a new question starts at the true top. Restoring the lobby's
+       scroll position pushed the title under Telegram/status controls
+       and the fixed back arrow; same-question redraws keep position. */
+    if (isNewChallengeQuestion) window.scrollTo(0, 0);
+    else if (keepScrollY) window.scrollTo(0, keepScrollY);
     wireChChat(code, (newRoom) => { room = newRoom; offset = room.serverNow - Date.now(); lastKey = ''; draw(); });
     const sendSelection = async (qIndex, choice) => {
       if (sending) { queuedChoice = choice; return; }
