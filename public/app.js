@@ -1161,7 +1161,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'ku20261226videofix1';
+const ASSET_V = 'kw20261226friendreq1';
 const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -1322,7 +1322,7 @@ window.wireSkinPicker = (scope) => {
 
 /* logo: small right-sized WebP, preloaded in index.html and cached immutable,
    so it is always there instantly with no JS fetch or loading state. */
-const LOGO_URL = '/logo.webp?v=ku20261226videofix1';
+const LOGO_URL = '/logo.webp?v=kw20261226friendreq1';
 window.__logoURI = LOGO_URL;
 
 /* Developer-panel session: memory only, never local/session storage.
@@ -1807,7 +1807,7 @@ document.addEventListener('keydown', e => {
 function viewSectionLocked(section) {
   main.innerHTML = head(SECTION_LOCK_NAMES[section] || 'القسم') +
     '<div class="panel center" style="padding:38px 20px">' +
-    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ku20261226videofix1">' +
+    '<img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kw20261226friendreq1">' +
     '<h2 class="title" style="margin-top:14px">القسم ده مقفول حالياً</h2>' +
     '<p class="sub">قسم ' + esc(SECTION_LOCK_NAMES[section] || '') +
     ' مقفول من الإدارة دلوقتي، وهنعلن أول ما يفتح إن شاء الله.</p>' +
@@ -3506,7 +3506,7 @@ function pwaCardHTML() {
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button></section>';
   let html = '<section class="panel pwa-card" id="pwaCard"><b>📱 تطبيق QuizGiant على موبايلك</b>' +
     '<p class="muted">دوس الزر وهيوصلك ملف التطبيق في البوت على تيليجرام، نزّله وثبّته على موبايلك، وبعدين سجل مرة واحدة بس بكود من البوت الرسمي — من غير باسورد — ودخولك هيتحفظ على جهازك بنفس حسابك.</p>' +
-    '<a class="btn cyan small" href="/QuizGiant.apk?v=ku20261226videofix1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
+    '<a class="btn cyan small" href="/QuizGiant.apk?v=kw20261226friendreq1" download="QuizGiant.apk" id="apkDownloadBtn">⬇️ نزّل تطبيق QuizGiant APK</a>';
   if (loggedIn) {
     html += '<p class="muted">✅ داخل بحسابك يا ' + esc(me.name) + ' — نفس النقاط والتقدم.</p>' +
       '<button type="button" class="btn ghost small" id="pwaLogoutBtn">تسجيل الخروج من التطبيق</button>';
@@ -3525,7 +3525,7 @@ function viewAppLogin() {
       '<h2 class="app-login-title">أهلاً بيك في QuizGiant</h2>' +
       '<p class="app-login-sub">ادخل بنفس حسابك اللي في البوت، بنقاطك وتقدمك زي ما هما.</p>' +
       '<div class="app-login-trust">' +
-        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=ku20261226videofix1">' +
+        '<img class="app-login-trust-icon" alt="" data-qg-src="/icons3d/shield.webp?v=kw20261226friendreq1">' +
         '<div><b>دخول آمن — من غير باسورد خالص</b>' +
         '<p>مش هنطلب منك باسورد تيليجرام ولا كود تيليجرام أبداً. الكود اللي هنا 6 أرقام بيوصلك من البوت الرسمي بس ' +
         '<a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener" dir="ltr">@QuestionBank_1bot</a>، ' +
@@ -3550,7 +3550,7 @@ function viewAppLogin() {
       '<p class="muted app-login-note">لازم تكون بدأت البوت الرسمي <span dir="ltr">@QuestionBank_1bot</span> قبل كده ودخلت المنصة منه مرة واحدة على الأقل. ' +
         'لسه ما عملتش كده؟ <a href="https://t.me/QuestionBank_1bot" target="_blank" rel="noopener">افتح البوت الأول</a></p>' +
       (isStandaloneApp() ? '' :
-        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=ku20261226videofix1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
+        '<a class="btn cyan app-login-btn" href="/QuizGiant.apk?v=kw20261226friendreq1" download="QuizGiant.apk" id="apkDownloadBtn">نزّل تطبيق QuizGiant APK</a>') +
     '</section>';
   wirePwaCard();
   const idEl = $('#pwaIdentifier');
@@ -3711,9 +3711,9 @@ async function viewQuiz2() {
   const subs = Object.values(data.subjects).filter(s => s.count > 0);
   main.innerHTML = head('اختبر نفسك', 'اختار المجموعة والمادة والدرس باسمه الحقيقي، والتصحيح بعد ما تخلّص خالص.') +
     '<div class="quiz-setup">' +
-    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=ku20261226videofix1">' +
+    '<div class="quiz-hero"><img class="quiz-hero-ic" alt="" data-qg-src="/icons3d/clipboard.webp?v=kw20261226friendreq1">' +
     '<div><b>اختبارات ثابتة كل واحد 20 سؤال</b><span>كل درس ومستوى متقسمين اختبار 1 و2 و3...، والتصحيح والشرح كامل في الآخر.</span></div>' +
-    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=ku20261226videofix1"></div>' +
+    '<img class="quiz-hero-ic quiz-hero-ic2" alt="" data-qg-src="/icons3d/target.webp?v=kw20261226friendreq1"></div>' +
     '<div class="panel quiz-panel">' +
     '<div class="chips quiz-modes" id="quizModeChips">' +
     '<button type="button" class="chip on" data-quiz-mode="packs">اختبارات ثابتة 20</button>' +
@@ -3736,7 +3736,7 @@ async function viewQuiz2() {
     '<div id="fixedPacksSlot"></div>' +
     timerPickerHTML('quizTimer', 0) +
     '<div id="quizErr"></div><button class="btn quiz-start" id="startQuiz" hidden>' +
-    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=ku20261226videofix1">ابدأ الاختبار دلوقتي</button></div></div></div>';
+    '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/bolt.webp?v=kw20261226friendreq1">ابدأ الاختبار دلوقتي</button></div></div></div>';
   const qcBox = $('#qCountChips');
   if (qcBox) qcBox.addEventListener('click', e => { const b = e.target.closest('[data-qcount]'); if (!b) return;
     $('#qCount').value = b.dataset.qcount;
@@ -7454,7 +7454,7 @@ function viewAzkar2() {
       '<button class="btn cyan small" id="azFull">ملء الشاشة</button></div>' +
       '<div class="adhkar-stage"><img id="azImg" alt="' +
       (tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء') +
-      '" data-qg-src="/api/adhkar/' + tab + '?v=ku20261226videofix1" style="width:' + zoom + '%"></div></div>';
+      '" data-qg-src="/api/adhkar/' + tab + '?v=kw20261226friendreq1" style="width:' + zoom + '%"></div></div>';
     main.querySelectorAll('[data-azkar]').forEach(b => b.onclick = () => {
       tab = b.dataset.azkar; zoom = 100; draw();
     });
@@ -7464,7 +7464,7 @@ function viewAzkar2() {
     $('#azZoomOut').onclick = () => { zoom = Math.max(70, zoom - 30); applyZoom(); };
     const full = () => summaryViewer(
       [{ title: tab === 'morning' ? 'أذكار الصباح' : 'أذكار المساء',
-         img: '/api/adhkar/' + tab + '?v=ku20261226videofix1' }], 0);
+         img: '/api/adhkar/' + tab + '?v=kw20261226friendreq1' }], 0);
     $('#azFull').onclick = full;
     if (img) img.onclick = full;
   }
@@ -8754,7 +8754,7 @@ function achievementsHTML(list) {
   return '<div class="panel"><h3 class="admin-h">🏅 الإنجازات — ' + fmt(earned.length) + ' / ' + fmt(items.length) + '</h3>' +
     '<div class="achievements-grid">' + items.map(a =>
       '<div class="achievement' + (a.earned ? ' earned' : '') + '" title="' + esc(a.desc) + '">' +
-      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=ku20261226videofix1">' + '</span><b>' + esc(a.name) + '</b>' +
+      '<span class="achievement-icon">' + '<img class="ic-inline3d" alt="" data-qg-src="/icons3d/trophy.webp?v=kw20261226friendreq1">' + '</span><b>' + esc(a.name) + '</b>' +
       '<span class="muted">' + (a.earned ? 'اتحقق ✓' : fmt(a.value) + ' / ' + fmt(a.target)) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -10566,7 +10566,8 @@ async function viewFriends(argCode) {
       try {
         data = await post('/api/friends/add', { code: String(argCode).toUpperCase() });
         notice = data.already ? 'انتوا أصدقاء أصلاً ✓'
-          : 'بقيتوا أصدقاء انت و' + (data.friend ? data.friend.name : 'صاحبك') + ' ✓';
+          : data.accepted ? 'بقيتوا أصدقاء انت و' + (data.friend ? data.friend.name : 'صاحبك') + ' ✓'
+          : 'اتبعت طلب صداقة لـ' + (data.friend ? data.friend.name : 'صاحبك') + ' — هتبقوا أصدقاء لما يوافق.';
       } catch (e) { notice = e.message; }
     } else if (argCode) notice = 'ده رابط الأصدقاء بتاعك انت — ابعته لصاحبك عشان يضيفك.';
   } catch (e) {
@@ -10577,7 +10578,7 @@ async function viewFriends(argCode) {
     const share = 'https://t.me/share/url?url=' + encodeURIComponent(meF.friendLink) +
       '&text=' + encodeURIComponent('ضيفني صديق في QuizGiant واتحداني — ' + meF.name);
     main.innerHTML = head('أصدقائي',
-      'ضيف صاحبك بكوده الشخصي أو رابطه، واتحداه مباشرة. اللي بيظهر لصحابك: اسمك وصورتك بس — اليوزرنيم والـ ID مش بيظهروا لحد.') +
+      'ابعت طلب صداقة لصاحبك بكوده الشخصي أو رابطه، ومش هتبقوا أصدقاء غير لما يوافق. اللي بيظهر لصحابك: اسمك وصورتك بس — اليوزرنيم والـ ID مش بيظهروا لحد.') +
       chTabs('friends') +
       (notice ? '<div class="panel"><div class="okbox">' + esc(notice) + '</div></div>' : '') +
       '<div class="panel"><label class="f">كود الأصدقاء بتاعك</label>' +
@@ -10594,9 +10595,33 @@ async function viewFriends(argCode) {
         ? 'إشعار التحدي بيوصل صاحبك على البوت، وبيظهرله بانر جوه المنصة كمان.'
         : 'إشعار البوت مش مفعّل دلوقتي — دعوة التحدي هتظهر لصاحبك جوه المنصة بس لما يفتحها.') +
       '</p></div>' +
-      '<div class="panel"><label class="f">ضيف صديق بالكود أو الرابط</label>' +
+      '<div class="panel"><label class="f">ابعت طلب صداقة بالكود أو الرابط</label>' +
       '<input class="in" id="frAddInput" maxlength="120" placeholder="الصق كود صاحبك أو رابط الأصدقاء بتاعه" autocomplete="off">' +
-      '<div id="frErr"></div><button class="btn" id="frAdd">إضافة صديق</button></div>' +
+      '<div id="frErr"></div><button class="btn" id="frAdd">إرسال طلب صداقة</button></div>' +
+      ((data.requestsIn && data.requestsIn.length)
+        ? '<h3 class="chapter-head">طلبات صداقة جايالك (' + fmt(data.requestsIn.length) + ')</h3>' +
+          '<div class="panel">' + data.requestsIn.map(p =>
+            '<div class="player-row">' + pubWrap(p.pubId,
+              avatarHTML(p.photo, p.name, 'avatar-md') +
+              '<span class="player-info"><b>' + nameWithBadge(p) + '</b>' +
+              '<span class="online-line">عايز يبقى صديقك — القرار ليك</span></span>', 'pub-row') +
+            '<span class="friend-actions">' +
+            '<button class="btn cyan small" data-fr-accept="' + esc(p.pubId) +
+            '" data-name="' + esc(p.name) + '">قبول</button>' +
+            '<button class="btn ghost small" data-fr-reject="' + esc(p.pubId) +
+            '" data-name="' + esc(p.name) + '">رفض</button></span></div>').join('') + '</div>'
+        : '') +
+      ((data.requestsOut && data.requestsOut.length)
+        ? '<h3 class="chapter-head">طلبات بعتها ومستنية موافقة (' + fmt(data.requestsOut.length) + ')</h3>' +
+          '<div class="panel">' + data.requestsOut.map(p =>
+            '<div class="player-row">' + pubWrap(p.pubId,
+              avatarHTML(p.photo, p.name, 'avatar-md') +
+              '<span class="player-info"><b>' + nameWithBadge(p) + '</b>' +
+              '<span class="online-line">مستني موافقته</span></span>', 'pub-row') +
+            '<span class="friend-actions">' +
+            '<button class="btn ghost small" data-fr-cancel="' + esc(p.pubId) +
+            '" data-name="' + esc(p.name) + '">إلغاء الطلب</button></span></div>').join('') + '</div>'
+        : '') +
       '<h3 class="chapter-head">أصدقائي (' + fmt(data.count) + ')</h3>' +
       '<div class="panel">' + (data.friends.length ? data.friends.map(p =>
         '<div class="player-row">' + pubWrap(p.pubId,
@@ -10630,7 +10655,8 @@ async function viewFriends(argCode) {
       try {
         data = await post('/api/friends/add', { code: v });
         notice = data.already ? 'انتوا أصدقاء أصلاً ✓'
-          : 'بقيتوا أصدقاء انت و' + (data.friend ? data.friend.name : 'صاحبك') + ' ✓';
+          : data.accepted ? 'بقيتوا أصدقاء انت و' + (data.friend ? data.friend.name : 'صاحبك') + ' ✓'
+          : 'اتبعت طلب صداقة لـ' + (data.friend ? data.friend.name : 'صاحبك') + ' — هتبقوا أصدقاء لما يوافق.';
         draw();
       } catch (e) { $('#frErr').innerHTML = errBox(e); addBtn.disabled = false; }
     };
@@ -10640,6 +10666,25 @@ async function viewFriends(argCode) {
       openFriendChallenge({ pubId: b.dataset.frChallenge, name: b.dataset.name }));
     main.querySelectorAll('[data-fr-chat]').forEach(b => b.onclick = () =>
       go('chat', b.dataset.frChat));
+    main.querySelectorAll('[data-fr-accept],[data-fr-reject]').forEach(b => b.onclick = async () => {
+      const accept = b.hasAttribute('data-fr-accept');
+      const pubId = accept ? b.dataset.frAccept : b.dataset.frReject;
+      b.disabled = true;
+      try {
+        data = await post('/api/friends/respond', { pubId, accept });
+        notice = accept ? 'بقيتوا أصدقاء انت و' + b.dataset.name + ' ✓'
+          : 'رفضت طلب صداقة ' + b.dataset.name + '.';
+        draw();
+      } catch (e) { b.disabled = false; qgAlert(e.message); }
+    });
+    main.querySelectorAll('[data-fr-cancel]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        data = await post('/api/friends/cancel', { pubId: b.dataset.frCancel });
+        notice = 'لغيت طلب الصداقة اللي بعته لـ' + b.dataset.name + '.';
+        draw();
+      } catch (e) { b.disabled = false; qgAlert(e.message); }
+    });
     main.querySelectorAll('[data-fr-remove]').forEach(b => b.onclick = async () => {
       if (!(await qgConfirm('تشيل ' + b.dataset.name + ' من أصدقائك؟'))) return;
       b.disabled = true;
@@ -10791,7 +10836,7 @@ function showMaintenance() {
   stopChallengePoll();
   const banner = document.getElementById('inviteBanner');
   if (banner) banner.remove();
-  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ku20261226videofix1">' +
+  main.innerHTML = '<div class="panel maintenance-box"><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kw20261226friendreq1">' +
     '<h2 class="title">المنصة في صيانة</h2>' +
     '<p class="sub">' + esc(maintenanceMsg || 'المنصة في صيانة سريعة دلوقتي يا بطل — هنرجعلك قريب جداً إن شاء الله.') + '</p>' +
     '<p class="muted">أسئلتك ونقاطك وخططك محفوظة زي ما هي، ارجع بعد شوية وهتلاقي كل حاجة مكانها.</p></div>';
@@ -11178,7 +11223,12 @@ async function viewPublicProfile(pubId) {
       ((prof.isAbqarino || prof.isCookie) ? '<button class="btn cyan small" id="ppChat">كلمني</button>'
       : prof.isFriend
         ? '<button class="btn ghost small" id="ppFriend">صديقك ✓ — إزالة</button>'
-        : '<button class="btn cyan small" id="ppFriend">إضافة صديق</button>') +
+        : prof.friendRequestIn
+          ? '<button class="btn cyan small" id="ppFriend">قبول طلب الصداقة</button>' +
+            '<button class="btn ghost small" id="ppFriendReject">رفض</button>'
+          : prof.friendRequestOut
+            ? '<button class="btn ghost small" id="ppFriend">طلب مرسل — إلغاء</button>'
+            : '<button class="btn cyan small" id="ppFriend">إرسال طلب صداقة</button>') +
       '<button class="btn small" id="ppChallenge">اتحداني ⚔️</button>' +
       (prof.canChat
         ? '<button class="btn cyan small" id="ppChat">رسالة</button>'
@@ -11187,7 +11237,7 @@ async function viewPublicProfile(pubId) {
       (prof.canChat ? ''
         : '<p class="muted" style="margin-top:8px">' + (prof.blockedByMe
             ? 'انت حاظر الطالب ده — فك الحظر عشان تقدر تبعتله.'
-            : 'الرسائل بين الأصدقاء بس، أو لو الطالب مفعّل «استقبال الرسائل» من ملفه. ضيفه صديق عشان تكلمه.') + '</p>') +
+            : 'الرسائل بين الأصدقاء بس، أو لو الطالب مفعّل «استقبال الرسائل» من ملفه. ابعتله طلب صداقة، ولما يوافق هتقدر تكلمه.') + '</p>') +
       ((prof.isAbqarino || prof.isCookie) ? '' :
       '<div class="row" style="margin-top:10px">' +
       '<button class="btn ghost small" id="ppBlock">' + (prof.blockedByMe ? 'فك الحظر' : 'حظر') + '</button>' +
@@ -11260,14 +11310,35 @@ async function viewPublicProfile(pubId) {
           await post('/api/friends/remove', { pubId: prof.pubId });
           prof.isFriend = false;
           prof.canChat = !!prof.acceptMessages && !prof.blockedByMe;
+        } else if (prof.friendRequestIn) {
+          await ensureSocialSession();
+          await post('/api/friends/respond', { pubId: prof.pubId, accept: true });
+          prof.isFriend = true; prof.friendRequestIn = false;
+          prof.canChat = !prof.blockedByMe;
+        } else if (prof.friendRequestOut) {
+          await ensureSocialSession();
+          await post('/api/friends/cancel', { pubId: prof.pubId });
+          prof.friendRequestOut = false;
         } else {
           await ensureSocialSession();
-          await post('/api/friends/add', { pubId: prof.pubId });
-          prof.isFriend = true;
-          prof.canChat = !prof.blockedByMe;
+          const d = await post('/api/friends/add', { pubId: prof.pubId });
+          if (d.accepted || d.already) {
+            prof.isFriend = true;
+            prof.canChat = !prof.blockedByMe;
+          } else prof.friendRequestOut = true;
         }
         draw();
       } catch (e) { err(e); ev.target.disabled = false; }
+    };
+    const ppReject = $('#ppFriendReject');
+    if (ppReject) ppReject.onclick = async () => {
+      ppReject.disabled = true;
+      try {
+        await ensureSocialSession();
+        await post('/api/friends/respond', { pubId: prof.pubId, accept: false });
+        prof.friendRequestIn = false;
+        draw();
+      } catch (e) { err(e); ppReject.disabled = false; }
     };
     $('#ppChallenge').onclick = () => openFriendChallenge({ pubId: prof.pubId, name: prof.name });
     const chatBtn = $('#ppChat');
@@ -11344,7 +11415,7 @@ async function viewChat(peerPub) {
       (opts.time ? '<span class="xm-time">' + esc(xMsgTime(opts.time)) + '</span>' : '') +
       (opts.unread ? '<span class="xm-dot" aria-label="' + fmt(opts.unread) + ' غير مقروءة"></span>' : '') +
       (opts.addFriend ? '<button class="btn ghost small conversation-action" type="button" data-chat-add="' +
-        esc(person.pubId) + '">إضافة</button>' : '') +
+        esc(person.pubId) + '">طلب صداقة</button>' : '') +
       '</div>';
   };
   const renderLists = () => {
@@ -11417,11 +11488,13 @@ async function viewChat(peerPub) {
       e.stopPropagation();
       b.disabled = true;
       try {
-        await post('/api/friends/add', { pubId: b.dataset.chatAdd });
+        const d = await post('/api/friends/add', { pubId: b.dataset.chatAdd });
         const person = data.suggested.find(x => x.pubId === b.dataset.chatAdd);
-        data.suggested = data.suggested.filter(x => x.pubId !== b.dataset.chatAdd);
-        if (person) data.friends.unshift(Object.assign({}, person, { isFriend: true }));
-        renderLists();
+        if (d.accepted || d.already) {
+          data.suggested = data.suggested.filter(x => x.pubId !== b.dataset.chatAdd);
+          if (person) data.friends.unshift(Object.assign({}, person, { isFriend: true }));
+          renderLists();
+        } else { b.textContent = 'طلب مرسل'; b.disabled = true; }
       } catch (e) {
         b.disabled = false;
         const err = $('#chatErr'); if (err) err.innerHTML = errBox(e);
@@ -11648,7 +11721,7 @@ async function chatThread(peerPub, seq) {
             ? 'انت حاظر الطالب ده — فك الحظر عشان تبعتله.'
             : 'الرسائل مقفولة — لازم تبقوا أصدقاء، أو الطالب يفعّل «استقبال الرسائل» من ملفه.') +
           '</p>' + (!data.isFriend && !data.blockedByMe
-            ? '<button class="btn cyan" id="chatAddFriend">إضافة صديق</button>' : '') + '</div>') +
+            ? '<button class="btn cyan" id="chatAddFriend">إرسال طلب صداقة</button>' : '') + '</div>') +
       '</div>';
     const thread = $('#chatThread');
     if (thread) thread.scrollTop = thread.scrollHeight;
@@ -11806,9 +11879,11 @@ async function chatThread(peerPub, seq) {
     if (addF) addF.onclick = async () => {
       addF.disabled = true;
       try {
-        await post('/api/friends/add', { pubId: peerPub });
-        data.isFriend = true; data.canChat = !data.blockedByMe;
-        draw(true);
+        const d = await post('/api/friends/add', { pubId: peerPub });
+        if (d.accepted || d.already) {
+          data.isFriend = true; data.canChat = !data.blockedByMe;
+          draw(true);
+        } else { addF.textContent = 'طلب صداقة مرسل — مستني موافقته'; addF.disabled = true; }
       } catch (e) { err(e); addF.disabled = false; }
     };
     const input = $('#chatInput');
@@ -13963,7 +14038,7 @@ VIEWS.studio = viewStudio;
     document.body.classList.add('ce-exam-active');
     const shield = document.createElement('div');
     shield.className = 'ce-exam-shield';
-    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=ku20261226videofix1"><b>الامتحان محمي</b>' +
+    shield.innerHTML = '<div><img class="result-3d" alt="" data-qg-src="/icons3d/shield.webp?v=kw20261226friendreq1"><b>الامتحان محمي</b>' +
       '<p>الأسئلة مخفية دلوقتي — ارجع للامتحان وكمل حلّك</p>' +
       '<button type="button" class="btn gold">رجوع للامتحان</button></div>';
     document.body.appendChild(shield);
@@ -14065,7 +14140,7 @@ VIEWS.studio = viewStudio;
       const q = questions[idx];
       const answered = questions.filter(x => answers[x.id] !== undefined && answers[x.id] !== '' && answers[x.id] !== -1).length;
       main.innerHTML = '<div class="view"><div class="row" style="justify-content:space-between;align-items:center">' +
-        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=ku20261226videofix1">' + esc(exam.title) + '</h2>' +
+        '<h2 class="title exam-title-3d" style="margin:0"><img class="ic-inline3d" alt="" data-qg-src="/icons3d/clipboard.webp?v=kw20261226friendreq1">' + esc(exam.title) + '</h2>' +
         '<span class="ce-timer" id="ceTimer"></span></div>' +
         (attempt.developerPreview ? '<p class="muted">👁️ وضع معاينة المطور — المحاولة دي مش هتتحسب في الترتيب</p>' : '') +
         '<p class="muted">سؤال ' + fmt(idx + 1) + ' من ' + fmt(questions.length) +
