@@ -45,6 +45,20 @@ const rangeRefs = (surah, from, to) => {
   return out;
 };
 const refKey = (r) => r.surah + ':' + r.ayah;
+/* All ayahs from one surah/ayah to another, across surahs — a review
+   plan for everything already memorized, not a single surah only.
+   Reversed endpoints are swapped into mushaf order. */
+function rangeRefsAcross(fromSurah, fromAyah, toSurah, toAyah) {
+  let a = { surah: fromSurah, ayah: fromAyah }, b = { surah: toSurah, ayah: toAyah };
+  if (globalAyah(b.surah, b.ayah) < globalAyah(a.surah, a.ayah)) [a, b] = [b, a];
+  const out = [];
+  for (let surah = a.surah; surah <= b.surah; surah++) {
+    const from = surah === a.surah ? a.ayah : 1;
+    const to = surah === b.surah ? b.ayah : AYAH_COUNTS[surah - 1];
+    for (let ayah = from; ayah <= to; ayah++) out.push({ surah, ayah });
+  }
+  return out;
+}
 
 /* ---------- Arabic normalization + recitation grading ---------- */
 function normalizeAr(s) {
@@ -216,7 +230,7 @@ function parseReligionImport(text) {
 }
 
 module.exports = { SURAH_NAMES, AYAH_COUNTS, OFFSETS, globalAyah, ayahAudioUrl,
-  TRACKS, trackAyahs, trackRefs, rangeRefs, refKey, normalizeAr, wordsOf,
+  TRACKS, trackAyahs, trackRefs, rangeRefs, rangeRefsAcross, refKey, normalizeAr, wordsOf,
   gradeRecitation, dayKey, addDays, portionForDay, planSchedule,
   trainingQuestions, RELIGION_SYSTEMS, validateReligionQuestion,
   religionDupKey, parseReligionImport };
