@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261226kv-jesko-gemini38'; /* ke: one intro message before challenge-chat consent */
+const VERSION = 'quizgiant-20261226kw-friend-requests'; /* ke: one intro message before challenge-chat consent */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -11886,6 +11886,13 @@ function ensureFriendFields(u) {
   if (!Array.isArray(u.friends)) u.friends = [];
   u.friends = [...new Set(u.friends.map(x => String(x).slice(0, 32))
     .filter(x => x && x !== u.pubId))].slice(0, 200);
+  /* kw: friendship needs the other student's approval — pending
+     requests live on both records until accepted/rejected/cancelled. */
+  for (const k of ['friendRequestsIn', 'friendRequestsOut']) {
+    if (!Array.isArray(u[k])) u[k] = [];
+    u[k] = [...new Set(u[k].map(x => String(x).slice(0, 32))
+      .filter(x => x && x !== u.pubId && !u.friends.includes(x)))].slice(0, 200);
+  }
   return u;
 }
 const friendLinkOf = (u) =>
@@ -11916,10 +11923,15 @@ function friendsPayload(meUser, now) {
     .sort((a, b) => (b.lastSeen > now - ONLINE_WINDOW_MS) - (a.lastSeen > now - ONLINE_WINDOW_MS) ||
       b.lastSeen - a.lastSeen)
     .map(u => friendView(u, now));
+  const reqList = (pubs) => pubs.map(pub => byPub.get(pub))
+    .filter(u => u && !runtime.bans[u.id]).map(u => friendView(u, now));
+  const requestsIn = reqList(meUser.friendRequestsIn || []);
+  const requestsOut = reqList(meUser.friendRequestsOut || []);
   return { me: { name: displayNameOf(meUser), verification: verificationOf(meUser),
       photo: publicPhoto(meUser), friendCode: meUser.friendCode,
       friendLink: friendLinkOf(meUser) },
-    friends, count: friends.length,
+    friends, count: friends.length, requestsIn, requestsOut,
+    requestsInCount: requestsIn.length, requestsOutCount: requestsOut.length,
     botNotify: !!process.env.BOT_TOKEN };
 }
 
@@ -12360,6 +12372,10 @@ function publicProfileView(u, meUser, now) {
       : profileIdentityFields(u)), ...presenceFields(u, now), profileHidden, pointsHidden,
     acceptMessages: u.acceptMessages === true,
     isMe, isFriend: !isMe && areFriends(meUser, u),
+    friendRequestOut: !!(meUser && !isMe &&
+      ensureFriendFields(meUser).friendRequestsOut.includes(u.pubId)),
+    friendRequestIn: !!(meUser && !isMe &&
+      ensureFriendFields(meUser).friendRequestsIn.includes(u.pubId)),
     blockedByMe: !!(meUser && !isMe &&
       ensureChatFields(meUser).blockedPubs.includes(u.pubId)),
     canChat: !isMe && canChatWith(meUser, u),
@@ -16180,24 +16196,94 @@ async function api(req, res, url) {
         if (!other || runtime.bans[other.id])
           return json(res, 404, { error: 'مش لاقيين طالب بالكود ده — تأكد من الكود' });
       }
-      ensurePub(other);
+      ensurePub(other); ensureFriendFields(other);
       const already = meUser.friends.includes(other.pubId);
-      if (!already) {
-        if (meUser.friends.length >= 200 || other.friends.length >= 200)
-          return json(res, 409, { error: 'وصلت لحد الأصدقاء الأقصى (٢٠٠)' });
+      if (already)
+        return json(res, 200, { ok: true, already: true, pending: false,
+          friend: friendView(other, now), ...friendsPayload(meUser, now) });
+      if (blockedBetween(meUser, other))
+        return json(res, 403, { error: 'مش متاح تبعت طلب صداقة للطالب ده' });
+      /* kw: no automatic friendship. If they already asked me, my
+         request is mutual consent, so accept theirs. Otherwise the
+         request stays pending until they accept or reject it. */
+      if (meUser.friendRequestsIn.includes(other.pubId)) {
+        meUser.friendRequestsIn = meUser.friendRequestsIn.filter(x => x !== other.pubId);
+        other.friendRequestsOut = other.friendRequestsOut.filter(x => x !== meUser.pubId);
         meUser.friends.push(other.pubId);
         if (!other.friends.includes(meUser.pubId)) other.friends.push(meUser.pubId);
         saveRuntime();
         logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
-          action: 'friend:add' });
-        notifyUserLater(other, { type: 'friend_added',
-          title: displayNameOf(meUser) + ' ضافك صديق في QuizGiant',
+          action: 'friend:accept' });
+        notifyUserLater(other, { type: 'friend_accepted',
+          title: displayNameOf(meUser) + ' قبل طلب صداقتك في QuizGiant',
           body: 'بقيتوا أصدقاء — تقدر تتحداه وتبعتله رسايل من قسم أصدقائي.',
           actorUser: meUser, link: { view: 'friends' },
-          dedupeKey: 'friend:' + meUser.pubId + ':' + other.pubId, bot: false });
+          dedupeKey: 'friend-accept:' + meUser.pubId + ':' + other.pubId, bot: false });
+        return json(res, 200, { ok: true, already: false, accepted: true, pending: false,
+          friend: friendView(other, now), ...friendsPayload(meUser, now) });
       }
-      return json(res, 200, { ok: true, already,
+      const pendingAlready = meUser.friendRequestsOut.includes(other.pubId);
+      if (!pendingAlready) {
+        if (meUser.friends.length >= 200 || other.friends.length >= 200)
+          return json(res, 409, { error: 'وصلت لحد الأصدقاء الأقصى (٢٠٠)' });
+        meUser.friendRequestsOut.push(other.pubId);
+        if (!other.friendRequestsIn.includes(meUser.pubId))
+          other.friendRequestsIn.push(meUser.pubId);
+        saveRuntime();
+        logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+          action: 'friend:request' });
+        notifyUserLater(other, { type: 'friend_request',
+          title: displayNameOf(meUser) + ' بعتلك طلب صداقة في QuizGiant',
+          body: 'افتح قسم أصدقائي عشان تقبل الطلب أو ترفضه — مش هتبقوا أصدقاء غير بموافقتك.',
+          actorUser: meUser, link: { view: 'friends' },
+          dedupeKey: 'friend-request:' + meUser.pubId + ':' + other.pubId, bot: false });
+      }
+      return json(res, 200, { ok: true, already: false, accepted: false,
+        pending: true, pendingAlready,
         friend: friendView(other, now), ...friendsPayload(meUser, now) });
+    }
+    if (req.method === 'POST' && parts[2] === 'respond') {
+      if (rlF('respond', 30)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const pub = String(body.pubId || '').slice(0, 32);
+      const other = Object.values(runtime.users).find(u => u.pubId === pub);
+      if (!other || runtime.bans[other.id])
+        return json(res, 404, { error: 'الطالب ده مش موجود' });
+      ensurePub(other); ensureFriendFields(other);
+      if (!meUser.friendRequestsIn.includes(other.pubId))
+        return json(res, 409, { error: 'مفيش طلب صداقة معلّق من الطالب ده' });
+      const accept = body.accept === true;
+      if (accept && blockedBetween(meUser, other))
+        return json(res, 403, { error: 'مش متاح تقبل الطلب ده' });
+      meUser.friendRequestsIn = meUser.friendRequestsIn.filter(x => x !== other.pubId);
+      other.friendRequestsOut = other.friendRequestsOut.filter(x => x !== meUser.pubId);
+      if (accept) {
+        if (!meUser.friends.includes(other.pubId)) meUser.friends.push(other.pubId);
+        if (!other.friends.includes(meUser.pubId)) other.friends.push(meUser.pubId);
+        notifyUserLater(other, { type: 'friend_accepted',
+          title: displayNameOf(meUser) + ' قبل طلب صداقتك في QuizGiant',
+          body: 'بقيتوا أصدقاء — تقدر تتحداه وتبعتله رسايل من قسم أصدقائي.',
+          actorUser: meUser, link: { view: 'friends' },
+          dedupeKey: 'friend-accept:' + meUser.pubId + ':' + other.pubId, bot: false });
+      }
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: accept ? 'friend:accept' : 'friend:reject' });
+      return json(res, 200, { ok: true, accepted: accept,
+        friend: friendView(other, now), ...friendsPayload(meUser, now) });
+    }
+    if (req.method === 'POST' && parts[2] === 'cancel') {
+      if (rlF('cancel', 30)) return;
+      const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' });
+      const pub = String(body.pubId || '').slice(0, 32);
+      const other = Object.values(runtime.users).find(u => u.pubId === pub);
+      meUser.friendRequestsOut = meUser.friendRequestsOut.filter(x => x !== pub);
+      if (other) { ensureFriendFields(other);
+        other.friendRequestsIn = other.friendRequestsIn.filter(x => x !== meUser.pubId); }
+      saveRuntime();
+      logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
+        action: 'friend:cancel' });
+      return json(res, 200, { ok: true, ...friendsPayload(meUser, now) });
     }
     if (req.method === 'POST' && parts[2] === 'remove') {
       if (rlF('remove', 20)) return;
@@ -16205,8 +16291,12 @@ async function api(req, res, url) {
       const pub = String(body.pubId || '').slice(0, 32);
       const other = Object.values(runtime.users).find(u => u.pubId === pub);
       meUser.friends = meUser.friends.filter(x => x !== pub);
+      meUser.friendRequestsIn = meUser.friendRequestsIn.filter(x => x !== pub);
+      meUser.friendRequestsOut = meUser.friendRequestsOut.filter(x => x !== pub);
       if (other) { ensureFriendFields(other);
-        other.friends = other.friends.filter(x => x !== meUser.pubId); }
+        other.friends = other.friends.filter(x => x !== meUser.pubId);
+        other.friendRequestsIn = other.friendRequestsIn.filter(x => x !== meUser.pubId);
+        other.friendRequestsOut = other.friendRequestsOut.filter(x => x !== meUser.pubId); }
       saveRuntime();
       logEvent({ id: meUser.id, name: meUser.name, username: meUser.username,
         action: 'friend:remove' });
