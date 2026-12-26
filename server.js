@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261226ky-surah-picker-all'; /* ky: internal surah picker to An-Nas (native list stopped at Yusuf) */
+const VERSION = 'quizgiant-20261227kz-worship-kahf'; /* kz: prayers with points, private local recitation recording, Al-Kahf Thu Maghrib-Fri Maghrib */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -13278,6 +13278,9 @@ function ensureQuranUser(u) {
   if (!Array.isArray(m.plans)) m.plans = [];
   if (!m.progress || typeof m.progress !== 'object') m.progress = {};
   if (!m.mistakes || typeof m.mistakes !== 'object') m.mistakes = {};
+  if (!m.prayers || typeof m.prayers !== 'object' || Array.isArray(m.prayers)) m.prayers = {};
+  if (!m.kahf || typeof m.kahf !== 'object' || Array.isArray(m.kahf)) m.kahf = {};
+  if (!Number.isFinite(m.worshipPoints) || m.worshipPoints < 0) m.worshipPoints = 0;
   if (!u.religion || typeof u.religion !== 'object' || Array.isArray(u.religion))
     u.religion = { mistakes: {}, attempts: 0, correct: 0 };
   if (!u.religion.mistakes || typeof u.religion.mistakes !== 'object') u.religion.mistakes = {};
@@ -13306,6 +13309,64 @@ function planView(u, plan, now) {
     dayIndex, today, dueCount: due.length,
     finishDate: QC.dayKey(QC.addDays(startDay, plan.days - 1)) };
 }
+
+/* kz: worship — prayers (10 pts each) + Al-Kahf window.
+   Window: Thursday Maghrib (Cairo) -> Friday Maghrib (Cairo).
+   Maghrib from Aladhan (Egyptian method), cached per Cairo day;
+   fallback 18:00 if the API is unreachable. */
+const PRAYER_DEFS = [
+  { id: 'fajr', label: 'الفجر' }, { id: 'dhuhr', label: 'الظهر' },
+  { id: 'asr', label: 'العصر' }, { id: 'maghrib', label: 'المغرب' },
+  { id: 'isha', label: 'العشاء' }];
+const PRAYER_POINTS = 10, KAHF_POINTS = 50;
+let maghribCache = { day: '', minutes: 18 * 60, exact: false };
+function cairoParts(now) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo',
+    weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now));
+  const g = (t) => (parts.find(p => p.type === t) || {}).value || '';
+  return { weekday: g('weekday'), day: g('year') + '-' + g('month') + '-' + g('day'),
+    minutes: (+g('hour')) * 60 + (+g('minute')) };
+}
+async function refreshMaghrib() {
+  const today = cairoParts(Date.now()).day;
+  if (maghribCache.day === today && maghribCache.exact) return maghribCache;
+  try {
+    const r = await fetch('https://api.aladhan.com/v1/timingsByCity?city=Cairo&country=Egypt&method=5');
+    if (!r.ok) throw new Error('aladhan ' + r.status);
+    const d = await r.json();
+    const t = String(d && d.data && d.data.timings && d.data.timings.Maghrib || '');
+    const m = t.match(/^(\d{1,2}):(\d{2})/);
+    if (!m) throw new Error('no maghrib');
+    maghribCache = { day: today, minutes: (+m[1]) * 60 + (+m[2]), exact: true };
+  } catch { if (maghribCache.day !== today) maghribCache = { day: today, minutes: 18 * 60, exact: false }; }
+  return maghribCache;
+}
+function kahfState(now) {
+  const c = cairoParts(now || Date.now());
+  const maghrib = maghribCache.minutes;
+  const open = (c.weekday === 'Thu' && c.minutes >= maghrib) ||
+    (c.weekday === 'Fri' && c.minutes < maghrib);
+  /* week key = the Friday date of this window */
+  const base = new Date(c.day + 'T12:00:00Z');
+  const add = c.weekday === 'Thu' ? 1 : c.weekday === 'Fri' ? 0 : null;
+  const friday = add === null ? '' : new Date(base.getTime() + add * 86400000).toISOString().slice(0, 10);
+  const hh = String(Math.floor(maghrib / 60)).padStart(2, '0');
+  const mm = String(maghrib % 60).padStart(2, '0');
+  return { open, week: friday, maghrib: hh + ':' + mm, maghribExact: maghribCache.exact,
+    today: c.day, weekday: c.weekday };
+}
+function worshipView(u) {
+  const m = ensureQuranUser(u);
+  const k = kahfState(Date.now());
+  const todayPrayers = (m.prayers[k.today] && typeof m.prayers[k.today] === 'object')
+    ? m.prayers[k.today] : {};
+  return { date: k.today, points: m.worshipPoints || 0, prayerPoints: PRAYER_POINTS,
+    prayers: PRAYER_DEFS.map(p => ({ ...p, done: !!todayPrayers[p.id] })),
+    doneToday: PRAYER_DEFS.filter(p => todayPrayers[p.id]).length,
+    kahf: { ...k, points: KAHF_POINTS,
+      done: !!(k.week && m.kahf[k.week] && m.kahf[k.week].doneAt) } };
+}
 function quranDashboard(u) {
   const now = Date.now(), m = ensureQuranUser(u);
   const plans = m.plans.map(p => planView(u, p, now));
@@ -13326,7 +13387,7 @@ function quranDashboard(u) {
   return { plans, due: due.slice(0, 60), weak,
     streak: m.streak || 0, lastDay: m.lastDay || '',
     nextReviewAt: Number.isFinite(nextReview) ? nextReview : null,
-    progress: m.progress };
+    progress: m.progress, worship: worshipView(u) };
 }
 function touchQuranStreak(u) {
   const m = ensureQuranUser(u), today = QC.dayKey(Date.now());
@@ -14142,6 +14203,7 @@ async function quranApi(req, res, url) {
 
   /* ---- memorization ---- */
   if (req.method === 'GET' && pathName === '/api/quran-mem/state') {
+    await refreshMaghrib();
     const branch = meUser ? (meUser.branch || '') : '';
     return json(res, 200, { ok: true, premium: quranSettings().premium,
       branch, suggestedTrack: branch === 'أزهر' ? 'azhar' : 'amma',
@@ -14218,6 +14280,31 @@ async function quranApi(req, res, url) {
       link: { view: 'quranmem' }, dedupeKey: 'quran-plan-' + plan.id });
     return json(res, 200, { ok: true, plan: planView(u, plan, Date.now()),
       dashboard: quranDashboard(u) }), true;
+  }
+
+  if (req.method === 'POST' && pathName === '/api/quran-mem/worship') {
+    const u = needUser(); if (!u) return true;
+    const body = await readBody(req); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
+    await refreshMaghrib();
+    const m = ensureQuranUser(u), k = kahfState(Date.now());
+    if (body.action === 'prayer') {
+      const def = PRAYER_DEFS.find(p => p.id === body.prayer);
+      if (!def) return json(res, 400, { error: 'صلاة غير معروفة' }), true;
+      if (!m.prayers[k.today] || typeof m.prayers[k.today] !== 'object') m.prayers[k.today] = {};
+      const was = !!m.prayers[k.today][def.id], want = !!body.done;
+      if (want && !was) { m.prayers[k.today][def.id] = Date.now(); m.worshipPoints += PRAYER_POINTS; }
+      if (!want && was) { delete m.prayers[k.today][def.id];
+        m.worshipPoints = Math.max(0, m.worshipPoints - PRAYER_POINTS); }
+      const days = Object.keys(m.prayers).sort();
+      while (days.length > 90) delete m.prayers[days.shift()];
+    } else if (body.action === 'kahf') {
+      if (!k.open) return json(res, 400, { error: 'خانة سورة الكهف مقفولة دلوقتي — بتفتح الخميس بالمغرب وتقفل الجمعة بالمغرب.' }), true;
+      if (!(m.kahf[k.week] && m.kahf[k.week].doneAt)) {
+        m.kahf[k.week] = { doneAt: Date.now() }; m.worshipPoints += KAHF_POINTS;
+      }
+    } else return json(res, 400, { error: 'طلب غير صالح' }), true;
+    saveRuntime();
+    return json(res, 200, { ok: true, worship: worshipView(u), dashboard: quranDashboard(u) }), true;
   }
   if (req.method === 'POST' && pathName === '/api/quran-mem/grade') {
     const body = await readBody(req, 262144); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
