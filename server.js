@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261226kw-friend-requests'; /* ke: one intro message before challenge-chat consent */
+const VERSION = 'quizgiant-20261226kx-quran-review-all'; /* kx: review plan across all memorized surahs */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -13285,7 +13285,9 @@ function ensureQuranUser(u) {
 }
 function planRefs(plan) {
   if (plan.track === 'amma' || plan.track === 'azhar') return QC.trackRefs(QC.TRACKS[plan.track]);
-  return QC.rangeRefs(plan.surah, plan.from, plan.to);
+  /* kx: free/review plans span from surah/ayah to surah/ayah across
+     surahs (all memorized), old single-surah plans have no toSurah. */
+  return QC.rangeRefsAcross(plan.surah, plan.from, plan.toSurah || plan.surah, plan.to);
 }
 function planView(u, plan, now) {
   const m = ensureQuranUser(u);
@@ -14153,7 +14155,7 @@ async function quranApi(req, res, url) {
     if (!surah) return json(res, 400, { error: 'رقم السورة مطلوب' }), true;
     const from = clampInt(url.searchParams.get('from'), 1, 1, QC.AYAH_COUNTS[surah - 1]);
     const to = clampInt(url.searchParams.get('to'), QC.AYAH_COUNTS[surah - 1], from,
-      Math.min(QC.AYAH_COUNTS[surah - 1], from + 199));
+      Math.min(QC.AYAH_COUNTS[surah - 1], from + 285));
     try {
       const ayahs = await quranRangeText(QC.rangeRefs(surah, from, to));
       return json(res, 200, { ok: true, surah, name: QC.SURAH_NAMES[surah - 1],
@@ -14188,15 +14190,23 @@ async function quranApi(req, res, url) {
     const track = ['amma', 'azhar', 'free', 'review'].includes(body.track) ? body.track : 'free';
     plan.track = track;
     if (track === 'amma' || track === 'azhar') {
-      plan.title = QC.TRACKS[track].title; plan.surah = 0; plan.from = 0; plan.to = 0;
+      plan.title = QC.TRACKS[track].title; plan.surah = 0; plan.from = 0; plan.to = 0; plan.toSurah = 0;
     } else {
       const surah = clampInt(body.surah, 0, 0, 114);
       if (!surah) return json(res, 400, { error: 'اختار السورة' }), true;
-      plan.surah = surah;
+      const toSurah = clampInt(body.toSurah, surah, 1, 114);
+      plan.surah = surah; plan.toSurah = toSurah;
       plan.from = clampInt(body.from, 1, 1, QC.AYAH_COUNTS[surah - 1]);
-      plan.to = clampInt(body.to, QC.AYAH_COUNTS[surah - 1], plan.from, QC.AYAH_COUNTS[surah - 1]);
+      plan.to = clampInt(body.to, QC.AYAH_COUNTS[toSurah - 1], 1, QC.AYAH_COUNTS[toSurah - 1]);
+      if (QC.globalAyah(plan.toSurah, plan.to) < QC.globalAyah(plan.surah, plan.from)) {
+        [plan.surah, plan.toSurah] = [plan.toSurah, plan.surah];
+        [plan.from, plan.to] = [plan.to, plan.from];
+      }
       plan.title = (track === 'review' ? 'مراجعة المحفوظ القديم — ' : 'حفظ حر — ') +
-        'سورة ' + QC.SURAH_NAMES[surah - 1] + ' ' + plan.from + '–' + plan.to;
+        (plan.surah === plan.toSurah
+          ? 'سورة ' + QC.SURAH_NAMES[plan.surah - 1] + ' ' + plan.from + '–' + plan.to
+          : 'من سورة ' + QC.SURAH_NAMES[plan.surah - 1] + ' آية ' + plan.from +
+            ' إلى سورة ' + QC.SURAH_NAMES[plan.toSurah - 1] + ' آية ' + plan.to);
     }
     const total = planRefs(plan).length;
     const sched = QC.planSchedule(total, { days: body.days, perDay: body.perDay });
@@ -14211,7 +14221,7 @@ async function quranApi(req, res, url) {
   }
   if (req.method === 'POST' && pathName === '/api/quran-mem/grade') {
     const body = await readBody(req, 262144); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
-    const refs = (Array.isArray(body.refs) ? body.refs : []).filter(validRef).slice(0, 60)
+    const refs = (Array.isArray(body.refs) ? body.refs : []).filter(validRef).slice(0, 300)
       .map(r => ({ surah: +r.surah, ayah: +r.ayah }));
     if (!refs.length) return json(res, 400, { error: 'مفيش آيات للتسميع' }), true;
     try {
@@ -14226,7 +14236,7 @@ async function quranApi(req, res, url) {
   if (req.method === 'POST' && pathName === '/api/quran-mem/complete') {
     const u = needUser(); if (!u) return true;
     const body = await readBody(req, 262144); if (!body) return json(res, 400, { error: 'طلب غير صالح' }), true;
-    const refs = (Array.isArray(body.refs) ? body.refs : []).filter(validRef).slice(0, 120)
+    const refs = (Array.isArray(body.refs) ? body.refs : []).filter(validRef).slice(0, 300)
       .map(r => ({ surah: +r.surah, ayah: +r.ayah }));
     if (!refs.length) return json(res, 400, { error: 'مفيش آيات' }), true;
     const score = Math.min(100, Math.max(0, parseInt(body.score, 10) || 0));
