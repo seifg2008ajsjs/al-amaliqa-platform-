@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261226ku-video-layout-speed'; /* ke: one intro message before challenge-chat consent */
+const VERSION = 'quizgiant-20261226kv-jesko-gemini38'; /* ke: one intro message before challenge-chat consent */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -10113,10 +10113,20 @@ async function jeskoGemini(prompt, images) {
   const parts = [];
   for (const im of images) parts.push({ inlineData:{ mimeType:im.mimeType, data:im.data } });
   parts.push({ text:prompt });
-  for (const model of ['gemini-2.5-flash','gemini-flash-latest','gemini-2.0-flash','gemini-2.5-flash-lite','gemini-flash-lite-latest','gemini-2.0-flash-lite','gemini-1.5-flash']) {
+  const jeskoGeminiAttempts = [
+    { model:'gemini-3.8-flash', ver:'v1', timeout:60000 },
+    { model:'gemini-3.6-flash', ver:'v1beta', timeout:60000 },
+    { model:'gemini-3.7-flash', ver:'v1', timeout:45000 },
+    { model:'gemini-3.5-flash', ver:'v1beta', timeout:45000 },
+    { model:'gemini-flash-latest', ver:'v1beta', timeout:45000 },
+    { model:'gemini-2.5-flash', ver:'v1beta', timeout:45000 },
+    { model:'gemini-flash-lite-latest', ver:'v1beta', timeout:45000 }
+  ];
+  for (const attempt of jeskoGeminiAttempts) {
+    const model = attempt.model;
     try {
-      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 60000);
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), attempt.timeout);
+      const r = await fetch('https://generativelanguage.googleapis.com/' + attempt.ver + '/models/' + model + ':generateContent',
         { method:'POST', signal:ctrl.signal, headers:{ 'Content-Type':'application/json', 'User-Agent':'Mozilla/5.0',
           'x-goog-api-key': String(process.env.JESKO_GEMINI_KEY || '').trim() },
           body: JSON.stringify({ contents:[{ parts }] }) });
