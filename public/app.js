@@ -13480,15 +13480,15 @@ VIEWS.studio = viewStudio;
       '<label class="f">النوع</label><select class="in" id="qmFreeType">' +
       '<option value="free">حفظ حر — أي سورة</option>' +
       '<option value="review">مراجعة المحفوظ القديم</option></select>' +
-      '<p class="muted">اختار من أول ما حفظته لآخر سورة حفظتها — الخطة هتجيب كل اللي بينهم، مش سورة واحدة بس.</p>' +
-      '<div class="row"><div><label class="f">من سورة</label><select class="in" id="qmFreeSurah">' +
-      state.surahs.map(s => '<option value="' + s.n + '">' + fmt(s.n) + ' — سورة ' +
-        esc(s.name) + ' (' + fmt(s.ayahs) + ' آية)</option>').join('') + '</select></div>' +
+      '<p class="muted">اختار من أول ما حفظته لآخر سورة حفظتها — الخطة هتجيب كل اللي بينهم، مش سورة واحدة بس. دوس على اسم السورة واختار من القايمة: كل السور لحد الناس موجودة وفي بحث بالاسم.</p>' +
+      '<div class="row"><div><label class="f">من سورة</label>' +
+      '<input type="hidden" id="qmFreeSurah" value="1">' +
+      '<button type="button" class="in" id="qmFreeSurahBtn" style="text-align:right;cursor:pointer"></button></div>' +
       '<div><label class="f">من آية</label>' +
       '<input class="in" type="number" id="qmFreeFrom" min="1" value="1"></div></div>' +
-      '<div class="row"><div><label class="f">إلى سورة (آخر ما حفظته)</label><select class="in" id="qmFreeToSurah">' +
-      state.surahs.map(s => '<option value="' + s.n + '"' + (s.n === 114 ? ' selected' : '') + '>' + fmt(s.n) + ' — سورة ' +
-        esc(s.name) + ' (' + fmt(s.ayahs) + ' آية)</option>').join('') + '</select></div>' +
+      '<div class="row"><div><label class="f">إلى سورة (آخر ما حفظته)</label>' +
+      '<input type="hidden" id="qmFreeToSurah" value="114">' +
+      '<button type="button" class="in" id="qmFreeToSurahBtn" style="text-align:right;cursor:pointer"></button></div>' +
       '<div><label class="f">لآية</label><input class="in" type="number" id="qmFreeTo" min="1" value="6"></div></div>' +
       '<div class="row"><div><label class="f">أخلص في كام يوم؟</label>' +
       '<input class="in" type="number" id="qmFreeDays" min="1" max="365" value="7"></div>' +
@@ -13515,19 +13515,81 @@ VIEWS.studio = viewStudio;
       createPlan({ track: t, days: parseInt(($('#qmDays-' + t) || {}).value, 10) || 14,
         perDay: per > 0 ? per : undefined });
     });
-    $('#qmFreeSurah').onchange = (e) => {
-      $('#qmFreeFrom').max = AYAH_COUNTS_C[+e.target.value - 1];
+    /* ky: internal surah picker — the native select list stopped at
+       Yusuf (12) on the student's phone and would not scroll down,
+       so she could not pick Yas..An-Nas. This sheet lists all 114
+       surahs with search and its own touch scrolling. */
+    const surahLabel = (n) => {
+      const x = state.surahs[n - 1];
+      return fmt(n) + ' — سورة ' + (x ? x.name : '') + ' (' + fmt(AYAH_COUNTS_C[n - 1]) + ' آية)';
     };
-    $('#qmFreeToSurah').onchange = (e) => {
-      const n = +e.target.value;
+    const paintSurahBtns = () => {
+      $('#qmFreeSurahBtn').textContent = surahLabel(+$('#qmFreeSurah').value) + ' ▾';
+      $('#qmFreeToSurahBtn').textContent = surahLabel(+$('#qmFreeToSurah').value) + ' ▾';
+    };
+    const openSurahPicker = (title, current, onPick) => {
+      document.querySelectorAll('.qm-surah-picker').forEach(el => el.remove());
+      const wrap = document.createElement('div');
+      wrap.className = 'qm-surah-picker';
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(4,6,20,.72);' +
+        'display:flex;align-items:flex-end;justify-content:center';
+      wrap.innerHTML =
+        '<section role="dialog" aria-modal="true" style="width:100%;max-width:520px;max-height:88vh;' +
+        'display:flex;flex-direction:column;background:#171d3d;color:#fff;border-radius:22px 22px 0 0;' +
+        'padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+        '<h3 style="margin:0;font-size:19px"></h3>' +
+        '<button type="button" class="qm-sp-close" aria-label="إغلاق" style="border:0;border-radius:50%;' +
+        'width:38px;height:38px;font-size:20px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer">×</button></div>' +
+        '<input class="qm-sp-search in" type="search" placeholder="ابحث باسم السورة أو رقمها… يس، الناس، ٣٦" ' +
+        'style="margin:12px 0 10px;width:100%;box-sizing:border-box">' +
+        '<div class="qm-sp-list" style="overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;' +
+        'overscroll-behavior:contain;min-height:0"></div></section>';
+      wrap.querySelector('h3').textContent = title;
+      const list = wrap.querySelector('.qm-sp-list');
+      const search = wrap.querySelector('.qm-sp-search');
+      const paint = () => {
+        const q = search.value.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        const rows = state.surahs.filter(x => !q || x.name.includes(q) || String(x.n) === q);
+        list.innerHTML = rows.length ? rows.map(x =>
+          '<button type="button" data-surah="' + x.n + '" style="display:flex;width:100%;box-sizing:border-box;' +
+          'align-items:center;justify-content:space-between;gap:10px;text-align:right;border:0;cursor:pointer;' +
+          'padding:13px 12px;margin:0 0 6px;border-radius:14px;font-size:16px;font-weight:700;color:#fff;background:' +
+          (x.n === current ? 'linear-gradient(135deg,#2563eb,#06b6d4)' : 'rgba(255,255,255,.07)') + '">' +
+          '<span>' + fmt(x.n) + ' — سورة ' + esc(x.name) + '</span>' +
+          '<small style="opacity:.75;font-weight:600">' + fmt(x.ayahs) + ' آية</small></button>').join('')
+          : '<p style="text-align:center;opacity:.8;padding:18px">مفيش سورة بالاسم ده</p>';
+        list.querySelectorAll('[data-surah]').forEach(b => b.onclick = () => {
+          wrap.remove(); onPick(+b.dataset.surah);
+        });
+      };
+      search.oninput = paint;
+      wrap.querySelector('.qm-sp-close').onclick = () => wrap.remove();
+      wrap.addEventListener('click', e => { if (e.target === wrap) wrap.remove(); });
+      document.body.appendChild(wrap);
+      paint();
+      const cur = list.querySelector('[data-surah="' + current + '"]');
+      if (cur) cur.scrollIntoView({ block: 'center' });
+    };
+    paintSurahBtns();
+    $('#qmFreeSurahBtn').onclick = () => openSurahPicker('من سورة', +$('#qmFreeSurah').value, (n) => {
+      $('#qmFreeSurah').value = String(n);
+      $('#qmFreeFrom').max = AYAH_COUNTS_C[n - 1];
+      if (+$('#qmFreeFrom').value > AYAH_COUNTS_C[n - 1]) $('#qmFreeFrom').value = AYAH_COUNTS_C[n - 1];
+      paintSurahBtns();
+    });
+    $('#qmFreeToSurahBtn').onclick = () => openSurahPicker('إلى سورة (آخر ما حفظته)', +$('#qmFreeToSurah').value, (n) => {
+      $('#qmFreeToSurah').value = String(n);
       $('#qmFreeTo').value = AYAH_COUNTS_C[n - 1];
       $('#qmFreeTo').max = AYAH_COUNTS_C[n - 1];
-    };
+      paintSurahBtns();
+    });
     $('#qmFreeType').onchange = (e) => {
       if (e.target.value === 'review') {
         $('#qmFreeSurah').value = '1'; $('#qmFreeFrom').value = 1;
         $('#qmFreeToSurah').value = '114'; $('#qmFreeTo').value = AYAH_COUNTS_C[113];
         $('#qmFreeDays').value = 90;
+        paintSurahBtns();
       }
     };
     $('#qmFreeBtn').onclick = () => {
