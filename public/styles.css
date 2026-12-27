@@ -6621,3 +6621,19 @@ html[data-theme="light"] .bottom{background:rgba(255,255,255,.90)!important}
 html[data-theme="light"] .bottom button.on{color:#0f172a!important;background:rgba(29,155,240,.14)}
 header.top .brand-name{background:linear-gradient(92deg,#38bdf8,#818cf8 26%,#e879f9 54%,#fb923c 80%,#fde047)!important;background-size:220% auto!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important}
 header.top .brand-sub{color:transparent!important}
+
+/* ld supplied design strong (Seif: not visible on phone) */
+.qg-new-badge{display:inline-block;vertical-align:middle;margin-inline-start:6px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;color:#fff!important;-webkit-text-fill-color:#fff;background:linear-gradient(92deg,#1d9bf0,#8b5cf6 52%,#ec4899);box-shadow:0 4px 14px -4px rgba(236,72,153,.8)}
+header.top .brand-name,.brand-name{background:linear-gradient(92deg,#38bdf8,#818cf8 26%,#e879f9 54%,#fb923c 80%,#fde047)!important;background-size:220% auto!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important}
+header.top .brand-sub{-webkit-text-fill-color:transparent!important}
+header.top{background:rgba(8,10,18,.82)!important;backdrop-filter:blur(20px);border-bottom:1px solid rgba(139,92,246,.35)!important;box-shadow:0 10px 30px -18px rgba(139,92,246,.9)}
+main .panel,main .tile,main .card,main .section-card,main .hero{border:1px solid rgba(139,92,246,.38)!important;box-shadow:0 18px 40px -24px rgba(29,155,240,.55),inset 0 1px 0 rgba(255,255,255,.08)!important}
+main .tile:nth-child(3n+1),main .section-card:nth-child(3n+1){background:linear-gradient(150deg,rgba(29,155,240,.20),rgba(12,15,26,.88))!important}
+main .tile:nth-child(3n+2),main .section-card:nth-child(3n+2){background:linear-gradient(150deg,rgba(139,92,246,.22),rgba(12,15,26,.88))!important}
+main .tile:nth-child(3n),main .section-card:nth-child(3n){background:linear-gradient(150deg,rgba(236,72,153,.20),rgba(12,15,26,.88))!important}
+.bottom button.on{background:linear-gradient(135deg,#1d9bf0,#8b5cf6 52%,#ec4899)!important;color:#fff!important;box-shadow:0 8px 22px -8px rgba(139,92,246,.9)}
+html[data-theme="light"] header.top{background:rgba(255,255,255,.88)!important}
+html[data-theme="light"] main .tile:nth-child(3n+1){background:linear-gradient(150deg,rgba(29,155,240,.16),#fff)!important}
+html[data-theme="light"] main .tile:nth-child(3n+2){background:linear-gradient(150deg,rgba(139,92,246,.16),#fff)!important}
+html[data-theme="light"] main .tile:nth-child(3n){background:linear-gradient(150deg,rgba(236,72,153,.14),#fff)!important}
+.qg-new-badge{position:fixed;top:78px;inset-inline-start:16px;z-index:60}
