@@ -958,7 +958,7 @@ body[data-qstyle="exam"] .qtext{font-size:17px}
 .qm-plan .goalbar{margin:10px 0}
 .qm-ayahs{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .qm-ayah{border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px;padding:12px;min-width:0}
-.qm-ayah-no{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;
+.qm-ayah-no{display:inline-flex;vertical-align:middle;margin-inline-start:6px;font-size:15px;align-items:center;justify-content:center;min-width:30px;height:30px;
   border-radius:50%;border:1px solid var(--gold,#f0b23e);color:var(--gold,#f0b23e);font-weight:700;padding:0 6px}
 .qm-ayah-text{font-family:'Amiri','Traditional Arabic',serif;font-size:clamp(20px,5.4vw,27px);
   line-height:2.05;margin:8px 0;overflow-wrap:anywhere}
