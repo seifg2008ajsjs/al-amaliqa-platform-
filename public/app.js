@@ -1161,8 +1161,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'lg20261228cookie1';
-const EXPECTED_VERSION = 'quizgiant-20261220jj-remove-branch';
+const ASSET_V = 'lh20261231videofix1';
+const EXPECTED_VERSION = 'quizgiant-20261231lh-video-fixes';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1234,6 +1234,8 @@ if (!me.id) { const savedLogin = store.get('appLogin', null);
   if (savedLogin && savedLogin.id) me = { id: String(savedLogin.id), username: savedLogin.username || '',
     photo: savedLogin.photo || '', name: displayNameOrStudent(savedLogin.name), appLogin: true }; }
 if (!me.name) me.name = 'طالب';
+/* lh: declare before any early render can read it (TDZ fix). */
+let profileCache = null;
 /* APK file only: remove any old PWA service worker/cache from earlier versions. */
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -4437,7 +4439,7 @@ function mergeServerProfile(target, d) {
   }
   return target;
 }
-let profileCache = (() => {
+profileCache = (() => {
   const raw = store.get('profile', null);
   if (!raw || typeof raw !== 'object') return null;
   const accountId = String(raw.__accountId || '');
