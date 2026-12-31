@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261231lh-video-fixes'; /* lh: profileCache TDZ + fullscreen overlap fixes over lg */
+const VERSION = 'quizgiant-20261231li-profile-safearea'; /* li: profile/breadcrumb safe-area stacking fix over lh */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -8171,15 +8171,16 @@ function cookieUsageCount(user) {
    COOKIE_AETHER_KEY Altare env var Seif enters himself; never in code.
    mimo primary, glm/deepseek fallback, one retry on 429/5xx/timeout. */
 const COOKIE_AETHER_MODELS = ['mimo-2.6-flash', 'glm-5.3-flash', 'deepseek-v4.1-flash'];
+const COOKIE_AETHER_IMAGE_MODELS = ['glm-5.3-flash', 'mimo-2.6-flash', 'deepseek-v4.1-flash'];
 async function cookieAetherCall(model, user, clean, context, image) {
   const key = String(process.env.COOKIE_AETHER_KEY || '').trim();
   if (!key) { const e = new Error('cookie engine not configured'); e.code = 'COOKIE_NO_KEY'; throw e; }
   const content = image
-    ? [{ type: 'text', text: (context ? context + '\n' : '') + clean },
+    ? [{ type: 'text', text: (context ? context + '\n' : '') + clean + '\nاقرأي الصورة نفسها وحلي السؤال اللي فيها خطوة خطوة، ومتطلبيش مني أوصفها.' },
        { type: 'image_url', image_url: { url: 'data:' + image.mimeType + ';base64,' + image.data } }]
     : (context ? context + '\n' : '') + clean;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), model === 'mimo-2.6-flash' ? 30000 : 60000);
+  const timer = setTimeout(() => ctrl.abort(), image ? 60000 : (model === 'mimo-2.6-flash' ? 30000 : 60000));
   try {
     const r = await fetch('https://api.aethercomputee.com/v1/chat/completions', {
       method: 'POST', signal: ctrl.signal, redirect: 'error',
@@ -8188,7 +8189,8 @@ async function cookieAetherCall(model, user, clean, context, image) {
         { role: 'system', content: cookiePrompt(user) },
         { role: 'user', content } ] }) });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error('cookie engine ' + r.status); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error('cookie engine ' + r.status); e.status = r.status;
+      e.detail = String((data && data.error && (data.error.code || data.error.message)) || '').slice(0, 160); throw e; }
     const text = data && data.choices && data.choices[0] && data.choices[0].message
       ? String(data.choices[0].message.content || '') : '';
     if (!text.trim()) { const e = new Error('cookie engine empty'); e.status = 502; throw e; }
@@ -8202,7 +8204,8 @@ async function cookieGenerate(user, text, context, image) {
   if (!image && /مين (عملك|صنعك|انتي|انت)|مصدرك|النموذج|مزود|شركة/.test(clean))
     return 'أنا كوكي، مساعدة QuizGiant، وسيف اللي عملني. لو بتستفيد من المنصة ادعيله بالتوفيق 🤍';
   let lastErr = null;
-  for (const model of COOKIE_AETHER_MODELS) {
+  const models = image ? COOKIE_AETHER_IMAGE_MODELS : COOKIE_AETHER_MODELS;
+  for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const out = await cookieAetherCall(model, user, clean, context, image);
@@ -8210,13 +8213,25 @@ async function cookieGenerate(user, text, context, image) {
           .replace(/aethercomputee|modeagent|openai|chatgpt|gemini|claude|deepseek|glm|mimo|meta ai/gi, 'QuizGiant')
           .trim().slice(0, 6000);
         if (!reply) continue;
+        /* li: a model that cannot see the image asks for a description;
+           that is a failure for image turns — try the next model. */
+        if (image && /توصف|اوصف|مش قادرة أشوف|مش شايفة الصورة|ابعت السؤال (نص|مكتوب)/.test(reply)) {
+          lastErr = new Error('cookie image not seen by ' + model); break;
+        }
         cookieUsageCount(user);
         return reply;
       } catch (e) {
         lastErr = e;
         if (e && e.code === 'COOKIE_NO_KEY') { console.log('[cookie] COOKIE_AETHER_KEY env var missing'); return ''; }
+        /* li: daily allowance not claimed / quota exhausted is not
+           transient — retrying every model only delays the answer. */
+        if (e && (e.detail === 'insufficient_quota' || /not claimed|insufficient_quota|allowance/i.test(e.detail || ''))) {
+          console.log('[cookie] daily allowance not claimed/quota exhausted');
+          return '__COOKIE_QUOTA__';
+        }
         const retryable = !e.status || e.status === 429 || e.status >= 500;
         if (!retryable) break;
+        if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
       }
     }
   }
@@ -8254,6 +8269,10 @@ async function cookieChatReply(user, conv, text, attachment, msg) {
       reply = 'وصلني المرفق يا ' + (isOwnerUser(user) ? 'سيف' : 'بطل') +
         '، بس أنا بقرأ الكلام والصور بس دلوقتي. اكتبلي اللي عايزه وأنا معاك.';
     else reply = await cookieGenerate(user, text || 'شوفي الصورة دي وردي عليا.', '', image);
+    if (reply === '__COOKIE_QUOTA__')
+      reply = isOwnerUser(user)
+        ? 'حصتي اليومية لسه ما اتفعّلتش النهارده يا سيف، فمش قادرة أرد. فعّلها من لوحة التحكم وارجع ابعتلي الصورة تاني وأنا أحلها على طول.'
+        : '';
     if (!reply && isOwnerUser(user))
       reply = 'مش قادرة أرد دلوقتي يا سيف، جرب تاني بعد لحظة.';
     if (!reply) return;
