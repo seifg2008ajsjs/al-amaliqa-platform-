@@ -6611,3 +6611,61 @@ nav.bottom{bottom:0!important;padding-bottom:calc(10px + var(--qg-bottom-lane))!
   header.top .brand-name{max-width:30vw}
   .xm-head h1{font-size:28px!important}
 }
+
+/* li: profile safe-area stacking fix over lh (2026-12-31).
+   Root cause: --tg-safe-top already = Telegram content inset + system
+   inset, but lh added env(safe-area-inset-top) again; profile/chat
+   shells reset #app padding to 0 with higher specificity, so the
+   breadcrumb sat in the status bar; and an old jz rule added
+   58px + --tg-safe-top inside the profile, creating the huge empty
+   band above the cover. One lane, applied once, everywhere. */
+:root{--qg-top-lane:min(168px,var(--tg-safe-top,0px));
+  --qg-bottom-lane:min(88px,max(var(--tg-safe-bottom,0px),env(safe-area-inset-bottom,0px)))}
+body.tg-fullscreen{--qg-top-lane:min(168px,max(var(--tg-safe-top,0px),calc(env(safe-area-inset-top,0px) + 44px)))}
+#app,body:has(.x-profile-exact) #app,body:has(.xm-list) #app,body:has(.xm-chat) #app{
+  padding-top:var(--qg-top-lane)!important;
+  padding-bottom:calc(148px + var(--qg-bottom-lane))!important;box-sizing:border-box}
+header.top{top:var(--qg-top-lane)!important}
+#qbFixedBack{top:calc(var(--qg-top-lane) + 8px)!important}
+/* breadcrumb: never in the status bar, never under Telegram controls */
+.qb-crumb{position:sticky;top:calc(var(--qg-top-lane) + 56px);z-index:58;
+  min-height:34px;align-items:center;padding-top:6px;padding-bottom:6px;
+  background:color-mix(in srgb,var(--bg,#0b1020) 92%,transparent);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+body:has(.x-profile-exact) .qb-crumb,body:has(.xm-list) .qb-crumb{top:var(--qg-top-lane)}
+/* profile: cover starts in its natural place, no stacked top padding */
+body.tg-fullscreen.qb-has-fixed-back .x-profile,
+body.qb-has-fixed-back .x-profile,body.qb-has-fixed-back .x-prof-head,
+.x-profile,.exact-profile-screen{padding-top:8px!important}
+.x-profile .if-head{margin-top:0!important}
+.x-profile .x-cover-tools{top:12px!important}
+.x-profile,.exact-profile-screen{
+  padding-bottom:calc(196px + var(--qg-bottom-lane))!important;box-sizing:border-box}
+.x-profile .presence-line,.x-profile .profile-main-actions,
+.x-profile .hm-profile-stats,.x-profile .profile-old-grid{
+  scroll-margin-bottom:calc(176px + var(--qg-bottom-lane))}
+.x-profile .x-profile-tabs{top:calc(var(--qg-top-lane) + 34px)!important}
+/* neighbours sharing the lane: chats, duel, teacher, story, challenge */
+.xm-list{padding-top:8px!important}
+.xm-head{padding-top:8px!important}
+body.qb-has-fixed-back main{scroll-padding-top:calc(var(--qg-top-lane) + 96px)}
+.teacher-fullchat .teacher-chat-head{padding-top:calc(10px + var(--qg-top-lane))!important}
+body.tg-fullscreen .ih-story-create{padding-top:var(--qg-top-lane)!important}
+.ch-play-view{padding-top:calc(var(--qg-top-lane) + 4px)!important}
+nav.bottom{padding-bottom:calc(10px + var(--qg-bottom-lane))!important}
+/* li correction: sticky header already creates the top lane on normal
+   screens; #app padding would stack it twice (header at 2x lane).
+   Only header-hidden shells (profile/chat/exact) pad #app by the lane. */
+#app{padding-top:0!important}
+body:has(.x-profile-exact) #app,body:has(.xm-list) #app,body:has(.xm-chat) #app,
+body.exact45 #app{padding-top:var(--qg-top-lane)!important}
+body:has(.xm-list) nav.bottom{padding-bottom:calc(10px + var(--qg-bottom-lane))!important}
+.x-profile .online-line{scroll-margin-bottom:calc(176px + var(--qg-bottom-lane))}
+/* li: immersive chat (Cookie) header below Telegram controls/status;
+   first message fully below the floating head, composer above nav lane. */
+body.qb-immersive .xchat-head{top:calc(var(--qg-top-lane) + 6px)!important}
+body.qb-immersive .xchat-thread{padding-top:calc(var(--qg-top-lane) + 84px)!important;
+  padding-bottom:calc(96px + var(--qg-bottom-lane))!important}
+body.qb-immersive .xchat-compose-wrap{bottom:calc(8px + var(--qg-bottom-lane))!important}
+body.qb-immersive #app{padding-top:0!important}
+body.qb-immersive:has(.xm-chat) #app{padding-top:0!important;padding-bottom:0!important}
