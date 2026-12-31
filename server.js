@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261228lg-cookie-aether'; /* lg: Cookie on AetherComputee only, fresh prompt, Seif-only */
+const VERSION = 'quizgiant-20261231lh-video-fixes'; /* lh: profileCache TDZ + fullscreen overlap fixes over lg */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
