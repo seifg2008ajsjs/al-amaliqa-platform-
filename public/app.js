@@ -1161,8 +1161,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'lh20261231videofix1';
-const EXPECTED_VERSION = 'quizgiant-20261231lh-video-fixes';
+const ASSET_V = 'li20261231safearea1';
+const EXPECTED_VERSION = 'quizgiant-20261231li-profile-safearea';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1213,9 +1213,15 @@ try {
        env(safe-area-inset-top) does not include them, so publish the real
        content inset as CSS vars and keep our header/profile below it. */
     const applyTgInsets = () => { try {
+      /* li: contentSafeAreaInset = Telegram controls, safeAreaInset =
+         system notch/nav. They are additive; env(safe-area-*) is the
+         same system inset, so CSS must not add it a second time. */
       const c = tg.contentSafeAreaInset || {}, a = tg.safeAreaInset || {};
-      const top = Math.max(0, Number(c.top || 0)) + Math.max(0, Number(a.top || 0));
-      const bottom = Math.max(0, Number(c.bottom || 0)) + Math.max(0, Number(a.bottom || 0));
+      const clamp = (v, max) => Math.min(max, Math.max(0, Number(v || 0) || 0));
+      const top = clamp(clamp(c.top, 120) + clamp(a.top, 64), 168);
+      const bottom = clamp(clamp(c.bottom, 48) + clamp(a.bottom, 64), 88);
+      document.documentElement.style.setProperty('--tg-content-top', clamp(c.top, 120) + 'px');
+      document.documentElement.style.setProperty('--tg-system-top', clamp(a.top, 64) + 'px');
       document.documentElement.style.setProperty('--tg-safe-top', top + 'px');
       document.documentElement.style.setProperty('--tg-safe-bottom', bottom + 'px');
       document.body.classList.toggle('tg-fullscreen', !!tg.isFullscreen);
