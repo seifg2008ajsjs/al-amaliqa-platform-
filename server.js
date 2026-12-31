@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20261231li-profile-safearea'; /* li: profile/breadcrumb safe-area stacking fix over lh */
+const VERSION = 'quizgiant-20261231lj-v5-design'; /* lj: v5 design live over li; student badge grant closed */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -6961,14 +6961,11 @@ function verificationOf(u) {
       label:'مؤسس QuizGiant', official:true, owner:true };
   }
   if (u.pubId === 'cookie') return cookieVerification();
-  /* jh (Seif 2026-12-20): Seif alone may grant verification to anyone
-     from their profile; only records he granted (grantedBy 'owner')
-     ever show. Students/delegated admins can never grant themselves. */
-  const granted = cleanVerification(u.verification);
-  if (granted && granted.grantedBy === 'owner' &&
-      (!granted.expiresAt || granted.expiresAt > Date.now()))
-    return { type: granted.type, badgeType: granted.badgeType,
-      label: granted.label || 'حساب موثق', official: false, owner: false };
+  /* lj (Seif 2026-12-31): verification is Seif + Abqarino + Jesko Ai +
+     Cookie + QuizGiant announcements ONLY. No student is ever verified:
+     a stored student grant record (legacy owner-granted included) never
+     shows, and the grant endpoints below refuse any type but 'none'
+     (removal stays allowed to clean legacy records). */
   return null;
 }
 const verificationFields = (u) => ({ verification: verificationOf(u) });
@@ -15378,6 +15375,9 @@ async function api(req, res, url) {
     if (!target) return json(res, 404, { error: 'الحساب ده مش موجود' });
     if (isOwnerUser(target))
       return json(res, 400, { error: 'علامتك بتتغير من بروفايلك انت' });
+    /* lj: students are never granted verification; 'none' removal only. */
+    if (type !== 'none')
+      return json(res, 403, { error: 'التوثيق لسيف والحسابات الرسمية بس — الطلاب ما بيتمنحوش توثيق' });
     if (type === 'none') {
       target.verification = null;
       createNotification(target, { type:'verification_revoked', title:'اتشالت علامة التوثيق',
@@ -18260,10 +18260,10 @@ async function api(req, res, url) {
           verification:verificationOf(target), record:null });
       }
       if (!OWNER_BADGE_TYPES.includes(type)) return json(res, 400, { error: 'نوع توثيق غير معروف' });
-      /* jh: only Seif himself may grant verification to anyone;
-         delegated admins cannot grant (they may only remove). */
-      if (type !== 'none' && !actor.owner)
-        return json(res, 403, { error: 'منح التوثيق لصاحب المنصة بس' });
+      /* lj: students are never granted verification (not even by Seif);
+         'none' removal stays allowed to clean legacy records. */
+      if (type !== 'none')
+        return json(res, 403, { error: 'التوثيق لسيف والحسابات الرسمية بس — الطلاب ما بيتمنحوش توثيق' });
       if (type === 'none') {
         target.verification = null;
         createNotification(target, { type:'verification_revoked', title:'اتشالت علامة التوثيق',
