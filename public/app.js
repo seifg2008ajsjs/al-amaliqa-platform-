@@ -60,6 +60,11 @@
       el.dataset.qgShield='done';
       if(el.tagName==='VIDEO'&&el.autoplay)el.play&&el.play().catch(()=>{});
     }catch{
+      if(url.startsWith('/api/tg-avatar/')&&!el.dataset.qgAvatarRetried){
+        el.dataset.qgAvatarRetried='1';el.dataset.qgShield='pending';
+        originals.set(el,url+(url.includes('?')?'&':'?')+'r=1');
+        setTimeout(()=>load(el),700);return;
+      }
       /* Seif: remove any image that would leak a link, literally. */
       el.dataset.qgShield='failed';
       if(el.classList&&el.classList.contains('profile-cover-img')&&window.__coverFallback){
@@ -1165,7 +1170,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'll20270101tgprofile1';
+const ASSET_V = 'lm20270101tgphotosall1';
 const EXPECTED_VERSION = 'quizgiant-20270101ll-telegram-profile-exact';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
@@ -4305,7 +4310,7 @@ if (current === 'home') go('home');
 function safePhoto(p) {
   p = String(p || '');
   return (/^data:image\/(webp|jpeg|jpg|png);base64,/.test(p) ||
-    /^https:\/\/t\.me\//.test(p) ||
+    /^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(p) ||
     /^\/api\/(avatar|cover|tg-avatar)\/p[\w-]+(\?v=\d+)?$/.test(p) ||
     /^\/api\/cookie\/avatar(\?v=[\w-]+)?$/.test(p) ||
     /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(p)) ? p : '';
