@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20270101lk-prompt-name-guard'; /* lk: li design/data unchanged; Abqarino speaker-name binding + boundary prompt + deterministic output guard */
+const VERSION = 'quizgiant-20270101ll-telegram-profile-exact'; /* ll: lk/li design unchanged; Telegram name/photo/bio exact on entry + spectate TDZ fix */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -6064,7 +6064,7 @@ function realName(value) {
 }
 function bestDisplayName(u) {
   if (!u || typeof u !== 'object') return 'طالب';
-  return realName(u.displayName) || realName(u.tgName) || realName(u.name) || 'طالب';
+  return realName(u.tgName) || realName(u.name) || realName(u.displayName) || 'طالب';
 }
 function normalizeStoredUserName(u) {
   if (!u || typeof u !== 'object') return u;
@@ -7022,9 +7022,10 @@ function ownerSafeBio(u) {
   return (!bio || /علمي\s*(علوم|رياضة)|شعبة|تالتة ثانوي/.test(bio)) ? OWNER_IDENTITY.bio : bio;
 }
 
-/* Telegram profile sync: photo + bio are the default identity.
-   A student's own manual photo/bio wins until they explicitly choose
-   "use Telegram photo and bio" again. Username/ID stay server-side. */
+/* Telegram profile sync (ll, Seif 2027-01-01): the platform profile is
+   the Telegram profile exactly — name, photo and bio refresh on entry.
+   Manual platform name/photo/bio no longer override Telegram identity.
+   Username/ID stay server-side and are never shown to students. */
 function cleanPublicBio(value) {
   return stripFakeBadgeText(String(value || '')
     .replace(/https?:\/\/(?:t\.me|telegram\.me)\/[^\s]+/gi, ' ')
@@ -7044,14 +7045,14 @@ function ensureTelegramProfileFields(u) {
      Telegram photo/bio by default, even if an old platform photo/bio is
      still stored. Only an explicit manual source recorded by an actual
      in-platform edit is preserved. */
-  if (!['telegram','manual'].includes(u.photoSource)) u.photoSource = 'telegram';
-  if (!['telegram','manual'].includes(u.bioSource)) u.bioSource = 'telegram';
+  u.photoSource = 'telegram';
+  u.bioSource = 'telegram';
   return u;
 }
 function effectiveBio(u) {
   if (!u) return '';
   ensureTelegramProfileFields(u);
-  const raw = u.bioSource === 'manual' ? u.bio : u.tgBio;
+  const raw = u.tgBio;
   return verificationOf(u) ? cleanPublicBio(raw) : cleanPublicBio(raw);
 }
 function telegramProfileFields(u) {
@@ -7682,7 +7683,7 @@ function flagScrape(actor, reason, rec) {
   let f = runtime.scrapeFlags[actor.id];
   if (!f || typeof f !== 'object') f = runtime.scrapeFlags[actor.id] = { hits: 0 };
   f.hits = (f.hits || 0) + 1; f.lastAt = now; f.reason = reason;
-  f.name = realName(actor.displayName) || realName(actor.name) || '';
+  f.name = realName(actor.tgName) || realName(actor.name) || '';
   f.username = actor.username || '';
   f.dayCount = rec ? rec.dayCount || 0 : 0;
   if (f.notifiedDay !== day) {
@@ -10117,7 +10118,7 @@ async function aiTeacherApi(req, res, url) {
     : mode === 'summarize' ? summarizeUserText(message, images.length) : message;
   if (!wantStream) {
     try {
-      const out = await aiTeacherGenerate({ actorId: actor.id, actorName: actor.name || actor.displayName || actor.tgName || '', message: modelMessage, subject, image, images, audio, mode });
+      const out = await aiTeacherGenerate({ actorId: actor.id, actorName: actor.tgName || actor.name || '', message: modelMessage, subject, image, images, audio, mode });
       return json(res, 200, { ok: true, reply: (droppedImages ? 'تنبيه: ' + droppedImages + ' صورة ما وصلتش، فالرد على اللي وصل بس.\n\n' : '') + out.reply, mode, droppedImages, ...limitFields(daily) }), true;
     } catch (e) {
       aiTeacherDailyRefund(actor, daily);
@@ -10132,7 +10133,7 @@ async function aiTeacherApi(req, res, url) {
   const emit = (obj) => { try { res.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch {} };
   let lastDeltaAt = 0;
   try {
-    const out = await aiTeacherGenerate({ actorId: actor.id, actorName: actor.name || actor.displayName || actor.tgName || '', message: modelMessage, subject, image, images, audio, mode,
+    const out = await aiTeacherGenerate({ actorId: actor.id, actorName: actor.tgName || actor.name || '', message: modelMessage, subject, image, images, audio, mode,
       onStatus: (text) => emit({ type: 'status', text }),
       onDelta: (full) => {
         const now = Date.now();
@@ -10711,7 +10712,7 @@ async function aiExplainApi(req, res, url) {
   if (aiSession(meUser.id, 'explain', effCode).waiting)
     return json(res, 409, { error: '⏳ ثواني، لسه بخلص الشرح اللي فات...', code: 'AI_BUSY' }), true;
   const gen = (onStatus, onDelta) => modeAgentGenerate({
-    actorId: meUser.id, actorName: meUser.name || meUser.displayName || meUser.tgName || '',
+    actorId: meUser.id, actorName: meUser.tgName || meUser.name || '',
     subject: effCode, mode: 'explain',
     message: lessonCtx + (message || 'اشرح الدرس ده كامل بالنظام المتفق عليه.'),
     image, audio: null, onStatus, onDelta,
@@ -10852,12 +10853,17 @@ function touchUser(id, name, username, verified, tgPhoto) {
      ignored completely. Verified Telegram name refreshes tgName; a real
      student-chosen displayName still wins, and an unverified/stale client
      name can only fill a missing name, never replace the real one. */
-  u.displayName = realName(u.displayName);
   u.tgName = realName(u.tgName);
   const incomingName = realName(name);
-  if (verified && incomingName) u.tgName = incomingName;
-  if (u.displayName) u.name = u.displayName;
-  else if (u.tgName) u.name = u.tgName;
+  if (verified) {
+    /* ll: Telegram identity is exact; clear any old platform display name
+       and manual photo/bio source on every verified Telegram entry. */
+    u.displayName = '';
+    u.photoSource = 'telegram'; u.bioSource = 'telegram';
+    if (incomingName) u.tgName = incomingName;
+  } else u.displayName = realName(u.displayName);
+  if (u.tgName) u.name = u.tgName;
+  else if (u.displayName) u.name = u.displayName;
   else if (incomingName && (verified || !realName(u.name))) u.name = incomingName;
   else u.name = realName(u.name) || 'طالب';
   if (username && (verified || !u.username)) u.username = String(username).slice(0,64);
@@ -10876,31 +10882,50 @@ async function refreshTelegramProfile(u, opts) {
   const force = !!(opts && opts.force);
   if (!force && now - (+u.tgProfileCheckedAt || 0) < 15 * 60 * 1000) return false;
   u.tgProfileCheckedAt = now;
-  const call = telegramCall('getChat', { chat_id: Number(u.id) });
-  const r = await Promise.race([call, new Promise(resolve => setTimeout(() => resolve(null), 1800))]);
-  const chat = r && r.ok ? r.result : null;
-  if (!chat || String(chat.id) !== String(u.id)) {
-    /* Bot has not been started by this student yet (or Telegram is
-       unreachable): keep the Mini App photo, retry in 30 minutes. */
+  const withTimeout = (p) => Promise.race([p.catch(() => null),
+    new Promise(resolve => setTimeout(() => resolve(null), 2500))]);
+  /* getChat carries name/bio and sometimes photo; getUserProfilePhotos is
+     the reliable Bot API photo path when initData/getChat omit photo_url
+     (the Vex video: name+bio arrived, photo stayed an initial). */
+  const [chatRes, photosRes] = await Promise.all([
+    withTimeout(telegramCall('getChat', { chat_id: Number(u.id) })),
+    withTimeout(telegramCall('getUserProfilePhotos',
+      { user_id: Number(u.id), offset: 0, limit: 1 }))
+  ]);
+  const chat = chatRes && chatRes.ok && String(chatRes.result && chatRes.result.id) === String(u.id)
+    ? chatRes.result : null;
+  const photos = photosRes && photosRes.ok ? photosRes.result : null;
+  if (!chat && !photos) {
     u.tgBioAvailable = false;
     u.tgProfileCheckedAt = now - 15 * 60 * 1000 + 30 * 60 * 1000;
     return false;
   }
-  const fetched = realName([chat.first_name, chat.last_name].filter(Boolean).join(' '));
-  if (fetched) {
-    u.tgName = fetched;
-    if (!realName(u.displayName)) u.name = fetched;
+  if (chat) {
+    const fetched = realName([chat.first_name, chat.last_name].filter(Boolean).join(' '));
+    if (fetched) { u.tgName = fetched; u.displayName = ''; u.name = fetched; }
+    if (chat.username) u.username = String(chat.username).slice(0, 64);
+    u.tgBio = cleanPublicBio(chat.bio || '');
+    u.tgBioAvailable = true;
   }
-  if (chat.username) u.username = String(chat.username).slice(0, 64);
-  u.tgBio = cleanPublicBio(chat.bio || '');
-  u.tgBioAvailable = true;
-  const fileId = String((chat.photo && (chat.photo.big_file_id || chat.photo.small_file_id)) || '');
-  /* ic: keep the last fetched Telegram photo if this getChat has none
-     (privacy/start state), instead of blanking the avatar. */
-  if (fileId && u.tgPhotoFileId !== fileId) {
-    u.tgPhotoFileId = fileId.slice(0, 300);
-    u.tgPhotoVer = stablePhotoVersion(u.tgPhotoFileId);
+  let fileId = String((chat && chat.photo &&
+    (chat.photo.big_file_id || chat.photo.small_file_id)) || '');
+  const sizes = photos && Array.isArray(photos.photos) && photos.photos[0];
+  if (Array.isArray(sizes) && sizes.length) {
+    const largest = sizes.slice().sort((x, y) =>
+      ((+y.width || 0) * (+y.height || 0)) - ((+x.width || 0) * (+x.height || 0)))[0];
+    if (largest && largest.file_id) fileId = String(largest.file_id);
   }
+  if (fileId) {
+    if (u.tgPhotoFileId !== fileId) {
+      u.tgPhotoFileId = fileId.slice(0, 300);
+      u.tgPhotoVer = stablePhotoVersion(u.tgPhotoFileId);
+    }
+  } else if (photos && (+photos.total_count || 0) === 0 && chat && !chat.photo) {
+    /* Telegram positively reports no profile photo: exact means no stale
+       platform/old Telegram picture either. */
+    u.tgPhoto = ''; u.tgPhotoFileId = ''; u.tgPhotoVer = 0;
+  }
+  u.photoSource = 'telegram'; u.bioSource = 'telegram';
   return true;
 }
 const refreshTelegramName = (u) => refreshTelegramProfile(u);
@@ -10910,7 +10935,8 @@ async function refreshTelegramProfileFast(u, opts) {
   if (!u) return false;
   ensureTelegramProfileFields(u);
   const p = refreshTelegramProfile(u, opts).catch(() => false);
-  const waitMs = (!publicPhoto(u) && u.photoSource !== 'manual') ? 900 : 0;
+  const waitMs = (opts && opts.force && (!publicPhoto(u) || !u.tgBioAvailable)) ? 2600
+    : (!publicPhoto(u) ? 900 : 0);
   if (!waitMs) return false;
   return Promise.race([p, new Promise(resolve => setTimeout(() => resolve(false), waitMs))]);
 }
@@ -11047,12 +11073,9 @@ function stablePhotoVersion(seed) {
 function publicPhoto(u) {
   if (!u) return '';
   ensureTelegramProfileFields(u);
-  if (u.photoSource === 'manual' && u.photo)
-    return '/api/avatar/' + ensurePub(u).pubId + '?v=' + (+u.photoVer || 1);
   if (u.tgPhotoFileId)
     return '/api/tg-avatar/' + ensurePub(u).pubId + '?v=' + stablePhotoVersion(u.tgPhotoFileId);
   if (u.tgPhoto) return u.tgPhoto;
-  if (u.photo) return '/api/avatar/' + ensurePub(u).pubId + '?v=' + (+u.photoVer || 1);
   return '';
 }
 function publicCover(u) {
@@ -17849,6 +17872,7 @@ async function api(req, res, url) {
       const u = userByPub(pub);
       if (!u || runtime.bans[u.id]) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
       if (rateLimited(req, res, 'pub-profile', 60)) return;
+      await refreshTelegramProfileFast(u);
       /* relation (friend/blocked/canChat) only when the viewer has a session */
       return json(res, 200, publicProfileView(u, sessionUser(req), Date.now()));
     }
@@ -17857,6 +17881,7 @@ async function api(req, res, url) {
     if (!meUser || (id && meUser.id !== id))
       return json(res, 403, { error: 'الملف الشخصي خاص بصاحبه' });
     const u = meUser;
+    await refreshTelegramProfileFast(u, { force: true });
     return json(res, 200, { name: displayNameOf(u),
       displayName: u.displayName || '', ...profileIdentityFields(u),
       verification: verificationOf(u), joinedAt: u.firstSeen || 0, friendCode: ensureFriendFields(u).friendCode, friendLink: friendLinkOf(u),
@@ -17938,10 +17963,10 @@ async function api(req, res, url) {
       (verifiedUser && verifiedUser.username) || (sessP && sessP.username) ||
         (process.env.BOT_TOKEN ? '' : body.username), !!verifiedUser,
       verifiedUser && verifiedUser.photo);
-    if (body.useTelegramProfile === true) await refreshTelegramProfile(u, { force: true }); else await refreshTelegramProfileFast(u, { force: !!verifiedUser });
-    const useTelegramProfile = body.useTelegramProfile === true;
+    await refreshTelegramProfile(u, { force: true });
+    const useTelegramProfile = true; /* ll: identity always Telegram exact */
     if (useTelegramProfile) { u.photoSource = 'telegram'; u.bioSource = 'telegram'; }
-    const wantedName = body.displayName !== undefined ? body.displayName : body.name;
+    const wantedName = undefined; /* ll: name comes from Telegram only */
     if (wantedName !== undefined) {
       let dn = String(wantedName || '').replace(/[\u0000-\u001f\u007f]/g, ' ')
         .replace(/\s+/g, ' ').trim().slice(0, 60);
