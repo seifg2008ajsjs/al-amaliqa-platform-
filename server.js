@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20270102ln-telegram-photos-fix2'; /* ln: lm design unchanged; avatar proxy fallbacks so stored Telegram photos actually serve */
+const VERSION = 'quizgiant-20270102lo-text-fallback'; /* lo: ln design/photos unchanged; temporary text-only fallback only if ModeAgent fails */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -9410,14 +9410,70 @@ async function modeAgentGenerate({ actorId, actorName, subject, mode, message, i
   } finally { sess.waiting = false; sess.at = Date.now(); }
 }
 
+/* lo: temporary text-only fallback (Seif 2027-01-02). ModeAgent stays
+   primary always; these anonymous OpenAI-compatible endpoints are tried
+   only after a ModeAgent failure and only for plain text (never image,
+   audio or files). No student identifiers are sent — only the same
+   system prompt, speaker line and message. Provider names never reach
+   students; the output guard and sanitizer run on fallback replies too. */
+const AI_TEXT_FALLBACKS = [
+  { url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', model: 'Qwen3.8-27B' },
+  { url: 'https://obscurify.ai/anon/chat/completions', model: 'deepseek/deepseek-v4-flash' },
+];
+async function aiTextFallbackOnce(ep, system, userText, timeoutMs) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await fetch(ep.url, {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ model: ep.model, stream: false, max_tokens: 1200,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: userText }] }),
+    });
+    if (!r.ok) throw new Error('fallback_http_' + r.status);
+    const j = await r.json().catch(() => null);
+    const txt = j && j.choices && j.choices[0] && j.choices[0].message
+      ? String(j.choices[0].message.content || '') : '';
+    if (!txt.trim()) throw new Error('fallback_empty');
+    return txt;
+  } finally { clearTimeout(timer); }
+}
+async function aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta }) {
+  const speakerName = cleanSpeakerName(actorName);
+  const system = aiTeacherSystem(subject, mode);
+  const userText = aiSpeakerLine(speakerName) + '\n---\nرسالة الطالب:\n' + String(message || '');
+  if (onStatus) { try { onStatus(mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك' : '🧮 جاري قراءة المسألة وحلها...'); } catch {} }
+  let lastErr = null;
+  for (const ep of AI_TEXT_FALLBACKS) {
+    try {
+      const raw = await aiTextFallbackOnce(ep, system, userText, 45000);
+      let cleaned = sanitizeAiTeacherReply(raw)
+        .replace(/ovhcloud|obscurify|qwen|deepseek|openai|chatgpt|gemini|claude|modeagent/gi, 'QuizGiant');
+      if (!cleaned) throw new Error('fallback_empty_clean');
+      if (aiGuardViolation(cleaned, speakerName)) cleaned = aiSafeReply(mode, speakerName);
+      if (onDelta) { try { onDelta(cleaned); } catch {} }
+      return { reply: cleaned, model: 'fallback' };
+    } catch (e) { lastErr = e; }
+  }
+  const err = new Error('معلش يا بطل، عبقرينو مش متاح دلوقتي. جرب تاني بعد لحظة.');
+  err.code = 'AI_UNAVAILABLE'; err.status = 502; err.cause = lastErr; throw err;
+}
+
 async function aiTeacherGenerate({ actorId, actorName, message, subject, image, images, audio, mode, onStatus, onDelta }) {
+  const hasAttachment = !!(audio || image || (Array.isArray(images) && images.length));
   if (!modeAgentConfigured()) {
+    if (!hasAttachment && String(message || '').trim())
+      return aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta });
     const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
     e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
   }
   try {
     return await modeAgentGenerate({ actorId, actorName, subject, mode, message, image, images, audio, onStatus, onDelta });
   } catch (e) {
+    if (!hasAttachment && String(message || '').trim()) {
+      try { return await aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta }); }
+      catch { /* calm Arabic error below */ }
+    }
     if (e && e.name === 'AbortError') {
       const t = new Error('المدرس أخد وقت طويل، حاول تاني');
       t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
