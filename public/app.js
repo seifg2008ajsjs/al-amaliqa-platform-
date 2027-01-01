@@ -1171,7 +1171,7 @@ function profileVideoHTML(prof, cls) {
     '" autoplay muted loop playsinline></video>' : '';
 }
 const ASSET_V = 'lm20270101tgphotosall1';
-const EXPECTED_VERSION = 'quizgiant-20270101ll-telegram-profile-exact';
+const EXPECTED_VERSION = 'quizgiant-20270101lm-telegram-photos-all';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
