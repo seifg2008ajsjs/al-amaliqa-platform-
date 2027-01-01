@@ -347,9 +347,10 @@ function xProfileMetaHTML(prof, opts) {
     followCountsHTML(prof);
 }
 
-/* if: social profile head — blurred cover/photo backdrop + points line */
+/* lp: Telegram profile photo is the circular avatar only, never the cover.
+   Cover is the manual cover if chosen, otherwise the approved default. */
 function ifHeadBgHTML(cover, photo) {
-  const src = safePhoto(cover) || safePhoto(photo);
+  const src = safePhoto(cover);
   return src ? '<img class="if-head-bg-img" alt="" aria-hidden="true" data-qg-src="' + esc(src) + '" onerror="this.remove()">'
     : '<div class="if-head-bg-empty" aria-hidden="true"></div>';
 }
@@ -1171,8 +1172,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'lo20270102textfallback1';
-const EXPECTED_VERSION = 'quizgiant-20270102lo-text-fallback';
+const ASSET_V = 'lp20270102avatarnotcover1';
+const EXPECTED_VERSION = 'quizgiant-20270102lp-avatar-not-cover';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
