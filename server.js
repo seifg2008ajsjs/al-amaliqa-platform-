@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20270102lo-text-fallback'; /* lo: ln design/photos unchanged; temporary text-only fallback only if ModeAgent fails */
+const VERSION = 'quizgiant-20270102lp-avatar-not-cover'; /* lo: ln design/photos unchanged; temporary text-only fallback only if ModeAgent fails */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
