@@ -26,7 +26,220 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20270102lq-text-first'; /* lq: ModeAgent server down (Seif 2027-01-02); text paths OVH -> Obscurify -> ModeAgent last, attachments unchanged */
+const VERSION = 'quizgiant-20270102lr-no-modeagent'; /* lr: Seif 2027-01-02 temporary replacement, reversible: MODEAGENT_ENABLED=false below; text OVH -> Obscurify only, Abqarino images via the existing Jesko image path, ModeAgent code/config/secrets kept untouched for instant rollback */
+/* lr image speed (Seif 2027-01-02 screenshots): right-sized 192px WebP
+   copies of the two official avatars, embedded so the 4-file deploy
+   carries them. Announcements was a 512px 235KB PNG shown at ~54px;
+   teacher was 512px 41KB. Same artwork, ~6KB / ~10KB, immutable. */
+const ANNOUNCEMENTS_192_B64 =
+  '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';
+const TEACHER_192_B64 =
+  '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';
+let announcements192Buf=null, teacher192Buf=null;
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -7813,7 +8026,22 @@ function modeAgentServer() {
   return String(process.env.MODEAGENT_SERVER || '').trim().replace(/\/+$/, '');
 }
 function modeAgentConfigured() { return /^https?:\/\/[^\s/]+(:\d+)?(\/[^\s]*)?$/i.test(modeAgentServer()); }
-function aiTeacherConfigured() { return modeAgentConfigured(); }
+/* lr ROLLBACK SWITCH (Seif 2027-01-02: «لما اقولك ترجعه ترجعه مود»).
+   false = temporary replacement: ModeAgent is NEVER called on the
+   Abqarino / vent / solve / summarize / explain (smart teacher) paths
+   (nor status probe, session pre-create, or the owner studio).
+   Text goes OVH -> Obscurify only; Abqarino images go through the
+   existing Jesko image path with Abqarino's own prompt. All ModeAgent
+   code, env vars and saved auth state below are kept untouched.
+   ROLLBACK: set this one constant to true, bump VERSION + asset cache,
+   republish server.js, public/app.js, public/styles.css,
+   public/index.html (index last) — the pre-lr ModeAgent routing
+   (text OVH -> Obscurify -> ModeAgent last, attachments ModeAgent)
+   returns exactly as it was. */
+const MODEAGENT_ENABLED = false;
+function aiTeacherConfigured() {
+  return MODEAGENT_ENABLED ? modeAgentConfigured() : true;
+}
 /* ModeAgent 6.14 trial reverted at Seif's order (2026-12-16):
    the old connection/header is the default again. The one-time
    marker forces any saved trial state off on this release; the
@@ -7954,7 +8182,7 @@ function aiTeacherProfileView() {
   return { name: t.name || AI_TEACHER_DEFAULT_NAME,
     customName: t.name || '',
     avatarUrl: t.avatar ? '/api/ai-teacher/avatar?v=' + (t.updatedAt || 1)
-      : '/icons3d/teacher.webp?v=' + VERSION,
+      : '/icons3d/teacher-192.webp?v=' + VERSION,
     hasCustomAvatar: !!t.avatar, updatedAt: t.updatedAt || 0,
     bio: t.bio || '', title: t.title || '', branch: t.branch || '', track: t.track || '',
     cover: t.cover || '', hasCover: !!t.cover,
@@ -8100,7 +8328,7 @@ function jeskoProfileView(meUser, now) {
   const owner = Object.values(runtime.users).find(u => isOwnerUser(u) && !runtime.bans[u.id]);
   const followingPeople = owner ? [socialPersonView(owner, now || Date.now())] : [];
   return { pubId: JESKO_PUB, name: 'Jesko Ai', verification: jeskoVerification(),
-    joinedAt: j.joinedAt, photo: '/icons3d/teacher.webp?v=' + VERSION, cover: '',
+    joinedAt: j.joinedAt, photo: '/icons3d/teacher-192.webp?v=' + VERSION, cover: '',
     bio: j.bio || 'أنا Jesko Ai، متخصص حل المسائل في QuizGiant من صنع سيف. ابعت المسألة نص أو صورة وهحلها معاك خطوة خطوة.',
     branch: '', track: '', title: j.title || 'متخصص حل المسائل',
     headline: j.title || 'متخصص حل المسائل', ownerIdentity: false,
@@ -8121,7 +8349,7 @@ function jeskoProfileView(meUser, now) {
     challengeStats: { wins:0, losses:0, draws:0 } };
 }
 function jeskoPerson() {
-  return { pubId: JESKO_PUB, name:'Jesko Ai', photo:'/icons3d/teacher.webp?v=' + VERSION,
+  return { pubId: JESKO_PUB, name:'Jesko Ai', photo:'/icons3d/teacher-192.webp?v=' + VERSION,
     verification: jeskoVerification(), online:true, lastSeenAt:Date.now(),
     title:'متخصص حل المسائل', isJesko:true, status:'online' };
 }
@@ -8878,6 +9106,7 @@ async function maCreateConversation() {
 let maProbeCache = { ok: null, ms: null, at: 0 };
 let maProbePromise = null;
 async function maSourceProbe() {
+  if (!MODEAGENT_ENABLED) return maProbeCache;
   if (Date.now() - maProbeCache.at < 180000) return maProbeCache;
   if (maProbePromise) return maProbePromise;
   maProbePromise = (async () => {
@@ -8928,12 +9157,30 @@ function aiSession(actorId, mode, subject) {
 }
 function aiResetSession(actorId, mode, subject) {
   const sess = aiSession(actorId, mode, subject);
-  sess.cid = null; sess.seeded = false; sess.waiting = false;
+  sess.cid = null; sess.seeded = false; sess.waiting = false; sess.history = [];
   return sess;
+}
+/* lr: bounded in-memory text context for the non-ModeAgent paths, so
+   vent/solve/summarize/explain keep a connected dialogue without a
+   ModeAgent session. Only final cleaned/guard-safe replies are stored;
+   image bytes are never stored or sent to the text endpoints. */
+function aiHistory(sess) {
+  if (!Array.isArray(sess.history)) sess.history = [];
+  return sess.history;
+}
+function aiHistoryPush(sess, userText, reply) {
+  const h = aiHistory(sess);
+  const u = String(userText || '').trim().slice(0, 4000);
+  const a = String(reply || '').trim().slice(0, 6000);
+  if (u) h.push({ role: 'user', content: u });
+  if (a) h.push({ role: 'assistant', content: a });
+  while (h.length > 16) h.shift();
+  let total = h.reduce((n, m) => n + m.content.length, 0);
+  while (h.length > 2 && total > 12000) { total -= h[0].content.length; h.shift(); }
 }
 async function aiPrecreateSession(actorId, mode, subject) {
   const sess = aiSession(actorId, mode, subject);
-  if (sess.cid || sess.precreating || !modeAgentConfigured()) return;
+  if (!MODEAGENT_ENABLED || sess.cid || sess.precreating || !modeAgentConfigured()) return;
   sess.precreating = true;
   try {
     const cid = await maCreateConversation();
@@ -9410,26 +9657,33 @@ async function modeAgentGenerate({ actorId, actorName, subject, mode, message, i
   } finally { sess.waiting = false; sess.at = Date.now(); }
 }
 
-/* lq: text-first order (Seif 2027-01-02, ModeAgent server down).
-   Plain text: OVH -> Obscurify -> ModeAgent last only if it returns,
-   so students never wait on a dead ModeAgent. Attachments (image,
-   audio, files) never go to the text endpoints and stay on their
-   current ModeAgent path. No student identifiers are sent — only the
-   same system prompt, speaker line and message. Provider names never
-   reach students; the output guard and sanitizer run on every reply. */
+/* lr: temporary text replacement (Seif 2027-01-02, reversible via
+   MODEAGENT_ENABLED above). Plain text: OVH Qwen3.8-27B first, then
+   Obscurify DeepSeek V4 Flash — and nothing else while the switch is
+   off. Attachments (image/audio/files) NEVER go to these text
+   endpoints. No student identifiers are sent — only the same system
+   prompt, speaker line, bounded recent text context and the message.
+   Provider names never reach students; the output guard and sanitizer
+   run on every reply, and only guard-safe replies enter history. */
 const AI_TEXT_FALLBACKS = [
   { url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', model: 'Qwen3.8-27B' },
   { url: 'https://obscurify.ai/anon/chat/completions', model: 'deepseek/deepseek-v4-flash' },
 ];
-async function aiTextFallbackOnce(ep, system, userText, timeoutMs) {
+async function aiTextFallbackOnce(ep, system, userText, timeoutMs, maxTokens, history) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
+    const messages = [];
+    if (system) messages.push({ role: 'system', content: system });
+    for (const m of (Array.isArray(history) ? history : []))
+      if (m && (m.role === 'user' || m.role === 'assistant') && m.content)
+        messages.push({ role: m.role, content: String(m.content) });
+    messages.push({ role: 'user', content: userText });
     const r = await fetch(ep.url, {
       method: 'POST', signal: ctl.signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ model: ep.model, stream: false, max_tokens: 1200,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: userText }] }),
+      body: JSON.stringify({ model: ep.model, stream: false,
+        max_tokens: maxTokens || 1200, messages }),
     });
     if (!r.ok) throw new Error('fallback_http_' + r.status);
     const j = await r.json().catch(() => null);
@@ -9439,55 +9693,153 @@ async function aiTextFallbackOnce(ep, system, userText, timeoutMs) {
     return txt;
   } finally { clearTimeout(timer); }
 }
-async function aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta, systemOverride }) {
+function aiProviderScrub(text) {
+  return String(text || '')
+    .replace(/ovhcloud|obscurify|qwen|deepseek|openai|chatgpt|gemini|groq|claude|modeagent|aethercomputee/gi, 'QuizGiant')
+    .replace(/Jesko Ai/gi, aiTeacherProfileView().name || AI_TEACHER_DEFAULT_NAME);
+}
+async function aiTextFallbackGenerate({ actorId, actorName, message, subject, mode, onStatus, onDelta, systemOverride }) {
   const speakerName = cleanSpeakerName(actorName);
   const system = systemOverride || aiTeacherSystem(subject, mode);
   const userText = aiSpeakerLine(speakerName) + '\n---\nرسالة الطالب:\n' + String(message || '');
+  const sess = actorId ? aiSession(actorId, mode, subject) : null;
+  const history = sess ? aiHistory(sess).slice() : [];
+  const maxTokens = mode === 'explain' ? 2500 : mode === 'summarize' ? 2000 : 1200;
   if (onStatus) { try { onStatus(mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك' : '🧮 جاري قراءة المسألة وحلها...'); } catch {} }
   let lastErr = null;
   for (const ep of AI_TEXT_FALLBACKS) {
     try {
-      const raw = await aiTextFallbackOnce(ep, system, userText, 45000);
-      let cleaned = sanitizeAiTeacherReply(raw)
-        .replace(/ovhcloud|obscurify|qwen|deepseek|openai|chatgpt|gemini|claude|modeagent/gi, 'QuizGiant');
+      const raw = await aiTextFallbackOnce(ep, system, userText, 45000, maxTokens, history);
+      let cleaned = aiProviderScrub(sanitizeAiTeacherReply(raw)).trim();
       if (!cleaned) throw new Error('fallback_empty_clean');
+      if (/i'?m sorry|i can'?t comply|cannot comply|can'?t help with that|unable to (help|comply)/i.test(cleaned))
+        throw new Error('fallback_refusal');
       if (aiGuardViolation(cleaned, speakerName)) cleaned = aiSafeReply(mode, speakerName);
+      if (sess) aiHistoryPush(sess, String(message || ''), cleaned);
       if (onDelta) { try { onDelta(cleaned); } catch {} }
-      return { reply: cleaned, model: 'fallback' };
+      return { reply: cleaned, model: 'text' };
     } catch (e) { lastErr = e; }
   }
   const err = new Error('معلش يا بطل، عبقرينو مش متاح دلوقتي. جرب تاني بعد لحظة.');
   err.code = 'AI_UNAVAILABLE'; err.status = 502; err.cause = lastErr; throw err;
 }
+/* lr: Abqarino images while MODEAGENT_ENABLED=false go through the
+   existing Jesko image path (Gemini vision, then Groq vision, using
+   the platform keys already configured for Jesko) but with
+   Abqarino's own system prompt, speaker line, sanitizer and output
+   guard. Students see Abqarino only — no provider or Jesko name.
+   Jesko's own character/chat/limits are untouched. */
+async function abqarinoImageGenerate({ actorId, actorName, message, subject, mode, images, onStatus, onDelta, systemOverride }) {
+  const speakerName = cleanSpeakerName(actorName);
+  const imageList = Array.isArray(images) ? images.filter(Boolean) : [];
+  if (!imageList.length) {
+    const e = new Error('ابعت الصورة الأول يا بطل.');
+    e.code = 'AI_UNAVAILABLE'; e.status = 400; throw e;
+  }
+  if (!jeskoConfigured()) {
+    const e = new Error('❌ عبقرينو مش قادر يستقبل الصور دلوقتي. استنى دقيقة وابعتها تاني، أو اكتب السؤال نصًا وهحلّهولك على طول.');
+    e.code = 'AI_UNAVAILABLE'; e.status = 502; throw e;
+  }
+  const sess = actorId ? aiSession(actorId, mode, subject) : null;
+  const history = sess ? aiHistory(sess).slice(-6) : [];
+  const userText = String(message || '').trim() || (imageList.length > 1
+    ? 'اقرأ الصور المرفقة كلها بالترتيب ورد عليها كوحدة واحدة.'
+    : mode === 'vent' ? 'شوف الصورة دي واحكيلي فيها إيه.'
+    : mode === 'summarize' ? summarizeUserText('', imageList.length)
+    : 'اقرأ المسألة أو السؤال اللي في الصورة وحلّه خطوة بخطوة مع استبعاد الاختيارات الغلط لو فيها اختيارات.');
+  const buildPrompt = (extra) => (systemOverride || aiTeacherSystem(subject, mode)) +
+    '\n\n' + aiSpeakerLine(speakerName) +
+    (history.length ? '\n\n[سياق نصي أخير من نفس المحادثة — الصور السابقة مش مرفقة]\n' +
+      history.map(m => (m.role === 'user' ? 'الطالب: ' : 'ردك السابق: ') + m.content).join('\n') : '') +
+    (extra ? '\n\n' + extra : '') +
+    '\n\n---\nرسالة الطالب:\n' + userText +
+    '\n\nالصور المرفقة (' + imageList.length + ') موجودة مع الرسالة دي بالترتيب — اقرأها كلها بدقة ورد فورًا.';
+  if (onStatus) { try { onStatus(imageList.length > 1
+    ? '🖼️ جاري قراءة ' + imageList.length + ' صور بالترتيب...'
+    : '🖼️ جاري قراءة الصورة...'); } catch {} }
+  const attempt = async (extra) => {
+    const prompt = buildPrompt(extra);
+    let raw;
+    try { raw = await jeskoGemini(prompt, imageList); }
+    catch { raw = await jeskoGroqVision(prompt, imageList); }
+    return aiProviderScrub(sanitizeAiTeacherReply(raw)).trim();
+  };
+  let cleaned = '';
+  try { cleaned = await attempt(''); }
+  catch (e) {
+    const err = new Error('❌ عبقرينو مش قادر يستقبل الصورة دلوقتي. استنى دقيقة وابعتها تاني، أو اكتب السؤال نصًا وهحلّهولك على طول.');
+    err.code = 'AI_UNAVAILABLE'; err.status = 502; err.cause = e; throw err;
+  }
+  if (!cleaned || /i'?m sorry|i can'?t comply|cannot comply|can'?t help with that|unable to (help|comply)/i.test(cleaned))
+    cleaned = 'معلش يا بطل، الصورة ما اتقرتش صح المرة دي. ابعتها تاني مقصوصة على السؤال بس، وهحلّهولك بالعربي على طول 💪';
+  else if (aiGuardViolation(cleaned, speakerName)) {
+    /* one clean regeneration, then the fixed safe reply — a violating
+       reply is never shown and never stored in history. */
+    try {
+      const regen = await attempt('[تنبيه نظام: رد سابق اترفض داخليًا لمخالفة حدود الاسم أو الرومانسية أو ادعاء المشاعر أو الإنسانية. رد من جديد على رسالة الطالب نفسها ملتزمًا بالحدود حرفيًا: خاطب المتحدث الحالي باسمه هو بس، من غير غزل أو ادعاء مشاعر أو إنسانية أو اسم بشري.]');
+      cleaned = (regen && !aiGuardViolation(regen, speakerName) &&
+        !/i'?m sorry|i can'?t comply|cannot comply/i.test(regen))
+        ? regen : aiSafeReply(mode, speakerName);
+    } catch { cleaned = aiSafeReply(mode, speakerName); }
+  }
+  if (sess) aiHistoryPush(sess,
+    (String(message || '').trim() || '[صورة]') + ' [مرفق: ' + imageList.length + ' صورة]',
+    cleaned);
+  if (onDelta) { try { onDelta(cleaned); } catch {} }
+  return { reply: cleaned, model: 'image' };
+}
 
 async function aiTeacherGenerate({ actorId, actorName, message, subject, image, images, audio, mode, onStatus, onDelta, systemOverride }) {
-  const hasAttachment = !!(audio || image || (Array.isArray(images) && images.length));
+  const imageList = (Array.isArray(images) && images.length) ? images : (image ? [image] : []);
   const hasText = !!String(message || '').trim();
-  /* lq: plain text goes OVH -> Obscurify first; ModeAgent is last only
-     if it returns. Attachments never touch the text endpoints. */
-  if (!hasAttachment && hasText) {
-    try {
-      return await aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta, systemOverride });
-    } catch (fallbackErr) {
-      if (!modeAgentConfigured()) throw fallbackErr;
-      try {
-        return await modeAgentGenerate({ actorId, actorName, subject, mode, message, image, images, audio, onStatus, onDelta, systemOverride });
-      } catch { throw fallbackErr; }
-    }
-  }
-  if (!modeAgentConfigured()) {
-    const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
-    e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
-  }
+  const sess = actorId ? aiSession(actorId, mode, subject) : null;
+  if (sess) sess.waiting = true;
   try {
-    return await modeAgentGenerate({ actorId, actorName, subject, mode, message, image, images, audio, onStatus, onDelta, systemOverride });
-  } catch (e) {
-    if (e && e.name === 'AbortError') {
-      const t = new Error('المدرس أخد وقت طويل، حاول تاني');
-      t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
+    if (!MODEAGENT_ENABLED) {
+      /* lr: ModeAgent is never called here while the switch is off.
+         Audio files are not sent anywhere (voice notes stay closed in
+         the API; dictation is client-side speech-to-text -> text). */
+      if (audio) {
+        const e = new Error('الفويسات مقفولة، اكتب أو حوّل صوتك لكلام وابعت النص.');
+        e.code = 'AI_UNAVAILABLE'; e.status = 400; throw e;
+      }
+      if (imageList.length)
+        return await abqarinoImageGenerate({ actorId, actorName, message, subject, mode,
+          images: imageList, onStatus, onDelta, systemOverride });
+      if (hasText)
+        return await aiTextFallbackGenerate({ actorId, actorName, message, subject, mode,
+          onStatus, onDelta, systemOverride });
+      const e = new Error('اكتب سؤالك أو ابعت صورة الأول يا بطل.');
+      e.code = 'AI_UNAVAILABLE'; e.status = 400; throw e;
     }
-    throw e;
-  }
+    /* Rollback routing (MODEAGENT_ENABLED=true): exactly the pre-lr
+       lq order — plain text OVH -> Obscurify -> ModeAgent last,
+       attachments on the ModeAgent path. */
+    const hasAttachment = !!(audio || imageList.length);
+    if (!hasAttachment && hasText) {
+      try {
+        return await aiTextFallbackGenerate({ actorId, actorName, message, subject, mode, onStatus, onDelta, systemOverride });
+      } catch (fallbackErr) {
+        if (!modeAgentConfigured()) throw fallbackErr;
+        try {
+          return await modeAgentGenerate({ actorId, actorName, subject, mode, message, image, images, audio, onStatus, onDelta, systemOverride });
+        } catch { throw fallbackErr; }
+      }
+    }
+    if (!modeAgentConfigured()) {
+      const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
+      e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
+    }
+    try {
+      return await modeAgentGenerate({ actorId, actorName, subject, mode, message, image, images, audio, onStatus, onDelta, systemOverride });
+    } catch (e) {
+      if (e && e.name === 'AbortError') {
+        const t = new Error('المدرس أخد وقت طويل، حاول تاني');
+        t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
+      }
+      throw e;
+    }
+  } finally { if (sess) { sess.waiting = false; sess.at = Date.now(); } }
 }
 
 /* ================= ij: استوديو الأسئلة (مالك فقط) =================
@@ -9564,6 +9916,40 @@ function studioParseJsonArray(text) {
 /* نداء JSON واحد عبر نفس محرك عبقرينو، جلسة نضيفة كل مرة عشان
    برومبت الاستوديو ما يختلطش ببرومبت المحادثة. */
 async function studioAiJson(prompt, image) {
+  if (!MODEAGENT_ENABLED) {
+    /* lr: owner studio follows the same rollback switch — ModeAgent is
+       not called while it is off. Text: OVH -> Obscurify. Image: the
+       existing Jesko vision path. Attachments never go to text. */
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const text = prompt + (attempt
+        ? '\n\nتنبيه أخير: أرجع مصفوفة JSON صالحة فقط، بدون أي كلام قبلها أو بعدها.' : '');
+      try {
+        let reply = '';
+        if (image) {
+          if (!jeskoConfigured()) throw new Error('AI_NOT_CONFIGURED');
+          try { reply = await jeskoGemini(text, [image]); }
+          catch { reply = await jeskoGroqVision(text, [image]); }
+        } else {
+          let epErr = null;
+          for (const ep of AI_TEXT_FALLBACKS) {
+            try {
+              reply = await aiTextFallbackOnce(ep,
+                'أرجع مصفوفة JSON صالحة فقط، بدون أي نص خارجها.',
+                text, 60000, 3000, []);
+              break;
+            } catch (e) { epErr = e; }
+          }
+          if (!reply) throw epErr || new Error('AI_UNAVAILABLE');
+        }
+        const items = studioParseJsonArray(reply);
+        if (items && items.length) return items.filter(x => x && typeof x === 'object');
+        lastErr = new Error('AI_JSON_INVALID');
+      } catch (e) { lastErr = e; }
+    }
+    const e = new Error('تعذر إكمال الشغلانة دلوقتي، جرب تاني بعد لحظة.');
+    e.code = 'AI_UNAVAILABLE'; e.status = 502; e.cause = lastErr; throw e;
+  }
   if (!modeAgentConfigured()) {
     const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
     e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
@@ -10012,17 +10398,19 @@ async function aiTeacherApi(req, res, url) {
     const etag = '"' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"';
     if (req.headers['if-none-match'] === etag)
       return send(res, 304, '', type, { ETag: etag }), true;
-    const headers = { ETag: etag, 'Cache-Control': 'public, max-age=86400, immutable' };
+    const headers = { ETag: etag, 'Cache-Control': 'public, max-age=604800, immutable' };
     if (req.method === 'HEAD')
       return send(res, 200, '', type, { ...headers, 'Content-Length': buf.length }), true;
     return send(res, 200, buf, type, headers), true;
   }
   if (url.pathname === '/api/ai-teacher/status' && req.method === 'GET') {
     const profile = aiTeacherProfileView();
-    if (aiTeacherConfigured()) maSourceProbe().catch(() => {});
+    if (MODEAGENT_ENABLED && aiTeacherConfigured()) maSourceProbe().catch(() => {});
     const source = maProbeCache;
     return json(res, 200, { ok: true, configured: aiTeacherConfigured(), trial: aiTrialView(),
-      source: { ok: source.ok, ms: source.ms, checkedAt: source.at },
+      source: MODEAGENT_ENABLED
+        ? { ok: source.ok, ms: source.ms, checkedAt: source.at }
+        : { ok: true, ms: null, checkedAt: 0 },
       profile, name: profile.name, avatarUrl: profile.avatarUrl,
       ...aiTeacherRemaining(contentActor(req)),
       subjects: AI_TEACHER_SUBJECTS }), true;
@@ -18010,10 +18398,13 @@ async function api(req, res, url) {
     if (!u || runtime.bans[u.id] || !process.env.BOT_TOKEN)
       return json(res, 404, { error: 'الصورة غير موجودة' });
     ensureTelegramProfileFields(u);
+    const avatarCache = url.searchParams.get('v') && url.searchParams.get('v') !== '1'
+      ? 'public, max-age=604800, immutable'
+      : 'public, max-age=3600, stale-while-revalidate=86400';
     const sendImg = (type, buf, etag) => {
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length,
         ...(etag ? { ETag: etag } : {}),
-        'Cache-Control': 'public, max-age=86400',
+        'Cache-Control': avatarCache,
         'X-Content-Type-Options': 'nosniff' });
       return res.end(buf);
     };
@@ -18079,7 +18470,7 @@ async function api(req, res, url) {
     if (!got) return json(res, 404, { error: 'الصورة غير موجودة' });
     const etag = '"' + crypto.createHash('sha1').update(got.buf).digest('hex').slice(0, 16) + '"';
     if (req.headers['if-none-match'] === etag)
-      return send(res, 304, '', got.type, { ETag: etag, 'Cache-Control': 'public, max-age=86400' });
+      return send(res, 304, '', got.type, { ETag: etag, 'Cache-Control': avatarCache });
     return sendImg(got.type, got.buf, etag);
   }
 
@@ -19562,6 +19953,16 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, buf, 'image/webp', { 'Cache-Control': 'public, max-age=31536000, immutable' });
       } catch { return json(res, 404, { error: 'غير موجود' }); }
     }
+    /* lr: right-sized official avatars (see embedded copies above) */
+    if (rel === '/announcements-192.webp' || rel === '/icons3d/teacher-192.webp') {
+      const buf = rel === '/announcements-192.webp'
+        ? (announcements192Buf || (announcements192Buf = Buffer.from(ANNOUNCEMENTS_192_B64, 'base64')))
+        : (teacher192Buf || (teacher192Buf = Buffer.from(TEACHER_192_B64, 'base64')));
+      const etag = '"' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"';
+      if (req.headers['if-none-match'] === etag)
+        return send(res, 304, '', 'image/webp', { ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' });
+      return send(res, 200, buf, 'image/webp', { ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' });
+    }
     /* 3D design icons ship as base64 text (text-only deploy), served as WebP */
     const icon3dMatch = rel.match(/^\/icons3d\/([a-z0-9-]+)\.webp$/);
     if (icon3dMatch) {
@@ -19598,7 +19999,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, buf, type, (ext === '.html' || rel === '/sw.js' || rel === '/manifest.webmanifest'
           || (['.js', '.css'].includes(ext) && !url.searchParams.get('v')))
         ? { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' }
-        : ext === '.woff2' || ['.js', '.css'].includes(ext) ? { 'Cache-Control': 'public, max-age=31536000, immutable' } : {});
+        : url.searchParams.get('v') && ['.woff2', '.js', '.css', '.png', '.webp', '.jpg', '.jpeg', '.gif', '.svg'].includes(ext)
+          ? { 'Cache-Control': 'public, max-age=31536000, immutable' }
+          : ['.png', '.webp', '.jpg', '.jpeg', '.gif', '.svg'].includes(ext)
+            ? { 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800' } : {});
     }
     fs.readFile(file, (err, buf) => {
       if (err) {
@@ -19620,7 +20024,10 @@ const server = http.createServer(async (req, res) => {
       send(res, 200, buf, type, (ext === '.html' || rel === '/sw.js' || rel === '/manifest.webmanifest'
           || (['.js', '.css'].includes(ext) && !url.searchParams.get('v')))
         ? { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' }
-        : ext === '.woff2' || ['.js', '.css'].includes(ext) ? { 'Cache-Control': 'public, max-age=31536000, immutable' } : {});
+        : url.searchParams.get('v') && ['.woff2', '.js', '.css', '.png', '.webp', '.jpg', '.jpeg', '.gif', '.svg'].includes(ext)
+          ? { 'Cache-Control': 'public, max-age=31536000, immutable' }
+          : ['.png', '.webp', '.jpg', '.jpeg', '.gif', '.svg'].includes(ext)
+            ? { 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800' } : {});
     });
   } catch { try { json(res, 500, { error: 'خطأ في الخادم' }); } catch {} }
 });
