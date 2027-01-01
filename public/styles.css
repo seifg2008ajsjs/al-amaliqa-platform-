@@ -6686,3 +6686,17 @@ header.top .top-actions{flex:none!important}
   header.top .points-pill{padding:3px 5px!important;max-width:64px;overflow:hidden}
   header.top .top-3d{width:20px!important;height:20px!important}
 }
+
+/* ln: header name never ellipsised/clipped at phone width (Seif video
+   2027-01-02: "...izGiant"); same approved design, compact lanes only. */
+@media(max-width:430px){
+  header.top{gap:3px!important;padding-inline:6px!important}
+  body.qb-has-fixed-back header.top{padding-inline-start:52px!important}
+  header.top .brand{flex:none!important;gap:5px!important}
+  header.top .logo-box{width:32px!important;height:32px!important}
+  header.top .brand-name{font-size:14px!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important}
+  header.top .top-actions{gap:2px!important;margin-inline-start:auto!important}
+  header.top .theme-btn,header.top .notif-btn{width:32px!important;height:32px!important}
+  header.top .points-pill{padding:3px 4px!important;max-width:58px!important}
+  header.top .top-3d{width:18px!important;height:18px!important}
+}
