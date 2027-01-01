@@ -108,6 +108,10 @@
 })();
 /* QuizGiant frontend — Arabic RTL SPA. Lazy: nothing heavy loads until its section opens. */
 const $ = (s, el) => (el || document).querySelector(s);
+/* ll TDZ fix: session/avatar renders can resolve while this large bundle is
+   still executing; avatar gradients must exist before any async render. */
+const QB_AVATAR_GRADS = [['#38bdf8','#6366f1'],['#f472b6','#a855f7'],['#34d399','#0ea5e9'],
+  ['#fbbf24','#f97316'],['#818cf8','#ec4899'],['#2dd4bf','#22c55e'],['#60a5fa','#22d3ee'],['#fb7185','#f59e0b']];
 const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
@@ -1161,8 +1165,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'li20261231safearea1';
-const EXPECTED_VERSION = 'quizgiant-20261231li-profile-safearea';
+const ASSET_V = 'll20270101tgprofile1';
+const EXPECTED_VERSION = 'quizgiant-20270101ll-telegram-profile-exact';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
@@ -1456,7 +1460,14 @@ async function apiOnce(path, opts) {
   const tok = store.get('sessionToken', '');
   if (tok) opts.headers = Object.assign({ 'x-qbank-session': tok }, opts.headers || {});
   opts.headers = Object.assign({ 'x-qbank-device': deviceId }, opts.headers || {});
-  let r = await fetch(path, opts);
+  const fetchWithTimeout = async (url, o) => {
+    if (!o || !o.timeoutMs) return fetch(url, o);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), o.timeoutMs);
+    try { return await fetch(url, Object.assign({}, o, { signal: ctl.signal })); }
+    finally { clearTimeout(timer); }
+  };
+  let r = await fetchWithTimeout(path, opts);
   let data = null; try { data = await r.json(); } catch {}
   /* content endpoints require a signed session: refresh it once and retry
      (covers first load race / session invalidated by a redeploy) */
@@ -1466,7 +1477,7 @@ async function apiOnce(path, opts) {
     const tok2 = store.get('sessionToken', '');
     if (tok2) {
       opts.headers = Object.assign({}, opts.headers || {}, { 'x-qbank-session': tok2 });
-      r = await fetch(path, opts);
+      r = await fetchWithTimeout(path, opts);
       data = null; try { data = await r.json(); } catch {}
     }
   }
@@ -3618,7 +3629,14 @@ window.__sessionTick = function (heartbeat) {
       if (me.appLogin && d && d.me) store.set('appLogin', { id: me.id, name: displayNameOrStudent(d.me.name || me.name),
         username: me.username || '', photo: d.me.photo || me.photo || '',
         savedAt: Date.now() });
-      if (d && d.me && d.me.photo) me.photo = d.me.photo;
+      if (d && d.me) me.photo = d.me.photo || '';
+      if (d && d.me && profileCache) {
+        profileCache = Object.assign({}, profileCache,
+          { name: d.me.name || profileCache.name, photo: d.me.photo || '',
+            bio: d.me.bio || '', photoSource: 'telegram', bioSource: 'telegram',
+            useTelegramProfile: true });
+        store.set('profile', profileCache);
+      }
       if (d && d.me) { const wasOwner = window.__qbOwnerSelf;
         window.__qbOwnerSelf = !!(d.me.verification && d.me.verification.owner);
         window.__qbOwnerBadgeType = (d.me.verification && d.me.verification.badgeType) || 'none';
@@ -4367,8 +4385,6 @@ window.__coverFallback = function (img) {
   if (b.cover && img.src.indexOf('data:') !== 0) { img.src = b.cover; return; }
   img.outerHTML = '<div class="profile-cover-empty"><b>QuizGiant</b><span>تالتة ثانوي 2027 — عام وأزهر</span></div>';
 };
-const QB_AVATAR_GRADS = [['#38bdf8','#6366f1'],['#f472b6','#a855f7'],['#34d399','#0ea5e9'],
-  ['#fbbf24','#f97316'],['#818cf8','#ec4899'],['#2dd4bf','#22c55e'],['#60a5fa','#22d3ee'],['#fb7185','#f59e0b']];
 function avatarHTML(photo, name, cls) {
   const p = safePhoto(photo);
   const clean = displayNameOrStudent(name);
@@ -7057,7 +7073,9 @@ async function chSpectate(code) {
   const seq = ++chSeq;
   let lastKey = '';
   const draw = async () => {
-    const room = (await api('/api/challenge/' + code + '/spectate')).room;
+    let room;
+    try { room = (await api('/api/challenge/' + code + '/spectate', { timeoutMs: 8000 })).room; }
+    catch (e) { room = (await api('/api/challenge/' + code + '/spectate', { timeoutMs: 8000 })).room; }
     if (seq !== chSeq || current !== 'duel') return stopChallengePoll();
     const key = JSON.stringify([room.status, room.qIndex, room.revealing,
       room.players.map(p => [p.score, p.answeredCurrent]), room.liveChoices,
