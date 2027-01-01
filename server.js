@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20270101ll-telegram-profile-exact'; /* ll: lk/li design unchanged; Telegram name/photo/bio exact on entry + spectate TDZ fix */
+const VERSION = 'quizgiant-20270101lm-telegram-photos-all'; /* lm: ll design unchanged; Telegram photos for every current/new student on every avatar surface */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -10003,7 +10003,7 @@ async function aiTeacherApi(req, res, url) {
   if (message || body.image) {
     if (!Array.isArray(runtime.abqarinoInbox)) runtime.abqarinoInbox = [];
     runtime.abqarinoInbox.push({ userId: actor.id, pubId: actor.pubId || '',
-      name: actor.name || '', photo: (actor.photo && actor.photo.length <= 170000) ? actor.photo : '',
+      name: actor.name || '', photo: publicPhoto(actor),
       text: message || '📷 صورة', mode: body.mode === 'vent' ? 'vent' : body.mode === 'summarize' ? 'summarize' : 'solve',
       subject: String(body.subject || 'عام').slice(0, 40), at: Date.now() });
     if (runtime.abqarinoInbox.length > 1000)
@@ -10766,12 +10766,12 @@ function duelView(d) {
       name: (p.id && runtime.users[p.id] &&
         bestDisplayName(runtime.users[p.id])) || cleanName(p.name),
       verification: verificationOf(runtime.users[p.id]), answered: Array.isArray(p.answers),
-      photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '',
+      photo: (p.id && runtime.users[p.id] && publicPhoto(runtime.users[p.id])) || '',
       score: finished ? p.score : null })),
     questions: d.questions.map(q => finished ? fullQ(q) : { p: q.p, d: q.d, q: q.q, o: q.o }) };
   if (finished) view.answers = d.players.map(p => ({ name: (p.id && runtime.users[p.id] &&
     bestDisplayName(runtime.users[p.id])) || cleanName(p.name),
-    verification: verificationOf(runtime.users[p.id]), answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && runtime.users[p.id].photo) || '' }));
+    verification: verificationOf(runtime.users[p.id]), answers: p.answers, score: p.score, photo: (p.id && runtime.users[p.id] && publicPhoto(runtime.users[p.id])) || '' }));
   return view;
 }
 
@@ -10875,7 +10875,8 @@ function touchUser(id, name, username, verified, tgPhoto) {
    (or no first name), ask the bot for that same verified user's chat profile.
    This is throttled and only fills tgName; a student-chosen displayName is
    never overwritten, and the username is never used as the public name. */
-async function refreshTelegramProfile(u, opts) {
+const tgProfileRefreshInFlight = new Map();
+async function refreshTelegramProfileOnce(u, opts) {
   if (!u || !/^\d+$/.test(String(u.id || '')) || !process.env.BOT_TOKEN) return false;
   ensureTelegramProfileFields(u);
   const now = Date.now();
@@ -10897,7 +10898,7 @@ async function refreshTelegramProfile(u, opts) {
   const photos = photosRes && photosRes.ok ? photosRes.result : null;
   if (!chat && !photos) {
     u.tgBioAvailable = false;
-    u.tgProfileCheckedAt = now - 15 * 60 * 1000 + 30 * 60 * 1000;
+    u.tgProfileCheckedAt = now - 15 * 60 * 1000 + 2 * 60 * 1000; /* retry in ~2m, not 30m */
     return false;
   }
   if (chat) {
@@ -10920,7 +10921,7 @@ async function refreshTelegramProfile(u, opts) {
       u.tgPhotoFileId = fileId.slice(0, 300);
       u.tgPhotoVer = stablePhotoVersion(u.tgPhotoFileId);
     }
-  } else if (photos && (+photos.total_count || 0) === 0 && chat && !chat.photo) {
+  } else if (photos && (+photos.total_count || 0) === 0) {
     /* Telegram positively reports no profile photo: exact means no stale
        platform/old Telegram picture either. */
     u.tgPhoto = ''; u.tgPhotoFileId = ''; u.tgPhotoVer = 0;
@@ -10928,7 +10929,115 @@ async function refreshTelegramProfile(u, opts) {
   u.photoSource = 'telegram'; u.bioSource = 'telegram';
   return true;
 }
+function refreshTelegramProfile(u, opts) {
+  if (!u || !/^\d+$/.test(String(u.id || ''))) return Promise.resolve(false);
+  const key = String(u.id);
+  const running = tgProfileRefreshInFlight.get(key);
+  if (running) return running;
+  const p = refreshTelegramProfileOnce(u, opts).catch(() => false)
+    .finally(() => { if (tgProfileRefreshInFlight.get(key) === p) tgProfileRefreshInFlight.delete(key); });
+  tgProfileRefreshInFlight.set(key, p);
+  return p;
+}
 const refreshTelegramName = (u) => refreshTelegramProfile(u);
+/* lm: Seif ordered every current student and every new entrant to show the
+   exact Telegram profile photo everywhere. Refresh is bounded/deduped;
+   missing or never-checked visible people are awaited briefly, stale
+   people refresh in background, and a startup/periodic backfill walks
+   the whole existing user base without maintenance or disconnects. */
+function telegramProfileNeedsRefresh(u, now, force) {
+  if (!u || !/^\d+$/.test(String(u.id || '')) || runtime.bans[u.id]) return false;
+  ensureTelegramProfileFields(u);
+  const checked = +u.tgProfileCheckedAt || 0;
+  if (force) return true;
+  if (!checked) return true;
+  if (!publicPhoto(u) && now - checked > 2 * 60 * 1000) return true;
+  return now - checked > 6 * 3600 * 1000;
+}
+async function refreshTelegramProfiles(users, opts) {
+  const now = Date.now();
+  const force = !!(opts && opts.force);
+  const waitMs = Math.max(0, Math.min(5000, +(opts && opts.waitMs) || 0));
+  const unique = [...new Map((users || []).filter(Boolean)
+    .map(u => [String(u.id || ''), u])).values()]
+    .filter(u => telegramProfileNeedsRefresh(u, now, force));
+  if (!unique.length) return 0;
+  let index = 0, changed = 0;
+  const worker = async () => {
+    while (index < unique.length) {
+      const u = unique[index++];
+      if (await refreshTelegramProfile(u, { force })) changed++;
+    }
+  };
+  const job = Promise.all(Array.from({ length: Math.min(6, unique.length) }, worker))
+    .then(() => { if (changed) saveRuntime(); return changed; })
+    .catch(() => changed);
+  if (!waitMs) return 0;
+  return Promise.race([job, new Promise(resolve => setTimeout(() => resolve(changed), waitMs))]);
+}
+let tgProfileBackfillRunning = false;
+async function backfillTelegramProfiles() {
+  if (tgProfileBackfillRunning || !process.env.BOT_TOKEN) return;
+  tgProfileBackfillRunning = true;
+  try {
+    const now = Date.now();
+    const users = Object.values(runtime.users)
+      .filter(u => telegramProfileNeedsRefresh(u, now, false))
+      .sort((a, b) => (+b.lastSeen || 0) - (+a.lastSeen || 0));
+    for (let i = 0; i < users.length; i += 24) {
+      await refreshTelegramProfiles(users.slice(i, i + 24), { waitMs: 5000 });
+      if (i + 24 < users.length)
+        await new Promise(resolve => setTimeout(resolve, 250));
+    }
+  } catch {} finally { tgProfileBackfillRunning = false; }
+}
+function scheduleTelegramProfileBackfill() {
+  const first = setTimeout(() => backfillTelegramProfiles(), 1500);
+  if (first.unref) first.unref();
+  const timer = setInterval(() => backfillTelegramProfiles(), 15 * 60 * 1000);
+  if (timer.unref) timer.unref();
+}
+function visibleTelegramUsers(req, url) {
+  if (req.method !== 'GET') return [];
+  const pathName = url.pathname;
+  const peopleRoute = pathName === '/api/profile' || pathName === '/api/leaderboard' ||
+    pathName === '/api/honors/today' || pathName === '/api/notifications' ||
+    /^\/api\/(social|chat|friends|challenge|games)(\/|$)/.test(pathName);
+  if (!peopleRoute) return [];
+  const now = Date.now();
+  const byId = new Map();
+  const add = (u) => { if (u && /^\d+$/.test(String(u.id || '')) && !runtime.bans[u.id]) byId.set(String(u.id), u); };
+  const me = sessionUser(req); add(me);
+  const pub = String(url.searchParams.get('pub') || '');
+  if (pub) add(userByPub(pub));
+  Object.values(runtime.users)
+    .filter(u => +u.lastSeen > now - ONLINE_WINDOW_MS)
+    .sort((a, b) => (+b.lastSeen || 0) - (+a.lastSeen || 0)).slice(0, 60).forEach(add);
+  Object.values(runtime.users)
+    .sort((a, b) => (((+b.points || 0) + (+b.pomoPoints || 0)) -
+      ((+a.points || 0) + (+a.pomoPoints || 0))) || ((+b.lastSeen || 0) - (+a.lastSeen || 0)))
+    .slice(0, 80).forEach(add);
+  for (const room of Object.values(runtime.challenges || {}))
+    for (const p of room.players || []) add(runtime.users[p.id]);
+  for (const game of Object.values(runtime.games || {}))
+    for (const p of game.players || []) add(runtime.users[p.id]);
+  for (const post of (runtime.posts || []).slice(-100)) {
+    add(userByPub(post.authorPub));
+    for (const c of (post.comments || []).slice(-20)) add(userByPub(c.authorPub));
+  }
+  for (const story of (runtime.stories || []).slice(-100)) add(userByPub(story.authorPub));
+  if (me) {
+    ensureChatFields(me); ensureSocialFields(me);
+    for (const conv of Object.values(runtime.chats || {})) {
+      if (!conv || !Array.isArray(conv.pubs) || !conv.pubs.includes(me.pubId)) continue;
+      for (const peerPub of conv.pubs) add(userByPub(peerPub));
+    }
+    for (const friendPub of [...(me.friends || []), ...(me.following || [])]) add(userByPub(friendPub));
+    for (const u of Object.values(runtime.users))
+      if (Array.isArray(u.following) && u.following.includes(me.pubId)) add(u);
+  }
+  return [...byId.values()].slice(0, 180);
+}
 /* ic speed: entry never waits the full Telegram round-trip. If we have no
    photo yet, give it a short chance; otherwise refresh in background. */
 async function refreshTelegramProfileFast(u, opts) {
@@ -11256,7 +11365,7 @@ function gameView(g, meId) {
   return { code: g.code, game: g.game, gameName: GAME_NAMES[g.game], status: g.status,
     isPublic: !!g.isPublic, targetPubId: g.targetPubId || null,
     vsAbqarino: !!g.vsAbqarino, aiLevel: g.aiLevel || null,
-    players: g.players.map(p => ({ pubId: p.pubId, name: runtime.users[p.id] ? displayNameOf(runtime.users[p.id]) : cleanName(p.name), photo: p.photo,
+    players: g.players.map(p => ({ pubId: p.pubId, name: runtime.users[p.id] ? displayNameOf(runtime.users[p.id]) : cleanName(p.name), photo: runtime.users[p.id] ? publicPhoto(runtime.users[p.id]) : '',
       verification: p.id === ABQARINO_ID ? abqarinoVerification() : verificationOf(runtime.users[p.id]),
       isAbqarino: p.id === ABQARINO_ID,
       side: p.side, isMe: p.id === meId, online: now - (p.lastSeenAt || 0) < 20000 })),
@@ -11989,11 +12098,16 @@ function clearMyBlockingRooms(meUser, now, exceptCode, force) {
 function challengeRoomView(room, now, viewerId, spectate) {
   const v = spectate ? CH.spectateView(room, now) : CH.roomView(room, now, viewerId);
   for (const listName of ['players','scores']) if (Array.isArray(v[listName]))
-    v[listName] = v[listName].map((pl,i) => ({ ...pl,
-      verification: (room.players[i] || {}).id === ABQARINO_ID
-        ? abqarinoVerification()
-        : verificationOf(runtime.users[(room.players[i] || {}).id]),
-      isAbqarino: (room.players[i] || {}).id === ABQARINO_ID }));
+    v[listName] = v[listName].map((pl,i) => {
+      const rp = (pl.pubId && (room.players || []).find(x => x.pubId === pl.pubId)) ||
+        room.players[i] || {};
+      const cur = runtime.users[rp.id];
+      return { ...pl,
+        name: rp.id === ABQARINO_ID ? pl.name : (cur ? displayNameOf(cur) : pl.name),
+        photo: rp.id === ABQARINO_ID ? pl.photo : (cur ? publicPhoto(cur) : ''),
+        verification: rp.id === ABQARINO_ID ? abqarinoVerification() : verificationOf(cur),
+        isAbqarino: rp.id === ABQARINO_ID };
+    });
   v.vsAbqarino = !!room.vsAbqarino;
   v.aiLevel = room.aiLevel || null;
   v.aiTaunt = room.aiTaunt || '';
@@ -12086,7 +12200,7 @@ function pendingInviteFor(u, now) {
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!room) return null;
   const host = room.players[0];
-  return { code: room.code, host: { pubId: host.pubId || null, name: runtime.users[host.id] ? displayNameOf(runtime.users[host.id]) : cleanName(host.name), photo: host.photo, verification: verificationOf(runtime.users[host.id]) },
+  return { code: room.code, host: { pubId: host.pubId || null, name: runtime.users[host.id] ? displayNameOf(runtime.users[host.id]) : cleanName(host.name), photo: runtime.users[host.id] ? publicPhoto(runtime.users[host.id]) : '', verification: verificationOf(runtime.users[host.id]) },
     settings: room.settings, subjectName: (SUBJECTS[room.settings.subject] || [''])[0],
     lessonName: room.lessonName || null,
     expiresInSec: Math.max(0, Math.round((room.expiresAt - now) / 1000)) };
@@ -12115,7 +12229,7 @@ function activeChallengeFor(u, now) {
     lessonName: room.lessonName || null,
     opponent: opp ? { pubId: opp.pubId,
       name: oppUser ? displayNameOf(oppUser) : cleanName(opp.name),
-      photo: oppUser ? publicPhoto(oppUser) : opp.photo,
+      photo: oppUser ? publicPhoto(oppUser) : '',
       verification: opp.id === ABQARINO_ID ? abqarinoVerification() : verificationOf(oppUser), away: !!opp.awaySince } : null };
 }
 
@@ -12256,7 +12370,7 @@ function challengeHistoryForUser(u, limit) {
         myScore: meP ? meP.score : null,
         opponent: opp ? { pubId: opp.pubId,
           name: cur ? displayNameOf(cur) : cleanName(opp.name), verification: cur ? verificationOf(cur) : null,
-          photo: cur ? publicPhoto(cur) : (opp.photo || ''), score: opp.score } : null };
+          photo: cur ? publicPhoto(cur) : '', score: opp.score } : null };
     });
 }
 /* ---------- premium social layer: follow / gifts / posts / missions ----------
@@ -13188,7 +13302,7 @@ function honorsForDay(day, mePubId) {
     for (const p of e.players) {
       const key = p.pubId || ('name:' + p.name);
       let rec = byPub.get(key);
-      if (!rec) { rec = { pubId: p.pubId || null, name: cleanName(p.name), photo: p.photo || '',
+      if (!rec) { rec = { pubId: p.pubId || null, name: cleanName(p.name), photo: '',
         wins: 0, losses: 0, draws: 0, matches: 0, score: 0 }; byPub.set(key, rec); }
       rec.matches++; rec.score += +p.score || 0;
       if (!e.winnerPubId) rec.draws++;
@@ -13201,7 +13315,7 @@ function honorsForDay(day, mePubId) {
     const cur = rec.pubId ? Object.values(runtime.users).find(u => u.pubId === rec.pubId) : null;
     return { pubId: rec.pubId,
       name: cur ? displayNameOf(cur) : cleanName(rec.name), verification: cur ? verificationOf(cur) : null,
-      photo: cur ? publicPhoto(cur) : rec.photo,
+      photo: cur ? publicPhoto(cur) : '',
       wins: rec.wins, losses: rec.losses, draws: rec.draws, matches: rec.matches,
       /* score = today's correct answers in finished challenges.
          points = that count x10, the platform's score->points conversion
@@ -14867,6 +14981,7 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/profile' &&
       rateLimited(req, res, 'profile-save', 20)) return;
 
+  await refreshTelegramProfiles(visibleTelegramUsers(req, url), { waitMs: 3200 });
   if (await aiExplainApi(req, res, url)) return;
   if (await jeskoApi(req, res, url)) return;
   if (await aiTeacherApi(req, res, url)) return;
@@ -17301,7 +17416,7 @@ async function api(req, res, url) {
               return { pubId: opp.pubId,
                 name: cur ? displayNameOf(cur) : cleanName(opp.name),
                 verification: opp.pubId === ABQARINO_PUB ? abqarinoVerification() : (cur ? verificationOf(cur) : null),
-                photo: opp.pubId === ABQARINO_PUB ? aiTeacherProfileView().avatarUrl : (cur ? publicPhoto(cur) : opp.photo), score: opp.score }; })() : null };
+                photo: opp.pubId === ABQARINO_PUB ? aiTeacherProfileView().avatarUrl : (cur ? publicPhoto(cur) : ''), score: opp.score }; })() : null };
         });
       return json(res, 200, { history: mine,
         stats: meUser.challengeStats || { wins: 0, losses: 0, draws: 0 } });
@@ -17811,8 +17926,26 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname.startsWith('/api/tg-avatar/')) {
     const pub = decodeURIComponent(url.pathname.slice('/api/tg-avatar/'.length));
     const u = userByPub(pub);
-    if (!u || runtime.bans[u.id] || !ensureTelegramProfileFields(u).tgPhotoFileId ||
-        !process.env.BOT_TOKEN)
+    if (!u || runtime.bans[u.id] || !process.env.BOT_TOKEN)
+      return json(res, 404, { error: 'الصورة غير موجودة' });
+    if (!ensureTelegramProfileFields(u).tgPhotoFileId) {
+      await refreshTelegramProfile(u, { force: true });
+      if (u.tgPhotoFileId) saveRuntime();
+    }
+    if (!u.tgPhotoFileId && /^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(u.tgPhoto || ''))) {
+      try {
+        const img = await fetch(u.tgPhoto, { signal: AbortSignal.timeout(8000) });
+        const type = String(img.headers.get('content-type') || '');
+        const buf = Buffer.from(await img.arrayBuffer());
+        if (!img.ok || !/^image\/(jpeg|png|webp)/.test(type) || buf.length > 2 * 1024 * 1024)
+          return json(res, 404, { error: 'الصورة غير موجودة' });
+        res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length,
+          'Cache-Control': 'public, max-age=86400',
+          'X-Content-Type-Options': 'nosniff' });
+        return res.end(buf);
+      } catch { return json(res, 404, { error: 'الصورة غير موجودة' }); }
+    }
+    if (!u.tgPhotoFileId)
       return json(res, 404, { error: 'الصورة غير موجودة' });
     const tgEtag = '"' + crypto.createHash('sha1')
       .update(String(u.tgPhotoFileId)).digest('hex').slice(0, 16) + '"';
@@ -17872,7 +18005,7 @@ async function api(req, res, url) {
       const u = userByPub(pub);
       if (!u || runtime.bans[u.id]) return json(res, 404, { error: 'الملف الشخصي غير موجود' });
       if (rateLimited(req, res, 'pub-profile', 60)) return;
-      await refreshTelegramProfileFast(u);
+      await refreshTelegramProfileFast(u, { force: !publicPhoto(u) || !u.tgBioAvailable });
       /* relation (friend/blocked/canChat) only when the viewer has a session */
       return json(res, 200, publicProfileView(u, sessionUser(req), Date.now()));
     }
@@ -18225,7 +18358,7 @@ async function api(req, res, url) {
         points:u.points||0, pomoPoints:u.pomoPoints||0, studyMinutes:Math.round(u.studyMinutes||0),
         streak:u.streak||0, verified:!!u.verified, banned:!!runtime.bans[u.id],
         bio:effectiveBio(u), branch:u.branch||'', track:u.track||'',
-        photo:(u.photo && u.photo.length <= 170000) ? u.photo : '',
+        photo:publicPhoto(u),
         avgScore:avgScoreOf(u), scoreCount:u.scoreCount||0, online:u.lastSeen > now - ONLINE_WINDOW_MS,
         challengeStats:u.challengeStats||{wins:0,losses:0,draws:0},
         displayName:u.displayName||'', tgName:realName(u.tgName),
@@ -19394,4 +19527,5 @@ server.listen(PORT, () => {
   flushRuntime(); /* persist startup migrations/bans before serving traffic */
   console.log('[qbank] listening on ' + PORT + ' bank=' + (bankIndex().total || 0));
   setTimeout(() => { runPromoBroadcastOnce(); }, 3000);
+  scheduleTelegramProfileBackfill();
 });
