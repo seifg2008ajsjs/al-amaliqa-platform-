@@ -17974,6 +17974,18 @@ async function api(req, res, url) {
       } catch { return null; }
     };
     const tryAll = async () => {
+      /* smallest first: the host truncates large responses mid-transfer
+         (live ln probe: ~100KB avatars IncompleteRead, ~20KB complete),
+         so the 160px public userpic / stored CDN photo win over getFile. */
+      if (/^[A-Za-z0-9_]{3,32}$/.test(String(u.username || ''))) {
+        const got = await fetchImg('https://t.me/i/userpic/160/' +
+          encodeURIComponent(u.username) + '.jpg');
+        if (got && got.buf.length <= 90000) return got;
+      }
+      if (/^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(u.tgPhoto || ''))) {
+        const got = await fetchImg(u.tgPhoto);
+        if (got && got.buf.length <= 90000) return got;
+      }
       if (u.tgPhotoFileId) {
         const cached = tgAvatarBufferCache.get(u.tgPhotoFileId);
         if (cached) return cached;
@@ -17988,15 +18000,6 @@ async function api(req, res, url) {
             return got;
           }
         }
-      }
-      if (/^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(u.tgPhoto || ''))) {
-        const got = await fetchImg(u.tgPhoto);
-        if (got) return got;
-      }
-      if (/^[A-Za-z0-9_]{3,32}$/.test(String(u.username || ''))) {
-        const got = await fetchImg('https://t.me/i/userpic/320/' +
-          encodeURIComponent(u.username) + '.jpg');
-        if (got) return got;
       }
       return null;
     };
