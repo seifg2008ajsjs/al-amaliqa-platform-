@@ -60,10 +60,11 @@
       el.dataset.qgShield='done';
       if(el.tagName==='VIDEO'&&el.autoplay)el.play&&el.play().catch(()=>{});
     }catch{
-      if(url.startsWith('/api/tg-avatar/')&&!el.dataset.qgAvatarRetried){
-        el.dataset.qgAvatarRetried='1';el.dataset.qgShield='pending';
-        originals.set(el,url+(url.includes('?')?'&':'?')+'r=1');
-        setTimeout(()=>load(el),700);return;
+      if(url.startsWith('/api/tg-avatar/')&&(+el.dataset.qgAvatarRetried||0)<3){
+        const n=(+el.dataset.qgAvatarRetried||0)+1;
+        el.dataset.qgAvatarRetried=String(n);el.dataset.qgShield='pending';
+        originals.set(el,url.split('&r=')[0]+(url.includes('?')?'&':'?')+'r='+n);
+        setTimeout(()=>load(el),600*n);return;
       }
       /* Seif: remove any image that would leak a link, literally. */
       el.dataset.qgShield='failed';
@@ -1170,7 +1171,7 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'ln20270102tgphotosfix21';
+const ASSET_V = 'ln20270102tgphotosfix22';
 const EXPECTED_VERSION = 'quizgiant-20270102ln-telegram-photos-fix2';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
