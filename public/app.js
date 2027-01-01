@@ -1170,8 +1170,8 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'lm20270101tgphotosall1';
-const EXPECTED_VERSION = 'quizgiant-20270101lm-telegram-photos-all';
+const ASSET_V = 'ln20270102tgphotosfix21';
+const EXPECTED_VERSION = 'quizgiant-20270102ln-telegram-photos-fix2';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
