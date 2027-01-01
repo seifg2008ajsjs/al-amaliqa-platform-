@@ -18004,11 +18004,13 @@ async function api(req, res, url) {
       return null;
     };
     if (rateLimited(req, res, 'tg-avatar', 600)) return;
-    let got = await tryAll();
+    let got = tgAvatarBufferCache.get('pub:' + pub) || await tryAll();
+    if (got) tgAvatarBufferCache.set('pub:' + pub, got);
     if (!got) {
       await refreshTelegramProfile(u, { force: true });
       saveRuntime();
       got = await tryAll();
+      if (got) tgAvatarBufferCache.set('pub:' + pub, got);
     }
     if (!got) return json(res, 404, { error: 'الصورة غير موجودة' });
     const etag = '"' + crypto.createHash('sha1').update(got.buf).digest('hex').slice(0, 16) + '"';
