@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20270102lp-avatar-not-cover'; /* lo: ln design/photos unchanged; temporary text-only fallback only if ModeAgent fails */
+const VERSION = 'quizgiant-20270102lq-text-first'; /* lq: ModeAgent server down (Seif 2027-01-02); text paths OVH -> Obscurify -> ModeAgent last, attachments unchanged */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -9410,12 +9410,13 @@ async function modeAgentGenerate({ actorId, actorName, subject, mode, message, i
   } finally { sess.waiting = false; sess.at = Date.now(); }
 }
 
-/* lo: temporary text-only fallback (Seif 2027-01-02). ModeAgent stays
-   primary always; these anonymous OpenAI-compatible endpoints are tried
-   only after a ModeAgent failure and only for plain text (never image,
-   audio or files). No student identifiers are sent — only the same
-   system prompt, speaker line and message. Provider names never reach
-   students; the output guard and sanitizer run on fallback replies too. */
+/* lq: text-first order (Seif 2027-01-02, ModeAgent server down).
+   Plain text: OVH -> Obscurify -> ModeAgent last only if it returns,
+   so students never wait on a dead ModeAgent. Attachments (image,
+   audio, files) never go to the text endpoints and stay on their
+   current ModeAgent path. No student identifiers are sent — only the
+   same system prompt, speaker line and message. Provider names never
+   reach students; the output guard and sanitizer run on every reply. */
 const AI_TEXT_FALLBACKS = [
   { url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions', model: 'Qwen3.8-27B' },
   { url: 'https://obscurify.ai/anon/chat/completions', model: 'deepseek/deepseek-v4-flash' },
@@ -9438,9 +9439,9 @@ async function aiTextFallbackOnce(ep, system, userText, timeoutMs) {
     return txt;
   } finally { clearTimeout(timer); }
 }
-async function aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta }) {
+async function aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta, systemOverride }) {
   const speakerName = cleanSpeakerName(actorName);
-  const system = aiTeacherSystem(subject, mode);
+  const system = systemOverride || aiTeacherSystem(subject, mode);
   const userText = aiSpeakerLine(speakerName) + '\n---\nرسالة الطالب:\n' + String(message || '');
   if (onStatus) { try { onStatus(mode === 'vent' ? '🤍 سامعك... ثواني بفكر معاك' : '🧮 جاري قراءة المسألة وحلها...'); } catch {} }
   let lastErr = null;
@@ -9459,21 +9460,28 @@ async function aiTextFallbackGenerate({ actorName, message, subject, mode, onSta
   err.code = 'AI_UNAVAILABLE'; err.status = 502; err.cause = lastErr; throw err;
 }
 
-async function aiTeacherGenerate({ actorId, actorName, message, subject, image, images, audio, mode, onStatus, onDelta }) {
+async function aiTeacherGenerate({ actorId, actorName, message, subject, image, images, audio, mode, onStatus, onDelta, systemOverride }) {
   const hasAttachment = !!(audio || image || (Array.isArray(images) && images.length));
+  const hasText = !!String(message || '').trim();
+  /* lq: plain text goes OVH -> Obscurify first; ModeAgent is last only
+     if it returns. Attachments never touch the text endpoints. */
+  if (!hasAttachment && hasText) {
+    try {
+      return await aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta, systemOverride });
+    } catch (fallbackErr) {
+      if (!modeAgentConfigured()) throw fallbackErr;
+      try {
+        return await modeAgentGenerate({ actorId, actorName, subject, mode, message, image, images, audio, onStatus, onDelta, systemOverride });
+      } catch { throw fallbackErr; }
+    }
+  }
   if (!modeAgentConfigured()) {
-    if (!hasAttachment && String(message || '').trim())
-      return aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta });
     const e = new Error('عبقرينو لسه محتاج تفعيل من الإدارة');
     e.code = 'AI_NOT_CONFIGURED'; e.status = 503; throw e;
   }
   try {
-    return await modeAgentGenerate({ actorId, actorName, subject, mode, message, image, images, audio, onStatus, onDelta });
+    return await modeAgentGenerate({ actorId, actorName, subject, mode, message, image, images, audio, onStatus, onDelta, systemOverride });
   } catch (e) {
-    if (!hasAttachment && String(message || '').trim()) {
-      try { return await aiTextFallbackGenerate({ actorName, message, subject, mode, onStatus, onDelta }); }
-      catch { /* calm Arabic error below */ }
-    }
     if (e && e.name === 'AbortError') {
       const t = new Error('المدرس أخد وقت طويل، حاول تاني');
       t.code = 'AI_TIMEOUT'; t.status = 504; throw t;
@@ -10767,7 +10775,7 @@ async function aiExplainApi(req, res, url) {
       code: 'AI_NOT_CONFIGURED', configured: false }), true;
   if (aiSession(meUser.id, 'explain', effCode).waiting)
     return json(res, 409, { error: '⏳ ثواني، لسه بخلص الشرح اللي فات...', code: 'AI_BUSY' }), true;
-  const gen = (onStatus, onDelta) => modeAgentGenerate({
+  const gen = (onStatus, onDelta) => aiTeacherGenerate({
     actorId: meUser.id, actorName: meUser.tgName || meUser.name || '',
     subject: effCode, mode: 'explain',
     message: lessonCtx + (message || 'اشرح الدرس ده كامل بالنظام المتفق عليه.'),
