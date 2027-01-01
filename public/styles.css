@@ -6700,3 +6700,42 @@ header.top .top-actions{flex:none!important}
   header.top .points-pill{padding:3px 4px!important;max-width:58px!important}
   header.top .top-3d{width:18px!important;height:18px!important}
 }
+
+/* ===== lr: social-grade image loading (Seif screenshots 2027-01-02) =====
+   Same approved design/sizes. While a real photo loads: calm skeleton
+   shimmer only — no initial letter, no solid blue disc, no alt text,
+   no broken icon, no size jump. The letter remains solely as the
+   true no-photo fallback. */
+img:not([src]){color:transparent!important;font-size:0!important}
+.avatar.qb-avatar-default.avatar-loading{
+  background-color:#1a2942!important;
+  background:linear-gradient(100deg,rgba(148,197,255,.16) 40%,rgba(148,197,255,.36) 50%,rgba(148,197,255,.16) 60%)!important;
+  background-size:220% 100%!important;animation:hsShimmer 1.15s linear infinite}
+.avatar.qb-avatar-default.avatar-loading>.avatar-initial{opacity:0!important}
+.qg-official-avatar{position:relative!important;overflow:hidden!important;
+  background-color:#1a2942!important;
+  background:linear-gradient(100deg,rgba(148,197,255,.16) 40%,rgba(148,197,255,.36) 50%,rgba(148,197,255,.16) 60%)!important;
+  background-size:220% 100%!important;animation:hsShimmer 1.15s linear infinite}
+.qg-official-avatar>img.qg-official-img{position:absolute!important;inset:0!important;
+  width:100%!important;height:100%!important;object-fit:cover!important;display:block!important;
+  border-radius:inherit!important;opacity:0;transition:opacity .16s ease}
+.qg-official-avatar>img.qg-official-img.is-loaded{opacity:1}
+.hs-photo-viewer{z-index:10000!important}
+.hs-photo-stage{position:relative;display:flex;align-items:center;justify-content:center;
+  width:min(92vw,520px);min-height:min(52vh,420px)}
+.hs-photo-skeleton{position:absolute;inset:0;border-radius:18px;
+  background:linear-gradient(100deg,rgba(255,255,255,.05) 40%,rgba(148,197,255,.16) 50%,rgba(255,255,255,.05) 60%);
+  background-size:220% 100%;animation:hsShimmer 1.15s linear infinite}
+.hs-photo-viewer img.hs-photo-img{position:relative;max-width:100%;max-height:82vh;
+  width:auto;height:auto;object-fit:contain!important;border-radius:18px;
+  opacity:0;transition:opacity .18s ease}
+.hs-photo-viewer img.hs-photo-img.is-loaded{opacity:1}
+.hs-photo-error{position:relative;color:#f6f8ff;font-size:16px;font-weight:800;text-align:center}
+.hs-photo-name{color:#f6f8ff;font-size:18px}
+.hs-photo-close{z-index:2;width:48px!important;height:48px!important;font-size:20px!important;
+  background:rgba(255,255,255,.14)!important}
+@media (prefers-reduced-motion:reduce){
+  .avatar.qb-avatar-default.avatar-loading,.qg-official-avatar,.hs-photo-skeleton{animation:none!important}
+  .qg-official-avatar>img.qg-official-img,.hs-photo-viewer img.hs-photo-img{transition:none!important}
+}
+.qg-official-avatar:has(>img.qg-official-img.is-loaded){animation:none!important;background:#0b1524!important}
