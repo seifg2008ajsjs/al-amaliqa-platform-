@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
-const VERSION = 'quizgiant-20270101lm-telegram-photos-all'; /* lm: ll design unchanged; Telegram photos for every current/new student on every avatar surface */
+const VERSION = 'quizgiant-20270102ln-telegram-photos-fix2'; /* ln: lm design unchanged; avatar proxy fallbacks so stored Telegram photos actually serve */
 /* iq: Seif's chosen games controller icon, embedded so the 4-file
    deploy carries it; served at /icons3d/gamepad.webp (384px WebP). */
 const GAMES_ICON_B64 =
@@ -10884,7 +10884,7 @@ async function refreshTelegramProfileOnce(u, opts) {
   if (!force && now - (+u.tgProfileCheckedAt || 0) < 15 * 60 * 1000) return false;
   u.tgProfileCheckedAt = now;
   const withTimeout = (p) => Promise.race([p.catch(() => null),
-    new Promise(resolve => setTimeout(() => resolve(null), 2500))]);
+    new Promise(resolve => setTimeout(() => resolve(null), 6000))]);
   /* getChat carries name/bio and sometimes photo; getUserProfilePhotos is
      the reliable Bot API photo path when initData/getChat omit photo_url
      (the Vex video: name+bio arrived, photo stayed an initial). */
@@ -10912,20 +10912,24 @@ async function refreshTelegramProfileOnce(u, opts) {
     (chat.photo.big_file_id || chat.photo.small_file_id)) || '');
   const sizes = photos && Array.isArray(photos.photos) && photos.photos[0];
   if (Array.isArray(sizes) && sizes.length) {
-    const largest = sizes.slice().sort((x, y) =>
-      ((+y.width || 0) * (+y.height || 0)) - ((+x.width || 0) * (+x.height || 0)))[0];
-    if (largest && largest.file_id) fileId = String(largest.file_id);
+    const sorted = sizes.slice().sort((x, y) => (+x.width || 0) - (+y.width || 0));
+    const pick = [...sorted].reverse().find(x => (+x.width || 0) <= 320) || sorted[0];
+    if (pick && pick.file_id) fileId = String(pick.file_id);
   }
   if (fileId) {
     if (u.tgPhotoFileId !== fileId) {
       u.tgPhotoFileId = fileId.slice(0, 300);
       u.tgPhotoVer = stablePhotoVersion(u.tgPhotoFileId);
     }
+    u.tgNoPhoto = false;
   } else if (photos && (+photos.total_count || 0) === 0) {
+    u.tgNoPhoto = true;
     /* Telegram positively reports no profile photo: exact means no stale
        platform/old Telegram picture either. */
     u.tgPhoto = ''; u.tgPhotoFileId = ''; u.tgPhotoVer = 0;
   }
+  if (!photos && !fileId) /* getChat ok but photos call timed out/failed: retry soon, do not mark fresh */
+    u.tgProfileCheckedAt = now - 15 * 60 * 1000 + 2 * 60 * 1000;
   u.photoSource = 'telegram'; u.bioSource = 'telegram';
   return true;
 }
@@ -11044,8 +11048,8 @@ async function refreshTelegramProfileFast(u, opts) {
   if (!u) return false;
   ensureTelegramProfileFields(u);
   const p = refreshTelegramProfile(u, opts).catch(() => false);
-  const waitMs = (opts && opts.force && (!publicPhoto(u) || !u.tgBioAvailable)) ? 2600
-    : (!publicPhoto(u) ? 900 : 0);
+  const waitMs = (opts && opts.force && (!publicPhoto(u) || !u.tgBioAvailable)) ? 1400
+    : (!publicPhoto(u) ? 700 : 0);
   if (!waitMs) return false;
   return Promise.race([p, new Promise(resolve => setTimeout(() => resolve(false), waitMs))]);
 }
@@ -11185,6 +11189,12 @@ function publicPhoto(u) {
   if (u.tgPhotoFileId)
     return '/api/tg-avatar/' + ensurePub(u).pubId + '?v=' + stablePhotoVersion(u.tgPhotoFileId);
   if (u.tgPhoto) return u.tgPhoto;
+  /* ln: no cached file_id yet (Vex video) must not mean letter forever:
+     the avatar proxy can still serve the public Telegram userpic and
+     self-heal via refresh; a truly photoless/private account 404s and
+     the frontend falls back to the initial. Username stays server-side. */
+  if (!u.tgNoPhoto && /^[A-Za-z0-9_]{3,32}$/.test(String(u.username || '')) && /^\d+$/.test(String(u.id || '')))
+    return '/api/tg-avatar/' + ensurePub(u).pubId + '?v=1';
   return '';
 }
 function publicCover(u) {
@@ -14981,7 +14991,7 @@ async function api(req, res, url) {
   if (req.method === 'POST' && url.pathname === '/api/profile' &&
       rateLimited(req, res, 'profile-save', 20)) return;
 
-  await refreshTelegramProfiles(visibleTelegramUsers(req, url), { waitMs: 3200 });
+  await refreshTelegramProfiles(visibleTelegramUsers(req, url), { waitMs: 900 });
   if (await aiExplainApi(req, res, url)) return;
   if (await jeskoApi(req, res, url)) return;
   if (await aiTeacherApi(req, res, url)) return;
@@ -17922,64 +17932,86 @@ async function api(req, res, url) {
   }
 
 
-  /* Telegram profile photo proxy: the bot token never reaches students. */
+  /* Telegram profile photo proxy: the bot token never reaches students.
+     ln fix2: live lm served 404 for every stored file_id (Seif video
+     2027-01-02: Vex/Rokaya/Asmaa letters) because a single getFile/download
+     failure had NO fallback. Now try, in order: cached bytes, getFile
+     download (octet-stream accepted by magic bytes), the stored Telegram
+     CDN photo_url, the public t.me userpic for the stored username
+     (server-side only, username never sent to students), then one forced
+     profile refresh and retry. Letter only if all fail / truly no photo. */
   if (req.method === 'GET' && url.pathname.startsWith('/api/tg-avatar/')) {
     const pub = decodeURIComponent(url.pathname.slice('/api/tg-avatar/'.length));
     const u = userByPub(pub);
     if (!u || runtime.bans[u.id] || !process.env.BOT_TOKEN)
       return json(res, 404, { error: 'الصورة غير موجودة' });
-    if (!ensureTelegramProfileFields(u).tgPhotoFileId) {
-      await refreshTelegramProfile(u, { force: true });
-      if (u.tgPhotoFileId) saveRuntime();
-    }
-    if (!u.tgPhotoFileId && /^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(u.tgPhoto || ''))) {
-      try {
-        const img = await fetch(u.tgPhoto, { signal: AbortSignal.timeout(8000) });
-        const type = String(img.headers.get('content-type') || '');
-        const buf = Buffer.from(await img.arrayBuffer());
-        if (!img.ok || !/^image\/(jpeg|png|webp)/.test(type) || buf.length > 2 * 1024 * 1024)
-          return json(res, 404, { error: 'الصورة غير موجودة' });
-        res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length,
-          'Cache-Control': 'public, max-age=86400',
-          'X-Content-Type-Options': 'nosniff' });
-        return res.end(buf);
-      } catch { return json(res, 404, { error: 'الصورة غير موجودة' }); }
-    }
-    if (!u.tgPhotoFileId)
-      return json(res, 404, { error: 'الصورة غير موجودة' });
-    const tgEtag = '"' + crypto.createHash('sha1')
-      .update(String(u.tgPhotoFileId)).digest('hex').slice(0, 16) + '"';
-    if (req.headers['if-none-match'] === tgEtag)
-      return send(res, 304, '', 'image/jpeg', { ETag: tgEtag,
-        'Cache-Control': 'public, max-age=31536000, immutable' });
-    const cachedTg = tgAvatarBufferCache.get(u.tgPhotoFileId);
-    if (cachedTg) {
-      res.writeHead(200, { 'Content-Type': cachedTg.type,
-        'Content-Length': cachedTg.buf.length, ETag: tgEtag,
-        'Cache-Control': 'public, max-age=31536000, immutable',
-        'X-Content-Type-Options': 'nosniff' });
-      return res.end(cachedTg.buf);
-    }
-    if (rateLimited(req, res, 'tg-avatar', 240)) return;
-    const fr = await telegramCall('getFile', { file_id: u.tgPhotoFileId });
-    const filePath = fr && fr.ok && fr.result && String(fr.result.file_path || '');
-    if (!filePath || filePath.includes('..') || !/^[A-Za-z0-9_.\/-]+$/.test(filePath))
-      return json(res, 404, { error: 'الصورة غير موجودة' });
-    try {
-      const img = await fetch(telegramApiBase() + '/file/bot' + process.env.BOT_TOKEN +
-        '/' + filePath, { signal: AbortSignal.timeout(8000) });
-      const type = String(img.headers.get('content-type') || '');
-      const buf = Buffer.from(await img.arrayBuffer());
-      if (!img.ok || !/^image\/(jpeg|png|webp)/.test(type) || buf.length > 2 * 1024 * 1024)
-        return json(res, 404, { error: 'الصورة غير موجودة' });
-      if (tgAvatarBufferCache.size > 300) tgAvatarBufferCache.clear();
-      tgAvatarBufferCache.set(u.tgPhotoFileId, { type, buf });
+    ensureTelegramProfileFields(u);
+    const sendImg = (type, buf, etag) => {
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length,
-        ETag: tgEtag,
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        ...(etag ? { ETag: etag } : {}),
+        'Cache-Control': 'public, max-age=86400',
         'X-Content-Type-Options': 'nosniff' });
       return res.end(buf);
-    } catch { return json(res, 404, { error: 'الصورة غير موجودة' }); }
+    };
+    const sniff = (buf) => {
+      if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg';
+      if (buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50) return 'image/png';
+      if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' &&
+        buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+      return '';
+    };
+    const fetchImg = async (href) => {
+      try {
+        const img = await fetch(href, { signal: AbortSignal.timeout(8000),
+          headers: { 'User-Agent': 'Mozilla/5.0' } });
+        if (!img.ok) return null;
+        const buf = Buffer.from(await img.arrayBuffer());
+        if (!buf.length || buf.length > 8 * 1024 * 1024) return null;
+        const type = sniff(buf) ||
+          (/^image\/(jpeg|png|webp)/.test(String(img.headers.get('content-type') || ''))
+            ? String(img.headers.get('content-type')).split(';')[0] : '');
+        return type ? { type, buf } : null;
+      } catch { return null; }
+    };
+    const tryAll = async () => {
+      if (u.tgPhotoFileId) {
+        const cached = tgAvatarBufferCache.get(u.tgPhotoFileId);
+        if (cached) return cached;
+        const fr = await telegramCall('getFile', { file_id: u.tgPhotoFileId });
+        const filePath = fr && fr.ok && fr.result && String(fr.result.file_path || '');
+        if (filePath && !filePath.includes('..') && /^[A-Za-z0-9_.\/-]+$/.test(filePath)) {
+          const got = await fetchImg(telegramApiBase() + '/file/bot' +
+            process.env.BOT_TOKEN + '/' + filePath);
+          if (got) {
+            if (tgAvatarBufferCache.size > 300) tgAvatarBufferCache.clear();
+            tgAvatarBufferCache.set(u.tgPhotoFileId, got);
+            return got;
+          }
+        }
+      }
+      if (/^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(String(u.tgPhoto || ''))) {
+        const got = await fetchImg(u.tgPhoto);
+        if (got) return got;
+      }
+      if (/^[A-Za-z0-9_]{3,32}$/.test(String(u.username || ''))) {
+        const got = await fetchImg('https://t.me/i/userpic/320/' +
+          encodeURIComponent(u.username) + '.jpg');
+        if (got) return got;
+      }
+      return null;
+    };
+    if (rateLimited(req, res, 'tg-avatar', 600)) return;
+    let got = await tryAll();
+    if (!got) {
+      await refreshTelegramProfile(u, { force: true });
+      saveRuntime();
+      got = await tryAll();
+    }
+    if (!got) return json(res, 404, { error: 'الصورة غير موجودة' });
+    const etag = '"' + crypto.createHash('sha1').update(got.buf).digest('hex').slice(0, 16) + '"';
+    if (req.headers['if-none-match'] === etag)
+      return send(res, 304, '', got.type, { ETag: etag, 'Cache-Control': 'public, max-age=86400' });
+    return sendImg(got.type, got.buf, etag);
   }
 
   /* profile */
