@@ -6669,3 +6669,20 @@ body.qb-immersive .xchat-thread{padding-top:calc(var(--qg-top-lane) + 84px)!impo
 body.qb-immersive .xchat-compose-wrap{bottom:calc(8px + var(--qg-bottom-lane))!important}
 body.qb-immersive #app{padding-top:0!important}
 body.qb-immersive:has(.xm-chat) #app{padding-top:0!important;padding-bottom:0!important}
+
+/* ll: header icons/name never overlap or clip at phone width; design same. */
+header.top{box-sizing:border-box;max-width:100%;overflow:hidden!important}
+header.top .brand{flex:1 1 auto!important;min-width:0!important}
+header.top .brand-name{max-width:none!important;min-width:0}
+header.top .top-actions{flex:none!important}
+@media(max-width:430px){
+  header.top{gap:4px!important;padding-inline:8px!important}
+  body.qb-has-fixed-back header.top{padding-inline-start:56px!important}
+  header.top .logo-box{width:36px!important;height:36px!important}
+  header.top .brand{gap:6px!important}
+  header.top .brand-name{font-size:15px!important}
+  header.top .top-actions{gap:3px!important}
+  header.top .theme-btn,header.top .notif-btn{width:34px!important;height:34px!important}
+  header.top .points-pill{padding:3px 5px!important;max-width:64px;overflow:hidden}
+  header.top .top-3d{width:20px!important;height:20px!important}
+}
