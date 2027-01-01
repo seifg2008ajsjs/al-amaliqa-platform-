@@ -17,11 +17,15 @@
   },true);
   const originals=new WeakMap();
   window.__qgOriginalSrc=el=>originals.get(el)||'';
-  const cache=new Map();
+  const cache=new Map();const ready=new Set();
   let active=0;const queue=[];
-  const pump=()=>{while(active<6&&queue.length){const job=queue.shift();active++;
+  const pump=()=>{while(active<8&&queue.length){const job=queue.shift();active++;
     job().catch(()=>{}).finally(()=>{active--;pump()})}};
-  const enqueue=fn=>new Promise((res,rej)=>{queue.push(()=>fn().then(res,rej));pump()});
+  /* lr: avatars/official images jump the queue — they are what the eye
+     waits for; post/story media keeps its place behind them. */
+  const enqueue=(fn,prio)=>new Promise((res,rej)=>{
+    const job=()=>fn().then(res,rej);
+    if(prio)queue.unshift(job);else queue.push(job);pump()});
   async function fetchBlob(url){
     let lastErr=null;
     for(const mode of ['cors','no-cors']){
@@ -35,17 +39,25 @@
     }
     throw lastErr||new Error('fetch failed');
   }
-  function blobFor(url){
-    if(url.startsWith('blob:'))return Promise.resolve(url);
+  function blobFor(url,prio){
+    if(url.startsWith('blob:')||url.startsWith('data:'))return Promise.resolve(url);
     let p=cache.get(url);
     if(!p){
-      if(cache.size>400)cache.delete(cache.keys().next().value);
-      p=enqueue(()=>fetchBlob(url));
+      if(cache.size>400){const k=cache.keys().next().value;cache.delete(k);ready.delete(k)}
+      p=enqueue(()=>fetchBlob(url),prio);
       cache.set(url,p);
-      p.catch(()=>{if(cache.get(url)===p)cache.delete(url)});
+      p.then(()=>ready.add(url)).catch(()=>{if(cache.get(url)===p)cache.delete(url)});
     }
     return p;
   }
+  /* lr: warm an image before/without rendering it (conversations,
+     official avatars); the blob cache then paints it instantly on
+     entry and re-entry, with no letter/blue/alt flash. */
+  window.__qgPreloadImage=url=>{
+    if(!url||typeof url!=='string'||url.startsWith('blob:')||url.startsWith('data:'))return;
+    blobFor(url,true).catch(()=>{});
+  };
+  window.__qgImageReady=url=>!!url&&(ready.has(url)||url.startsWith('data:'));
   const lazyIO=('IntersectionObserver' in window)?new IntersectionObserver(es=>{
     for(const e of es)if(e.isIntersecting){lazyIO.unobserve(e.target);load(e.target)}
   },{rootMargin:'600px'}):null;
@@ -54,12 +66,26 @@
     if(!url||el.dataset.qgShield==='done'||el.dataset.qgShield==='loading')return;
     el.dataset.qgShield='loading';
     try{
-      const blob=await blobFor(url);
+      const prio=el.classList&&(el.classList.contains('avatar-photo')||
+        el.classList.contains('qg-official-img'))||
+        /tg-avatar|teacher-192|announcements-192|ai-teacher\/avatar|cookie\/avatar/.test(url);
+      const blob=await blobFor(url,prio);
       if(!el.isConnected&&el.dataset.qgShield!=='loading')return;
       el.src=blob;
       el.dataset.qgShield='done';
+      if(el.tagName==='IMG'){el.classList.add('is-loaded');
+        if(el.decode)el.decode().catch(()=>{})}
       if(el.tagName==='VIDEO'&&el.autoplay)el.play&&el.play().catch(()=>{});
     }catch{
+      /* lr: silent retry for avatar/official images — the skeleton
+         stays up, no broken icon, no letter flash while retrying. */
+      if(el.classList&&(el.classList.contains('avatar-photo')||
+          el.classList.contains('qg-official-img'))&&
+          !url.startsWith('/api/tg-avatar/')&&(+el.dataset.qgRetried||0)<2){
+        const n=(+el.dataset.qgRetried||0)+1;
+        el.dataset.qgRetried=String(n);el.dataset.qgShield='pending';
+        setTimeout(()=>load(el),500*n);return;
+      }
       if(url.startsWith('/api/tg-avatar/')&&(+el.dataset.qgAvatarRetried||0)<3){
         const n=(+el.dataset.qgAvatarRetried||0)+1;
         el.dataset.qgAvatarRetried=String(n);el.dataset.qgShield='pending';
@@ -86,7 +112,7 @@
       blobFor(poster).then(b=>{if(el.isConnected)el.poster=b}).catch(()=>{});
     }
     if(!raw||raw.startsWith('blob:'))return;
-    if(raw.startsWith('data:')){if(el.dataset.qgShield!=='done'){el.dataset.qgShield='done';if(el.getAttribute('src')!==raw)el.src=raw}return}
+    if(raw.startsWith('data:')){if(el.dataset.qgShield!=='done'){el.dataset.qgShield='done';el.classList&&el.classList.add('is-loaded');if(el.getAttribute('src')!==raw)el.src=raw}return}
     if(originals.get(el)===raw&&el.dataset.qgShield)return;
     originals.set(el,raw);
     el.removeAttribute('src');
@@ -1172,16 +1198,21 @@ function profileVideoHTML(prof, cls) {
   return v ? '<video class="qb-profile-video ' + (cls || '') + '" data-qg-src="' + v +
     '" autoplay muted loop playsinline></video>' : '';
 }
-const ASSET_V = 'lq20270102textfirst1';
-const EXPECTED_VERSION = 'quizgiant-20270102lq-text-first';
+const ASSET_V = 'lr20270102nomodeagent1';
+const EXPECTED_VERSION = 'quizgiant-20270102lr-no-modeagent';
 /* smart-teacher identity, set by the owner in the developer panel;
    cached so the home tile + teacher screen show it instantly */
 let teacherProfileCache = store.get('teacherProfile', null);
 function teacherProfile() {
   const p = (window.__panelConfig && window.__panelConfig.aiTeacher) || teacherProfileCache || {};
+  if (window.__qgPreloadImage) {
+    window.__qgPreloadImage('/icons3d/teacher-192.webp?v=' + ASSET_V);
+    window.__qgPreloadImage('/announcements-192.webp?v=' + ASSET_V);
+    if (p.avatarUrl) window.__qgPreloadImage(String(p.avatarUrl));
+  }
   return { name: String(p.name || 'عبقرينو').slice(0, 60),
-    avatarUrl: /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(String(p.avatarUrl || ''))
-      ? p.avatarUrl : '/icons3d/teacher.webp?v=' + ASSET_V,
+    avatarUrl: /^\/(api\/ai-teacher\/avatar|icons3d\/teacher(-192)?\.webp)(\?v=[\w-]+)?$/.test(String(p.avatarUrl || ''))
+      ? p.avatarUrl : '/icons3d/teacher-192.webp?v=' + ASSET_V,
     hasCustomAvatar: !!p.hasCustomAvatar, updatedAt: +p.updatedAt || 0,
     pubId: 'abqarino', isAbqarino: true,
     verification: window.__abqarinoBadgeType!==undefined ? qgVerificationForBadge('abqarino',window.__abqarinoBadgeType)
@@ -1189,7 +1220,11 @@ function teacherProfile() {
       : p.verification === null ? null
       : { type:'x', badgeType:'x', label:'حساب موثق', official:true, abqarino:true } };
 }
-const announcementsAvatarHTML = (cls) => '<span class="avatar ' + (cls || 'avatar-md') + ' announcements-avatar"><img alt="إعلانات QuizGiant" data-qg-src="/announcements.png?v=' + ASSET_V + '"></span>';
+const announcementsAvatarHTML = (cls) => {
+  if (window.__qgPreloadImage) window.__qgPreloadImage('/announcements-192.webp?v=' + ASSET_V);
+  return '<span class="avatar ' + (cls || 'avatar-md') + ' announcements-avatar qg-official-avatar">' +
+    '<img class="qg-official-img" alt="" loading="eager" decoding="async" fetchpriority="high" data-qg-src="/announcements-192.webp?v=' + ASSET_V + '"></span>';
+};
 function setTeacherProfile(p) {
   if (!p || typeof p !== 'object') return;
   teacherProfileCache = { name: String(p.name || 'عبقرينو').slice(0, 60),
@@ -4315,7 +4350,7 @@ function safePhoto(p) {
     /^https:\/\/(?:t\.me|telegram\.org|cdn\d*\.telesco\.pe)\//.test(p) ||
     /^\/api\/(avatar|cover|tg-avatar)\/p[\w-]+(\?v=\d+)?$/.test(p) ||
     /^\/api\/cookie\/avatar(\?v=[\w-]+)?$/.test(p) ||
-    /^\/(api\/ai-teacher\/avatar|icons3d\/teacher\.webp)(\?v=[\w-]+)?$/.test(p)) ? p : '';
+    /^\/(api\/ai-teacher\/avatar|icons3d\/teacher(-192)?\.webp)(\?v=[\w-]+)?$/.test(p)) ? p : '';
 }
 /* durable on-device backup of the student's own uploaded photo/cover.
    Server runtime storage can reset on redeploy; if the server copy is
@@ -4362,12 +4397,23 @@ function htWarmAvatar(url) {
     }
   } catch {}
 }
-window.__avatarFallback = function (img) { if (img) img.remove(); };
+window.__avatarFallback = function (img) {
+  if (!img) return;
+  const wrap = img.closest && img.closest('.avatar');
+  if (wrap) wrap.classList.remove('avatar-loading');
+  img.remove();
+};
 window.__avatarLoaded = function (img) {
   if (img && img.dataset && img.dataset.qgShield && img.dataset.qgShield !== 'done') return;
   if (!img || img.naturalWidth < 8 || img.naturalHeight < 8) { if (img) img.remove(); return; }
   img.classList.add('is-loaded');
-  const url = img.getAttribute('src') || '';
+  const wrap = img.closest && img.closest('.avatar');
+  if (wrap) wrap.classList.remove('avatar-loading');
+  /* lr: remember the ORIGINAL url, not the blob: src — remembering the
+     blob meant no URL avatar was ever 'known', so every re-entry
+     flashed the letter again (Seif screenshots 2027-01-02). */
+  const url = (window.__qgOriginalSrc && window.__qgOriginalSrc(img)) ||
+    img.getAttribute('src') || '';
   htRememberAvatar(url);
   htWarmAvatar(url);
 };
@@ -4399,9 +4445,15 @@ function avatarHTML(photo, name, cls) {
   const initial = esc(initialChar);
   let h = 0; for (const ch of clean) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   const g = QB_AVATAR_GRADS[h % QB_AVATAR_GRADS.length];
-  const known = !!p && (p.startsWith('data:') || htAvatarSeen.has(p));
+  const known = !!p && (p.startsWith('data:') || htAvatarSeen.has(p) ||
+    (window.__qgImageReady && window.__qgImageReady(p)));
+  if (p && window.__qgPreloadImage) window.__qgPreloadImage(p);
   const priority = /avatar-lg|hero-avatar/.test(cls || '') ? ' fetchpriority="high"' : '';
-  return '<span class="avatar qb-avatar-default ' + (cls || '') + '" aria-hidden="true" style="background:linear-gradient(135deg,' +
+  /* lr: while a real photo loads show a calm skeleton shimmer, never
+     the initial letter; the letter is only the true no-photo fallback
+     (or after a final load failure). Size never changes. */
+  return '<span class="avatar qb-avatar-default ' + (cls || '') +
+    (p && !known ? ' avatar-loading' : '') + '" aria-hidden="true" style="background:linear-gradient(135deg,' +
     g[0] + ',' + g[1] + ')">' +
      '<span class="avatar-initial" aria-hidden="true">' + initial + '</span>' +
     (p ? '<img class="avatar-photo' + (known ? ' is-loaded avatar-known' : '') + '" alt="" loading="eager" decoding="async"' + priority + ' data-qg-src="' + esc(p) + '" onload="window.__avatarLoaded(this)" onerror="window.__avatarFallback(this)">' : '') + '</span>';
@@ -8920,16 +8972,44 @@ function hoOpenAllReacts(kind, postId, commentId, onPick) {
 }
 
 /* ===== hs: photo viewer + long-press reactions ===== */
-function hsOpenPhotoViewer(src, name) {
-  if (!src) return;
+function hsOpenPhotoViewer(src, name, instantSrc) {
+  if (!src && !instantSrc) return;
+  const old = document.getElementById('hsPhotoViewer');
+  if (old) old.remove();
   const ov = document.createElement('div');
   ov.className = 'hs-photo-viewer'; ov.id = 'hsPhotoViewer';
-  ov.innerHTML = '<button type="button" class="hs-photo-close" aria-label="إغلاق">✕</button>' +
-    '<img alt="' + esc(name || 'صورة البروفايل') + '" data-qg-src="' + esc(src) + '">' +
-    (name ? '<b>' + esc(name) + '</b>' : '');
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'صورة البروفايل');
+  /* lr: alt is always empty (the name shows once, below the photo),
+     a blob:/data: instant copy paints immediately, and a calm
+     skeleton covers the wait — never a broken icon or alt text. */
+  const instant = instantSrc && /^(blob:|data:)/.test(instantSrc) ? instantSrc : '';
+  ov.innerHTML = '<button type="button" class="hs-photo-close" aria-label="إغلاق الصورة">✕</button>' +
+    '<div class="hs-photo-stage"><div class="hs-photo-skeleton" aria-hidden="true"></div>' +
+    '<img class="hs-photo-img" alt="" decoding="async"' +
+    (instant ? ' src="' + esc(instant) + '"' : ' data-qg-src="' + esc(src) + '"') + '>' +
+    '<p class="hs-photo-error" hidden>الصورة مش متاحة دلوقتي، اقفل وحاول تاني.</p></div>' +
+    (name ? '<b class="hs-photo-name">' + esc(name) + '</b>' : '');
   document.body.appendChild(ov);
-  const close = () => ov.remove();
-  ov.addEventListener('click', close);
+  const img = ov.querySelector('.hs-photo-img');
+  const skel = ov.querySelector('.hs-photo-skeleton');
+  const err = ov.querySelector('.hs-photo-error');
+  let retried = false;
+  const show = () => { img.classList.add('is-loaded'); if (skel) skel.remove(); };
+  img.addEventListener('load', show);
+  img.addEventListener('error', () => {
+    if (!retried && src && !/^(blob:|data:)/.test(src)) {
+      retried = true;
+      img.removeAttribute('src');
+      img.setAttribute('data-qg-src', src);
+      return;
+    }
+    img.hidden = true; if (skel) skel.remove(); if (err) err.hidden = false;
+  });
+  if (img.complete && img.naturalWidth > 0) show();
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  ov.addEventListener('click', (e) => { if (e.target !== img) close(); });
   ov.querySelector('.hs-photo-close').addEventListener('click', e => { e.stopPropagation(); close(); });
 }
 document.addEventListener('click', e => {
@@ -8937,8 +9017,11 @@ document.addEventListener('click', e => {
     '.x-profile .profile-avatar-overlap, .x-profile .exact-avatar-inner, #pAvatarSlot');
   if (!slot || e.target.closest('#pPhotoCam,.p-photo-cam')) return;
   const img = slot.querySelector('img.avatar-photo, img');
-  if (img && img.src) { e.preventDefault(); e.stopPropagation();
-    hsOpenPhotoViewer(img.src, (document.querySelector('.x-identity h1') || {}).textContent || ''); }
+  const original = img && window.__qgOriginalSrc ? window.__qgOriginalSrc(img) : '';
+  if (img && (original || img.src)) { e.preventDefault(); e.stopPropagation();
+    hsOpenPhotoViewer(original || img.src,
+      ((document.querySelector('.x-identity h1') || {}).textContent || '').trim(),
+      img.src); }
 }, true);
 /* long-press on a post or comment opens familiar reactions */
 (function hsLongPressReacts() {
@@ -11467,7 +11550,7 @@ async function viewChat(peerPub) {
       '<section class="conversation-section qb-conv-pinned xm-pinned"><div class="conversation-panel">' +
       (showTeacher
         ? '<div class="conversation-row qb-conv-row xm-row xm-unread ic-chat-row" role="button" tabindex="0" data-go="teacher" aria-label="فتح محادثة عبقرينو">' +
-          pubWrap('abqarino', '<span class="avatar avatar-md qb-conv-teacher"><img alt="" decoding="async" data-qg-src="' + esc(tp.avatarUrl) + '"></span>', 'conversation-avatar ig-conv-profile') +
+          pubWrap('abqarino', '<span class="avatar avatar-md qb-conv-teacher qg-official-avatar"><img class="qg-official-img" alt="" loading="eager" decoding="async" fetchpriority="high" data-qg-src="' + esc(tp.avatarUrl) + '"></span>', 'conversation-avatar ig-conv-profile') +
           '<span class="conversation-main">' +
           xPinHTML +
           '<span class="conversation-title">' + pubWrap('abqarino', '<b>' + nameWithBadge({ name: tp.name, verification: tp.verification }) + '</b>', 'ig-conv-name') + '</span>' +
@@ -17431,7 +17514,7 @@ VIEWS.teacher = viewTeacher;
 /* kg: Jesko Ai — same chat surface/classes as Abqarino, specialist in
    solving problems, separate history/limits/connection. */
 function jeskoProfile() {
-  return { name:'Jesko Ai', avatarUrl:'/icons3d/teacher.webp?v=' + ASSET_V,
+  return { name:'Jesko Ai', avatarUrl:'/icons3d/teacher-192.webp?v=' + ASSET_V,
     pubId:'jesko', isJesko:true,
     verification:{ type:'x', badgeType:'x', label:'حساب موثق', official:true, jesko:true } };
 }
